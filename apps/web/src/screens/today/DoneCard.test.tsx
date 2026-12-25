@@ -32,6 +32,9 @@ function later<T>() {
   return { promise, give: (value: T) => act(async () => give(value)) };
 }
 
+const realNow = performance.now.bind(performance);
+let rested = 0;
+
 /** Answers `n` exercises of the demo's lesson right: the right choice moves by one each time. */
 async function answer(n: number, from = 0) {
   for (let i = from; i < from + n; i++) {
@@ -39,6 +42,9 @@ async function answer(n: number, from = 0) {
     const before = document.querySelector(".practice-card")!.textContent;
     await userEvent.keyboard(String((i % 4) + 1));
     await screen.findByRole("button", { name: /^(Continue|Finish)/ });
+    // The result rests for 400 ms before Enter goes on.
+    rested += 401;
+    vi.spyOn(performance, "now").mockImplementation(() => realNow() + rested);
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(document.querySelector(".practice-card")?.textContent).not.toBe(before),

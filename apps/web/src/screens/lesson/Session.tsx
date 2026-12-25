@@ -486,7 +486,10 @@ function showAnswers() {
   room.scrollTo?.({ top: to, behavior: "smooth" });
 }
 
-/** Keeps the answers in sight over the panel: when it comes, and when its words change its height. */
+/**
+ * Keeps the answers in sight over the panel: when it comes, and when its words change its height. A
+ * sentence that was opened in it moves nothing: the question keeps its place (InSentence.tsx).
+ */
 export function useAnswersInSight(result: boolean, question: string) {
   useLayoutEffect(() => {
     if (!result) return;
@@ -494,9 +497,13 @@ export function useAnswersInSight(result: boolean, question: string) {
     const panel = document.querySelector<HTMLElement>(PANEL);
     if (!panel || typeof ResizeObserver === "undefined") return;
     let high = panel.offsetHeight;
+    let opened = false;
     const ro = new ResizeObserver(() => {
       if (panel.offsetHeight === high) return;
       high = panel.offsetHeight;
+      const was = opened;
+      opened = panel.querySelector(".ex-in-sentence") !== null;
+      if (opened && !was) return;
       // Over an open word card the question stays in sight instead (revealAboveSheet.ts).
       if (!document.querySelector('.k-sheet[data-live="page"][data-state="open"]')) showAnswers();
     });

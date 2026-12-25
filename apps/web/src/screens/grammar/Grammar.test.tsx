@@ -11,6 +11,7 @@ import { createMockServices } from "../../services/mock.js";
 import { ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
+import { resultRested } from "../lesson/testResult.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
 import { practiceOffer, topicLine } from "./GrammarCommon.js";
 import { splitMistake } from "./GrammarTopic.js";
@@ -123,6 +124,7 @@ describe("Grammar index", () => {
     );
     await screen.findByText("schuur");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByRole("link", { name: /Back to/ });
     expect(await base.practisedTopics()).toEqual([first!.id]);
@@ -433,6 +435,7 @@ describe("Topic exercises", () => {
   async function secondGo(word: string, key: string) {
     await screen.findByText(word);
     await userEvent.keyboard(key);
+    await resultRested();
     await userEvent.keyboard("{Enter}");
   }
 
@@ -443,9 +446,11 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await secondGo("schuur", "d");
     await secondGo("boek", "h");
@@ -467,6 +472,7 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     const back = await screen.findByRole("link", { name: /^Back to/ });
     const again = screen.getByRole("button", { name: "Practice again" });
@@ -481,10 +487,12 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     // schuur takes de (missed), boek takes het (right).
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await secondGo("schuur", "d");
     const head = await screen.findByRole("heading", { level: 1, name: "Practice done" });
@@ -507,6 +515,7 @@ describe("Topic exercises", () => {
     await screen.findByText("schuur");
     // Right, so no second go is added.
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     await userEvent.keyboard("{Escape}");
@@ -524,9 +533,11 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await secondGo("schuur", "d");
     await secondGo("boek", "h");

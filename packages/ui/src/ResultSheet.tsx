@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 import { cn } from "./cn.js";
+import { GESTURE } from "./gesture.js";
 import { motionAttr, useMotion } from "./motion.js";
 import { SayResult } from "./sayResult.js";
 import { useArmed } from "./useArmed.js";
@@ -46,6 +47,8 @@ export interface ResultSheetProps extends DivProps {
 
 /** It waits 100 ms and rises for 200 ms (lessonFrame.css). */
 const ARRIVES = 300;
+/** How long after it came the sheet takes no press, and Enter does not go on (ms). */
+export const RESULT_RESTS = ARRIVES + GESTURE.armMs;
 
 /**
  * The result of an answer, at the bottom of the frame in place of Check. It is no dialog: the

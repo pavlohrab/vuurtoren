@@ -21,6 +21,7 @@ afterEach(() => {
   clearLesson();
   localStorage.clear();
   sessionStorage.clear();
+  vi.restoreAllMocks();
 });
 
 const questions = (n: number, topic?: string): Exercise[] =>
@@ -41,6 +42,8 @@ const questions = (n: number, topic?: string): Exercise[] =>
   );
 
 interface Lesson {
+  /** Lets the result rest before Enter. */
+  rest?: () => void;
   items?: number;
   /** How many of the first ones are answered wrong. */
   wrong?: number;
@@ -62,6 +65,14 @@ interface Lesson {
   at?: string;
 }
 
+const realNow = performance.now.bind(performance);
+let later = 0;
+/** The result on the screen has rested for 400 ms, so Enter goes on. */
+function resultRested() {
+  later += 401;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+}
+
 /** Start the day's lesson and answer all of it. */
 async function finish({
   items = 2,
@@ -78,6 +89,7 @@ async function finish({
   day,
   today = day,
   at = "/words",
+  rest = resultRested,
 }: Lesson = {}) {
   const mock = createMockServices({ latencyMs: 0, native: true });
   delete mock.comeBack;
@@ -146,8 +158,10 @@ async function finish({
       // Enter would check again: the way on is its button, once the panel has arrived.
       await act(() => new Promise<void>((r) => setTimeout(r, 450)));
       await user.click(go);
-    } else if (go) await user.keyboard("{Enter}");
-    else await user.keyboard(answered++ < wrong ? "2" : "1");
+    } else if (go) {
+      rest();
+      await user.keyboard("{Enter}");
+    } else await user.keyboard(answered++ < wrong ? "2" : "1");
     // A wrong choice comes back at the end with the same words.
     // A press that moved nothing (the answer is still out) is not an error here.
     await waitFor(() => expect(done() || shown() !== before).toBe(true), { timeout: 500 }).catch(
@@ -252,18 +266,19 @@ describe("the end of a day's lesson", () => {
   });
 
   it("a button takes no press that came with the last Continue, and Enter does the filled one", async () => {
-    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     const { user, history } = await finish({
       lesson: 4,
+      rest: () => (now += 401),
       more: { listTexts: async () => [] },
     });
     await user.click(screen.getByRole("link", { name: "Back to Today" }));
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/lesson");
-    clock.mockReturnValue(1320);
+    now += 320;
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/"));
-    clock.mockRestore();
   });
 
   it("with an open text Enter goes on reading", async () => {

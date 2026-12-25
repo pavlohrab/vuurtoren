@@ -679,6 +679,12 @@
 .k-lesson[data-parts] > .k-result .k-result-head {
   grid-area: 1 / 1;
   align-self: center;
+  position: sticky;
+  top: 0;
+}
+/* Beside words that scroll it stays in sight, over the fade at the panel's edge. */
+.k-lesson[data-parts] > .k-result > .k-result-text[data-more] > .k-result-head {
+  bottom: 44px;
 }
 .k-lesson[data-parts] > .k-result .k-result-rest {
   grid-area: 1 / 2;
@@ -725,10 +731,12 @@
 .k-lesson[data-parts] > .k-result[data-writing-feedback] > .k-result-text {
   grid-template-columns: minmax(0, 310px) minmax(0, 1fr);
 }
-/* Its letters come one by one, and it moves with none of them. */
+/* Its letters come one by one, and it moves with none of them. A word wider than its column goes on
+   under itself. */
 .k-result.k-result .ex-letter-diff .ex-letter-word {
   display: inline-block;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   animation: none;
 }
 /* The first line beside the title stands level with it. */
@@ -857,6 +865,9 @@
 @container lesson (max-width: 959px) {
   .k-lesson[data-parts] > .k-result > .k-result-text {
     display: block;
+  }
+  .k-lesson[data-parts] > .k-result .k-result-head {
+    position: static;
   }
   :root .k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title + *,
   .k-lesson[data-parts] > .k-result .k-result-rest:not(:empty) {

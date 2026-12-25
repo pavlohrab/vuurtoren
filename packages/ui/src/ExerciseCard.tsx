@@ -419,7 +419,10 @@ export function ExerciseCard({
           ? (feedback?.better ?? submitted ?? e.answer)
           : e.kind === "gender"
             ? `${e.answer} ${e.prompt.text}`
-            : (e.prompt.sentence ?? e.answer);
+            : // On a computer its sentence opens with a link in the panel.
+              two && e.kind === "word-choice"
+              ? e.answer
+              : (e.prompt.sentence ?? e.answer);
   const spoken = resultSpoken(e, resultDutch);
   const resultSpeech = spoken.text;
   useExerciseKeys({
@@ -427,6 +430,7 @@ export function ExerciseCard({
     e,
     mode,
     answered,
+    right: !!feedback?.correct,
     checking,
     cardRef,
     onContinue,
@@ -556,10 +560,10 @@ export function ExerciseCard({
         describedBy={about ? aboutId : undefined}
         // One size from the start, so nothing changes as it gets longer.
         {...(ownSentence ? { tall: true, long: true } : {})}
-        {...(mode === "dictation"
+        {...(mode === "dictation" || e.kind === "write"
           ? {
               tall: true,
-              label: "The Dutch sentence",
+              ...(mode === "dictation" ? { label: "The Dutch sentence" } : {}),
               long: e.answer.length > LONG_TYPED,
               mid: e.answer.length > MID_TYPED && e.answer.length <= LONG_TYPED,
             }

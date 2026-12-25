@@ -159,6 +159,7 @@ describe("ExerciseCard feedback", () => {
     const lopen = screen.getByRole("button", { name: "lopen" });
     fireEvent.keyDown(document.body, { key: "Tab" });
     lopen.focus();
+    arrived();
     fireEvent.keyDown(lopen, { key: "Enter" });
     expect(onWord).toHaveBeenLastCalledWith("lopen", cloze.prompt.sentence, lopen);
     expect(onContinue).not.toHaveBeenCalled();
@@ -781,6 +782,7 @@ describe("the card's keys", () => {
     await userEvent.tab({ shift: true });
     await userEvent.tab();
     expect(go).toHaveFocus();
+    arrived();
     await userEvent.keyboard(" ");
     expect(onContinue).toHaveBeenCalledTimes(1);
   });

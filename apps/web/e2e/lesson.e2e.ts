@@ -1450,7 +1450,7 @@ for (const [width, height] of [
 test.describe("the movement of an answer (412)", () => {
   test.use({ viewport: { width: 412, height: 915 } });
 
-  test("right: the ring and five sparks play once, and Enter goes on at once", async ({ page }) => {
+  test("right: the ring and five sparks play once", async ({ page }) => {
     await movement(page, true);
     await threeKinds(page);
     await finishAll(page);
@@ -1477,6 +1477,8 @@ test.describe("the movement of an answer (412)", () => {
     await threeKinds(page);
     await page.locator(".ex-choice", { hasText: "canal" }).click();
     await expect(page.locator(".ex-sparks i")).toHaveCount(5);
+    // The result takes no key in its first 400 ms.
+    await page.waitForTimeout(420);
     await page.keyboard.press("Enter");
     await expect(place(page)).toHaveAttribute("aria-valuetext", "2 of 3");
     await expect(page.locator(".ex-sparks, .ex-choice--right")).toHaveCount(0);
