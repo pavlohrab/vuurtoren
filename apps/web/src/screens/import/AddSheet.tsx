@@ -30,8 +30,8 @@ const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]");
 
 /**
- * Files, texts and links dropped anywhere in the window, and a text pasted while no field has the
- * focus. The browser would open a dropped file in the place of the app.
+ * Files, texts and links dropped anywhere in the window, a file that is pasted, and a text pasted
+ * while no field has the focus.
  */
 function useDropped(onFiles: (files: File[]) => void, onText: (text: string) => void): boolean {
   const [over, setOver] = useState(false);
@@ -50,6 +50,7 @@ function useDropped(onFiles: (files: File[]) => void, onText: (text: string) => 
       if (!files && isField(e.target)) return;
       e.preventDefault();
       if (!files) return;
+      e.dataTransfer!.dropEffect = "copy";
       setOver(true);
       // It repeats while the file is over the window. A window that is left says so in no way that
       // is the same in every web view.
@@ -65,10 +66,14 @@ function useDropped(onFiles: (files: File[]) => void, onText: (text: string) => 
       else act.current.onText(e.dataTransfer?.getData("text/plain") ?? "");
     };
     const paste = (e: ClipboardEvent) => {
-      if (isField(e.target) || document.querySelector('[role="dialog"], [role="alertdialog"]'))
-        return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       const text = e.clipboardData?.getData("text/plain") ?? "";
-      if (!text) return;
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (!text && files.length) {
+        e.preventDefault();
+        return act.current.onFiles(files);
+      }
+      if (!text || isField(e.target)) return;
       e.preventDefault();
       act.current.onText(text);
     };

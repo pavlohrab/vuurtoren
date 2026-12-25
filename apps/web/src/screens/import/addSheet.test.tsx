@@ -147,7 +147,7 @@ describe("the one field", () => {
     setup();
     await field();
     const paste = (text: string) =>
-      fireEvent.paste(document.body, { clipboardData: { getData: () => text } });
+      fireEvent.paste(document.body, { clipboardData: { files: [], getData: () => text } });
     paste("De brug is open.");
     await waitFor(async () => expect(await field()).toHaveValue("De brug is open."));
     paste("Iets anders.");
@@ -176,6 +176,18 @@ describe("a file", () => {
     await screen.findByRole("heading", { name: "page.jpg" });
     await user.click(add());
     expect(importText.mock.calls[0]![0]).toEqual({ kind: "image", file: photo });
+  });
+
+  it("pasted is on the sheet, also with the focus in the field, and its text goes first", async () => {
+    setup();
+    const box = await field();
+    const paste = (text: string) =>
+      fireEvent.paste(box, { clipboardData: { files: [photo], getData: () => text } });
+    // A cell of a sheet or a line of a document has its picture with it.
+    expect(paste("De brug.")).toBe(true);
+    expect(await field()).toBeVisible();
+    expect(paste("")).toBe(false);
+    expect(await screen.findByRole("heading", { name: "page.jpg" })).toHaveFocus();
   });
 
   it("that can't be opened says so and takes nothing away", async () => {
