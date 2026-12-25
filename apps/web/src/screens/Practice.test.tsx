@@ -1602,7 +1602,10 @@ describe("a sentence the AI can't check", () => {
     const { user } = await failing([sentence("fiets")]);
     await write(user);
     await user.click(screen.getByRole("button", { name: "Finish" }));
-    expect(await screen.findByText("No exercises were answered.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("You made no mistakes, but the AI could not check 1 sentence."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No exercises were answered.")).toBeNull();
     expect(document.querySelector(".done-ring")).toBeNull();
     expect(playSound).not.toHaveBeenCalledWith("done", expect.anything());
     expect(screen.queryByText(/0\/0/)).not.toBeInTheDocument();
