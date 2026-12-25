@@ -28,7 +28,8 @@ test("a swiped toast follows the finger and comes back if let go early", async (
   await page.goto("/library?demo");
   const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
-  await expect(page.getByRole("region", { name: /A1/ })).toBeVisible();
+  // The stories load last; the demo's learner is at A2.
+  await expect(page.getByRole("region", { name: "A2", exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   const weer = page
     .getByRole("region", { name: "De Opmaat" })

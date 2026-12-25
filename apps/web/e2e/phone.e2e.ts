@@ -935,6 +935,8 @@ for (const size of SIZES) {
           .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       expect(await fontOf("body")).toBe(16);
       // The one exception: the line under a cover is 13px, as in the mock.
+      // Of the covers that came, not of the empty ones that keep their room and then go.
+      await expect(page.getByRole("region", { name: "A2", exact: true })).toBeVisible();
       expect(await fontOf(".lib-item-meta")).toBe(13);
       for (const path of [
         "/",

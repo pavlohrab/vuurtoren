@@ -145,12 +145,25 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   await expect(slip).toHaveCount(0);
 });
 
-for (const [width, height] of [
-  [412, 915],
-  [1280, 800],
+for (const [width, height, voice] of [
+  [412, 915, false],
+  [1280, 800, false],
+  [412, 915, true],
+  [1280, 800, true],
 ] as const)
-  test(`the groups stay in their places as the numbers come (${width})`, async ({ page }) => {
+  test(`the groups stay in their places as the numbers come (${width}${voice ? ", a Dutch voice comes late" : ""})`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
+    if (voice)
+      await page.addInitScript(() => {
+        let voices: { lang: string; name: string }[] = [];
+        speechSynthesis.getVoices = () => voices as SpeechSynthesisVoice[];
+        setTimeout(() => {
+          voices = [{ lang: "nl-NL", name: "Late" }];
+          speechSynthesis.dispatchEvent(new Event("voiceschanged"));
+        }, 800);
+      });
     await page.addInitScript(() => {
       const places: string[] = [];
       (window as { places?: string[] }).places = places;
@@ -169,6 +182,10 @@ for (const [width, height] of [
       await expect(
         page.getByRole("region", { name: "Grammar" }).locator("a.k-slip"),
       ).not.toHaveCount(0);
+      // The browser's voices are waited for a second, and only then is their line known.
+      await expect(page.getByText("This browser has no Dutch voice.")).toBeVisible({
+        visible: !voice,
+      });
       await page.waitForTimeout(1000);
       const places = await page.evaluate(() => (window as { places?: string[] }).places);
       // Every group within a pixel, for a height that is not whole.

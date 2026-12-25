@@ -99,14 +99,17 @@ describe("Practice, what stays", () => {
   it("Write what you hear says before the click that there is no Dutch voice", async () => {
     open();
     const row = await screen.findByRole("button", { name: /^Write what you hear/ });
+    // Its place is there from the start, not seen, so that nothing under it moves.
+    expect(screen.getByText(/no Dutch voice/)).not.toBeVisible();
     // The voices of the browser are waited for a second.
     await waitFor(
       () =>
-        expect(row).toHaveTextContent(
-          "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app.",
+        expect(row).toHaveAccessibleName(
+          "Write what you hear This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app.",
         ),
       { timeout: 3000 },
     );
+    expect(screen.getByText(/no Dutch voice/)).toBeVisible();
     expect(screen.getAllByText(/no Dutch voice/)).toHaveLength(1);
   });
 
