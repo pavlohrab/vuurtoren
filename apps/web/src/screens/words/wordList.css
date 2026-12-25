@@ -231,27 +231,35 @@
     text-align: center;
   }
 }
-@container words (min-width: 62rem) {
+/* From here every row is one line. With the card over the list this always fits. */
+@container words (min-width: 52rem) {
   .wl-text {
     display: flex;
     align-items: baseline;
     gap: 10px;
   }
   .wl-text:has(+ .wl-sent) {
-    flex-basis: calc(300rem / 14.5);
+    flex-basis: calc(240rem / 14.5);
   }
   .wl-text b {
     flex: 0 1 auto;
-    min-width: calc(144rem / 14.5);
-  }
-  .wl-row[data-meaning] .wl-text b {
-    min-width: calc(128rem / 14.5);
   }
   .wl-text span {
     flex: 1 1 40px;
     min-width: 40px;
     color: var(--ink);
     font-size: 15px;
+  }
+}
+@container words (min-width: 62rem) {
+  .wl-text:has(+ .wl-sent) {
+    flex-basis: calc(300rem / 14.5);
+  }
+  .wl-text b {
+    min-width: calc(144rem / 14.5);
+  }
+  .wl-row[data-meaning] .wl-text b {
+    min-width: calc(128rem / 14.5);
   }
 }
 @media (hover: hover) {

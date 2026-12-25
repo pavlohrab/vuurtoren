@@ -1,5 +1,6 @@
-/* Words on a computer: the list, and the card beside it (WordsColumns.tsx). The card's width grows
-   with the text, whose usual size is 14.5 px. */
+/* Words on a computer: the list, and the card over its right side (WordsColumns.tsx). The list has
+   the whole width, also under the card, so none of its rows moves. The card's width grows with the
+   text, whose usual size is 14.5 px. */
 .wp-grid[data-cols] > .wp-mid {
   min-width: 0;
 }
@@ -8,16 +9,38 @@
   margin-top: 0;
 }
 .wp-grid[data-cols="2"] {
+  --wp-card: clamp(calc(400rem / 14.5), 37vw, max(640px, calc(400rem / 14.5)));
+  /* What the card hides of the list: it stands at the edge of the page, --wp-out past the list. */
+  --wp-hides: calc(var(--wp-card) - var(--wp-out, 0px));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(372rem / 14.5);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 0 32px;
+  > * {
+    grid-area: 1 / 1;
+  }
   .wp-mid {
     padding-bottom: 48px;
   }
 }
 .shell[data-frame="computer"] .wp:has(.wp-card) {
   padding-bottom: 0;
+  /* The card comes in from past the edge of the page. */
+  overflow-x: clip;
+}
+
+/* The word and its meaning stay in sight. The card would cut the sentence off in its middle, so the
+   row has none then. A word without a sentence has the room up to the card. */
+.wp-grid:has(> .wp-card:not(:empty)) {
+  .wl-sent {
+    visibility: hidden;
+  }
+  .wl-text:not(:has(+ .wl-sent)) {
+    flex: 0 1 calc(100cqw - var(--wp-hides) - 52px);
+    margin-right: auto;
+  }
+  .k-selectbar {
+    margin-right: var(--wp-hides);
+  }
 }
 
 /* The card stays in sight. At rest it starts under the head, and as the page is scrolled past the
@@ -25,12 +48,33 @@
 .wp-card {
   position: sticky;
   top: 0;
+  z-index: 5;
   display: flex;
   flex-direction: column;
+  justify-self: end;
   box-sizing: border-box;
+  width: var(--wp-card);
   height: calc(var(--wp-h, 100dvh) - var(--wp-y, 122px));
-  padding-left: 24px;
-  border-left: 1px solid var(--hairline);
+  margin-right: calc(-1 * var(--wp-out, 0px));
+  padding: 14px 28px 0;
+  border-left: 2px solid var(--tower);
+  background: var(--sheet);
+  animation: wp-in 220ms var(--ease-out);
+}
+.wp-card:empty {
+  display: none;
+}
+.wp-card .k-wc--region {
+  --wc-paper: var(--sheet);
+}
+.wp-card .k-card-foot {
+  background: var(--sheet);
+}
+@keyframes wp-in {
+  from {
+    opacity: 0;
+    translate: 32px 0;
+  }
 }
 @keyframes wp-grow {
   from {
@@ -42,9 +86,13 @@
 }
 @supports (animation-timeline: scroll()) {
   .wp-card {
-    animation: wp-grow linear both;
-    animation-timeline: scroll(nearest block);
-    animation-range: 0 var(--wp-y, 122px);
+    animation:
+      wp-in 220ms var(--ease-out),
+      wp-grow linear both;
+    animation-timeline: auto, scroll(nearest block);
+    animation-range:
+      normal,
+      0 var(--wp-y, 122px);
   }
 }
 .wp-nav {
@@ -96,4 +144,11 @@
   padding: 0 16px 8px;
   color: var(--ink-muted);
   font-size: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes wp-in {
+    from {
+      opacity: 0;
+    }
+  }
 }

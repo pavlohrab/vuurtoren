@@ -1,15 +1,15 @@
 /**
- * The columns of Words. A phone has one, with everything under each other. A computer takes them
- * from the room that the page has: the list alone, or the card beside it.
+ * The columns of Words. A phone has one, with everything under each other. On a computer the room
+ * that the page has decides whether the card lies over the right side of the list or is a sheet.
  */
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useIsComputer } from "../../shell/isComputer.js";
 import "./wordsColumns.css";
 
-/** 0 is a phone. */
+/** 0 is a phone. With 2 the card has a place over the list. */
 type Columns = 0 | 1 | 2;
 
-/** With larger text the card needs more room, so this is in px at the usual size. */
+/** Beside the card the word needs its room too. Larger text needs more, so this is in px at the usual size. */
 const TWO = 760;
 const USUAL_TEXT = 14.5;
 
@@ -32,7 +32,13 @@ export function WordsColumns({ children }: { children: (cols: Columns) => ReactN
         : 0;
       el.style.setProperty("--wp-y", `${Math.round(top)}px`);
       if (page) el.style.setProperty("--wp-h", `${page.clientHeight}px`);
-      // The word's sheet, where there is no column for the card, stands over the page alone.
+      // How far the page goes on past the list: the card stands at its edge.
+      if (page) {
+        const edge = page.getBoundingClientRect().left + page.clientWidth;
+        const out = Math.max(0, edge - el.getBoundingClientRect().right);
+        el.style.setProperty("--wp-out", `${out}px`);
+      }
+      // The word's sheet, where the card has no place over the list, stands over the page alone.
       if (page) root.style.setProperty("--sheet-left", `${page.getBoundingClientRect().left}px`);
     };
     look();

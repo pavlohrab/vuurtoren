@@ -1,10 +1,11 @@
 /**
- * The card beside the list on a computer. It always has a word: the one in the address, else the
- * first. After Add or I know it the next one opens. J and K go through the list, A and I are the
- * card's two buttons, / goes to the search. The list is one stop for Tab, its chosen row, so the
- * card comes next, and Escape in the card goes back to the row.
+ * The card over the right side of the list on a computer. It is open while the address has a word.
+ * One row is the chosen one, also without a card: J and K go through the list, and an open card
+ * follows. A and I are the card's two buttons, and after them the next word opens. / goes to the
+ * search. The list is one stop for Tab, its chosen row, so the card comes next. Escape closes the
+ * card, with the focus back on its row.
  */
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -12,6 +13,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
@@ -27,9 +29,12 @@ const num = new Intl.NumberFormat("en");
 /** A key that is held goes through many words a second, and the address takes the last one. */
 const PAUSE_MS = 250;
 /** Keys that work in the list and in the card, for a screen reader. */
-export const LIST_KEYS = "J K ArrowDown ArrowUp A I";
-const CARD_KEYS = "J K A I";
+export const LIST_KEYS = "J K ArrowDown ArrowUp";
+export const LIST_KEYS_CARD = `${LIST_KEYS} A I Escape`;
+const CARD_KEYS = "J K A I Escape";
 
+const rowEl = (list: HTMLElement | null, key: string | undefined) =>
+  [...(list?.querySelectorAll<HTMLElement>(".wl-row") ?? [])].find((r) => r.dataset["key"] === key);
 const lemmaOf = (key: string) => splitMeaningKey(key).lemma;
 export const isField = (el: Element) =>
   !!el.closest(
@@ -64,9 +69,10 @@ export function useCardBeside({
   leaves,
   word,
   setSearch,
+  onClosed,
   onActed,
 }: {
-  /** The page has a column for the card. */
+  /** The page has the room for the card over its list. */
   on: boolean;
   slot: HTMLElement | null;
   /** The part of the page with the rows. */
@@ -82,17 +88,36 @@ export function useCardBeside({
   /** The word in the address. */
   word: string | undefined;
   setSearch: WordsPageProps["setSearch"];
+  /** The address loses its word. */
+  onClosed: () => void;
   onActed: (key: string) => void;
-}): { chosen: string | undefined; pick: (key: string) => void; card: ReactNode } {
+}): {
+  chosen: string | undefined;
+  /** The one row where Tab stops. */
+  stop: string | undefined;
+  isOpen: boolean;
+  open: (key: string) => void;
+  card: ReactNode;
+} {
   const [picked, setPicked] = useState(word);
   const [written, setWritten] = useState(word);
+  const [wanted, setWanted] = useState(word !== undefined);
+  /** A word that the address asked for, until the list has it. Not every word is in this list. */
+  const [given, setGiven] = useState(word);
   const [seen, setSeen] = useState({ word, asked });
   if (seen.word !== word || seen.asked !== asked) {
     setSeen({ word, asked });
+    const other = seen.asked !== asked;
     // Something else changed the address, or another list was asked for with no word.
-    if (word !== written || word === undefined) {
-      setPicked(word);
+    if (word !== written) {
       setWritten(word);
+      setWanted(word !== undefined);
+      setGiven(word);
+      if (word !== undefined) setPicked(word);
+    } else if (other) setGiven(undefined);
+    if (other && word === undefined) {
+      setPicked(undefined);
+      setWanted(false);
     }
   }
   const { history } = useRouter();
@@ -103,17 +128,23 @@ export function useCardBeside({
     setSearch({ word: picked });
   });
   useEffect(() => {
-    if (!on || picked === written) return;
+    if (!on || !wanted || picked === written) return;
     const t = setTimeout(() => write(), PAUSE_MS);
     return () => clearTimeout(t);
-  }, [on, picked, written]);
+  }, [on, wanted, picked, written]);
 
   // The chosen row. When it leaves the list, the row that took its place is the chosen one.
   const [last, setLast] = useState<{ key: string; at: number; asked: string } | null>(null);
   const find = (key: string | undefined) => rows.findIndex((r) => r.key === key);
   let at = -1;
+  const isGiven = wanted && given !== undefined && given === picked;
   if (on && rows.length) {
     at = find(picked);
+    if (at >= 0 && isGiven) setGiven(undefined);
+  }
+  // While the state of another list is being set, `last` has nothing to follow yet.
+  const same = seen.word === word && seen.asked === asked;
+  if (on && rows.length && !(isGiven && at < 0)) {
     if (at < 0 && last?.asked === asked) {
       at = find(last.key);
       if (at < 0) at = Math.min(last.at, rows.length - 1);
@@ -122,9 +153,13 @@ export function useCardBeside({
   }
   const row = rows[at];
   const after = row && rows[at + 1];
-  if (row && !stale && (last?.key !== row.key || last.at !== at || last.asked !== asked))
+  if (row && same && !stale && (last?.key !== row.key || last.at !== at || last.asked !== asked))
     setLast({ key: row.key, at, asked });
   const chosen = row?.key;
+  const stop = chosen ?? rows[0]?.key;
+  /** The word on the card. */
+  const shown = on && wanted ? (chosen ?? (isGiven ? given : undefined)) : undefined;
+  const isOpen = shown !== undefined;
 
   const [way, setWay] = useState<Way | null>(null);
   /** What of the list has the focus, when it is on this word's row. */
@@ -134,10 +169,30 @@ export function useCardBeside({
     if (!el || !list.current?.contains(el) || (key && el.dataset["key"] !== key)) return null;
     return has instanceof HTMLInputElement ? "input" : "button";
   };
-  const pick = useCallback((key: string) => setPicked(key), []);
+  const pick = setPicked;
+  const open = useCallback((key: string) => {
+    setPicked(key);
+    setWanted(true);
+  }, []);
+  const close = () => {
+    setWanted(false);
+    setWritten(undefined);
+    onClosed();
+  };
+  // The card took the focus with it: its row has it now, and the list keeps its place.
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    const closed = wasOpen.current && !isOpen;
+    wasOpen.current = isOpen;
+    const has = document.activeElement;
+    if (!closed || !on || wanted || (has && has !== document.body)) return;
+    rowEl(list.current, stop)
+      ?.querySelector<HTMLElement>(".wl-open")
+      ?.focus({ preventScroll: true });
+  }, [isOpen, on, wanted, stop, list]);
   const move = (by: 1 | -1) => {
     const to = rows[at + by];
-    if (at < 0 || !to) return;
+    if (!to) return;
     pick(to.key);
     setWay({ key: to.key, focus: focusOn() });
   };
@@ -150,9 +205,7 @@ export function useCardBeside({
       slot
         ?.querySelector<HTMLElement>(".wp-pane [role='tabpanel']:not([inert]) h2")
         ?.focus({ preventScroll: true });
-    const el = [...(list.current?.querySelectorAll<HTMLElement>(".wl-row") ?? [])].find(
-      (r) => r.dataset["key"] === way.key,
-    );
+    const el = rowEl(list.current, way.key);
     const page = document.getElementById("content");
     if (!el || !page) return;
     if (way.focus && way.focus !== "card")
@@ -232,11 +285,13 @@ export function useCardBeside({
       return field.focus();
     }
     const inList = !!target.closest(".wl-rows") && !!list.current?.contains(target);
-    if (!inList && !slot?.contains(target)) return;
+    // A press on the card's text leaves the focus nowhere.
+    const inCard = isOpen && (!!slot?.contains(target) || target === document.body);
+    if (!inList && !inCard) return;
     if (e.key === "Escape") {
-      if (inList || !chosen) return;
+      if (!isOpen) return;
       e.preventDefault();
-      return setWay({ key: chosen, focus: "button" });
+      return close();
     }
     const key = e.key.toLowerCase();
     // In the card the arrows scroll what they stand on.
@@ -277,25 +332,35 @@ export function useCardBeside({
     </Button>
   );
   const card =
-    on && slot && row
+    slot && shown !== undefined
       ? createPortal(
           <>
             <div className="wp-nav">
               <span className="wp-meta">
-                {name}, {num.format(at + 1)} of {num.format(rows.length)}
+                {row ? `${name}, ${num.format(at + 1)} of ${num.format(rows.length)}` : null}
               </span>
               <span className="wp-chev">
                 {chevron("Previous word", "K", -1, <ChevronUp size={16} aria-hidden />)}
                 {chevron("Next word", "J", 1, <ChevronDown size={16} aria-hidden />)}
+                <Button
+                  variant="ghost"
+                  icon
+                  aria-label="Close the card"
+                  aria-keyshortcuts="Escape"
+                  title="Close the card (Esc)"
+                  onClick={close}
+                >
+                  <X size={16} aria-hidden />
+                </Button>
               </span>
             </div>
             <div className="wp-pane" aria-keyshortcuts={CARD_KEYS}>
               <CardMovesOn value={movesOn}>
-                <WordCardPane word={row.key} source="reading" as="region" onDone={onDone} />
+                <WordCardPane word={shown} source="reading" as="region" onDone={onDone} />
               </CardMovesOn>
             </div>
             <p className="wp-then">
-              {after && toDecide(row) ? (
+              {row && after && toDecide(row) ? (
                 <>
                   Then <span lang="nl">{after.lemma}</span> opens.
                 </>
@@ -305,5 +370,5 @@ export function useCardBeside({
           slot,
         )
       : null;
-  return { chosen, pick, card };
+  return { chosen, stop, isOpen, open, card };
 }

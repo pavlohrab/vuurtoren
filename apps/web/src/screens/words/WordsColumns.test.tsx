@@ -70,12 +70,19 @@ const chosen = () => document.querySelector<HTMLElement>(".wl-row[data-on]")?.da
 const card = () => document.querySelector<HTMLElement>(".wp-card")!;
 const button = (what: string) =>
   card().querySelector<HTMLButtonElement>(`button[data-act="${what}"]:not(:disabled)`);
+const isOpen = () => within(card()).queryByRole("region") !== null;
+/** A press on a row opens its card. */
+const openCard = async (l: HTMLElement, i = 0) => {
+  fireEvent.click(opener(l, i));
+  await within(card()).findByRole("region");
+};
 const has = (what: string) => waitFor(() => expect(button(what)).not.toBeNull());
 
 describe("the columns", () => {
-  it("the card stands beside the list where the page has the room", async () => {
+  it("the card lies over the list where the page has the room, else it is a sheet", async () => {
     setup();
     const words = await list();
+    await openCard(words);
     const grid = document.querySelector(".wp-grid")!;
     expect(grid).toHaveAttribute("data-cols", "2");
     expect(await screen.findByRole("button", { name: "Next word" })).toBeVisible();
@@ -189,15 +196,65 @@ describe("the columns", () => {
   });
 });
 
-describe("the card beside the list", () => {
-  it("has the first word, its place and the two ways on", async () => {
-    const { user, history } = setup();
+describe("the card over the right side", () => {
+  it("is not there until a row is pressed, and the first row is the chosen one", async () => {
+    const { history } = setup();
     const l = await list();
     expect(chosen()).toBe(keyOf(l, 0));
+    expect(card()).toBeEmptyDOMElement();
+    await openCard(l, 2);
+    expect(chosen()).toBe(keyOf(l, 2));
+    await waitFor(() =>
+      expect(decodeURIComponent(String(history.location.search))).toContain(`word=${keyOf(l, 2)}`),
+    );
+  });
+
+  it("the cross closes it, the focus goes to its row, and the address has no word", async () => {
+    const { user, history } = setup();
+    const l = await list();
+    await openCard(l, 1);
+    await user.click(screen.getByRole("button", { name: "Next word" }));
+    await waitFor(() => expect(history.location.search).toContain("word="));
+    await user.click(screen.getByRole("button", { name: "Close the card" }));
+    expect(isOpen()).toBe(false);
+    expect(opener(l, 2)).toHaveFocus();
+    expect(chosen()).toBe(keyOf(l, 2));
+    await waitFor(() => expect(history.location.search).not.toContain("word="));
+    // It does not come back when the pause of the address is over.
+    await act(() => new Promise<void>((done) => setTimeout(done, 300)));
+    expect(isOpen()).toBe(false);
+    expect(history.location.search).not.toContain("word=");
+  });
+
+  it("a word of the address that is not in the list has its card, and J goes to the list", async () => {
+    const { user } = setup(`${PAGE}&state=known&word=vertrekken`);
+    const l = await list("Known");
+    expect(await within(card()).findByRole("heading", { name: /vertrekken/ })).toBeVisible();
+    expect(chosen()).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Next word" }));
+    expect(chosen()).toBe(keyOf(l, 0));
+    await user.keyboard("{Escape}");
+    expect(opener(l, 0)).toHaveFocus();
+  });
+
+  it("stays open over a border of the width and back", async () => {
+    const { history } = setup();
+    const l = await list();
+    await openCard(l, 1);
+    await waitFor(() => expect(history.location.search).toContain("word="));
+    resize(700);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    resize(1128);
     expect(await within(card()).findByRole("region")).toBeVisible();
+    expect(chosen()).toBe(keyOf(l, 1));
+  });
+
+  it("has the word, its place and the two ways on", async () => {
+    const { user, history } = setup();
+    const l = await list();
+    await openCard(l);
     const n = rowOf(l, 0).getAttribute("aria-setsize");
     expect(card()).toHaveTextContent(`All words, 1 of ${n}`);
-    expect(history.location.search).not.toContain("word=");
     await user.click(screen.getByRole("button", { name: "Next word" }));
     expect(chosen()).toBe(keyOf(l, 1));
     expect(card()).toHaveTextContent(`All words, 2 of ${n}`);
@@ -215,11 +272,13 @@ describe("the card beside the list", () => {
     setup(`${PAGE}&word=${key}`);
     await list();
     expect(chosen()).toBe(key);
+    expect(await within(card()).findByRole("region")).toBeVisible();
   });
 
   it("the chosen word stays when its row is not drawn", async () => {
     setup();
     const l = await list();
+    await openCard(l);
     const key = keyOf(l, 0);
     const content = document.getElementById("content")!;
     content.scrollTop = 40_000;
@@ -238,6 +297,7 @@ describe("the card beside the list", () => {
       },
     });
     const l = await list();
+    fireEvent.click(opener(l, 0));
     const again = await within(card()).findByRole(
       "button",
       { name: "Try again" },
@@ -251,6 +311,21 @@ describe("the card beside the list", () => {
 });
 
 describe("the keys", () => {
+  it("J and K move the chosen row without a card too, and Enter opens it", async () => {
+    const { user } = setup();
+    const l = await list();
+    act(() => opener(l, 0).focus());
+    await user.keyboard("jj");
+    expect(opener(l, 2)).toHaveFocus();
+    expect(isOpen()).toBe(false);
+    await user.keyboard("{Enter}");
+    expect(await within(card()).findByRole("region")).toBeVisible();
+    expect(opener(l, 2)).toHaveFocus();
+    await user.keyboard("j");
+    expect(chosen()).toBe(keyOf(l, 3));
+    expect(isOpen()).toBe(true);
+  });
+
   it("J and K move, and the list follows", async () => {
     const { user } = setup();
     const l = await list();
@@ -268,6 +343,7 @@ describe("the keys", () => {
   it("J and K work in the card too, and the focus stays in it", async () => {
     const { user } = setup(`${PAGE}&state=learning`);
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     const tab = within(card()).getByRole("tab", { name: "Word" });
     act(() => tab.focus());
@@ -277,9 +353,10 @@ describe("the keys", () => {
     expect(card().contains(document.activeElement)).toBe(true);
   });
 
-  it("Tab goes from the chosen row to the card, and Escape back to the row", async () => {
+  it("Tab goes from the chosen row to the card, and Escape closes it and goes back", async () => {
     const { user } = setup();
     const l = await list();
+    await openCard(l);
     await screen.findByRole("button", { name: "Next word" });
     act(() => opener(l, 0).focus());
     await user.keyboard("j");
@@ -287,6 +364,7 @@ describe("the keys", () => {
     expect(card().contains(document.activeElement)).toBe(true);
     await user.keyboard("j{Escape}");
     expect(opener(l, 2)).toHaveFocus();
+    expect(isOpen()).toBe(false);
     await user.tab({ shift: true });
     expect(within(rowOf(l, 2)).getByRole("checkbox")).toHaveFocus();
     await user.tab({ shift: true });
@@ -298,6 +376,7 @@ describe("the keys", () => {
     const known = vi.spyOn(services, "markKnown");
     const add = vi.spyOn(services, "addToAnki");
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     const first = keyOf(l, 0);
     await user.type(screen.getByRole("searchbox"), "jai{Backspace}{Backspace}{Backspace}");
@@ -328,6 +407,7 @@ describe("the keys", () => {
     const { user, services } = setup(`${PAGE}&state=learning`);
     const add = vi.spyOn(services, "addToAnki");
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     expect(button("add")).toBeNull();
     act(() => opener(l, 0).focus());
@@ -345,6 +425,7 @@ describe("after an answer", () => {
     const undo = vi.spyOn(services, "undoKnown" as never);
     const l = await list("Met while reading");
     const [first, second] = [keyOf(l, 0), keyOf(l, 1)];
+    await openCard(l);
     await has("know");
     const word = keyOf(l, 1).split("~")[0]!;
     expect(card()).toHaveTextContent(`Then ${word} opens.`);
@@ -362,6 +443,7 @@ describe("after an answer", () => {
     const { user, history } = setup(DECIDE);
     const l = await list("Met while reading");
     const second = keyOf(l, 1);
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("i");
@@ -383,6 +465,7 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const [first, second] = [keyOf(l, 0), keyOf(l, 1)];
+    await openCard(l);
     await has("add");
     act(() => opener(l, 0).focus());
     await user.keyboard("aai");
@@ -397,6 +480,7 @@ describe("after an answer", () => {
     const { user } = setup(DECIDE);
     const l = await list("Met while reading");
     const third = keyOf(l, 2);
+    await openCard(l);
     await has("add");
     await user.click(button("add")!);
     await waitFor(() => expect(card().querySelector("h2")).toHaveFocus());
@@ -410,6 +494,7 @@ describe("after an answer", () => {
     for (const at of [0, 1]) await user.click(within(rowOf(l, at)).getByRole("checkbox"));
     const bar = document.querySelector(".k-selectbar")!;
     expect(bar).toHaveTextContent("2 words to add");
+    await openCard(l);
     await has("add");
     await user.click(button("add")!);
     await waitFor(() => expect(bar).toHaveTextContent("1 word to add"));
@@ -425,6 +510,7 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const third = keyOf(l, 2);
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("ijj");
@@ -442,6 +528,7 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const first = keyOf(l, 0);
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("i");
@@ -452,6 +539,19 @@ describe("after an answer", () => {
 });
 
 describe("choosing several", () => {
+  it("Escape closes the card first, and then the choice", async () => {
+    const { user } = setup();
+    const l = await list();
+    await user.click(within(rowOf(l, 1)).getByRole("checkbox"));
+    await openCard(l);
+    act(() => opener(l, 0).focus());
+    await user.keyboard("{Escape}");
+    expect(isOpen()).toBe(false);
+    expect(screen.getByRole("region", { name: "Selection" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  });
+
   it("I know them stands beside Add, with one Undo for all", async () => {
     const { user, services } = setup(`${PAGE}&state=decide`);
     vi.spyOn(services, "markKnown").mockResolvedValue({ undo: { cards: [] } });
@@ -506,6 +606,7 @@ describe("choosing several", () => {
   it("after the last word of a view the focus is on the empty list's button", async () => {
     const { user } = setup(`${PAGE}&state=learning&q=duren`);
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("i");
@@ -527,6 +628,7 @@ describe("choosing several", () => {
     const { services } = setup(`${PAGE}&state=learning`);
     const mark = vi.spyOn(services, "markKnown");
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     fireEvent.keyDown(opener(l, 0), { key: "i", repeat: true });
