@@ -251,6 +251,138 @@ describe("nothing is lost", () => {
   });
 });
 
+const ai = () => createMockAI(() => Promise.resolve(), { configured: true });
+const store = (typed: { title?: string; content?: string; url?: string }) =>
+  sessionStorage.setItem(
+    "vuurtoren-add-text",
+    JSON.stringify({ title: "", content: "", url: "", ...typed }),
+  );
+const press = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
+  user.click(await screen.findByRole("button", { name }));
+
+describe("the ways to a file and to a story, with a text in the field", () => {
+  it.each([
+    ["a text", "Mijn tekst."],
+    ["a link", "https://nos.nl/a"],
+  ])("%s is there again after the story", async (_what, typed) => {
+    const { user } = setup("/import", ai());
+    await user.type(await field(), typed);
+    await press(user, "Write a text with AI");
+    await press(user, "Paste a text or a link");
+    expect(await field()).toHaveValue(typed);
+    expect(await field()).toHaveFocus();
+  });
+
+  it("the link that was shown is there again, and not the text behind it", async () => {
+    store({ content: "Mijn tekst.", url: "https://nos.nl/a" });
+    const { user } = setup("/import?tab=web", ai());
+    expect(await field()).toHaveValue("https://nos.nl/a");
+    await press(user, "Write a text with AI");
+    await press(user, "Paste a text or a link");
+    expect(await field()).toHaveValue("https://nos.nl/a");
+    await user.upload(screen.getByLabelText("Choose a file"), pdf);
+    await screen.findByRole("heading", { name: "les.pdf" });
+    await press(user, "Clear");
+    expect(await field()).toHaveValue("https://nos.nl/a");
+  });
+
+  it("Choose a file keeps the text behind the file", async () => {
+    const { user } = setup();
+    await user.type(await field(), "Mijn tekst.");
+    expect(screen.getByRole("button", { name: "Choose a file" })).toBeVisible();
+    await user.upload(screen.getByLabelText("Choose a file"), pdf);
+    await screen.findByRole("heading", { name: "les.pdf" });
+    await press(user, "Clear");
+    expect(await field()).toHaveValue("Mijn tekst.");
+  });
+
+  it("Undo of Clear waits through the story and a chosen file, until something is typed", async () => {
+    const { user } = setup("/import", ai());
+    await user.type(await field(), "Mijn tekst.");
+    await press(user, "Clear");
+    await press(user, "Write a text with AI");
+    await press(user, "Paste a text or a link");
+    await user.upload(screen.getByLabelText("Choose a file"), pdf);
+    await screen.findByRole("heading", { name: "les.pdf" });
+    await press(user, "Undo");
+    expect(await field()).toHaveValue("Mijn tekst.");
+    await waitFor(async () => expect(await field()).toHaveFocus());
+    await press(user, "Clear");
+    // The file waited behind the text.
+    expect(await screen.findByRole("heading", { name: "les.pdf" })).toHaveFocus();
+    await press(user, "Clear");
+    await user.type(await field(), "Iets nieuws.");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("Undo of a second Clear leaves the Undo of the first", async () => {
+    store({ content: "Mijn tekst.", url: "https://nos.nl/a" });
+    const { user } = setup();
+    expect(await field()).toHaveValue("Mijn tekst.");
+    await press(user, "Clear");
+    expect(await field()).toHaveValue("https://nos.nl/a");
+    await press(user, "Clear");
+    expect(await field()).toHaveValue("");
+    await press(user, "Undo");
+    expect(await field()).toHaveValue("https://nos.nl/a");
+    await press(user, "Undo");
+    expect(await field()).toHaveValue("Mijn tekst.");
+  });
+
+  it("a file that can't be opened leaves the Undo of Clear", async () => {
+    const { user } = setup();
+    await user.type(await field(), "Mijn tekst.");
+    await press(user, "Clear");
+    drop([docx]);
+    expect(await screen.findByText(/^Vuurtoren .* open this file/)).toBeVisible();
+    await press(user, "Undo");
+    expect(await field()).toHaveValue("Mijn tekst.");
+  });
+});
+
+describe("what waits behind something else", () => {
+  it("a text shows once the link before it is cleared", async () => {
+    store({ content: "Mijn tekst." });
+    const { user } = setup("/import?tab=web&url=https%3A%2F%2Fnos.nl%2Fc");
+    await waitFor(async () => expect(await field()).toHaveValue("https://nos.nl/c"));
+    await press(user, "Clear");
+    expect(await field()).toHaveValue("Mijn tekst.");
+    expect(await field()).toHaveFocus();
+  });
+
+  it("a PDF shows again after another tab of a narrow window", async () => {
+    const { user } = setup();
+    // The field was used and is empty again.
+    await user.type(await field(), "a{Backspace}");
+    drop([pdf]);
+    await screen.findByRole("heading", { name: "les.pdf" });
+    await resize(true);
+    await user.click(await screen.findByRole("tab", { name: "Paste" }));
+    await screen.findByLabelText("Dutch text");
+    await resize(false);
+    expect(await screen.findByRole("heading", { name: "les.pdf" })).toBeVisible();
+  });
+
+  it("a photo in the place of a PDF has the focus, with a text behind both", async () => {
+    const { user } = setup();
+    await user.type(await field(), "Mijn tekst.");
+    drop([pdf]);
+    expect(await screen.findByRole("heading", { name: "les.pdf" })).toHaveFocus();
+    drop([photo]);
+    expect(await screen.findByRole("heading", { name: "page.jpg" })).toHaveFocus();
+    await press(user, "Clear");
+    expect(await field()).toHaveValue("Mijn tekst.");
+  });
+});
+
+it("a file that can't be opened says so on the story too", async () => {
+  setup("/import?tab=story", ai());
+  await screen.findByLabelText("Topic (optional)");
+  drop([docx]);
+  expect(await screen.findByText(/^Vuurtoren .* open this file/)).toBeVisible();
+  expect(screen.getByLabelText("Topic (optional)")).toBeVisible();
+});
+
 describe("the old addresses", () => {
   it.each(["paste", "web", "pdf", "photo"])("?tab=%s opens the sheet", async (tab) => {
     setup(`/import?tab=${tab}`);
@@ -259,13 +391,8 @@ describe("the old addresses", () => {
   });
 
   it("?tab=story opens the story with its topic, and the text waits behind it", async () => {
-    sessionStorage.setItem(
-      "vuurtoren-add-text",
-      JSON.stringify({ title: "", content: "Mijn tekst.", url: "" }),
-    );
-    const { user } = setup("/import?tab=story&topic=markt", {
-      ai: createMockAI(() => Promise.resolve(), { configured: true }),
-    } as never);
+    store({ content: "Mijn tekst." });
+    const { user } = setup("/import?tab=story&topic=markt", ai());
     expect(await screen.findByLabelText("Topic (optional)")).toHaveValue("markt");
     await user.click(screen.getByRole("button", { name: "Paste a text or a link" }));
     expect(await field()).toHaveValue("Mijn tekst.");

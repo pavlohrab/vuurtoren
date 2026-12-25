@@ -41,23 +41,26 @@ export type SheetPart =
 
 /**
  * What the sheet shows of what was typed and chosen, which a narrow window has in five tabs.
- * `asked` is the tab in the address, `edited` the one that the field was last typed in.
+ * `asked` is the tab in the address, `edited` the one that the field was last typed in, `behind`
+ * what the field held when a file took its place.
  */
 export function partOf(
   d: Pick<Draft, "content" | "url" | "pdfFile" | "imageFile">,
   asked: "paste" | "url" | "pdf" | "image" | "story",
   edited: FieldSlot | null,
+  behind: FieldSlot = "content",
 ): SheetPart {
   if (asked === "story") return { part: "story" };
   const nothing = !d.content && !d.url && !edited;
   const pdf = { part: "file", slot: "pdfFile" } as const;
   const image = { part: "file", slot: "imageFile" } as const;
+  const file = asked === "pdf" || asked === "image";
   if (d.pdfFile && asked === "pdf") return pdf;
-  if (d.imageFile && asked === "image") return image;
-  if (d.imageFile && nothing) return image;
+  if (d.imageFile && (file || nothing)) return image;
+  if (d.pdfFile && file) return pdf;
   if (d.pdfFile && nothing) return pdf;
   if (edited) return { part: "field", slot: edited };
-  const first = asked === "url" ? "url" : "content";
+  const first = asked === "url" || (file && behind === "url") ? "url" : "content";
   const other = first === "url" ? "content" : "url";
   return { part: "field", slot: !d[first] && d[other] ? other : first };
 }

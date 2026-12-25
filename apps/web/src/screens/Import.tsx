@@ -260,11 +260,17 @@ export function ImportScreen() {
   // address says which part, so both layouts have the same text open.
   const desk = useContext(ComputerFrameContext);
   const [edited, setEdited] = useState<{ tab: Tab; slot: FieldSlot } | null>(null);
+  /** What the field held when a file or the story took its place: it comes back to that. */
+  const [behind, setBehind] = useState<FieldSlot>("content");
   const part = partOf(
     draft,
     asked === "story" ? tab : asked,
     edited?.tab === tab ? edited.slot : null,
+    behind,
   );
+  const leaveField = () => {
+    if (part.part === "field") setBehind(part.slot);
+  };
   const kind: Kind = !desk
     ? tab === "story"
       ? "paste"
@@ -950,13 +956,25 @@ export function ImportScreen() {
             onText={typeIn}
             onTitle={(t) => set("title", t)}
             onFile={(f, is) => {
+              leaveField();
               // It takes the place of the file on the sheet, and of nothing that is not shown.
               if (part.part === "file") set(part.slot, null);
               set(is === "pdf" ? "pdfFile" : "imageFile", f);
               setTab(is);
             }}
-            onKeepFile={(slot, f) => set(slot, f)}
-            onStory={aiReady ? (open) => setTab(open ? "story" : "paste") : null}
+            onClear={(slot) => {
+              set(slot, slot === "content" || slot === "url" ? "" : null);
+              // What waits behind it shows, if anything.
+              setEdited(null);
+            }}
+            onStory={
+              aiReady
+                ? (open) => {
+                    leaveField();
+                    setTab(open ? "story" : behind === "url" ? "url" : "paste");
+                  }
+                : null
+            }
             story={storyForm}
             readsPhotos={readsPhotos}
             scans={
@@ -1004,7 +1022,10 @@ export function ImportScreen() {
             ruled
             aria-label="Add text from"
             value={tab}
-            onValueChange={(v) => setTab(v as Tab)}
+            onValueChange={(v) => {
+              setEdited(null);
+              setTab(v as Tab);
+            }}
             items={[
               { value: "paste", label: "Paste" },
               { value: "url", label: "Link" },
