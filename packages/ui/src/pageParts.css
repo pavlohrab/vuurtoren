@@ -194,7 +194,9 @@
   width: calc(100% + 24px);
   min-height: 60px;
   margin-inline: -12px;
-  padding-inline: 12px;
+  /* The items stand on one baseline at the row's top: with a name's 26px line this makes 60px,
+     with the text in its middle. */
+  padding: 17px 12px;
 }
 .k-rowlink--cols .k-row-title {
   font: 500 20px/1.3 var(--font-reading);
@@ -208,11 +210,18 @@
   align-items: baseline;
   gap: 4px 24px;
   font-size: 15px;
+  /* Their line stays inside the name's on the shared baseline. */
+  line-height: 1.2;
 }
 .k-row-col {
   flex: 0 0 var(--k-col, 11rem);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* A quiet fact, as a row's last one: `<span className="k-row-quiet">` in a column. */
+.k-row-quiet {
+  color: var(--ink-muted);
+  font-size: 13px;
 }
 /* A bar has no line of text to stand on. */
 .k-row-col:has(> .k-share) {
@@ -225,8 +234,8 @@
     background: var(--accent-soft);
   }
 }
-/* A page of 760px has a list of about 690px. */
-@container k-rows (width < 690px) {
+/* In rem, as the columns are: at large text they would leave the label nothing. */
+@container k-rows (width < 47.5rem) {
   :root [data-look="0.5"] .k-row.k-rowlink.k-rowlink--cols {
     flex-wrap: wrap;
   }

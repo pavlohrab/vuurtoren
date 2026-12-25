@@ -10,6 +10,10 @@
   border-bottom: 2px solid var(--tower);
   background: var(--sheet);
 }
+/* Over look050.css, which takes every notice's margin away. */
+:root [data-look="0.5"] .k-psheet > .k-notice.k-noteline {
+  margin-top: 16px;
+}
 .k-psheet-next {
   margin-top: 20px;
 }
@@ -17,27 +21,17 @@
   display: none;
 }
 
-/* As high as a name, one line of Dutch and the button beside them (NextUp). */
-.k-psheet-wait {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px;
-  align-items: end;
-  gap: 12px 40px;
-}
+/* Quiet bars in NextUp's frame: a name, its Dutch and a large button. */
 .k-psheet-wait-name {
-  grid-column: 1;
   width: min(180px, 60%);
-  height: 24px;
 }
 .k-psheet-wait-line {
-  grid-area: 2 / 1;
   width: min(520px, 90%);
-  height: 38px;
+  margin-top: 12px;
 }
 .k-psheet-wait-go {
-  grid-area: 2 / 2;
-  height: 48px;
-  margin-top: -10px;
+  width: 170px;
+  max-width: 100%;
 }
 
 /* In one column the picture stands under the next thing, at its own height. */

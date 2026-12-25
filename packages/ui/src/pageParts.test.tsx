@@ -207,6 +207,9 @@ describe("RowLink, its other forms", () => {
 });
 
 describe("RowLink with columns", () => {
+  it("puts its columns under the label by a width in rem, so large text stacks them too", () => {
+    expect(css("pageParts.css")).toContain("@container k-rows (width < 47.5rem)");
+  });
   it("without cols has the HTML it had", () => {
     const { container } = render(
       <RowLink label="Talk" line="One scene" end={null} onOpen={vi.fn()} />,

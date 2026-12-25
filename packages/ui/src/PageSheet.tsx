@@ -4,6 +4,8 @@ import { ComputerFrameContext } from "./mode.js";
 import { PageHead, type PageHeadProps } from "./PageHead.js";
 
 export interface PageSheetProps extends PageHeadProps {
+  /** A `<NoticeLine />` about the page, right after the head. On a phone it is drawn there too. */
+  notice?: ReactNode;
   /** The next thing to do, under the title. Drawn on a computer only. */
   next?: ReactNode;
   /**
@@ -11,8 +13,11 @@ export interface PageSheetProps extends PageHeadProps {
    * it higher. Drawn on a computer only.
    */
   aside?: ReactNode;
-  /** `next` is still loading: quiet bars of its size keep the sheet's height. */
-  waiting?: boolean;
+  /**
+   * `next` is still loading. `true` draws quiet bars the size of a name, a line and a button.
+   * A node is the page's own bars, for a `next` of another size.
+   */
+  waiting?: ReactNode;
   /** The page under the sheet's line. */
   children?: ReactNode;
 }
@@ -22,6 +27,7 @@ export interface PageSheetProps extends PageHeadProps {
  * width with the head on it and a line that closes it. On a phone exactly `PageHead`.
  */
 export function PageSheet({
+  notice,
   next,
   aside,
   waiting = false,
@@ -34,28 +40,43 @@ export function PageSheet({
   const [openedOn] = useState(computer);
   const [redrawn, setRedrawn] = useState(false);
   if (computer !== openedOn && !redrawn) setRedrawn(true);
+  const busy = Boolean(waiting);
   const title = <PageHead {...head} focusOnOpen={focusOnOpen && !redrawn} />;
   // The body has the same place in both, so it keeps what was typed in it.
   return (
     <>
       {computer ? (
-        <div className="k-psheet" aria-busy={waiting || undefined}>
+        <div className="k-psheet" aria-busy={busy || undefined}>
           {title}
-          {waiting ? <Waiting /> : next ? <div className="k-psheet-next">{next}</div> : null}
+          {notice}
+          {waiting === true ? (
+            <Waiting lines={aside ? 2 : 1} />
+          ) : busy || next ? (
+            <div className="k-psheet-next">{busy ? waiting : next}</div>
+          ) : null}
           {aside ? <div className="k-psheet-aside">{aside}</div> : null}
         </div>
       ) : (
         title
       )}
+      {computer ? null : notice}
       {children}
     </>
   );
 }
 
-const Waiting = () => (
+/* NextUp's own frame, so the button goes under where the loaded one does. A line of its Dutch is
+   37.5px, and beside a picture a sentence usually takes two. */
+const Waiting = ({ lines }: { lines: 1 | 2 }) => (
   <div className="k-psheet-next k-psheet-wait" aria-hidden>
-    <Skeleton className="k-psheet-wait-name" />
-    <Skeleton className="k-psheet-wait-line" />
-    <Skeleton className="k-psheet-wait-go" />
+    <div className="k-nx">
+      <div className="k-nx-main">
+        <Skeleton className="k-psheet-wait-name" style={{ height: 24 }} />
+        <Skeleton className="k-psheet-wait-line" style={{ height: lines === 2 ? 75 : 38 }} />
+      </div>
+      <div className="k-nx-act">
+        <Skeleton className="k-psheet-wait-go" style={{ height: 48 }} />
+      </div>
+    </div>
   </div>
 );

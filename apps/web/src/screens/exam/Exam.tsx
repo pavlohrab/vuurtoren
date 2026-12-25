@@ -97,9 +97,8 @@ export function Exam() {
       <PageSheet
         title="Exam"
         line="Practice for the A2 civic integration exam (inburgeringsexamen) with questions like the official ones."
+        notice={<ResultsError attempts={attempts} />}
       >
-        <ResultsError attempts={attempts} />
-
         <ul className="k-list exam-parts">
           {A2_EXAM.parts.map((p) => (
             <li key={p.part}>
