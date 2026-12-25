@@ -119,3 +119,16 @@ it("a word whose other meaning went into an easier word is counted in its own le
   expect(at.current.square).toMatchObject({ key: "huis", state: "learning" });
   await expectPictureAsLevels(repo, at.current.field!);
 }, 60_000);
+
+it("the word stays marked in the list's sentence after Learn it, also a part of it", async () => {
+  const { show } = await open("broer");
+  const at = show("opvallen");
+  await waitFor(() => expect(at.current.card.entry).not.toBeNull(), SLOW);
+  const listed = (await loadStarterWords()).find((w) => w.word === "opvallen")!;
+  act(() => at.current.card.actions.onAddToAnki!());
+  await waitFor(() => expect(at.current.card.entry?.anki.noteIds).toHaveLength(1), SLOW);
+  expect(at.current.card.entry).toMatchObject({
+    sentence: listed.sentence,
+    sentenceHighlight: listed.mark,
+  });
+}, 60_000);

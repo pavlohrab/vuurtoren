@@ -12,8 +12,10 @@ import type { FieldWord } from "./levels.js";
  * keeps that English and sentence.
  */
 function withListed(entry: InspectorEntry, w: StarterWord | undefined): InspectorEntry {
-  if (!w || starterKey(w) !== entry.key || entry.anki.noteIds.length || entry.sentence)
-    return entry;
+  if (!w || starterKey(w) !== entry.key) return entry;
+  // A card with the list's sentence has the list's place too, which may be only a part of the word.
+  if (w.mark && entry.sentence === w.sentence) return { ...entry, sentenceHighlight: w.mark };
+  if (entry.anki.noteIds.length || entry.sentence) return entry;
   const out = { ...entry, glosses: [w.gloss, ...entry.glosses.filter((g) => g !== w.gloss)] };
   if (w.article && !w.article.includes("/"))
     Object.assign(out, { article: w.article, pos: "NOUN" });
