@@ -57,10 +57,12 @@ describe("accessibility and redraws", () => {
 const CONFIRM_DIALOGS = [
   ["screens/library/DeleteDialogs.tsx", "Delete this text?"],
   ["screens/library/DeleteDialogs.tsx", "Delete this shelf?"],
-  ["screens/courses/CoursePage.tsx", "Delete this course?"],
+  ["screens/courses/CourseActions.tsx", "Delete this course?"],
   ["screens/import/SavedScans.tsx", "Delete this scan?"],
   ["screens/settings/DataSettings.tsx", "Replace your data with this backup?"],
-  ["screens/exam/WritingSession.tsx", "Leave the mock exam?"],
+  ["screens/exam/McSession.tsx", "Leave the mock exam?"],
+  ["screens/exam/shared.tsx", "Leave the mock exam?"],
+  ["screens/exam/shared.tsx", "Leave the practice?"],
 ] as const;
 
 describe("dialogs that confirm a loss", () => {
@@ -70,7 +72,7 @@ describe("dialogs that confirm a loss", () => {
       .split("<Dialog")
       .slice(1)
       .map((part) => part.slice(0, part.indexOf("</Dialog>")))
-      .find((part) => part.includes(`title="${title}"`))!;
+      .find((part) => /\btitle=/.test(part) && part.includes(`"${title}"`))!;
     expect(dialog).toMatch(/^\s+alert$/m);
     expect(dialog).toContain("data-dialog-cancel");
   });
