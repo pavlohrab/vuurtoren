@@ -1,7 +1,8 @@
 /**
  * Your words as a stack of cards (phones and desktop): one word at a time with its article, its
  * meaning, the sentence it came from and play. Chips on top choose the words (the learner's
- * level, met while reading, learning, new, or a band of 500). The page around it is SortWords.
+ * level, met while reading, learning, new, or a band of 500). The page around it is SortWords. On a
+ * computer the word stands on the page's sheet, with the last answers under it.
  *
  * Swipe right (or →, or the button) is **I know it**: the word's card gets the same known
  * schedule as the word sheet's I know it (`services.markKnown`, an Anki-compatible mature review
@@ -19,10 +20,13 @@ import { ArrowLeft, ArrowRight, Undo2 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type CSSProperties,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -30,21 +34,28 @@ import { clipId, starterBand, wordClipText } from "@app/anki";
 import { metMeaningEntry, splitMeaningKey } from "@app/core";
 import {
   Button,
+  ComputerFrameContext,
   Count,
   type Direction,
   EmptyState,
   isDrag,
+  Lit,
   MOTION,
+  type PageHeadProps,
+  PageSheet,
   Skeleton,
   useArmed,
   useNativeMode,
   useSwipeCard,
   useToast,
+  WORD_STATE_LABEL,
+  WordStateChip,
 } from "@app/ui";
 import { PlayButton, useSay } from "../../audio/useSay.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { InspectorEntry } from "../../services/types.js";
+import { loadStarterWords } from "../../services/starterWords.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { isField, OVER } from "./useCardBeside.js";
@@ -56,14 +67,18 @@ import {
   sortLine,
   takeBack,
 } from "./sortAnswers.js";
+import { listedIn } from "./useFieldCard.js";
 import { type Pile, type StackCard, loadPile } from "./wordPiles.js";
 import { ALL_WORDS, loadStarterIndex, useLevelProgress } from "./levelData.js";
 import "./wordStack.css";
+import "./sortDesk.css";
 
 export { saveAnswer };
 
 /** How long (ms) an answer waits for Undo before it is saved. */
 const UNDO_MS = 5000;
+/** On a computer: how many of the last answers stand under the sheet. */
+const LAST = 10;
 /**
  * The whole pile at once, as its number on Words is counted: the count is then the cards that
  * come, and no page of them can leave a gap or show a word again.
@@ -86,7 +101,7 @@ interface Given {
   timer?: ReturnType<typeof setTimeout>;
   /** Being saved, or saved. */
   sent?: true;
-  saved?: SavedAnswer;
+  saved?: SavedAnswer | undefined;
 }
 
 /** A card that came back, on top of its pile. */
@@ -107,11 +122,14 @@ const entryOf = (card: StackCard, word: InspectorEntry): InspectorEntry =>
     : word;
 
 export function WordStack({
+  head,
   initialChoice,
   ownLevel = false,
   onChoose,
   onOpen,
 }: {
+  /** The head of the page. */
+  head: PageHeadProps;
   /** The set to open on; without it, as below. */
   initialChoice?: Pile | undefined;
   /** Without a set to open on: the band that the learner is working on. */
@@ -123,6 +141,7 @@ export function WordStack({
 }) {
   const services = useServices();
   const native = useNativeMode();
+  const desk = useContext(ComputerFrameContext);
   const qc = useQueryClient();
   const toast = useToast();
   const deckChoice = useDeckChoice("reading");
@@ -196,7 +215,19 @@ export function WordStack({
     queryFn: () => services.inspectWord(top!.key),
     enabled: top !== null,
   });
-  const loaded = top && entry.data ? entryOf(top, entry.data) : null;
+  // On a computer a word without a sentence shows the one of the starter list.
+  const starter = useQuery({
+    queryKey: ["starter-words"],
+    queryFn: loadStarterWords,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    enabled: desk,
+  }).data;
+  const read = useMemo(
+    () => entry.data && (desk && starter ? listedIn(starter, entry.data) : entry.data),
+    [desk, starter, entry.data],
+  );
+  const loaded = top && read ? entryOf(top, read) : null;
   // The card under the top one is ready before it shows.
   useEffect(() => {
     if (next)
@@ -237,6 +268,21 @@ export function WordStack({
     setAnswered((list) => list.filter((k) => k !== card.key));
   }, []);
 
+  /** Not saved: the card is back on the list as it was, just there, as after an undo. */
+  const failed = useCallback(
+    (g: Given, err: unknown) => {
+      setGiven(givenRef.current.filter((o) => o !== g));
+      bring(g);
+      toast(
+        g.answer === "known"
+          ? "Could not mark the word as known"
+          : "Could not keep the word for learning",
+        errorText(err),
+      );
+    },
+    [bring, setGiven, toast],
+  );
+
   const commit = useCallback(
     (g: Given) => {
       clearTimeout(g.timer);
@@ -253,20 +299,12 @@ export function WordStack({
           g.before = word;
           g.saved = await saveAnswer(services, entryOf(g.card, word), g.answer, g.deck, mark);
         } catch (err) {
-          // Back on the list as it was: just there, as after an undo.
-          setGiven(givenRef.current.filter((o) => o !== g));
-          bring(g);
-          toast(
-            g.answer === "known"
-              ? "Could not mark the word as known"
-              : "Could not keep the word for learning",
-            errorText(err),
-          );
+          failed(g, err);
         }
         void qc.invalidateQueries({ queryKey: ["inspect-word", key] });
       });
     },
-    [services, qc, toast, inLine, bring, setGiven],
+    [services, qc, inLine, failed, setGiven],
   );
   /** The last answer, while it waits for its Undo. */
   const commitWaiting = useCallback(() => {
@@ -346,6 +384,43 @@ export function WordStack({
     });
   };
 
+  /** An answer in the list under the sheet, changed to the other one. */
+  const change = (g: Given) => {
+    const was = g.answer;
+    g.answer = was === "known" ? "learn" : "known";
+    setGiven(givenRef.current);
+    if (!g.sent) {
+      clearTimeout(g.timer);
+      g.timer = setTimeout(() => commit(g), UNDO_MS);
+      return;
+    }
+    const { answer: to } = g;
+    void inLine(async () => {
+      // Its save failed: the card is back already.
+      if (!g.saved) return;
+      try {
+        if (!(await takeBack(services, g.saved))) {
+          // Changed somewhere else since: it is no answer of this list any more.
+          setGiven(givenRef.current.filter((o) => o !== g));
+          toast("Could not undo");
+          return;
+        }
+      } catch (err) {
+        g.answer = was;
+        setGiven(givenRef.current);
+        toast("Could not undo", errorText(err));
+        return;
+      }
+      g.saved = undefined;
+      try {
+        g.saved = await saveAnswer(services, entryOf(g.card, g.before!), to, g.deck);
+      } catch (err) {
+        failed(g, err);
+      }
+      void qc.invalidateQueries({ queryKey: ["inspect-word", g.card.key] });
+    });
+  };
+
   // Leaving the page or hiding the app saves the waiting answer.
   useEffect(() => {
     alive.current = true;
@@ -375,7 +450,8 @@ export function WordStack({
     onDecide(dir, via) {
       if (!top || undoing) return;
       riseNext.current = via !== "key";
-      leaves.current = via === "key" ? "card" : null;
+      // On a computer the buttons go with the last card.
+      leaves.current = via === "key" || desk ? "card" : null;
       answer(top, dir === "right" ? "known" : "learn");
     },
     // A drag that was captured but ended near where it started is still a tap: the card's own
@@ -463,8 +539,20 @@ export function WordStack({
     if (undoing || e.repeat) return;
     swipe.decide(dir, "key");
   });
+  /** Z, as in Review. */
+  const onUndoKey = useEffectEvent((e: KeyboardEvent) => {
+    if (!desk || e.key.toLowerCase() !== "z" || e.repeat || e.defaultPrevented) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || !canUndo) return;
+    const at = e.target instanceof Element ? e.target : null;
+    if (!at || isField(at) || document.querySelector(OVER)) return;
+    e.preventDefault();
+    undo();
+  });
   useEffect(() => {
-    const down = (e: KeyboardEvent) => onArrow(e);
+    const down = (e: KeyboardEvent) => {
+      onArrow(e);
+      onUndoKey(e);
+    };
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
   }, []);
@@ -510,174 +598,300 @@ export function WordStack({
   // The end of new words to sort; the other sets are only empty.
   const done = stack.isSuccess && !top && /^(stop|level):/.test(choice);
 
-  return (
-    <section className="word-stack" aria-label="Your words, one at a time">
-      <div className="word-stack-top">
-        <div
-          ref={chipsRef}
-          className="word-stack-chips k-fchips"
-          role="radiogroup"
-          aria-label="Which words"
+  const chipRow = (
+    <div
+      ref={chipsRef}
+      className="word-stack-chips k-fchips"
+      role="radiogroup"
+      aria-label="Which words"
+    >
+      {chips.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          role="radio"
+          aria-checked={(picked ?? opened) === c.id}
+          className="k-fchip"
+          onClick={() => {
+            setEnter(false);
+            setChoice(c.id);
+            onChoose(c.id);
+          }}
         >
-          {chips.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              role="radio"
-              aria-checked={(picked ?? opened) === c.id}
-              className="k-fchip"
-              onClick={() => {
-                setEnter(false);
-                setChoice(c.id);
-                onChoose(c.id);
-              }}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {stack.isPending && !goal.isError ? (
-        <div className="word-stack-wait">
-          <Skeleton className="word-stack-skeleton" />
-        </div>
-      ) : stack.isError || goal.isError ? (
-        <ErrorNotice
-          title="The words could not be loaded."
-          error={stack.error ?? goal.error}
-          onRetry={() => void (goal.isError ? goal.refetch() : stack.refetch())}
-        />
-      ) : !top && !done ? (
-        <EmptyState
-          title="No words here"
-          description={
-            choice === "reading"
-              ? "New words from your reading wait here. Read a text, or choose another set above."
-              : "Choose another set above, or find a word in the list."
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+  const failure = (
+    <ErrorNotice
+      title="The words could not be loaded."
+      error={stack.error ?? goal.error}
+      onRetry={() => void (goal.isError ? goal.refetch() : stack.refetch())}
+    />
+  );
+  const nothing = (
+    <EmptyState
+      title="No words here"
+      description={
+        choice === "reading"
+          ? "New words from your reading wait here. Read a text, or choose another set above."
+          : "Choose another set above, or find a word in the list."
+      }
+    />
+  );
+  const wordCard = top ? (
+    <div
+      ref={cardRef}
+      className="word-stack-card"
+      style={{ "--letters": `${article ?? ""} ${lemma}`.length } as CSSProperties}
+      data-enter={enter ? "" : undefined}
+      role="group"
+      aria-roledescription="word card"
+      aria-label={`${article ? `${article} ` : ""}${lemma}. Swipe right or press the right arrow for I know it, left for Keep learning, Enter for details.`}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={swipe.handlers.onPointerCancel}
+      onLostPointerCapture={swipe.handlers.onLostPointerCapture}
+      onClick={onClick}
+    >
+      <span className="word-stack-stamp word-stack-stamp--known" aria-hidden>
+        I know it
+      </span>
+      <span className="word-stack-stamp word-stack-stamp--learn" aria-hidden>
+        Keep learning
+      </span>
+      {level === null ? null : <span className="k-chip">{starterBand(level)}</span>}
+      <div className="word-stack-head">
+        <PlayButton
+          word={wordClipText(lemma, article ?? undefined)}
+          playing={playing === `stack:${top.key}`}
+          autoPlay={`stack:${top.key}`}
+          check={{
+            key: `word:${lemma}:${article ?? ""}`,
+            what: async () => ({
+              clip: await clipId("word", wordClipText(lemma, article ?? undefined)),
+              text: lemma,
+            }),
+          }}
+          onPlay={() =>
+            void (async () =>
+              play(`stack:${top.key}`, {
+                clip: await clipId("word", wordClipText(lemma, article ?? undefined)),
+                text: lemma,
+              }))()
           }
         />
-      ) : (
+        <h2 className="word-stack-word" lang="nl">
+          {article ? <span className="word-stack-article">{article} </span> : null}
+          {lemma}
+        </h2>
+      </div>
+      <p className="word-stack-meaning">{meaning ?? (e ? "No meaning yet" : "")}</p>
+      {e?.sentence && desk ? (
         <>
-          <div className="word-stack-deck">
-            {done ? (
-              <p className="word-stack-done" role="status">
-                All new words are sorted.
-              </p>
-            ) : null}
-            {next ? <div className="word-stack-card word-stack-card--under" aria-hidden /> : null}
-            {top ? (
-              <div
-                ref={cardRef}
-                className="word-stack-card"
-                data-enter={enter ? "" : undefined}
-                role="group"
-                aria-roledescription="word card"
-                aria-label={`${article ? `${article} ` : ""}${lemma}. Swipe right or press the right arrow for I know it, left for Keep learning, Enter for details.`}
-                tabIndex={0}
-                onKeyDown={onKeyDown}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={swipe.handlers.onPointerCancel}
-                onLostPointerCapture={swipe.handlers.onLostPointerCapture}
-                onClick={onClick}
-              >
-                <span className="word-stack-stamp word-stack-stamp--known" aria-hidden>
-                  I know it
-                </span>
-                <span className="word-stack-stamp word-stack-stamp--learn" aria-hidden>
-                  Keep learning
-                </span>
-                {level === null ? null : <span className="k-chip">{starterBand(level)}</span>}
-                <div className="word-stack-head">
-                  <PlayButton
-                    word={wordClipText(lemma, article ?? undefined)}
-                    playing={playing === `stack:${top.key}`}
-                    autoPlay={`stack:${top.key}`}
-                    check={{
-                      key: `word:${lemma}:${article ?? ""}`,
-                      what: async () => ({
-                        clip: await clipId("word", wordClipText(lemma, article ?? undefined)),
-                        text: lemma,
-                      }),
-                    }}
-                    onPlay={() =>
-                      void (async () =>
-                        play(`stack:${top.key}`, {
-                          clip: await clipId("word", wordClipText(lemma, article ?? undefined)),
-                          text: lemma,
-                        }))()
-                    }
-                  />
-                  <h2 className="word-stack-word" lang="nl">
-                    {article ? <span className="word-stack-article">{article} </span> : null}
-                    {lemma}
-                  </h2>
-                </div>
-                <p className="word-stack-meaning">{meaning ?? (e ? "No meaning yet" : "")}</p>
-                {e?.sentence ? (
-                  <p className="word-stack-sentence" lang="nl">
-                    {e.sentence.slice(0, from)}
-                    <mark>{e.sentence.slice(from, to)}</mark>
-                    {e.sentence.slice(to)}
-                  </p>
-                ) : null}
-                {hasCard ? null : (
-                  <p className="word-stack-hint">{`Not in ${native ? "your words" : "Anki"}`}</p>
-                )}
-              </div>
-            ) : null}
-          </div>
-          <div className="word-stack-actions">
-            {/* Each button carries the arrow of its swipe, on the side the card goes. */}
-            <Button
-              size="lg"
-              {...button("left")}
-              aria-keyshortcuts="ArrowLeft"
-              aria-disabled={done || undefined}
-            >
-              <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> Keep learning
-            </Button>
-            <Button
-              size="lg"
-              {...button("right")}
-              aria-keyshortcuts="ArrowRight"
-              aria-disabled={done || undefined}
-            >
-              I know it <ArrowRight size={16} className="swipe-arrow" aria-hidden />
-            </Button>
-          </div>
-        </>
-      )}
-
-      {stack.isSuccess && (top || done || canUndo) ? (
-        <div className="word-stack-foot">
-          {/* It keeps its place with nothing to take back, so the count does not move. */}
-          <button
-            ref={undoRef}
-            type="button"
-            className="k-link word-stack-undo"
-            data-idle={!canUndo && !done ? "" : undefined}
-            disabled={!canUndo}
-            onClick={undo}
-          >
-            <Undo2 size={14} aria-hidden /> Undo
-          </button>
-          <p className="word-stack-count" aria-live="polite">
-            <Count
-              value={cards.length}
-              suffix={cards.length === 1 ? " word to go" : " words to go"}
-            />
+          <p className="word-stack-sentence" lang="nl">
+            <Lit text={e.sentence} spans={[[from, to]]} />
           </p>
-        </div>
-      ) : null}
-      {pending ? (
-        <p className="sr-only" role="status">
-          {pending.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
-          <span lang="nl">{splitMeaningKey(pending.card.key).lemma}</span>
+          {e.sentenceTranslation ? (
+            <p className="word-stack-english">{e.sentenceTranslation}</p>
+          ) : null}
+        </>
+      ) : e?.sentence ? (
+        <p className="word-stack-sentence" lang="nl">
+          {e.sentence.slice(0, from)}
+          <mark>{e.sentence.slice(from, to)}</mark>
+          {e.sentence.slice(to)}
         </p>
       ) : null}
-    </section>
+      {hasCard ? null : (
+        <p className="word-stack-hint">{`Not in ${native ? "your words" : "Anki"}`}</p>
+      )}
+    </div>
+  ) : null;
+  const actions = (
+    <div className="word-stack-actions">
+      {/* Each button carries the arrow of its swipe, on the side the card goes. */}
+      <Button
+        size="lg"
+        {...button("left")}
+        aria-keyshortcuts="ArrowLeft"
+        aria-disabled={done || undefined}
+      >
+        <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> Keep learning
+      </Button>
+      <Button
+        size="lg"
+        {...button("right")}
+        aria-keyshortcuts="ArrowRight"
+        aria-disabled={done || undefined}
+      >
+        I know it <ArrowRight size={16} className="swipe-arrow" aria-hidden />
+      </Button>
+    </div>
+  );
+  const count = (
+    <p className="word-stack-count" aria-live="polite">
+      <Count value={cards.length} suffix={cards.length === 1 ? " word to go" : " words to go"} />
+    </p>
+  );
+  const spoken = pending ? (
+    <p className="sr-only" role="status">
+      {pending.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
+      <span lang="nl">{splitMeaningKey(pending.card.key).lemma}</span>
+    </p>
+  ) : null;
+
+  const end = done ? (
+    <p className="word-stack-done" role="status">
+      All new words are sorted.
+    </p>
+  ) : null;
+  // It keeps its place with nothing to take back, so the count does not move.
+  const undoButton = (
+    <button
+      ref={undoRef}
+      type="button"
+      className="k-link word-stack-undo"
+      data-idle={!canUndo && (desk || !done) ? "" : undefined}
+      disabled={!canUndo}
+      aria-keyshortcuts={desk ? "Z" : undefined}
+      title={desk ? "Undo (Z)" : undefined}
+      onClick={undo}
+    >
+      <Undo2 size={14} aria-hidden /> Undo
+    </button>
+  );
+
+  if (desk)
+    return (
+      <PageSheet
+        {...head}
+        action={
+          <div className="sws-side">
+            {stack.isSuccess && (top || done) ? count : null}
+            {head.action}
+          </div>
+        }
+        next={
+          <section className="sws" aria-label="Your words, one at a time">
+            {chipRow}
+            <div className="sws-stage">
+              {stack.isPending && !goal.isError ? (
+                <div className="word-stack-wait">
+                  <Skeleton className="sws-wait-word" />
+                  <Skeleton className="sws-wait-line" />
+                </div>
+              ) : stack.isError || goal.isError ? (
+                failure
+              ) : !top && !done ? (
+                nothing
+              ) : (
+                <>
+                  <div className="word-stack-deck">
+                    {end}
+                    {wordCard}
+                  </div>
+                  {actions}
+                </>
+              )}
+            </div>
+            {spoken}
+          </section>
+        }
+      >
+        {stack.isSuccess ? (
+          <section className="sws-last" aria-labelledby={given.length ? "sws-last" : undefined}>
+            <div className="sws-last-head">
+              {given.length ? <h2 id="sws-last">Your last answers</h2> : null}
+              {undoButton}
+            </div>
+            {given.length ? (
+              <ul className="k-list">
+                {given
+                  .slice(-LAST)
+                  .reverse()
+                  .map((g) => (
+                    <LastAnswer
+                      key={g.card.key}
+                      given={g}
+                      onChange={g.sent && !native ? undefined : () => change(g)}
+                    />
+                  ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
+      </PageSheet>
+    );
+
+  return (
+    <PageSheet {...head}>
+      <section className="word-stack" aria-label="Your words, one at a time">
+        <div className="word-stack-top">{chipRow}</div>
+
+        {stack.isPending && !goal.isError ? (
+          <div className="word-stack-wait">
+            <Skeleton className="word-stack-skeleton" />
+          </div>
+        ) : stack.isError || goal.isError ? (
+          failure
+        ) : !top && !done ? (
+          nothing
+        ) : (
+          <>
+            <div className="word-stack-deck">
+              {end}
+              {next ? <div className="word-stack-card word-stack-card--under" aria-hidden /> : null}
+              {wordCard}
+            </div>
+            {actions}
+          </>
+        )}
+
+        {stack.isSuccess && (top || done || canUndo) ? (
+          <div className="word-stack-foot">
+            {undoButton}
+            {count}
+          </div>
+        ) : null}
+        {spoken}
+      </section>
+    </PageSheet>
+  );
+}
+
+/** An answer under the sheet, with the word's state now. The state changes it to the other answer. */
+function LastAnswer({ given: g, onChange }: { given: Given; onChange?: (() => void) | undefined }) {
+  const { lemma } = splitMeaningKey(g.card.key);
+  const article = g.before?.article ?? g.card.article;
+  const word = `${article ? `${article} ` : ""}${g.before?.lemma ?? lemma}`;
+  const state =
+    g.answer === "known"
+      ? "known"
+      : g.pile === "learning" || g.before?.state === "learning"
+        ? "learning"
+        : "unknown";
+  const chip = <WordStateChip state={state} />;
+  return (
+    <li className="sws-row">
+      <b lang="nl">{word}</b>
+      <span>{g.before?.glosses[0] ?? g.card.gloss}</span>
+      {onChange ? (
+        <button
+          type="button"
+          className="sws-change"
+          aria-label={`${word}: ${WORD_STATE_LABEL[state]}. Change`}
+          onClick={onChange}
+        >
+          {chip}
+        </button>
+      ) : (
+        chip
+      )}
+    </li>
   );
 }

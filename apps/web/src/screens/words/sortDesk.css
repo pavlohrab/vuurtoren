@@ -1,0 +1,246 @@
+/* Sort new words on a computer (WordStack.tsx): the word, its sentence and the two answers on the
+   page's sheet, the last answers under it. Each part has a height of its own, so the buttons and
+   the line of the sheet stay where they are from word to word. */
+.page.sw:has(> .k-psheet) {
+  height: auto;
+  min-height: 0;
+  padding: 0 0 48px;
+}
+.sws-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sw .k-psheet .word-stack-count {
+  font-size: 15px;
+  text-align: right;
+}
+.sws {
+  --word: 66px;
+  --lines: 88px;
+  --stage: calc(30px + var(--word) + 14px + var(--lines));
+  --go: 24px;
+}
+.sws-stage {
+  display: flow-root;
+  min-height: calc(var(--stage) + var(--go) + 48px);
+  margin-top: 24px;
+}
+.sw .sws .word-stack-deck {
+  display: flow-root;
+  min-height: var(--stage);
+}
+.sw .sws .word-stack-deck::before {
+  content: none;
+}
+
+/* The card is the word on the sheet itself. What is longer than its room scrolls in it. */
+.sw .sws .word-stack-card {
+  display: grid;
+  grid-template: 24px minmax(var(--word), max-content) auto auto / auto minmax(0, 1fr);
+  gap: 0 24px;
+  align-content: start;
+  justify-content: start;
+  align-items: center;
+  box-sizing: content-box;
+  width: max-content;
+  min-width: min(392px, 100%);
+  max-width: 100%;
+  height: var(--stage);
+  margin: -8px -12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+}
+/* The copy that flies off lies over the next word. */
+.sw .sws .word-stack-card.k-swipe-copy {
+  background: var(--sheet);
+}
+.sw .sws .word-stack-card > .k-chip {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+.sw .sws .word-stack-card > .word-stack-hint {
+  grid-area: 1 / 1 / auto / -1;
+}
+.sw .sws .word-stack-card > .k-chip ~ .word-stack-hint {
+  margin-left: 48px;
+}
+.sw .sws .word-stack-head {
+  grid-area: 2 / 1;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 20px;
+  margin-top: 6px;
+}
+/* A long word gets smaller, so its meaning still stands beside it. */
+.sw .sws .word-stack-word {
+  max-width: calc(62cqi - 110px);
+  font-size: clamp(26px, calc((62cqi - 110px) / (var(--letters) * 0.56)), 60px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  hyphens: auto;
+}
+.sw .sws .word-stack-head .play-btn {
+  flex: none;
+}
+.sw .sws .word-stack-meaning {
+  grid-area: 2 / 2;
+  margin-top: 6px;
+  font-size: 20px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sw .sws .word-stack-sentence {
+  grid-area: 3 / 1 / auto / -1;
+  max-width: 48em;
+  margin-top: 14px;
+  font: 400 22px/1.35 var(--font-reading);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* The light of a word is drawn by Lit. */
+.sw .sws .word-stack-sentence .k-lit {
+  padding: 0 0.04em;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--k-lit-line, var(--accent)) 0 0) 0 89% / 100% 0.055em no-repeat,
+    linear-gradient(var(--k-lit) 0 0) 0 70% / 100% 74% no-repeat;
+  text-decoration: none;
+}
+.sw .sws .word-stack-english {
+  grid-area: 4 / 1 / auto / -1;
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+/* A drag says its answer at the right, where no word stands. */
+.sw .sws .word-stack-stamp {
+  top: 4px;
+  right: 12px;
+  left: auto;
+}
+.sw .sws .word-stack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: var(--go);
+}
+.sw .sws .word-stack-actions .k-btn {
+  width: auto;
+  min-width: 190px;
+}
+.sw .sws .word-stack-done {
+  display: block;
+  padding: 30px 0 0;
+  border: 0;
+  font-size: 20px;
+  text-align: left;
+}
+.sws .k-empty {
+  align-items: flex-start;
+  padding-inline: 0;
+  text-align: left;
+}
+.sw .sws .word-stack-wait {
+  gap: 14px;
+  padding-top: 30px;
+}
+.sw .sws .word-stack-wait .sws-wait-word {
+  width: min(320px, 60%);
+  height: var(--word);
+  min-height: 0;
+}
+.sw .sws .word-stack-wait .sws-wait-line {
+  width: min(460px, 90%);
+  height: 30px;
+  min-height: 0;
+}
+
+/* The answers of this visit, the last one first. */
+.sws-last-head {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 44px;
+}
+.sws-last-head h2 {
+  margin: 0;
+  font: 600 17px var(--font-ui);
+}
+.sws-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 130px;
+  gap: 16px;
+  align-items: center;
+  min-height: 46px;
+}
+.sws-row > b {
+  font: 600 17px var(--font-reading);
+}
+.sws-row > b,
+.sws-row > span:not(.k-chip) {
+  overflow-wrap: anywhere;
+}
+.sws-row > .k-chip {
+  justify-self: start;
+}
+:root .sws-row .k-state--known.k-chip {
+  border-color: var(--known);
+  color: var(--known-ink);
+}
+:root .sws-row .k-state--learning.k-chip {
+  color: var(--learn-ink);
+}
+.sws-change {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .sws-change:hover .k-chip {
+    border-color: var(--ink);
+  }
+}
+
+/* A narrow page: the meaning stands under the word. */
+@container page (max-width: 899px) {
+  .sws {
+    --word: 104px;
+  }
+  .sw .sws .word-stack-card {
+    grid-template: 24px 72px 32px auto auto / minmax(0, 1fr);
+  }
+  .sw .sws .word-stack-word {
+    max-width: calc(92cqi - 110px);
+    font-size: clamp(26px, calc((92cqi - 110px) / (var(--letters) * 0.56)), 60px);
+  }
+  .sw .sws .word-stack-meaning {
+    grid-area: 3 / 1;
+    margin-top: 0;
+  }
+  .sw .sws .word-stack-sentence {
+    grid-area: 4 / 1;
+  }
+  .sw .sws .word-stack-english {
+    grid-area: 5 / 1;
+  }
+}
+/* A low window: the answers stay in view. */
+@media (max-height: 700px) {
+  .sws {
+    --go: 12px;
+  }
+  .sws-stage {
+    margin-top: 12px;
+  }
+}

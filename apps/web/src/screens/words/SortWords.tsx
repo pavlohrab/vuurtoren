@@ -1,11 +1,10 @@
 /**
- * Sort new words (`/words/sort?pile=&word=`): the head of the page around the cards of WordStack,
- * and the card of the word in the address.
+ * Sort new words (`/words/sort?pile=&word=`): the head of the page for WordStack, and the card of the word in the address.
  */
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Search } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
-import { Button, PageHead } from "@app/ui";
+import { Button } from "@app/ui";
 import { hasMouse } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { useWordInspector } from "../useWordInspector.js";
@@ -30,33 +29,33 @@ export function SortWords() {
   const card = useOpenedWord(word, () => go({ word: undefined }));
   return (
     <div className="page sw" data-look="0.5">
-      <PageHead
-        title="Sort new words"
-        line={`Say which words you know already, so they are not taught again. ${
-          hasMouse()
-            ? "Press the right arrow key for “I know it”, the left arrow key for “Keep learning”."
-            : "Swipe right for “I know it”, left for “Keep learning”."
-        }`}
-        back={
-          <UpLink to="/words">
-            <ArrowLeft size={16} aria-hidden /> Words
-          </UpLink>
-        }
-        action={
-          <Button
-            variant="ghost"
-            icon
-            aria-label="Find a word"
-            onClick={() => {
-              askForSearch();
-              void navigate({ to: "/words", replace: true });
-            }}
-          >
-            <Search size={20} aria-hidden />
-          </Button>
-        }
-      />
       <WordStack
+        head={{
+          title: "Sort new words",
+          line: `Say which words you know already, so they are not taught again. ${
+            hasMouse()
+              ? "Press the right arrow key for “I know it”, the left arrow key for “Keep learning”."
+              : "Swipe right for “I know it”, left for “Keep learning”."
+          }`,
+          back: (
+            <UpLink to="/words">
+              <ArrowLeft size={16} aria-hidden /> Words
+            </UpLink>
+          ),
+          action: (
+            <Button
+              variant="ghost"
+              icon
+              aria-label="Find a word"
+              onClick={() => {
+                askForSearch();
+                void navigate({ to: "/words", replace: true });
+              }}
+            >
+              <Search size={20} aria-hidden />
+            </Button>
+          ),
+        }}
         initialChoice={parsePile(pile)}
         ownLevel={pile === OWN_LEVEL}
         onChoose={(chosen) => go({ pile: chosen })}
