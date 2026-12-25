@@ -1,8 +1,8 @@
-// Under Library's head: one card (the update or support) and the note to connect Anki.
+// Under Library's head, and on a computer in Your texts: one card (the update or support) and the note to connect Anki.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { NoticeLine } from "@app/ui";
+import { useContext, useState } from "react";
+import { ComputerFrameContext, NoticeLine } from "@app/ui";
 import { readSupport, shouldAsk } from "../../support.js";
 import { availableUpdate, checksForUpdates, storedUpdate } from "../../updates.js";
 import { closeUpdate, noteToShow, updateClosedNow } from "./noteToShow.js";
@@ -24,6 +24,7 @@ export function AnkiLine() {
 }
 
 export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
+  const desk = useContext(ComputerFrameContext);
   const check = checksForUpdates();
   // Asks GitHub for the next visit. What shows now is the last answer, read before the first
   // paint: a card that came later would push the page down.
@@ -40,13 +41,14 @@ export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
     ? null
     : noteToShow({ update: !!update, support, updateClosedNow: updateClosedNow() });
 
-  /** The answered card is gone at once. The focus goes to the page's title. */
+  /** The answered card is gone at once. The focus goes to the page's title, which on a computer is
+   *  far above: the page does not scroll there. */
   const leave = () => {
     setAnswered(true);
     const title = document.querySelector<HTMLElement>(".library h1");
     if (title) {
       title.tabIndex = -1;
-      title.focus();
+      title.focus({ preventScroll: desk });
     }
   };
 

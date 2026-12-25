@@ -21,6 +21,7 @@ beforeEach(() => resetDegraded());
 afterEach(() => {
   resetDegraded();
   vi.mocked(currentDevice).mockReset();
+  vi.unstubAllGlobals();
   localStorage.clear();
   for (const j of textImports.list()) textImports.remove(j.id);
 });
@@ -136,6 +137,7 @@ describe("Library's page", () => {
 
   it("has the away line under the head when the last sync did not finish", async () => {
     phone();
+    layout("phone");
     show({}, SERVER, "no answer");
     const line = await screen.findByText(AWAY_SERVER);
     const stories = await screen.findByRole("heading", { name: "Stories for you" });
@@ -251,6 +253,7 @@ describe("Library's page", () => {
 
   it("hears a start sync that reached the server again, and keeps the line's room", async () => {
     phone();
+    layout("phone");
     const server = syncServer(true).atStart(false);
     show(server.patch);
     const line = await screen.findByText(AWAY_SERVER);
@@ -309,6 +312,7 @@ describe("Library's page", () => {
 
   it("puts Connect Anki under the head when it is known before the page is drawn", async () => {
     phone();
+    layout("phone");
     const base = createMockServices({ latencyMs: 0 });
     show({
       learnerSummary: needsAnki,
@@ -331,6 +335,66 @@ describe("Library's page", () => {
     });
     const line = await screen.findByText(ANKI);
     expect(follows(screen.getByRole("heading", { name: "Your texts" }), line)).toBe(true);
+  });
+
+  describe("on a computer", () => {
+    /** Known before the page is drawn, on a tablet, whose page waits for the last sync. */
+    const early = async (patch: Partial<AppServices> = {}) => {
+      const base = createMockServices({ latencyMs: 0 });
+      phone();
+      show({
+        learnerSummary: needsAnki,
+        syncStatus: async () => {
+          await new Promise((r) => setTimeout(r, 200));
+          return { ...(await base.syncStatus()), place: SERVER, stopped: null } as never;
+        },
+        ...patch,
+      });
+      await screen.findByRole("heading", { name: "Stories for you" });
+      return within(screen.getByRole("region", { name: "Your texts" }));
+    };
+
+    it("has the notes in Your texts, under its head", async () => {
+      writeSupport({ opens: 10, askedAt: null, never: false });
+      const own = await early();
+      const head = own.getByRole("heading", { name: "Your texts" });
+      expect(follows(head, own.getByText(ANKI))).toBe(true);
+      expect(follows(head, own.getByText("Vuurtoren is made by one person."))).toBe(true);
+      expect(screen.getAllByText(ANKI)).toHaveLength(1);
+    });
+
+    it("has the away line there, and its room when the server is back", async () => {
+      phone();
+      const server = syncServer(true).atStart(false);
+      show(server.patch);
+      const line = await screen.findByText(AWAY_SERVER);
+      expect(screen.getByRole("region", { name: "Your texts" })).toContainElement(line);
+      await settle();
+      expect(line).toBeInTheDocument();
+      expect(line).not.toBeVisible();
+    });
+
+    it("does not scroll up when a note is closed", async () => {
+      writeSupport({ opens: 10, askedAt: null, never: false });
+      const { user } = show();
+      const not = await screen.findByRole("button", { name: "Not now" });
+      const title = screen.getByRole("heading", { level: 1, name: "Library" });
+      const focus = vi.spyOn(title, "focus");
+      await user.click(not);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    it("keeps the room of the earlier days until they come", async () => {
+      const base = createMockServices({ latencyMs: 0 });
+      let come = () => {};
+      const wait = new Promise<void>((r) => (come = r));
+      show({ newsShelf: () => wait.then(() => base.newsShelf()) });
+      await screen.findByRole("heading", { name: "Your texts" });
+      await waitFor(() => expect(document.querySelector(".daily-room")).not.toBeNull());
+      act(come);
+      await screen.findByText("Stories and news from earlier days");
+      expect(document.querySelector(".daily-room")).toBeNull();
+    });
   });
 
   it("draws no Add text in the head before the texts are read", async () => {
