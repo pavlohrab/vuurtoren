@@ -502,7 +502,7 @@ export function WordStack({
   }, [choice, chipCount]);
   const e = loaded;
   const [from, to] = e?.sentenceHighlight ?? [0, 0];
-  const lemma = e?.lemma ?? top?.key ?? "";
+  const lemma = e?.lemma ?? splitMeaningKey(top?.key ?? "").lemma;
   const article = e?.article ?? top?.article;
   const meaning = e?.glosses[0] ?? e?.sentenceGloss ?? top?.gloss;
   const hasCard = e ? e.anki.status !== "absent" : false;
@@ -675,7 +675,7 @@ export function WordStack({
       {pending ? (
         <p className="sr-only" role="status">
           {pending.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
-          <span lang="nl">{pending.card.key}</span>
+          <span lang="nl">{splitMeaningKey(pending.card.key).lemma}</span>
         </p>
       ) : null}
     </section>

@@ -122,7 +122,7 @@ const ROWS: Row[] = [
   [
     "new card that you learn next",
     { entry: word(card("new", { detail: "New card · next in Core 2k" })) },
-    ["New card. You learn it next.", ["*learn:Learn wonen", KNOW]],
+    ["New card. You learn it next.", ["learn:Learn wonen", KNOW]],
   ],
   [
     "new card with the meaning it teaches",

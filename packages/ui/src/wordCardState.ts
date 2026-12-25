@@ -128,9 +128,13 @@ export function wordCardState({
 
   const acts: Act[] = [];
   const isNew = status === "new" || status === "suspended";
+  // Learn moved it to the front. A buried card does not come before tomorrow.
+  const buried = anki.detail?.includes("buried until tomorrow") ?? false;
+  const next = status === "new" && !buried && (anki.detail?.includes("· next in") ?? false);
   if (isNew || (unavailable && anki.noteIds.length)) {
     const label = status === "suspended" ? "Turn the card on and learn next" : (named ?? learn);
-    acts.push({ act: "learn", label, main: true });
+    // In front already, so another press changes nothing that a person would see.
+    acts.push({ act: "learn", label, ...(next ? {} : { main: true }) });
   } else if (status === "absent" || unavailable) {
     const add = native ? "Add to my words" : "Add to Anki";
     acts.push({ act: "add", label: named ?? add, main: true });
@@ -177,13 +181,12 @@ export function wordCardState({
   const after = (detail: string) =>
     of(row ? `${row}, ${lowerFirst(detail)}` : detail, row ?? detail, acts);
   if (status === "new") {
-    const buried = anki.detail?.includes("buried until tomorrow") ? ", buried until tomorrow" : "";
+    const wait = buried ? ", buried until tomorrow" : "";
     return row
-      ? of(`${row}, new card${buried}`, row, acts)
-      : // Learn moved it to the front. A buried card does not come before tomorrow.
-        !buried && anki.detail?.includes("· next in")
+      ? of(`${row}, new card${wait}`, row, acts)
+      : next
         ? of("New card. You learn it next.", "New card", acts)
-        : of(`New card${buried}`, "New card", acts);
+        : of(`New card${wait}`, "New card", acts);
   }
   if (status === "suspended" || anki.detail?.includes("suspended")) return after("Suspended");
   // The line keeps its place until it can say which of the two it is.

@@ -1217,6 +1217,31 @@ describe("kinds that are switched off (`avoid`)", () => {
     ).toHaveLength(1);
   });
 
+  it("a missed word without another kind comes back as the same exercise, once graded", () => {
+    // "elk" and "zijn": no other word of their kind to choose from, so only the meaning is asked.
+    const elk = word("elk", { pos: "DET", state: "seen", pKnown: 0.2, sentences: [] });
+    const from: LessonInput = {
+      words: [elk, ...pool],
+      signals: [sig("elk", { state: "seen", hasCard: false })],
+      states: [],
+      answers: [],
+      now: NOW,
+      meaningFirst: true,
+    };
+    const made = buildLesson(from, createRng(1)).find((e) => e.key === "elk" && e.kind !== "meet")!;
+    expect(made.kind).toBe("meaning-choice");
+    const missed: Exercise = { ...made, planRefs: ["n:elk"], cardId: 7, knownCheck: true };
+    const back = comeBack(missed, from, createRng(1))!;
+    expect(back).toMatchObject({ key: "elk", kind: missed.kind, prompt: missed.prompt });
+    expect(back.repeat).toBe(true);
+    for (const once of ["planRefs", "cardId", "knownCheck"]) expect(back).not.toHaveProperty(once);
+    // Also a word that the lesson's words don't have any more.
+    expect(comeBack(missed, { ...from, words: pool }, createRng(1))).toMatchObject({
+      key: "elk",
+      repeat: true,
+    });
+  });
+
   it("a missed one comes back in a kind that is on, and in any when there is none", () => {
     const missed = generate("cloze-typed", huis, words, createRng(1))!;
     const back = (avoid: readonly Skill[]) =>

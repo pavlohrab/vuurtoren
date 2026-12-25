@@ -1,6 +1,6 @@
 /** The end of a lesson that was chosen: its ring, its lists and its ways on. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Exercise } from "@app/core";
@@ -105,6 +105,44 @@ describe("the end of a lesson by choice", () => {
     await finishChoice({ from });
     const href = screen.getByRole("link", { name }).getAttribute("href")!;
     expect(decodeURIComponent(href)).toBe(path);
+  });
+
+  it("shows words, never the inner name of a meaning", async () => {
+    const inspectWord = createMockServices({ latencyMs: 0, native: true }).inspectWord;
+    const asked = [
+      { ...question(0), key: "best~best-superlative-of-goed" },
+      { ...question(1), key: "redden~manage" },
+      { ...question(2), key: "redden~save" },
+    ];
+    await finishChoice({
+      more: {
+        startPractice: async () => asked,
+        inspectWord: async (key) => {
+          const [word, sense] = key.split("~");
+          return {
+            ...(await inspectWord("huis")),
+            key,
+            lemma: word!,
+            ...(sense ? { meaning: { gloss: `to ${sense}`, wordKey: word! } } : {}),
+          };
+        },
+      },
+    });
+    const list = screen.getByRole("region", { name: "Words you got right" });
+    const rows = () =>
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent);
+    // The English stands only beside the word that is there twice.
+    await waitFor(() => expect(rows()).toEqual(["best", "redden to manage", "redden to save"]));
+    expect(document.body.textContent).not.toContain("~");
+    // The press opens the meaning, not the word: only its own row is marked.
+    const row = (name: string) => within(list).getByRole("button", { name });
+    // The page takes a press once it has arrived.
+    await new Promise((r) => setTimeout(r, 450));
+    await userEvent.click(row("redden to save"));
+    await waitFor(() => expect(row("redden to save")).toHaveAttribute("aria-pressed", "true"));
+    expect(row("redden to manage")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("with words in Anki there is no way to the day", async () => {

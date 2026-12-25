@@ -52,6 +52,7 @@ import {
   type LearnerModel,
   migratedProfile,
   normalizeKey,
+  splitMeaningKey,
 } from "@app/core";
 import {
   type AppEvent,
@@ -618,10 +619,9 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       const learning = all
         .filter((w) => w.state === "learning" && !w.prioritized)
         .sort((a, b) => a.pKnown - b.pKnown);
-      return [...new Set([...prioritized, ...seen, ...learning].map((w) => w.key))].slice(
-        0,
-        source.limit ?? 6,
-      );
+      // A meaning (`houden~love`) stands for its word: the names are shown and go to the AI.
+      const words = [...prioritized, ...seen, ...learning].map((w) => splitMeaningKey(w.key).lemma);
+      return [...new Set(words)].slice(0, source.limit ?? 6);
     },
     async createStory(input, onProgress) {
       const { lang } = await deps.settings();
@@ -864,11 +864,11 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     async suggestTargetWords() {
       const { lang } = await deps.settings();
       const learning = await repo.words(lang, { state: "learning" });
-      return learning
+      const words = learning
         .filter((w) => !/\s/.test(w.key))
         .sort((a, b) => a.pKnown - b.pKnown)
-        .slice(0, 5)
-        .map((w) => w.key);
+        .map((w) => splitMeaningKey(w.key).lemma);
+      return [...new Set(words)].slice(0, 5);
     },
     async addConversationWord(word, opts) {
       const s = await deps.settings();

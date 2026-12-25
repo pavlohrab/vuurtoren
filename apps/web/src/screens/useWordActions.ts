@@ -163,7 +163,7 @@ export function useWordActions(
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.learnNext(e),
     onSuccess: async (_r, e) => {
-      // The card's line stays the same for this one.
+      // Also with the card open: the line of a word that you are learning stays the same.
       toast("Marked to learn next");
       await done("learn", e.key);
     },
