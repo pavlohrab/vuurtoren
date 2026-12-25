@@ -39,7 +39,8 @@ word.
 ## When you get it wrong
 
 Vuurtoren shows you the right answer. For grammar, like **de** or **het** or a verb form, it also
-gives one line about why. The word comes back once at the end of the lesson, in an easier exercise.
+gives one line about why. The word comes back once at the end of the lesson, in an easier exercise
+if it has one.
 
 ## Saying sentences
 
