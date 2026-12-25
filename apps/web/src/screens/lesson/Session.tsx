@@ -251,6 +251,7 @@ export function Session({
   return (
     <LessonFrame
       label={title}
+      parts
       contentKey={current.id}
       onLeave={() => {
         // Esc. A dialog that did not take the key itself still keeps the lesson.

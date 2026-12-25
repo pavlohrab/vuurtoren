@@ -66,7 +66,7 @@
   margin: 0 -0.04em;
   padding: 0 0.04em;
   background:
-    linear-gradient(var(--accent) 0 0) 0 89% / 100% 0.055em no-repeat,
+    linear-gradient(var(--k-lit-line, var(--accent)) 0 0) 0 89% / 100% 0.055em no-repeat,
     linear-gradient(var(--k-lit) 0 0) 0 70% / 100% 74% no-repeat;
   color: inherit;
   -webkit-box-decoration-break: clone;

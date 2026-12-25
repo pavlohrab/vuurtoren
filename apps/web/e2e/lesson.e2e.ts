@@ -370,14 +370,19 @@ for (const { width, height, touch } of [
   test.describe(`a lesson at ${width} x ${height}`, () => {
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
 
-    test("each task 228 px from the top, and nothing runs off", async ({ page }) => {
+    test("each task at the same height, and nothing runs off", async ({ page }) => {
       await movement(page, false);
       await threeKinds(page);
       const card = page.locator(".practice-card");
       const ask = page.locator(".ex-ask");
+      // On a computer the task stands over the sheet's line, which follows the window's height.
+      const sheet = !touch || (width >= 700 && height >= 560);
+      let top = 228;
       for (const said of ["1 of 3", "2 of 3", "3 of 3"]) {
         await expect(place(page)).toHaveAttribute("aria-valuetext", said);
-        expect((await ask.boundingBox())!.y).toBeCloseTo(228, 0);
+        const { y } = (await ask.boundingBox())!;
+        if (sheet && said === "1 of 3") top = y;
+        expect(y).toBeCloseTo(top, 0);
         const over = await page.locator(".k-lesson-scroll").evaluate((el) => ({
           x: el.scrollWidth - el.clientWidth,
           top: el.scrollTop,

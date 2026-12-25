@@ -18,6 +18,7 @@ export function LessonWaiting({ title, onLeave }: { title: string; onLeave: () =
   }, []);
   return (
     <LessonFrame
+      parts
       label={title}
       onLeave={onLeave}
       top={
