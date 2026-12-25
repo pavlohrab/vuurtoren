@@ -13,8 +13,11 @@ export interface PageSheetProps extends PageHeadProps {
    * it higher. Drawn on a computer only.
    */
   aside?: ReactNode;
-  /** `next` is still loading: quiet bars of its size keep the sheet's height. */
-  waiting?: boolean;
+  /**
+   * `next` is still loading. `true` draws quiet bars the size of a name, a line and a button.
+   * A node is the page's own bars, for a `next` of another size.
+   */
+  waiting?: ReactNode;
   /** The page under the sheet's line. */
   children?: ReactNode;
 }
@@ -37,18 +40,19 @@ export function PageSheet({
   const [openedOn] = useState(computer);
   const [redrawn, setRedrawn] = useState(false);
   if (computer !== openedOn && !redrawn) setRedrawn(true);
+  const busy = Boolean(waiting);
   const title = <PageHead {...head} focusOnOpen={focusOnOpen && !redrawn} />;
   // The body has the same place in both, so it keeps what was typed in it.
   return (
     <>
       {computer ? (
-        <div className="k-psheet" aria-busy={waiting || undefined}>
+        <div className="k-psheet" aria-busy={busy || undefined}>
           {title}
           {notice}
-          {waiting ? (
+          {waiting === true ? (
             <Waiting lines={aside ? 2 : 1} />
-          ) : next ? (
-            <div className="k-psheet-next">{next}</div>
+          ) : busy || next ? (
+            <div className="k-psheet-next">{busy ? waiting : next}</div>
           ) : null}
           {aside ? <div className="k-psheet-aside">{aside}</div> : null}
         </div>

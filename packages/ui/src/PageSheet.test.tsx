@@ -42,6 +42,30 @@ describe("PageSheet on a phone", () => {
     );
     expect(now.container.innerHTML).toBe(today);
   });
+  it("has its notice between the head and the body, where the page had it", () => {
+    const notice = <p role="alert">No results</p>;
+    const { container, unmount } = render(
+      frame(
+        false,
+        <>
+          <PageHead {...head} />
+          {notice}
+          <p>Lezen</p>
+        </>,
+      ),
+    );
+    const today = container.innerHTML;
+    unmount();
+    const now = render(
+      frame(
+        false,
+        <PageSheet {...head} notice={notice}>
+          <p>Lezen</p>
+        </PageSheet>,
+      ),
+    );
+    expect(now.container.innerHTML).toBe(today);
+  });
   it("draws no quiet bars while it waits", () => {
     render(frame(false, <PageSheet title="Exam" waiting />));
     expect(document.querySelector(".k-skeleton")).toBeNull();
@@ -68,6 +92,13 @@ describe("PageSheet on a computer", () => {
     ])
       expect(sheet()).toContainElement(el);
     expect(sheet()!.nextElementSibling).toBe(screen.getByText("Lezen"));
+  });
+  it("has its notice on the sheet, right after the head and before the next thing", () => {
+    render(frame(true, <PageSheet title="Exam" notice={<p>No results</p>} next={<p>Set 2</p>} />));
+    const notice = screen.getByText("No results");
+    expect(notice.parentElement).toBe(sheet());
+    expect(notice.previousElementSibling).toHaveClass("k-pagehead");
+    expect(notice.nextElementSibling).toHaveTextContent("Set 2");
   });
   it("gives no space to what a page does not have", () => {
     render(frame(true, <PageSheet title="Exam" />));
@@ -103,6 +134,13 @@ describe("PageSheet on a computer", () => {
       (bar) => bar.style.height,
     );
     expect(heights).toEqual(["24px", "38px", "48px"]);
+  });
+  it("draws the page's own bars in the place of the next thing, and is busy", () => {
+    render(frame(true, <PageSheet title="Exam" waiting={<p>Own bars</p>} next={<p>Set 2</p>} />));
+    expect(sheet()).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Own bars").parentElement).toHaveClass("k-psheet-next");
+    expect(document.querySelector(".k-skeleton")).toBeNull();
+    expect(screen.queryByText("Set 2")).toBeNull();
   });
   it("holds two lines of Dutch beside a picture, where a sentence takes them", () => {
     render(frame(true, <PageSheet title="Exam" waiting aside={<p>The coast</p>} />));
