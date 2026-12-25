@@ -1783,7 +1783,7 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 .v-ways .v-ways-l{display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-weight: 400;}
 .v-ways small{font-size: 15px;}
 @media (max-width: 360px){.v-ways li > :first-child{min-width: 84px;}.v-ways a{font-size: 16px;}}
-@media (min-width: 861px){.v-ab-sc{left: min(0px, 50vw - 530px); width: max(100%, 1440px); height: auto; overflow: visible;}}
+@media (min-width: 861px){.v-ab-sc{left: min(0px, 50vw - 530px); width: max(100%, 1440px); max-height: 700px; overflow: visible;}}
 @media (max-width: 860px){.v-ab-t{width: auto; padding-block: 324px 48px;}.v-ab::after{content: ""; position: absolute; left: 0; right: 0; top: 300px; border-top: 2px solid var(--tower);}.v-ab .v-lead{margin-top: 18px;}.v-ab-sc{height: 420px; clip-path: inset(0 0 120px);}}
 .v-coast-s{position: relative; overflow: hidden; --sea: var(--bg); --sea-line: color-mix(in srgb, var(--tower) 38%, var(--bg)); --land: color-mix(in srgb, var(--tower) 13%, var(--bg)); --abroad: color-mix(in srgb, var(--tower) 5%, var(--bg));}
 .v-coast-s + .v-sec{padding-top: 0;}

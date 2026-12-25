@@ -2602,7 +2602,7 @@ html:has(#how:not([hidden])) {
   .v-ab-sc {
     left: min(0px, 50vw - 530px);
     width: max(100%, 1440px);
-    height: auto;
+    max-height: 700px;
     overflow: visible;
   }
 }
