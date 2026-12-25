@@ -1,5 +1,5 @@
 /* Library's shelves on a computer (0.5.1): Stories for you and Your texts each have a head with a
-   line under it, and the covers stand in rows of 128px. The phone's are in library.css. */
+   line under it, and the covers stand in rows of 128px. The notes and the earlier days are here too. The phone's are in library.css. */
 .shell[data-frame="computer"] .library {
   /* The covers on their way to another shelf fly over the whole page, not over its body column. */
   > .lib-flights {
@@ -30,7 +30,11 @@
     border-bottom: 2px solid var(--tower);
   }
   .lib-own {
-    margin-top: 36px;
+    margin: 36px 0 0;
+  }
+  /* The stories could not be read: Your texts comes right after the band. */
+  > .lib-now + .lib-own {
+    margin-top: 0;
   }
   /* The shelves of Your texts stand at the right of its name, and under it when they need more. */
   .lib-own-head {
@@ -69,5 +73,58 @@
   }
   .lib-search {
     flex: 0 1 340px;
+  }
+
+  /* The notes of Your texts, over its shelves. The head's line is the first one's upper line. */
+  .lib-notes > :is(.lib-card, .k-noteline, div) {
+    margin-bottom: 18px;
+  }
+  .lib-notes .k-noteline {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* The earlier days: one line that opens, then a list of wide rows for each day. */
+  .daily {
+    margin: 36px 0 18px;
+  }
+  .daily-room {
+    height: 49px;
+  }
+  .daily-earlier {
+    margin-top: 0;
+    border-top-color: var(--line-strong);
+  }
+  .daily-earlier > summary {
+    border-bottom-color: var(--line-strong);
+    font-size: 15px;
+  }
+  .daily-earlier-body {
+    gap: 28px;
+    max-width: none;
+    padding-top: 24px;
+  }
+  .daily-day .k-row-col {
+    /* Outlets, words, "In your texts". */
+    &:nth-child(1),
+    &:nth-child(2) {
+      --k-col: 11rem;
+    }
+    &:nth-child(3) {
+      --k-col: 6rem;
+    }
+    /* Under the title an empty one would leave its gap. */
+    @container k-rows (width < 47.5rem) {
+      &:empty {
+        display: none;
+      }
+    }
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .shell[data-frame="computer"] .library .daily-earlier > summary:hover {
+    margin-inline: -12px;
+    padding-inline: 12px;
+    background: var(--accent-soft);
   }
 }
