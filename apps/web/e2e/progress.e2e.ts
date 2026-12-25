@@ -33,9 +33,13 @@ for (const [name, phone] of [
 
     test("from Today to Progress to Your route and back", async ({ page }) => {
       await page.goto("/?demo&day=normal");
-      const coast = page.locator("a.co-row");
-      for (const [have, need] of GOALS) await expect(coast).toContainText(`${have} of ${need}`);
-      await press(page, coast);
+      for (const [have, need] of GOALS)
+        await expect(page.getByRole("link", { name: `${have} of ${need}` })).toBeVisible();
+      // On a computer the goals open their own pages, and the week opens Progress.
+      await press(
+        page,
+        phone ? page.locator("a.co-row") : page.getByRole("link", { name: /^Days in a row/ }),
+      );
       await opened(page, "Progress");
       const plate = page.getByRole("region", { name: "On your way to A2" });
       for (const [have, need] of GOALS) {

@@ -1,5 +1,5 @@
 /** Today on a computer: the sheet with the lesson and the coast, the goals, and two columns. */
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layout } from "../../shell/testLayout.js";
@@ -41,6 +41,18 @@ describe("Today on a computer", () => {
       "/library",
     );
     expect(document.querySelector(".co-row")).toBeNull();
+  });
+
+  it("keeps room for the words started, when there were some at the last look", async () => {
+    const view = await demo({ day: "normal" }).route();
+    const words = { have: 0, need: 800, parts: [], started: 10 };
+    const route = async () => ({ ...view, current: { ...view.current, words } });
+    renderApp("/", { ...demo({ day: "normal" }), route });
+    await screen.findByRole("link", { name: /^Words for A2 .*10 started/ });
+    cleanup();
+    renderApp("/", { ...demo({ day: "normal" }), route: () => new Promise<never>(() => {}) });
+    await start();
+    expect(document.querySelector(".td-goals-wait")).toHaveAttribute("data-note");
   });
 
   it("the part used last stands under Continue reading, and not in Optional", async () => {

@@ -194,7 +194,8 @@ for (const [width, height] of PAGE_SIZES) {
       await textAt(page, percent);
       const out = await page.locator("#content").evaluate((el) => {
         const right = el.getBoundingClientRect().left + el.clientWidth + 1;
-        return [...el.querySelectorAll(".td-page *")]
+        // The land runs off the map's edge, which cuts it. The map itself is looked at.
+        return [...el.querySelectorAll(".td-page *:not(.cm-map *)")]
           .filter((e) => e.getBoundingClientRect().right > right)
           .map((e) => e.className);
       });

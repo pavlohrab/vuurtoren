@@ -103,6 +103,9 @@
   padding: 0 var(--k-goals-side);
   border-bottom: 1px solid var(--line-strong);
 }
+.td-goals-wait[data-note] {
+  min-height: 104px;
+}
 .td-goals-wait > span {
   display: grid;
   align-content: center;
@@ -123,13 +126,14 @@
 .td-page:has(> .k-psheet) .td-cols > div > .opt {
   max-width: 704px;
 }
+/* The cover is as high as the words beside it, so the button ends where it does. */
 .td-page:has(> .k-psheet) .cr {
-  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-columns: 128px minmax(0, 1fr);
   gap: 20px;
 }
 .td-page:has(> .k-psheet) .cr-q {
   max-width: 26em;
-  margin-top: 12px;
+  margin-top: 8px;
   font: 400 18px/1.45 var(--font-reading);
 }
 /* The same thirds as the goals over it. */
