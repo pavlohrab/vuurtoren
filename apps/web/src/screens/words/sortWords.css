@@ -177,11 +177,3 @@
     align-self: center;
   }
 }
-
-/* A computer with height: the answers stand right under the card, and all of it in the middle. */
-@media (min-height: 501px) {
-  :where(.shell[data-frame="computer"]) .sw .word-stack {
-    grid-template-rows: auto minmax(120px, max-content) auto auto;
-    align-content: center;
-  }
-}

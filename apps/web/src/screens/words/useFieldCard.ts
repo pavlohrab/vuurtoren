@@ -38,7 +38,11 @@ function withListed(entry: InspectorEntry, w: StarterWord | undefined): Inspecto
 
 /** `entry` with what the starter list says of its word, as the card beside the picture has it. */
 export async function asListed(entry: InspectorEntry): Promise<InspectorEntry> {
-  const list = await loadStarterWords().catch(() => []);
+  return listedIn(await loadStarterWords().catch(() => []), entry);
+}
+
+/** The same with a list that is read already. */
+export function listedIn(list: readonly StarterWord[], entry: InspectorEntry): InspectorEntry {
   const w = list.find((w) => starterKey(w) === entry.key);
   return w ? withListed(asRead(entry), w) : entry;
 }
