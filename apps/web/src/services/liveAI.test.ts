@@ -192,6 +192,20 @@ describe("live AI services", () => {
     expect(after.messages).toHaveLength(3);
   });
 
+  it("a first line of ours waits two seconds at most for the language server", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<never>(() => undefined)),
+    );
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const began = performance.now();
+    const c = await ai.startConversation({ topic: "koffie", opening: "Drink jij koffie?" });
+    expect(performance.now() - began).toBeLessThan(4000);
+    expect(c.messages.map((m) => m.text)).toEqual(["Drink jij koffie?"]);
+    expect(c.messages[0]!.coverage ?? null).toBeNull();
+  }, 10_000);
+
   it("a message whose reply failed to save is stored once when it is sent again", async () => {
     stubNetwork([turn("Ik drink koffie"), turn("Jij drink koffie"), turn("Jij drink koffie")]);
     let replies = 0;
