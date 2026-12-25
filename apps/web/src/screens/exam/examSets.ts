@@ -35,9 +35,27 @@ const undone = (mine: readonly ExamAttemptRecord[], part: ExamPart) => {
   return examSets(part).find((n) => !done.has(`set:${n}`));
 };
 
-/** The set that a part offers: the first one not done, and the first set when all are done. */
+/** The first set of a part whose mock exam was not taken, or undefined when all were. */
+const unexamined = (attempts: readonly ExamAttemptRecord[], part: ExamPart) => {
+  const mine = attempts.filter((a) => a.part === part && a.mode === "exam" && a.total > 0);
+  return examSets(part).find((n) => !mine.some((a) => a.setId === `set:${n}`));
+};
+
+/** The set that a part offers on a phone: the first one not done, else the first set. */
 export const nextSet = (attempts: readonly ExamAttemptRecord[], part: ExamPart): number =>
   undone(attempts, part) ?? examSets(part)[0]!;
+
+/**
+ * The set that a part offers on a computer: the first one not done, else the first one without a
+ * mock exam, else the first set. `mock`: the mock exam is what is left to do in it.
+ */
+export function nextStep(
+  attempts: readonly ExamAttemptRecord[],
+  part: ExamPart,
+): { set: number; mock: boolean } {
+  const mock = undone(attempts, part) === undefined ? unexamined(attempts, part) : undefined;
+  return { set: mock ?? nextSet(attempts, part), mock: mock !== undefined };
+}
 
 export interface NextExam {
   part: ExamPart;
@@ -48,7 +66,8 @@ export interface NextExam {
 
 /**
  * What the exam's page offers next: the mock exam that was left last, else the next set of the
- * part done last, else that of the first part with a set left. `skip` is a part that can't be done.
+ * part done last, else that of the first part with a set left. Once every set is done, a set without
+ * a mock exam comes next. `skip` is a part that can't be done.
  */
 export function nextExam(
   attempts: readonly ExamAttemptRecord[],
@@ -64,8 +83,11 @@ export function nextExam(
   if (open) return { part: open.part, set: open.set, started: true };
   const last = parts.find((p) => p === attempts.findLast((a) => a.part !== skip)?.part);
   const order = last ? [last, ...parts.filter((p) => p !== last)] : parts;
-  const part = order.find((p) => undone(attempts, p) !== undefined) ?? order[0]!;
-  return { part, set: nextSet(attempts, part), started: false };
+  const part =
+    order.find((p) => undone(attempts, p) !== undefined) ??
+    order.find((p) => unexamined(attempts, p) !== undefined) ??
+    order[0]!;
+  return { part, set: nextStep(attempts, part).set, started: false };
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

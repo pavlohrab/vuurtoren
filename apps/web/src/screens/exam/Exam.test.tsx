@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { EXAM_PARTS, examBank, examSets } from "@app/content";
 import { shortDay } from "../../format.js";
 import { App } from "../../App.js";
@@ -137,6 +137,9 @@ describe("a part", () => {
     [...document.querySelectorAll(".exam .k-btn--primary")].map((e) => e.textContent);
 
   it("the filled button is the first set not done, and the first set when all are done", async () => {
+    // On a computer the mock exams come then (below).
+    layout("phone");
+    onTestFinished(() => void vi.unstubAllGlobals());
     for (const [sets, next] of [
       [[], 1],
       [["set:1"], 2],
@@ -553,6 +556,29 @@ describe("on a computer", () => {
     expect(sheet()).toHaveTextContent("Started");
   });
 
+  it("once every set was practiced, the mock exam that was not taken comes next", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    for (const n of examSets("lezen")) await done(services, `set:${n}`, "practice");
+    await done(services, "set:1", "exam");
+    await at("/exam/lezen", services);
+    const go = await screen.findByRole("link", { name: "Take the mock exam of set 2" });
+    expect(go).toHaveAttribute("href", "/exam/lezen?mode=exam&set=%222%22");
+    expect(sheet()).toContainElement(go);
+    expect(within(sheet()).getAllByRole("link", { name: /set/ })).toHaveLength(1);
+    cleanup();
+    for (const part of EXAM_PARTS)
+      for (const n of examSets(part))
+        await services.recordExamAttempt({
+          ...{ part, mode: "practice", setId: `set:${n}` },
+          ...{ correct: 1, total: 25, passMark: 18, durationMs: 1000 },
+        });
+    await done(services, "set:1", "practice");
+    await at("/exam", services);
+    await screen.findByRole("heading", { level: 2, name: "Lezen, set 2" });
+    expect(within(sheet()).getByRole("link", { name: "Mock exam" })).toHaveClass("k-btn--primary");
+    expect(within(sheet()).getByRole("link", { name: "Practice" })).toHaveClass("k-btn--secondary");
+  });
+
   it("results that can't be read are said on the sheet, which still offers a set", async () => {
     await at("/exam", {
       ...createMockServices({ latencyMs: 0 }),
@@ -623,6 +649,15 @@ describe("the next exam", () => {
   it("starts again with the part done last when every set is done", () => {
     const all = EXAM_PARTS.flatMap((p) => examSets(p).map((n) => did(p, `set:${n}`)));
     expect(nextExam(all)).toMatchObject({ part: "knm", set: 1 });
+  });
+
+  it("is a set without a mock exam once every set was practiced", () => {
+    const all = EXAM_PARTS.flatMap((p) => examSets(p).map((n) => did(p, `set:${n}`)));
+    const mock = (p: string, n: number) =>
+      ({ part: p, setId: `set:${n}`, mode: "exam", correct: 1, total: 2 }) as never;
+    expect(nextExam([...all, mock("knm", 1)])).toMatchObject({ part: "knm", set: 2 });
+    const knm = examSets("knm").map((n) => mock("knm", n));
+    expect(nextExam([...all, ...knm])).toMatchObject({ part: "lezen", set: 1 });
   });
 
   it("every set has a first question", () => {
