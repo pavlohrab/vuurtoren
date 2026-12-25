@@ -537,7 +537,7 @@ test("sideways at 915 x 412 the card and both buttons are in view", async ({ pag
   const card = await sortCard(page);
   const at = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!;
   const c = await at(card);
-  const keep = await at(page.getByRole("button", { name: "Keep learning" }));
+  const keep = await at(page.getByRole("button", { name: /^(Keep learning|Learn it)$/ }));
   const know = await at(page.getByRole("button", { name: "I know it" }));
   for (const b of [c, keep, know, await at(page.locator(".word-stack-count"))])
     expect(b.y + b.height).toBeLessThanOrEqual(412);

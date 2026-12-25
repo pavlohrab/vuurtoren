@@ -198,7 +198,11 @@
   color: var(--learn-ink);
 }
 .sws-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   justify-self: start;
+  color: var(--ink-muted);
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -209,6 +213,9 @@
 @media (hover: hover) {
   .sws-change:hover .k-chip {
     border-color: var(--ink);
+  }
+  .sws-change:hover {
+    color: var(--ink);
   }
 }
 
@@ -242,5 +249,13 @@
   }
   .sws-stage {
     margin-top: 12px;
+  }
+}
+/* At 200% text there is no height for three rows of sets: they are one row that scrolls. */
+@media (max-height: 560px) {
+  :root :where(.shell[data-frame="computer"]) [data-look="0.5"] .sws .word-stack-chips {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: thin;
   }
 }

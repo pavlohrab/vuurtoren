@@ -653,14 +653,14 @@ describe("the word stack", () => {
   it("the buttons carry the arrow of their swipe, hidden from screen readers; no help line", async () => {
     setup();
     await card();
-    const keep = screen.getByRole("button", { name: "Keep learning" });
+    const keep = screen.getByRole("button", { name: "Learn it" });
     const known = screen.getByRole("button", { name: "I know it" });
     const arrow = (b: HTMLElement) => b.querySelector("svg.swipe-arrow");
     expect(arrow(keep)?.getAttribute("class")).toMatch(/lucide-arrow-left/);
     expect(arrow(known)?.getAttribute("class")).toMatch(/lucide-arrow-right/);
     expect(arrow(keep)).toHaveAttribute("aria-hidden", "true");
     expect(arrow(known)).toHaveAttribute("aria-hidden", "true");
-    // The arrow sits on the side its swipe goes: before Keep learning, after I know it.
+    // The arrow sits on the side its swipe goes: before Learn it, after I know it.
     expect(keep.firstElementChild).toBe(arrow(keep));
     expect(known.lastElementChild).toBe(arrow(known));
     expect(screen.queryByText(/Swipe right if you already know a word/)).toBeNull();
@@ -671,7 +671,7 @@ describe("the word stack", () => {
     const { markKnown, learnNext, addToAnki, user, view } = setup();
     const first = await wordOf();
     await pastFirstArming();
-    await user.click(screen.getByRole("button", { name: /Keep learning/ }));
+    await user.click(screen.getByRole("button", { name: /Learn it/ }));
     expect(await screen.findByRole("status")).toHaveTextContent(/Kept for learning/);
     await user.click(screen.getByRole("button", { name: /Undo/ }));
     await waitFor(async () => expect(await wordOf()).toBe(first));
@@ -686,7 +686,7 @@ describe("the word stack", () => {
     const { learnNext, addToAnki, user, view } = setup();
     await card();
     await pastFirstArming();
-    await user.click(screen.getByRole("button", { name: /Keep learning/ }));
+    await user.click(screen.getByRole("button", { name: /Learn it/ }));
     await screen.findByRole("status");
     view.unmount();
     await waitFor(() => expect(addToAnki.mock.calls.length + learnNext.mock.calls.length).toBe(2));
@@ -767,10 +767,10 @@ describe("a meaning met while reading, in the stack", () => {
     expect(markKnown.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
   });
 
-  it("Keep learning adds the meaning's own card with that sentence", async () => {
+  it("Learn it adds the meaning's own card with that sentence", async () => {
     const { addToAnki, view, user } = await meaningSetup();
     await pastFirstArming();
-    await user.click(screen.getByRole("button", { name: /Keep learning/ }));
+    await user.click(screen.getByRole("button", { name: /Learn it/ }));
     await screen.findByRole("status");
     view.unmount();
     await waitFor(() => expect(addToAnki).toHaveBeenCalledTimes(1));

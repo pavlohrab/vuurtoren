@@ -1,6 +1,6 @@
 /** Sort new words on a computer: the word on the sheet, the last answers under it, and the keys. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { starterKey } from "@app/anki";
 import { App } from "../../App.js";
@@ -53,7 +53,7 @@ describe("Sort new words on a computer", () => {
     await setup();
     const on = within(sheet());
     expect(on.getByRole("heading", { level: 1, name: "Sort new words" })).toBeInTheDocument();
-    expect(on.getByRole("button", { name: "Keep learning" })).toBeInTheDocument();
+    expect(on.getByRole("button", { name: "Learn it" })).toBeInTheDocument();
     expect(on.getByRole("button", { name: "I know it" })).toBeInTheDocument();
     expect(on.getByRole("radiogroup", { name: "Which words" })).toBeInTheDocument();
     expect(on.getByRole("button", { name: "Find a word" })).toBeInTheDocument();
@@ -140,6 +140,37 @@ describe("Sort new words on a computer", () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it.each([1, 2, 3])("%i changes that fail leave the row as the word is stored", async (times) => {
+    const { services } = await setup();
+    const first = word();
+    await key("ArrowRight");
+    await key("ArrowRight");
+    await wait(50);
+    services.undoKnown = async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      throw new Error("disk");
+    };
+    const change = screen.getByRole("button", { name: new RegExp(`^${first}: `) });
+    for (let i = 0; i < times; i++) fireEvent.click(change);
+    expect((await screen.findAllByText("Could not change the answer"))[0]).toBeInTheDocument();
+    expect(screen.queryByText("Could not undo")).toBeNull();
+    await wait(100);
+    expect((await services.inspectWord(lemma(first))).state).toBe("known");
+    expect(rows()[1]).toBe(`${first}: Known. Change`);
+  });
+
+  it("a change of a word that was changed elsewhere since takes it out of the list", async () => {
+    const { services } = await setup();
+    const first = word();
+    await key("ArrowRight");
+    await key("ArrowRight");
+    await wait(50);
+    services.undoKnown = async () => false;
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${first}: `) }));
+    expect(await screen.findByText("Could not change the answer")).toBeInTheDocument();
+    expect(rows()).toHaveLength(1);
+  });
+
   it("a save that fails brings the word back, and the next answer is for that word", async () => {
     const { services } = await setup();
     const mark = services.markKnown;
@@ -171,11 +202,13 @@ describe("Sort new words on a computer", () => {
     await waitFor(async () => expect(await card()).toHaveFocus());
   });
 
-  it("a word without a sentence shows the one of the list with its English", async () => {
+  it("a word without a sentence shows the one of the list with its English, and is saved with it", async () => {
     const [w] = (await loadStarterWords()).filter((w) => w.sentence && w.translation && w.mark);
     const base = createMockServices({ latencyMs: 0, native: true });
     const plain = await base.inspectWord("boek");
+    const addToAnki = vi.fn(base.addToAnki);
     await setup({
+      addToAnki,
       wordsToDecide: async () => [{ ...(await base.wordsToDecide())[0]!, key: starterKey(w!) }],
       inspectWord: async (key) => ({
         ...plain,
@@ -187,6 +220,51 @@ describe("Sort new words on a computer", () => {
     });
     await waitFor(() => expect(sheet()).toHaveTextContent(w!.translation!));
     expect(sheet().querySelector(".word-stack-sentence")).toHaveTextContent(w!.sentence!);
+    await key("ArrowLeft");
+    act(() => cleanup());
+    await waitFor(() => expect(addToAnki).toHaveBeenCalled());
+    expect(addToAnki.mock.calls[0]![0]).toMatchObject({
+      sentence: w!.sentence,
+      sentenceTranslation: w!.translation,
+    });
+    expect(addToAnki.mock.calls[0]![0].glosses[0]).toBe(w!.gloss);
+  });
+
+  it("in the set Learning a word is kept, and in the others it is learned", async () => {
+    await setup();
+    const on = within(sheet());
+    const says = async (left: string, other: string) => {
+      expect(on.getByRole("button", { name: left })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "ArrowLeft",
+      );
+      expect(on.queryByRole("button", { name: other })).toBeNull();
+      expect((await card()).getAttribute("aria-label")).toContain(`, left for ${left},`);
+      expect(sheet().querySelector(".word-stack-stamp--learn")).toHaveTextContent(left);
+      expect(on.getByText(/^Say which words/)).toHaveTextContent(`left for “${left}”.`);
+    };
+    await says("Learn it", "Keep learning");
+    fireEvent.click(on.getByRole("radio", { name: "Learning" }));
+    await waitFor(() => expect(on.getByRole("button", { name: "Keep learning" })).toBeVisible());
+    await says("Keep learning", "Learn it");
+  });
+
+  it("a changed answer is said, and the next answer after it", async () => {
+    await setup();
+    const said = () =>
+      [...sheet().querySelectorAll('.sws [role="status"]')].map((e) => e.textContent).join("");
+    const first = word();
+    await key("ArrowRight");
+    const second = word();
+    await key("ArrowRight");
+    expect(said()).toBe(`Marked as known: ${lemma(second)}`);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${first}: `) }));
+    expect(said()).toBe(`Kept for learning: ${lemma(first)}`);
+    await wait(50);
+    expect(said()).toBe(`Kept for learning: ${lemma(first)}`);
+    const third = word();
+    await key("ArrowLeft");
+    expect(said()).toBe(`Kept for learning: ${lemma(third)}`);
   });
 
   it("with Anki a saved answer stands, and can't be changed", async () => {

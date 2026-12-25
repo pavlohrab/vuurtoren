@@ -46,7 +46,7 @@ export const SCREENS: Screen[] = [
       await expect(
         page
           .locator("#content")
-          .getByRole("button", { name: /^Keep learning/ })
+          .getByRole("button", { name: /^(Keep learning|Learn it)/ })
           .first(),
       ).toBeVisible();
     },
