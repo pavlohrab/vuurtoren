@@ -70,6 +70,8 @@ describe("ExerciseCard feedback", () => {
     fireEvent.click(screen.getByRole("button", { name: "Give me some words" }));
     expect(screen.getByText("Words you could use:")).toBeInTheDocument();
     expect(screen.getByText("lopen")).toBeInTheDocument();
+    // Only words were given, and no letters of the asked word.
+    expect(document.querySelector(".ex-letters")).toBeNull();
     // The stronger help is still there after the words.
     fireEvent.click(screen.getByRole("button", { name: "Help me start" }));
     const answer = screen.getByRole("textbox", { name: "Your answer" });
@@ -91,6 +93,7 @@ describe("ExerciseCard feedback", () => {
     fireEvent.click(screen.getByRole("button", { name: "Help me start" }));
     const answer = screen.getByRole("textbox", { name: "Your answer" });
     expect(answer).toHaveValue("Wij lopen over de brug ");
+    expect(document.querySelector(".ex-letters")).toBeNull();
     expect(screen.queryByRole("button", { name: "Help me start" })).not.toBeInTheDocument();
     fireEvent.change(answer, { target: { value: "Wij lopen over de brug naar huis." } });
     fireEvent.click(screen.getByRole("button", { name: "Check" }));

@@ -253,6 +253,10 @@ Answers to choose from (`exercise/Choices.tsx`) stand beside each other, up to f
 
 An answer that is typed or built is made on the sheet, at the size of the question (`onSheet` in `ExerciseCard`). What it is about, the English and the hint in words, stands under the line in `.ex-about`, and describes the field for a screen reader. A field is as wide as what is typed and never as the answer. The field of "Write what you hear" grows by a line (`SHEET_FIELD` in `Typed.tsx`). A sentence from tiles has two parts: `Built` on the sheet, as words on a line, and `Pool` under it (`exercise/Tiles.tsx`). The hint stands before Check in the band (`help` of `AnswerFoot`), for "Make a sentence" too.
 
+"Make a sentence" is written in that growing field, over the whole width. Its word with a speaker, the English and the words to use stand under the line. The sentence turns green when it is right. When it can be better it keeps its color, and the band shows the better one. "Say this sentence" has the sentence and its speaker on the sheet and the English under the line.
+
+The pairs (`exercise/Pairs.tsx`) are two rows with the same columns: the Dutch words on the sheet and the meanings under the line. A green line joins a pair from row to row before it leaves. The number keys pick in one row at a time, and only that row shows its numbers.
+
 `/lesson?demo&day=long` shows short and very long words, and `day=kinds` one exercise of each kind.
 
 ### Buttons and links

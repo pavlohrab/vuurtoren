@@ -453,9 +453,8 @@ export function ExerciseCard({
   const inSentence =
     !!onFoot && mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
   // On a computer the answer is made on the sheet, and what it is about stands under the line.
-  // Your own sentence is not drawn that way yet.
-  const onSheet =
-    two && (mode === "scramble" || mode === "dictation" || (mode === "typed" && e.kind !== "use"));
+  const onSheet = two && (mode === "scramble" || mode === "dictation" || mode === "typed");
+  const ownSentence = onSheet && e.kind === "use";
   const aboutId = useId();
   // In your own sentence `?` is punctuation: that exercise has no hint on the key.
   const fieldProps = {
@@ -468,8 +467,11 @@ export function ExerciseCard({
     keys: keys && e.kind !== "use",
     revealHint,
   };
+  // The helps of your own sentence are words, and no letters of the one that is asked.
   const hintText =
-    hints > 0 ? `${e.answer.slice(0, hints)}${hints < e.answer.length ? "…" : ""}` : "";
+    hints > 0 && e.kind !== "use"
+      ? `${e.answer.slice(0, hints)}${hints < e.answer.length ? "…" : ""}`
+      : "";
   // A Dutch word on its own can be heard before answering; a sentence only after (it would
   // give the answer away).
   const sayFirst =
@@ -505,15 +507,29 @@ export function ExerciseCard({
       Space
     </kbd>
   );
-  /** Under the line: the English that the answer is made from, and the hint in words. */
-  const english = !onSheet
+  /**
+   * Under the line: the word to use, the English that the answer is made from or that the sentence
+   * to say means, and the hint in words.
+   */
+  const under = onSheet || (two && mode === "say");
+  const english = !under
     ? null
     : e.kind === "write" || e.kind === "scramble"
       ? e.prompt.text
       : englishLine;
   const about =
-    english || (onSheet && e.prompt.hint) ? (
+    ownSentence || english || (under && e.prompt.hint) ? (
       <div className="ex-about" id={aboutId}>
+        {ownSentence ? (
+          <div className="ex-about-word">
+            <b className="ex-dutch" lang="nl">
+              {e.prompt.text}
+            </b>
+            {onSpeak ? (
+              <SpeakButton onClick={() => say(e.prompt.text)} word={e.prompt.text} />
+            ) : null}
+          </div>
+        ) : null}
         {english ? <p className="ex-en">{english}</p> : null}
         {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
       </div>
@@ -525,8 +541,10 @@ export function ExerciseCard({
         form={`ex-form-${e.id}`}
         className={SHEET_FIELD}
         style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
-        state={said}
+        // Your own sentence can be better, and is not colored as a mistake.
+        state={ownSentence && said === "wrong" ? undefined : said}
         describedBy={about ? aboutId : undefined}
+        {...(ownSentence ? { tall: true, long: text.length > LONG_TYPED } : {})}
         {...(mode === "dictation"
           ? {
               tall: true,
@@ -607,20 +625,16 @@ export function ExerciseCard({
         aria-label="Exercise"
         ref={cardRef}
       >
-        <Parts
-          two={two}
+        <Pairs
           ask={<h2 className="ex-ask">{e.instruction}</h2>}
-          answers={
-            <Pairs
-              pairs={e.pairs ?? []}
-              onDone={onContinue}
-              onSay={sayDutch ? onSpeak : undefined}
-              onTick={onTick}
-              onMiss={onMiss}
-              onRight={onRight}
-              onFoot={onFoot}
-            />
-          }
+          two={two}
+          pairs={e.pairs ?? []}
+          onDone={onContinue}
+          onSay={sayDutch ? onSpeak : undefined}
+          onTick={onTick}
+          onMiss={onMiss}
+          onRight={onRight}
+          onFoot={onFoot}
         />
       </section>
     );
@@ -656,7 +670,7 @@ export function ExerciseCard({
                 {speaker}
                 {sheetField}
               </div>
-            ) : onSheet && e.kind === "write" ? (
+            ) : onSheet && (e.kind === "write" || ownSentence) ? (
               sheetField
             ) : hears ? (
               <div className="ex-hear">
@@ -724,9 +738,9 @@ export function ExerciseCard({
                 {sayFirst ? spaceKey : null}
               </div>
             )}
-            {onSheet && mode === "typed" && e.kind !== "write" ? sheetField : null}
-            {englishLine && !onSheet ? <p className="ex-en">{englishLine}</p> : null}
-            {e.prompt.hint && !onSheet ? <p className="ex-hint">{e.prompt.hint}</p> : null}
+            {onSheet && mode === "typed" && e.kind !== "write" && !ownSentence ? sheetField : null}
+            {englishLine && !under ? <p className="ex-en">{englishLine}</p> : null}
+            {e.prompt.hint && !under ? <p className="ex-hint">{e.prompt.hint}</p> : null}
           </>
         }
         answers={
