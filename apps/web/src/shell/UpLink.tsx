@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { Link, useParams, useRouter, type LinkProps } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { backFromText } from "./textOrigin.js";
@@ -44,11 +45,11 @@ export function useGoUp(): (to: "/" | "/library" | Target) => void {
 /** One address as the type of any: the origin is read at run time, and the full type is slow. */
 type Target = { to: "/" };
 
-/** Where the text of this page was opened from, for a link: its target and its name. */
-export function useTextOrigin(): { target: Target; name: string } {
+/** Where the text of this page was opened from, for a link: its target, its name and its icon. */
+export function useTextOrigin(): { target: Target; name: string; icon: LucideIcon } {
   const { textId } = useParams({ strict: false });
-  const { to, search, name } = backFromText(textId);
-  return { target: { to, ...(search ? { search } : {}) } as Target, name };
+  const { to, search, name, icon } = backFromText(textId);
+  return { target: { to, ...(search ? { search } : {}) } as Target, name, icon };
 }
 
 /** The way back from the text of this page; `children` and `label` get the name of its place. */
