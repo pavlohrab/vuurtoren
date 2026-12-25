@@ -85,6 +85,7 @@ export const KINDS: readonly Exercise[] = [
     prompt: {
       text: "de gracht",
       sentence: "Wij wonen aan een gracht.",
+      blank: [18, 24],
       translation: "We live on a canal.",
       hint: "canal",
     },
@@ -161,6 +162,7 @@ const LONG: readonly Exercise[] = [
       hint: "insurance that pays you a part of your income when you are ill for a long time and cannot do your work, for example after an accident",
       sentence:
         "Zonder de arbeidsongeschiktheidsverzekering loopt een zelfstandige een groot risico.",
+      blank: [10, 43],
       translation: "Without disability insurance a self-employed person runs a great risk.",
     },
     answer: INSURANCE,

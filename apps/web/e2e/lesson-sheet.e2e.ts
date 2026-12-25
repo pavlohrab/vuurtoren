@@ -220,3 +220,32 @@ test("a very long word in a narrow window breaks with a hyphen", async ({ page }
   await longLesson(page, 1);
   await expect(page.locator(".ex-meet-word")).toHaveCSS("hyphens", "auto");
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 640],
+  [1024, 768],
+] as const)
+  for (const [at, word] of [
+    [0, "a short word without a sentence"],
+    [1, "a very long word with a long meaning"],
+  ] as const)
+    test(`${width} x ${height}: a line from ${word} to its meaning`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await longLesson(page, at);
+      const line = await crosses(page);
+      expect(line.length).toBeGreaterThan(20);
+      expect(line.through).toBe(0);
+      expect((await measure(page)).scrolls).toEqual([0, 0]);
+      const button = await page.getByRole("button", { name: /Got it/ }).boundingBox();
+      expect(button!.y + button!.height).toBeLessThan(height);
+    });
+
+test.describe("a new word that slides in", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  test("has its line where the word comes to stand", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await longLesson(page, 1);
+    await expect(page.locator(".ex-wire path")).toHaveAttribute("d", /^M140 /);
+  });
+});

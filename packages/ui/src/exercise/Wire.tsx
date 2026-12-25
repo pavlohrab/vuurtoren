@@ -33,7 +33,14 @@ export function Wire({ from, to, tone }: { from: string; to: string; tone: "righ
     const svg = ref.current;
     const card = svg?.closest<HTMLElement>(".ex-card");
     if (!svg || !card) return;
+    // A new exercise slides in, and the line comes when its words stand still.
+    const arrives = (card.getAnimations?.({ subtree: true }) ?? []).filter((a) => {
+      const el = (a.effect as KeyframeEffect | null)?.target;
+      return !!el && el !== svg && !!el.parentElement?.matches(".ex-q, .ex-a");
+    });
+    let waits = arrives.length > 0;
     const draw = () => {
+      if (waits) return;
       const word = card.querySelector(from);
       const answer = card.querySelector(to);
       const path = svg.querySelector("path");
@@ -68,10 +75,20 @@ export function Wire({ from, to, tone }: { from: string; to: string; tone: "righ
       );
     };
     draw();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(draw);
-    for (const el of [card, ...card.querySelectorAll(".ex-q, .ex-q-main, .ex-a")]) ro.observe(el);
-    return () => ro.disconnect();
+    let gone = false;
+    const again = () => {
+      waits = false;
+      if (!gone) draw();
+    };
+    // The first draw asked for the reading font, which is taller than the one before it.
+    void Promise.allSettled([document.fonts?.ready, ...arrives.map((a) => a.finished)]).then(again);
+    // jsdom has no ResizeObserver.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(draw);
+    for (const el of [card, ...card.querySelectorAll(".ex-q, .ex-q-main, .ex-a")]) ro?.observe(el);
+    return () => {
+      gone = true;
+      ro?.disconnect();
+    };
   }, [from, to]);
   return (
     <svg className="ex-wire" data-tone={tone} ref={ref} aria-hidden="true">

@@ -19,6 +19,7 @@ import {
 import { sharesMeaning } from "./distractors.js";
 import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
+import { validSpan } from "./sentences.js";
 import { createRng, type Rng } from "./rng.js";
 import {
   SKILL_OF,
@@ -382,6 +383,7 @@ function meetCard(word: WordData): Exercise | null {
       speak: shown,
       hint: meaning,
       ...(s ? { sentence: s.text } : {}),
+      ...(s && validSpan(s) ? { blank: s.target } : {}),
       ...(s?.translation ? { translation: s.translation } : {}),
     },
     answer: shown,
