@@ -6,6 +6,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Search } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { Button, PageHead } from "@app/ui";
+import { hasMouse } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { useWordInspector } from "../useWordInspector.js";
 import { askForSearch } from "./searchAsked.js";
@@ -31,7 +32,11 @@ export function SortWords() {
     <div className="page sw" data-look="0.5">
       <PageHead
         title="Sort new words"
-        line="Say which words you know already, so they are not taught again. Swipe right for “I know it”, left for “Keep learning”."
+        line={`Say which words you know already, so they are not taught again. ${
+          hasMouse()
+            ? "Press the right arrow key for “I know it”, the left arrow key for “Keep learning”."
+            : "Swipe right for “I know it”, left for “Keep learning”."
+        }`}
         back={
           <UpLink to="/words">
             <ArrowLeft size={16} aria-hidden /> Words
