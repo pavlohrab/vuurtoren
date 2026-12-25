@@ -67,11 +67,16 @@
 .wb-row .wf-field input {
   font-size: 15px;
 }
+/* Its room is for the words until there is something to clear. */
+.wb-row .wf-field input:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
+}
 .wb-row .wm-acts {
   margin-left: 0;
 }
 .wb-row .wm-acts > .k-btn:last-child {
   width: 40px;
+  min-width: 40px;
   height: 40px;
   margin-right: 0;
 }

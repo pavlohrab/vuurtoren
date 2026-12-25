@@ -68,7 +68,7 @@
 }
 .wh > .wp-goal {
   gap: 10px;
-  min-width: calc(236rem / 14.5);
+  min-width: 236px;
   min-height: 48px;
   box-sizing: border-box;
   padding: 0 20px 4px 0;
