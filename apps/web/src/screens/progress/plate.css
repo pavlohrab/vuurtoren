@@ -1,14 +1,4 @@
 /* Progress: the plate and the words by skill, with the mock's numbers. */
-/* The plate's height, on the way to a level. */
-.pl-room {
-  height: 416px;
-}
-/* The lines under the goals wrap. */
-@media (max-width: 400px) {
-  .pl-room {
-    height: 435px;
-  }
-}
 .pl-none {
   visibility: hidden;
 }
@@ -35,9 +25,6 @@
   padding: 0;
 }
 .pl-bar {
-  margin-top: auto;
-}
-.pl-bar {
   display: block;
   position: relative;
   height: 4px;
@@ -50,8 +37,33 @@
   background: var(--known);
   transform-origin: left;
 }
-.pl > .k-plate > .k-goals {
+.pl .k-goals {
   margin-top: 16px;
+}
+/* On their way, each as high as what comes: the strip of the coast (RouteStrip), what is
+   left and the hint. The first is one line on a phone on its side, the hint two on a narrow one. */
+.pl-wait-strip {
+  min-height: 96px;
+  aspect-ratio: 340 / 96;
+}
+.pl-wait .pl-next {
+  min-height: 2lh;
+}
+.pl-wait > .k-hint {
+  min-height: 1lh;
+}
+@media (max-width: 364px) {
+  .pl-wait > .k-hint {
+    min-height: 2lh;
+  }
+}
+@media (min-width: 600px) {
+  .pl-wait .pl-next {
+    min-height: 1lh;
+  }
+}
+.pl-wait .k-skeleton {
+  color: transparent;
 }
 .pl-next {
   margin: 14px 0 0;

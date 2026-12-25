@@ -1,7 +1,9 @@
+/// <reference types="node" />
 /** The browser's bar color follows the app's theme, not only the phone's. */
+import { readFileSync } from "node:fs";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { coverBars, initTheme, useDark, useTheme } from "./theme.js";
+import { coverBars, initTheme, sheetBars, useDark, useTheme } from "./theme.js";
 
 const LIGHT = "#ece5d9";
 const DARK = "#151210";
@@ -36,6 +38,42 @@ describe("the browser's bar colour", () => {
     act(() => result.current[1]("dark"));
     act(() => result.current[1]("system"));
     expect(metas().map((m) => m.content)).toEqual([LIGHT, DARK]);
+  });
+});
+
+describe("over a page's sheet", () => {
+  const html = readFileSync("index.html", "utf8");
+  const css = readFileSync("../../packages/ui/src/styles.css", "utf8");
+  const token = (name: string) =>
+    [...css.matchAll(new RegExp(`^ +--${name}: (#[0-9a-f]{6});`, "gm"))].map((m) => m[1]);
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.head.innerHTML = html.match(/<meta name="theme-color"[^>]*>/g)!.join("");
+    initTheme();
+  });
+  afterEach(() => {
+    sheetBars(false);
+    coverBars(null);
+  });
+  const bars = () => metas().map((m) => m.content);
+
+  it("the bar has the sheet's color, and the page's again after it", () => {
+    const [light, dark] = token("sheet");
+    sheetBars(true);
+    expect(bars()).toEqual([light, dark]);
+    sheetBars(false);
+    expect(bars()).toEqual(token("bg").slice(0, 2));
+  });
+
+  it("goes with the app's own theme, and gives way to a page with a tone of its own", () => {
+    const [, dark] = token("sheet");
+    sheetBars(true);
+    const { result } = renderHook(() => useTheme());
+    act(() => result.current[1]("dark"));
+    expect(bars()).toEqual([dark, dark]);
+    coverBars(true);
+    expect(bars()).toEqual([DARK, DARK]);
   });
 });
 

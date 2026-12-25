@@ -48,13 +48,30 @@ export function ProgressPlate() {
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
   if (desk)
     return q.isError ? <DeskFailed onRetry={() => retryToHeading(q.refetch)} /> : <DeskWait />;
-  // The plate's room, so nothing moves when it comes. Failed, it says nothing.
-  return (
-    <div className={q.isError ? "pl-room pl-none" : "pl-room"} aria-hidden="true">
-      <Skeleton style={{ height: "100%" }} />
-    </div>
-  );
+  // Failed, it says nothing and its room stays.
+  return <PhoneWait failed={q.isError} />;
 }
+
+/** The plate on its way: its own rows with bars for the texts, so nothing moves when it comes. */
+const PhoneWait = ({ failed }: { failed: boolean }) => (
+  <div className={failed ? "pl pl-wait pl-none" : "pl pl-wait"} data-look="0.5" aria-hidden="true">
+    <div className="pl-head">
+      <p className="pl-title">
+        <span className="k-skeleton">On your way to A2</span>
+      </p>
+      <span className="k-link k-link--sm">
+        <span className="k-skeleton">Your route</span> <ArrowRight size={14} className="pl-none" />
+      </span>
+    </div>
+    <Skeleton className="pl-wait-strip" style={{ height: "auto" }} />
+    <Goals as="stack" waiting />
+    <div className="pl-next">
+      <Skeleton style={{ width: "90%", height: "0.9lh" }} />
+    </div>
+    <span className="k-link k-link--sm pl-build pl-none">Practice building A1 words</span>
+    <p className="k-hint" />
+  </div>
+);
 
 /** The line that Today has for this, in the room of the goals, so the sheet keeps its height. */
 const DeskFailed = ({ onRetry }: { onRetry: () => void }) => (
