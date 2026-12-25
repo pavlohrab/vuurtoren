@@ -1,7 +1,9 @@
 /**
  * Card HTML from Anki templates, made safe to show: an allow-list of formatting tags and
  * attributes. Scripts, styles, frames, forms, event handlers and links out are removed; images
- * keep only sources that are the card's own media (given as object URLs).
+ * keep only sources that are the card's own media (given as object URLs). The deck's styles are not
+ * here, so its class names could only meet the app's: of those the cloze's stays, and of the ids
+ * the answer's.
  */
 
 const ALLOWED = new Set([
@@ -69,6 +71,9 @@ const DROPPED = new Set([
   "frame",
   "frameset",
 ]);
+/** The names that a card keeps: Review styles the one and scrolls to the other. */
+const CLOZE = "cloze";
+const ANSWER = "answer";
 const ATTRS = new Set(["class", "colspan", "rowspan", "title", "alt", "id"]);
 
 /** A name as the card writes it: Anki may encode it, and a bare % in it cannot be decoded. */
@@ -107,6 +112,9 @@ export function sanitizeCardHtml(
       for (const a of [...child.attributes]) {
         if (!ATTRS.has(a.name.toLowerCase())) child.removeAttribute(a.name);
       }
+      if (child.classList.contains(CLOZE)) child.className = CLOZE;
+      else child.removeAttribute("class");
+      if (child.id !== ANSWER) child.removeAttribute("id");
       if (tag === "img") {
         const url = src ? mediaUrl(src, media) : undefined;
         if (url) child.setAttribute("src", url);

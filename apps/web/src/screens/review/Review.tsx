@@ -49,6 +49,7 @@ import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useMenus } from "../../shell/pages.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { sanitizeCardHtml } from "./sanitize.js";
+import { showMeaning } from "./showAnswer.js";
 import { useMediaUrls } from "./useMedia.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PlayButton, useSay } from "../../audio/useSay.js";
@@ -588,6 +589,11 @@ export function Review() {
       el.focus({ preventScroll: true });
   }, [cardKey]);
 
+  useLayoutEffect(() => {
+    if (shown && cardRef.current) return showMeaning(cardRef.current);
+    return undefined;
+  }, [shown, cardKey]);
+
   const answerByKey = useEffectEvent((dir: Direction) => swipe.key(dir));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -601,7 +607,8 @@ export function Review() {
       if ((e.key === " " || e.key === "Enter") && target?.closest?.("button, a[href]")) return;
       if (e.key === "z" || e.key === "Z") {
         e.preventDefault();
-        takeBack();
+        // Held down it would go on to the answers of earlier days.
+        if (!e.repeat) takeBack();
         return;
       }
       if (!card) return;

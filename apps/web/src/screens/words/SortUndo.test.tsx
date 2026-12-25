@@ -313,7 +313,7 @@ describe("Undo through every answer", () => {
     await setup();
     const keys = (name: string) =>
       screen.getByRole("button", { name }).getAttribute("aria-keyshortcuts");
-    expect([keys("Keep learning"), keys("I know it")]).toEqual(["ArrowLeft", "ArrowRight"]);
+    expect([keys("Learn it"), keys("I know it")]).toEqual(["ArrowLeft", "ArrowRight"]);
   });
 
   it.each(["level:0", "level:99"])("an address with %s opens the learner's level", async (pile) => {

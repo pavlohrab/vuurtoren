@@ -6,7 +6,8 @@
  *
  * Swipe right (or →, or the button) is **I know it**: the word's card gets the same known
  * schedule as the word sheet's I know it (`services.markKnown`, an Anki-compatible mature review
- * state). Swipe left (or ←) is **Keep learning**: a new card goes to the front of the new queue
+ * state). Swipe left (or ←) is **Keep learning** (on a computer **Learn it**, but for the set
+ * Learning): a new card goes to the front of the new queue
  * (`services.learnNext`, Learn next); a word without a card is added to your words first; a
  * word already being learned just goes by. A tap opens the word sheet with everything else.
  *
@@ -16,7 +17,7 @@
  * on a card, so .apkg export is unchanged.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Undo2 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -56,6 +57,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { InspectorEntry } from "../../services/types.js";
 import { loadStarterWords } from "../../services/starterWords.js";
+import { hasMouse } from "../../shell/isComputer.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { isField, OVER } from "./useCardBeside.js";
@@ -93,10 +95,12 @@ interface Given {
   card: StackCard;
   pile: Pile;
   answer: StackAnswer;
+  /** The answer that is saved. Until a change of it is saved too, `answer` is another one. */
+  stored?: StackAnswer;
   deck: string | undefined;
   /** Its place in the visit. */
   at: number;
-  /** The word as it was read before the answer; missing when the answer came sooner. */
+  /** The word as its card showed it before the answer; missing when the answer came sooner. */
   before?: InspectorEntry | undefined;
   timer?: ReturnType<typeof setTimeout>;
   /** Being saved, or saved. */
@@ -122,14 +126,14 @@ const entryOf = (card: StackCard, word: InspectorEntry): InspectorEntry =>
     : word;
 
 export function WordStack({
-  head,
+  head: headOf,
   initialChoice,
   ownLevel = false,
   onChoose,
   onOpen,
 }: {
-  /** The head of the page. */
-  head: PageHeadProps;
+  /** The head of the page. Its line names the answer to the left. */
+  head: (left: string) => PageHeadProps;
   /** The set to open on; without it, as below. */
   initialChoice?: Pile | undefined;
   /** Without a set to open on: the band that the learner is working on. */
@@ -163,6 +167,8 @@ export function WordStack({
     givenRef.current = list;
     showGiven([...list]);
   }, []);
+  /** The saved answer that was changed last (its `at`), said until another press. */
+  const [changed, setChanged] = useState<number | null>(null);
   /** Undos of saved answers that are not done yet. */
   const [undoing, setUndoing] = useState(0);
 
@@ -194,6 +200,9 @@ export function WordStack({
     }
   }
   const choice: Pile = picked ?? opened ?? "reading";
+  /** The answer to the left. A computer names it by the set; a phone has one name for all sets. */
+  const left = desk && choice !== "learning" ? "Learn it" : "Keep learning";
+  const head = headOf(left);
   const stack = useQuery({
     queryKey: ["words", "stack", choice],
     queryFn: () => readPile(choice),
@@ -270,11 +279,11 @@ export function WordStack({
 
   /** Not saved: the card is back on the list as it was, just there, as after an undo. */
   const failed = useCallback(
-    (g: Given, err: unknown) => {
+    (g: Given, answer: StackAnswer, err: unknown) => {
       setGiven(givenRef.current.filter((o) => o !== g));
       bring(g);
       toast(
-        g.answer === "known"
+        answer === "known"
           ? "Could not mark the word as known"
           : "Could not keep the word for learning",
         errorText(err),
@@ -289,17 +298,20 @@ export function WordStack({
       g.sent = true;
       setGiven(givenRef.current);
       const { key } = g.card;
+      // Taken now, as the mark is: a change before this save has its turn brings its own save.
+      const { answer } = g;
       // Kept from here: the answers before it can still be on their way to the data.
-      const known = g.answer === "known" && g.before && !g.before.anki.knownByYou;
+      const known = answer === "known" && g.before && !g.before.anki.knownByYou;
       const opts = g.deck ? { deck: g.deck } : undefined;
       const mark = known ? services.keepKnown?.(entryOf(g.card, g.before!), opts) : undefined;
       void inLine(async () => {
         try {
           const word = g.before ?? (await services.inspectWord(key));
           g.before = word;
-          g.saved = await saveAnswer(services, entryOf(g.card, word), g.answer, g.deck, mark);
+          g.saved = await saveAnswer(services, entryOf(g.card, word), answer, g.deck, mark);
+          g.stored = answer;
         } catch (err) {
-          failed(g, err);
+          failed(g, answer, err);
         }
         void qc.invalidateQueries({ queryKey: ["inspect-word", key] });
       });
@@ -315,6 +327,7 @@ export function WordStack({
   const answer = (card: StackCard, a: StackAnswer) => {
     // The answer before this one is saved now.
     commitWaiting();
+    setChanged(null);
     setAnswered((list) => [...list, card.key]);
     const g: Given = {
       card,
@@ -322,7 +335,7 @@ export function WordStack({
       answer: a,
       deck: deckChoice.chosen,
       at: (givenRef.current.at(-1)?.at ?? 0) + 1,
-      before: entry.data,
+      before: read,
     };
     g.timer = setTimeout(() => commit(g), UNDO_MS);
     setGiven([...givenRef.current, g]);
@@ -355,6 +368,7 @@ export function WordStack({
     // Each press takes the answer before, also while that one is being saved.
     const g = givenRef.current.at(-1);
     if (!g || (g.sent && !native)) return;
+    setChanged(null);
     setGiven(givenRef.current.slice(0, -1));
     if (!g.sent) {
       clearTimeout(g.timer);
@@ -386,36 +400,39 @@ export function WordStack({
 
   /** An answer in the list under the sheet, changed to the other one. */
   const change = (g: Given) => {
-    const was = g.answer;
-    g.answer = was === "known" ? "learn" : "known";
+    g.answer = g.answer === "known" ? "learn" : "known";
     setGiven(givenRef.current);
     if (!g.sent) {
       clearTimeout(g.timer);
       g.timer = setTimeout(() => commit(g), UNDO_MS);
       return;
     }
-    const { answer: to } = g;
+    setChanged(g.at);
     void inLine(async () => {
       // Its save failed: the card is back already.
       if (!g.saved) return;
+      const { answer: to } = g;
+      // Changed back since, or the change before this one failed.
+      if (to === g.stored) return;
       try {
         if (!(await takeBack(services, g.saved))) {
           // Changed somewhere else since: it is no answer of this list any more.
           setGiven(givenRef.current.filter((o) => o !== g));
-          toast("Could not undo");
+          toast("Could not change the answer");
           return;
         }
       } catch (err) {
-        g.answer = was;
+        g.answer = g.stored!;
         setGiven(givenRef.current);
-        toast("Could not undo", errorText(err));
+        toast("Could not change the answer", errorText(err));
         return;
       }
       g.saved = undefined;
       try {
         g.saved = await saveAnswer(services, entryOf(g.card, g.before!), to, g.deck);
+        g.stored = to;
       } catch (err) {
-        failed(g, err);
+        failed(g, to, err);
       }
       void qc.invalidateQueries({ queryKey: ["inspect-word", g.card.key] });
     });
@@ -648,7 +665,7 @@ export function WordStack({
       data-enter={enter ? "" : undefined}
       role="group"
       aria-roledescription="word card"
-      aria-label={`${article ? `${article} ` : ""}${lemma}. Swipe right or press the right arrow for I know it, left for Keep learning, Enter for details.`}
+      aria-label={`${article ? `${article} ` : ""}${lemma}. Swipe right or press the right arrow for I know it, left for ${left}, Enter for details.`}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
@@ -662,7 +679,7 @@ export function WordStack({
         I know it
       </span>
       <span className="word-stack-stamp word-stack-stamp--learn" aria-hidden>
-        Keep learning
+        {left}
       </span>
       {level === null ? null : <span className="k-chip">{starterBand(level)}</span>}
       <div className="word-stack-head">
@@ -721,7 +738,7 @@ export function WordStack({
         aria-keyshortcuts="ArrowLeft"
         aria-disabled={done || undefined}
       >
-        <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> Keep learning
+        <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> {left}
       </Button>
       <Button
         size="lg"
@@ -738,10 +755,11 @@ export function WordStack({
       <Count value={cards.length} suffix={cards.length === 1 ? " word to go" : " words to go"} />
     </p>
   );
-  const spoken = pending ? (
+  const said = given.find((g) => g.at === changed) ?? pending;
+  const spoken = said ? (
     <p className="sr-only" role="status">
-      {pending.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
-      <span lang="nl">{splitMeaningKey(pending.card.key).lemma}</span>
+      {said.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
+      <span lang="nl">{splitMeaningKey(said.card.key).lemma}</span>
     </p>
   ) : null;
 
@@ -759,10 +777,14 @@ export function WordStack({
       data-idle={!canUndo && (desk || !done) ? "" : undefined}
       disabled={!canUndo}
       aria-keyshortcuts={desk ? "Z" : undefined}
-      title={desk ? "Undo (Z)" : undefined}
       onClick={undo}
     >
       <Undo2 size={14} aria-hidden /> Undo
+      {desk && hasMouse() ? (
+        <kbd className="k-key" aria-hidden>
+          Z
+        </kbd>
+      ) : null}
     </button>
   );
 
@@ -888,6 +910,7 @@ function LastAnswer({ given: g, onChange }: { given: Given; onChange?: (() => vo
           onClick={onChange}
         >
           {chip}
+          <ArrowLeftRight size={14} strokeWidth={1.5} aria-hidden />
         </button>
       ) : (
         chip

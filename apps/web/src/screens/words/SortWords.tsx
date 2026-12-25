@@ -30,12 +30,12 @@ export function SortWords() {
   return (
     <div className="page sw" data-look="0.5">
       <WordStack
-        head={{
+        head={(left) => ({
           title: "Sort new words",
           line: `Say which words you know already, so they are not taught again. ${
             hasMouse()
-              ? "Press the right arrow key for “I know it”, the left arrow key for “Keep learning”."
-              : "Swipe right for “I know it”, left for “Keep learning”."
+              ? `Press the right arrow key for “I know it”, the left arrow key for “${left}”.`
+              : `Swipe right for “I know it”, left for “${left}”.`
           }`,
           back: (
             <UpLink to="/words">
@@ -55,7 +55,7 @@ export function SortWords() {
               <Search size={20} aria-hidden />
             </Button>
           ),
-        }}
+        })}
         initialChoice={parsePile(pile)}
         ownLevel={pile === OWN_LEVEL}
         onChoose={(chosen) => go({ pile: chosen })}
