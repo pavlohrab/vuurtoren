@@ -121,11 +121,12 @@ describe("Library and Today", () => {
     // One card at a time, the update first.
     expect(await screen.findByText("Vuurtoren 99.0.0 is out.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Don't ask again" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Continue reading" })).toBeNull();
+    // On a computer Library starts with the text to go on with, as Today has it.
+    expect(await screen.findByRole("region", { name: "Next to read" })).toBeVisible();
     cleanup();
     renderApp("/");
     expect(await h1("Today")).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Continue reading" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Next to read" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Don't ask again" })).toBeNull();
     expect(screen.queryByText("Vuurtoren 99.0.0 is out.")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Your texts" })).toBeNull();
