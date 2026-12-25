@@ -1,0 +1,155 @@
+/* A grammar topic on a computer (0.5.1): its example and score on the sheet, then two columns. */
+.topic-next {
+  display: grid;
+  gap: 22px clamp(36px, 5cqi, 72px);
+  align-items: start;
+  overflow-wrap: break-word;
+}
+.topic-next > * {
+  min-width: 0;
+}
+.topic-next p {
+  margin: 0;
+}
+.topic-next-en {
+  max-width: 44em;
+  font-size: 17px;
+  line-height: 1.45;
+}
+/* "Seen 3 times" comes later. Its line is there before it. */
+.topic-next .topic-next-level {
+  min-height: 2.9em;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.topic-next-level b {
+  color: var(--ink);
+}
+/* The button, its invisible copy while the check runs, or the line on why there is none. */
+.topic-next-go {
+  min-height: 64px;
+  margin-top: 18px;
+}
+.topic-next-go > .k-btn {
+  min-width: 170px;
+}
+.topic-next-go .topic-practice-note {
+  max-width: 44em;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.topic-score {
+  min-height: 116px;
+  max-width: 420px;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.topic-score-asks {
+  text-wrap: pretty;
+}
+.topic-score--read {
+  min-height: 0;
+}
+.topic-score > p:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+}
+.topic-score b {
+  color: var(--ink);
+  font: 800 20px/1.2 var(--font-title);
+}
+.topic-score-bar {
+  position: relative;
+  margin: 10px 0 8px;
+}
+.topic-score-bar > .k-share {
+  height: 8px;
+}
+/* The 80% that mastering asks. */
+.topic-score-bar::after {
+  position: absolute;
+  inset: -4px auto -4px 80%;
+  border-left: 2px solid var(--tower);
+  content: "";
+}
+.topic-score .topic-score-done {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--known-ink);
+  font-weight: 600;
+}
+
+.grammar-topic--wide {
+  .topic-cols {
+    display: grid;
+    gap: 36px clamp(36px, 6cqi, 72px);
+    align-items: start;
+  }
+  .topic-cols > * {
+    min-width: 0;
+  }
+  .grammar-section {
+    max-width: none;
+  }
+  .grammar-section + .grammar-section {
+    margin-top: 36px;
+  }
+  .grammar-summary {
+    margin: 0 0 16px;
+    font-size: 20px;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  .grammar-prose {
+    container: topic-text / inline-size;
+    max-width: 68ch;
+  }
+  /* A long rule leaves its example half of the box. */
+  .grammar-pattern ul {
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+  .grammar-prose h3 {
+    margin: 24px 0 8px;
+  }
+  .grammar-pager {
+    max-width: none;
+    margin-top: 40px;
+  }
+}
+
+/* In a narrow column the example goes under its rule, as on a phone. */
+@container topic-text (width < 440px) {
+  .grammar-topic--wide .grammar-pattern ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .grammar-topic--wide .grammar-pattern-eg {
+    margin-bottom: 8px;
+  }
+}
+@container page (min-width: 760px) {
+  .topic-next {
+    grid-template-columns: minmax(0, 1fr) clamp(260px, 27cqi, 320px);
+  }
+  .topic-next > .k-nx-line {
+    grid-column: 1 / -1;
+  }
+  .topic-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container page (min-width: 960px) {
+  .topic-next .topic-next-level {
+    min-height: 0;
+  }
+  .topic-next-go {
+    min-height: 48px;
+  }
+}

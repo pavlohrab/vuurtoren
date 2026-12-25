@@ -18,9 +18,12 @@ export function litSpans(nl: string): { text: string; spans: [number, number][] 
   return { text, spans };
 }
 
-/** The topic's first example with marked words that fits on one line, else its first one. */
+/**
+ * The topic's first example with marked words that fits on one line, else its first one.
+ * `at` is its place in the list.
+ */
 export function sheetExample(topic: GrammarTopic) {
-  const all = topic.examples.map((e) => ({ ...litSpans(e.nl), en: e.en }));
+  const all = topic.examples.map((e, at) => ({ ...litSpans(e.nl), en: e.en, at }));
   return all.find((e) => e.spans.length > 0 && e.text.length <= ONE_LINE) ?? all[0];
 }
 
