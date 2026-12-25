@@ -8,9 +8,9 @@ import { NEW_TEXTS } from "../../texts050.js";
 import { useRoute } from "./useRoute.js";
 import "./todayDesk.css";
 
-/** The page of each goal. */
-export const PAGE_OF: Record<Goal["key"], "/words" | "/grammar" | "/library"> = {
-  words: "/words",
+/** The page of each goal, on a computer: the words have their picture there. */
+export const PAGE_OF: Record<Goal["key"], "/words/map" | "/grammar" | "/library"> = {
+  words: "/words/map",
   Grammar: "/grammar",
   Reading: "/library",
 };

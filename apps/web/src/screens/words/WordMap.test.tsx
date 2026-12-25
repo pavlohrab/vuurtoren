@@ -91,6 +91,18 @@ describe("the picture", () => {
     );
   });
 
+  it("says how many words have no square, and leads to them in Words", async () => {
+    const { user, history } = setup();
+    await picture();
+    const line = await screen.findByText(/^\d+ of your words are not in this picture\./, {}, SLOW);
+    const count = Number(/^\d+/.exec(line.textContent!)![0]);
+    await user.click(within(line).getByRole("link", { name: "Open them in Words" }));
+    await waitFor(() => expect(history.location.href).toBe("/words?level=other"));
+    const list = await screen.findByRole("list", { name: "All words" }, SLOW);
+    const [row] = within(list).getAllByRole("listitem");
+    expect(Number(row!.getAttribute("aria-setsize"))).toBe(count);
+  });
+
   it("the word in the address is the one on the card", async () => {
     setup("/words/map?word=kaas");
     await picture();

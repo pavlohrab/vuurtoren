@@ -79,7 +79,7 @@ function MapPage() {
   const { data } = field;
   const known = data?.filter((w) => w.state === "known" && !w.again).length;
   return (
-    <div className="page wf" data-look="0.5">
+    <div className="page wmap" data-look="0.5">
       <PageSheet
         title={
           known === undefined
@@ -119,7 +119,7 @@ function MapPage() {
               <Picture field={data} words={words} beside={cols > 1} />
             ) : field.isError ? null : (
               <div className="wp-mid" role="status" aria-label="Loading your words">
-                <Skeleton className="wf-wait" />
+                <Skeleton className="wmap-wait" />
               </div>
             )
           }
@@ -240,12 +240,7 @@ function Picture({
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target instanceof Element ? e.target : null;
     if (!target || isField(target) || document.querySelector(OVER)) return;
-    if (
-      target !== document.body &&
-      !pic.current?.contains(target) &&
-      !aside.current?.contains(target)
-    )
-      return;
+    if (target !== document.body && !target.closest(".wmap")) return;
     if (e.key === "Escape") {
       e.preventDefault();
       return close();
@@ -280,9 +275,9 @@ function Picture({
   const tip = over >= 0 ? { ...nameOf(over), ...placeOf(layout, over) } : null;
   return (
     <>
-      <section className="wp-mid wf-mid" aria-label="Picture of the words">
-        <div className="wf-row">
-          <div className="wf-levels" aria-hidden>
+      <section className="wp-mid wmap-mid" aria-label="Picture of the words">
+        <div className="wmap-row">
+          <div className="wmap-levels" aria-hidden>
             {layout.bands.map((b) => (
               <b key={b.name} style={{ top: b.top }}>
                 {b.name}
@@ -291,7 +286,7 @@ function Picture({
           </div>
           <div
             ref={pic}
-            className="wf-pic"
+            className="wmap-pic"
             role="listbox"
             tabIndex={0}
             aria-label={`The ${num.format(field.length)} most common Dutch words, by level`}
@@ -319,7 +314,7 @@ function Picture({
               aria-selected
               aria-setsize={field.length}
               aria-posinset={at + 1}
-              className="wf-on"
+              className="wmap-on"
               style={{ left: spot.x, top: spot.y, width: layout.cell, height: layout.cell }}
             >
               <span className="k-sr">
@@ -327,14 +322,14 @@ function Picture({
               </span>
             </div>
             {tip && over !== at ? (
-              <div className="wf-tip" aria-hidden style={{ left: tip.x, top: tip.y }}>
+              <div className="wmap-tip" aria-hidden style={{ left: tip.x, top: tip.y }}>
                 <b lang="nl">{tip.dutch}</b> {tip.w?.gloss}
               </div>
             ) : null}
           </div>
         </div>
-        <div ref={foot} className="wf-under">
-          <ul className="wf-legend">
+        <div ref={foot} className="wmap-under">
+          <ul className="wmap-legend">
             {COLORS.map((name, i) => (
               <li key={name}>
                 <i data-color={i} aria-hidden /> {name}
@@ -347,7 +342,7 @@ function Picture({
       {isOpen ? (
         <aside
           ref={aside}
-          className="wp-card wf-card"
+          className="wp-card wmap-card"
           data-below={beside ? undefined : ""}
           aria-label="The word"
         >
@@ -434,7 +429,7 @@ function Squares({ field, layout }: { field: readonly FieldWord[]; layout: Field
     el.width = Math.round(width * dpr);
     el.height = Math.round(height * dpr);
     const style = getComputedStyle(el);
-    const fill = COLORS.map((_, i) => style.getPropertyValue(`--wf-${i}`).trim());
+    const fill = COLORS.map((_, i) => style.getPropertyValue(`--wmap-${i}`).trim());
     const side = Math.round(cell * dpr);
     const gap = Math.max(1, Math.round(1.5 * dpr));
     field.forEach((w, i) => {
@@ -458,7 +453,7 @@ function Outside() {
   );
   if (pending || error || !count) return null;
   return (
-    <p className="wf-outside">
+    <p className="wmap-outside">
       {count === 1
         ? "1 of your words is not in this picture."
         : `${num.format(count)} of your words are not in this picture.`}{" "}

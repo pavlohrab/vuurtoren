@@ -72,25 +72,25 @@ export function WordMapCard({
           <X size={16} aria-hidden />
         </Button>
       </div>
-      <div className="wf-word">
-        <div className="wf-name">
+      <div className="wmap-word">
+        <div className="wmap-name">
           <h2 tabIndex={-1} lang="nl">
             {article ? `${article} ` : ""}
             {word}
           </h2>
-          <span className="wf-play">{audio.wordButton(entry, { key, isNew: sayIt })}</span>
+          <span className="wmap-play">{audio.wordButton(entry, { key, isNew: sayIt })}</span>
         </div>
-        <p className="wf-mean">{meaning}</p>
+        <p className="wmap-mean">{meaning}</p>
         {sentence ? (
           <>
-            <p className="wf-sent" lang="nl">
+            <p className="wmap-sent" lang="nl">
               <Lit text={sentence} spans={mark ? [mark] : []} />
             </p>
             {english ? <p className="wp-meta">{english}</p> : null}
           </>
         ) : null}
       </div>
-      <div className="wf-foot">
+      <div className="wmap-foot">
         <WordCardFooter
           state={wordCardState({
             entry,

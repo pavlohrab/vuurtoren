@@ -23,6 +23,7 @@ import { useWordInspector } from "../useWordInspector.js";
 import { type LevelProgress, type StarterIndex, levelOf } from "./levels.js";
 import { useTold } from "./toldState.js";
 import { LIST_KEYS, LIST_KEYS_CARD, useCardBeside } from "./useCardBeside.js";
+import { asListed } from "./useFieldCard.js";
 import { useStarterSentences } from "./rowSentence.js";
 import { useShownRows } from "./useShownRows.js";
 import { useWordRows } from "./useWordRows.js";
@@ -305,6 +306,7 @@ function useOpenWord(
   const services = useServices();
   // Where the card lies over the list there is no sheet.
   const beside = !!desk?.card;
+  const computer = !!desk;
   const { word } = params;
   const inspector = useWordInspector(
     "reading",
@@ -367,12 +369,11 @@ function useOpenWord(
       inspectWord: async (key: string) => {
         const entry = await services.inspectWord(key);
         const row = met.current.get(key);
-        return row
-          ? metMeaningEntry(entry, row.gloss!, row.sentence!, row.sentenceHighlight)
-          : entry;
+        if (row) return metMeaningEntry(entry, row.gloss!, row.sentence!, row.sentenceHighlight);
+        return computer ? asListed(entry) : entry;
       },
     }),
-    [services],
+    [services, computer],
   );
   return {
     word: open,

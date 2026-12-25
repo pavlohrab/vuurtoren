@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
 
 // The page's code is loaded with the first visit: that is no part of what the tests wait for.
@@ -98,13 +99,34 @@ describe("the columns", () => {
     await list();
     const head = document.querySelector<HTMLElement>(".k-psheet")!;
     const goal = await within(head).findByRole("link", { name: /^Words for .+ of 1,600/ });
-    expect(goal).toHaveAttribute("href", "/progress");
+    expect(goal).toHaveAttribute("href", "/words/map");
     expect(await within(head).findByRole("link", { name: /^Review .*card/ })).toBeVisible();
     expect(
       await within(head).findByRole("link", { name: /^Sort new words .+to sort$/ }),
     ).toBeVisible();
     for (const name of [/^Words for/, /^Review /, /^Sort new words/])
       expect(screen.getAllByRole("link", { name })).toHaveLength(1);
+  });
+
+  it("a word without a card has the English, article and sentence of the starter list", async () => {
+    const list = await loadStarterWords();
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const had = new Set((await services.words({ limit: 100_000 })).map((w) => w.key));
+    const w = list.findLast(
+      (w) => w.article === "het" && w.sentence && w.translation && !had.has(w.word),
+    )!;
+    const inspect = services.inspectWord.bind(services);
+    setup(`${PAGE}&word=${w.word}`, {
+      inspectWord: async (key) => {
+        const entry = { ...(await inspect(key)), glosses: ["of the dictionary"], sentence: "" };
+        delete entry.article;
+        return entry;
+      },
+    });
+    const region = await waitFor(() => within(card()).getByRole("region"), { timeout: 5000 });
+    await waitFor(() => expect(region).toHaveTextContent(w.translation!), { timeout: 5000 });
+    expect(region).toHaveTextContent(w.gloss);
+    expect(region).toHaveTextContent(`het ${w.word}`);
   });
 
   it("the head has nothing of either before the profile is read", async () => {

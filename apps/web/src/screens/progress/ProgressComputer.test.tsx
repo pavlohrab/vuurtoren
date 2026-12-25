@@ -30,7 +30,7 @@ describe("Progress on a computer", () => {
     expect(sheet()).toContainElement(goals);
     expect(sheet()).toContainElement(screen.getByRole("heading", { level: 1, name: "Progress" }));
     for (const [name, href] of [
-      [/^Words for A2 1,202 of 1,600/, "/words"],
+      [/^Words for A2 1,202 of 1,600/, "/words/map"],
       [/^Grammar 9 of 17 topics/, "/grammar"],
       [/^Reading 2,350 of 5,000 words/, "/library"],
     ] as const)

@@ -1,70 +1,73 @@
 /* The picture of the 5,000 words (WordMap.tsx). The columns and the card's place are those of
    Words (wordsColumns.css), with a smaller card. */
-.wf {
-  --wf-0: var(--known);
-  --wf-1: var(--learn);
-  --wf-2: color-mix(in srgb, var(--ink-muted) 26%, var(--bg));
+.wmap {
+  --wmap-0: var(--known);
+  --wmap-1: var(--learn);
+  --wmap-2: color-mix(in srgb, var(--ink-muted) 26%, var(--bg));
 }
-.wf > .k-psheet {
+.wmap > .k-psheet {
   /* The card starts at the line. */
   margin-bottom: 0;
   padding-bottom: 18px;
 }
-.shell[data-frame="computer"] .wf {
+.shell[data-frame="computer"] .wmap {
   padding-bottom: 0;
   /* The card comes in from past the edge of the page. */
   overflow-x: clip;
 }
-.wf .wp-grid[data-cols] {
+.wmap .wp-grid[data-cols] {
   --wp-card: calc(340rem / 14.5);
 }
 /* The picture keeps this room while the card is closed, so no square moves. */
-.wf .wp-grid[data-cols="2"] > .wp-mid {
+.wmap .wp-grid[data-cols="2"] > .wp-mid {
   margin-right: calc(var(--wp-hides) + 32px);
   padding-bottom: 0;
 }
 
-.wf-row {
+.wmap-row {
   display: flex;
   padding-top: 20px;
 }
-.wf-levels {
+.wmap-levels {
   position: relative;
   flex: none;
   width: calc(44rem / 14.5);
   font: 700 18px/1 var(--font-title);
 }
-.wf-levels > b {
+.wmap-levels > b {
   position: absolute;
   font-weight: inherit;
 }
-.wf-pic {
+.wmap-pic {
   position: relative;
   flex: 1;
   min-width: 0;
   cursor: pointer;
 }
-.wf-pic:focus-visible {
+.wmap-pic:focus-visible {
+  outline: none;
+}
+.wmap-pic:focus-visible > canvas {
   outline: 2px solid var(--accent);
   outline-offset: 5px;
 }
-.wf-pic > canvas {
+.wmap-pic > canvas {
   display: block;
 }
 /* The square of the word on the card. The last 1.5 px of its side are the space between two. */
-.wf-on {
+.wmap-on {
   position: absolute;
   box-sizing: border-box;
   scroll-margin-block: 24px 48px;
   pointer-events: none;
 }
-.wf-on::before {
+.wmap-on::before {
   content: "";
   position: absolute;
   inset: -2.5px -1px -1px -2.5px;
   border: 2px solid var(--ink);
 }
-.wf-tip {
+.wmap-tip {
   position: absolute;
   z-index: 2;
   width: max-content;
@@ -77,12 +80,12 @@
   pointer-events: none;
   translate: -50% calc(-100% - 8px);
 }
-.wf-wait {
+.wmap-wait {
   margin-top: 20px;
   height: calc(var(--wp-h, 100dvh) - var(--wp-y, 122px) - 64px);
 }
 
-.wf-under {
+.wmap-under {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -92,7 +95,7 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.wf-legend {
+.wmap-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
@@ -100,43 +103,43 @@
   padding: 0;
   list-style: none;
 }
-.wf-legend i {
+.wmap-legend i {
   display: inline-block;
   width: 11px;
   height: 11px;
   margin-right: 4px;
 }
-.wf-legend [data-color="0"] {
-  background: var(--wf-0);
+.wmap-legend [data-color="0"] {
+  background: var(--wmap-0);
 }
-.wf-legend [data-color="1"] {
-  background: var(--wf-1);
+.wmap-legend [data-color="1"] {
+  background: var(--wmap-1);
 }
-.wf-legend [data-color="2"] {
-  background: var(--wf-2);
+.wmap-legend [data-color="2"] {
+  background: var(--wmap-2);
 }
-.wf-outside {
+.wmap-outside {
   margin: 0;
   color: var(--ink-muted);
 }
 
-.wf-card {
+.wmap-card {
   padding: 14px 24px 0;
   overflow-y: auto;
 }
-.wf-card > .wp-nav {
+.wmap-card > .wp-nav {
   margin-bottom: 8px;
 }
-.wf-word {
+.wmap-word {
   flex: 1 0 auto;
 }
-.wf-name {
+.wmap-name {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
 }
-.wf-name > h2 {
+.wmap-name > h2 {
   min-width: 0;
   margin: 0;
   outline: none;
@@ -144,37 +147,37 @@
   overflow-wrap: anywhere;
   hyphens: auto;
 }
-.wf-play {
+.wmap-play {
   flex: none;
   min-width: 32px;
   min-height: 32px;
 }
-.wf-word > p {
+.wmap-word > p {
   margin: 6px 0 0;
   overflow-wrap: anywhere;
 }
-.wf-word > .wf-mean {
+.wmap-word > .wmap-mean {
   font-size: 16px;
 }
-.wf-word > .wf-sent {
+.wmap-word > .wmap-sent {
   margin-top: 16px;
   font: 400 18px/1.45 var(--font-reading);
   text-wrap: pretty;
 }
-.wf-foot {
+.wmap-foot {
   flex: none;
   padding: 16px 0 20px;
 }
 /* The unseen tallest state would leave a gap here: the foot stands at the bottom as it is. */
-.wf-foot .k-card-held {
+.wmap-foot .k-card-held {
   display: none;
 }
-.wf-foot .k-card-foot {
+.wmap-foot .k-card-foot {
   min-height: 146px;
   align-content: start;
   padding: 12px 0 0;
 }
-.wf-foot .k-add-anki-deck.k-btn {
+.wmap-foot .k-add-anki-deck.k-btn {
   min-width: 0;
   min-height: 44px;
   padding: 0;
@@ -187,7 +190,7 @@
 }
 
 /* No room beside the picture: the card stands under it, at the foot of the window. */
-.wf-card[data-below] {
+.wmap-card[data-below] {
   position: sticky;
   top: auto;
   bottom: 0;
@@ -206,24 +209,24 @@
   > .wp-nav {
     grid-column: 1 / -1;
   }
-  > .wf-foot {
+  > .wmap-foot {
     padding-top: 0;
   }
 }
-.wp-mid:has(+ .wf-card[data-below]) .wf-on {
+.wp-mid:has(+ .wmap-card[data-below]) .wmap-on {
   scroll-margin-bottom: 50dvh;
 }
 
 @media (forced-colors: active) {
-  .wf {
-    --wf-0: Highlight;
-    --wf-1: CanvasText;
-    --wf-2: GrayText;
+  .wmap {
+    --wmap-0: Highlight;
+    --wmap-1: CanvasText;
+    --wmap-2: color-mix(in srgb, GrayText 30%, Canvas);
   }
-  .wf-legend i {
+  .wmap-legend i {
     forced-color-adjust: none;
   }
-  .wf-tip {
+  .wmap-tip {
     border: 1px solid;
   }
 }
