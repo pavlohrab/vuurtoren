@@ -280,6 +280,9 @@ main > .v-top:last-child {
     padding-top: 0;
     border-top: 0;
   }
+  #home .v-cols > :last-child {
+    padding-bottom: 0;
+  }
 }
 
 /* Buttons, as the app's, at the size of a page. */
@@ -1553,12 +1556,6 @@ main > .v-top:last-child {
 }
 
 /* Words */
-.v-words {
-  display: grid;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
-  gap: 40px 64px;
-  align-items: start;
-}
 .v-lead + .v-rows {
   margin-top: 24px;
 }
@@ -1632,6 +1629,16 @@ main > .v-top:last-child {
   font: 600 34px/1.2 var(--font-reading);
   margin: 0;
 }
+/* On Home the card is a small sheet: light paper, closed by the brown line. It takes the color of the answer it leans to. */
+#words .rv-card {
+  border: 0;
+  border-bottom: 2px solid var(--tower);
+  box-shadow: none;
+}
+#words .rv-card[data-lean] {
+  border-color: var(--lean);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--lean) 20%, transparent);
+}
 .v-stack .cr-q {
   font: italic 400 19px/1.5 var(--font-reading);
   margin: 0;
@@ -1682,6 +1689,12 @@ main > .v-top:last-child {
 }
 .v-show {
   min-height: 60px;
+}
+@media (min-width: 601px) {
+  #words .v-show {
+    justify-self: start;
+    min-width: 200px;
+  }
 }
 .v-foot .rv-b {
   font: 400 15px/1.35 var(--font-ui);
@@ -1789,9 +1802,6 @@ main > .v-top:last-child {
   }
 }
 @media (max-width: 860px) {
-  .v-words {
-    grid-template-columns: 1fr;
-  }
   .v-curve {
     margin-top: 36px !important;
   }
@@ -1806,7 +1816,7 @@ main > .v-top:last-child {
   }
 }
 
-/* Grammar: the sentence at full size, the notes hang under the words they explain. */
+/* Grammar: the sentence at full size, the notes hang on a thin line under the words they explain. */
 .v-band {
   background: var(--sheet);
   border-block: 2px solid var(--tower);
@@ -1824,12 +1834,13 @@ main > .v-top:last-child {
 .v-gram {
   display: grid;
   gap: 0;
+  padding-top: clamp(0px, 2vw, 24px);
 }
 .v-gs {
-  padding-bottom: 196px;
+  padding-bottom: 164px;
 }
 .v-gs + .v-gs {
-  padding-bottom: 104px;
+  padding-bottom: 84px;
 }
 .v-gs-p {
   font: 400 clamp(30px, 5.6vw, 72px)/1.25 var(--font-reading);
@@ -1845,11 +1856,8 @@ main > .v-top:last-child {
 .v-gn {
   position: absolute;
   left: 0;
-  top: calc(100% + 34px);
+  top: calc(100% + 40px);
   width: 370px;
-  padding: 12px 16px 14px;
-  border: 1.5px solid var(--tower);
-  background: var(--bg);
   font: 400 16px/1.5 var(--font-ui);
   letter-spacing: 0;
   color: var(--ink);
@@ -1857,10 +1865,10 @@ main > .v-top:last-child {
 .v-gn::before {
   content: "";
   position: absolute;
-  left: 24px;
-  bottom: 100%;
+  left: 16px;
+  bottom: calc(100% + 6px);
   height: 34px;
-  border-left: 1.5px solid var(--tower);
+  border-left: 1px solid var(--tower);
 }
 .v-gn b {
   display: block;
@@ -1881,7 +1889,9 @@ main > .v-top:last-child {
     padding-bottom: 0;
   }
   .v-gs + .v-gs {
-    margin-top: 32px;
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line-strong);
   }
   .v-gs-p .v-gn {
     display: none;
@@ -1904,19 +1914,7 @@ main > .v-top:last-child {
   }
 }
 
-/* Textbook and exam: two columns, one line between them. */
-.v-two {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.v-two > * {
-  padding-right: 32px;
-  min-width: 0;
-}
-.v-two > * + * {
-  padding: 0 0 0 32px;
-  border-left: 1px solid var(--line-strong);
-}
+/* Textbook and exam: two open columns. */
 .v-two > * {
   display: grid;
   grid-template: auto 1fr / minmax(0, 1fr);
@@ -1925,10 +1923,7 @@ main > .v-top:last-child {
   min-height: 3.1em;
 }
 .v-ex {
-  margin-top: 26px !important;
-  padding: 22px 24px 24px !important;
-  background: var(--sheet);
-  border: 1.5px solid var(--tower);
+  margin-top: 24px !important;
 }
 .v-ex-h {
   font-size: 14px;
@@ -1938,7 +1933,8 @@ main > .v-top:last-child {
 }
 .v-ex-q {
   font: 400 21px/1.6 var(--font-reading);
-  margin-top: 14px !important;
+  padding-block: 12px !important;
+  border-bottom: 1px solid var(--line-strong);
 }
 .v-gap {
   display: inline-block;
@@ -1964,6 +1960,22 @@ main > .v-top:last-child {
 .v-exam-t {
   font: 800 30px/1.1 var(--font-title);
   letter-spacing: -0.02em;
+}
+/* The score on its bar, with the pass mark, as in the app. */
+.v-score {
+  position: relative;
+  height: 10px;
+  margin-top: 22px;
+  background: linear-gradient(var(--known) 0 0) 0 / 76% 100% no-repeat var(--line-strong);
+}
+.v-score i {
+  position: absolute;
+  left: 72%;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--bg);
 }
 /* Two halves, and below each other when a number is too wide for its half. */
 .v-nums {
@@ -1991,19 +2003,7 @@ main > .v-top:last-child {
   letter-spacing: -0.02em;
   color: var(--ink);
 }
-@media (max-width: 760px) {
-  .v-two {
-    grid-template-columns: 1fr;
-    gap: 36px;
-  }
-  .v-two > * {
-    padding: 0;
-  }
-  .v-two > * + * {
-    padding: 36px 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--line-strong);
-  }
+@media (max-width: 860px) {
   .v-two .v-lead {
     min-height: 0;
   }
@@ -2011,10 +2011,7 @@ main > .v-top:last-child {
 
 /* AI */
 .v-ai {
-  display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 36px 72px;
-  align-items: center;
 }
 .v-ai .v-lead {
   margin-top: 20px;
@@ -2024,19 +2021,21 @@ main > .v-top:last-child {
 }
 .v-chat {
   display: grid;
-  gap: 14px;
+  align-content: center;
+  gap: 26px;
 }
 .v-chat .bub {
   font-size: clamp(18px, 1.8vw, 22px);
-  padding: 14px 18px;
+  padding: 0;
   max-width: 86%;
-  border: 1.5px solid var(--line-strong);
-  background: var(--sheet);
+  border: 0;
+  background: none;
   text-wrap: wrap;
 }
+/* What you write has a color, and the answer stands open on the page. */
 .v-chat .bub--me {
+  padding: 10px 16px;
   background: var(--accent-soft);
-  border-color: var(--accent-soft);
 }
 .v-fix {
   display: block;
@@ -2051,9 +2050,6 @@ main > .v-top:last-child {
   color: var(--accent);
 }
 @media (max-width: 860px) {
-  .v-ai {
-    grid-template-columns: 1fr;
-  }
   .v-chat .bub {
     max-width: 94%;
   }
@@ -2239,7 +2235,16 @@ main > .v-top:last-child {
   text-decoration: none;
 }
 .v-dv-pt {
+  position: relative;
   width: calc(384px * 0.6 * var(--u) + 12px);
+}
+/* The thin line between the two captions stands in the middle of the space between the devices. */
+.v-dv-pt::before {
+  content: "";
+  position: absolute;
+  inset-block: 4px 0;
+  left: calc(-22px * var(--u));
+  border-left: 1px solid color-mix(in srgb, var(--cloth-ink) 30%, transparent);
 }
 .v-dev > a > b {
   font: 800 var(--t-sub)/1.1 var(--font-title);
@@ -2271,6 +2276,9 @@ main > .v-top:last-child {
   }
   .v-dv-pt {
     width: auto;
+  }
+  .v-dv-pt::before {
+    display: none;
   }
   .v-lap {
     --lw: 780;
@@ -2310,7 +2318,7 @@ main > .v-top:last-child {
   }
 }
 
-/* Your data, on the same cloth. */
+/* Your data, on the same cloth. On Home it is two open columns. */
 .v-data {
   display: grid;
   grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
@@ -2333,6 +2341,23 @@ main > .v-top:last-child {
 @media (max-width: 860px) {
   .v-data {
     grid-template-columns: 1fr;
+  }
+}
+#yours {
+  margin-top: clamp(40px, 4vw, 56px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+}
+#yours .v-lead {
+  margin-top: 16px;
+}
+@media (max-width: 860px) {
+  #yours {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #yours > :last-child {
+    padding: 0;
+    border: 0;
   }
 }
 
@@ -2368,6 +2393,18 @@ main > .v-top:last-child {
 @media (max-width: 860px) {
   .v-why {
     grid-template-columns: 1fr;
+  }
+}
+/* The letter on Home, with the name beside it. */
+.v-letter {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.v-letter > .v-why-t > :first-child {
+  margin-top: 0;
+}
+@media (max-width: 860px) {
+  :is(.v-ai, .v-letter) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .v-why-t p {
@@ -2765,6 +2802,18 @@ main > .v-top:last-child {
 .v-lead span[lang="nl"] {
   font: inherit;
   letter-spacing: inherit;
+}
+/* On Home the support is one row. */
+@media (min-width: 1100px) {
+  #home .v-sup {
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 40px;
+  }
+  #home .v-sup > :not(p) {
+    flex: none;
+  }
 }
 @media (max-width: 600px) {
   .v-sup,
