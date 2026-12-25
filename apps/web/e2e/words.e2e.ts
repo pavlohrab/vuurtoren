@@ -22,22 +22,31 @@ const openCard = async (page: Page, at = 0) => {
   await rows(page).nth(at).locator(".wl-open").click();
   await expect(card(page).getByRole("region")).toBeVisible();
 };
-/** The rows that show, by their key, with their tops. */
-const seen = (page: Page) =>
-  page.evaluate(() => {
+/**
+ * The rows that show, by their key, with the places of their words and meanings. `whole`: also of
+ * the state and the level, which come to stand beside the card while it is open.
+ */
+const seen = (page: Page, whole = false) =>
+  page.evaluate((whole) => {
     const view = document.getElementById("content")!.getBoundingClientRect();
     return [...document.querySelectorAll<HTMLElement>(".wl-row")]
       .map((el) => ({
         key: el.dataset["key"]!,
         box: el.getBoundingClientRect(),
-        // The word and the state keep their places in the row too.
-        parts: [...el.querySelectorAll(".wl-text b, .wl-state")].map(
-          (part) => part.getBoundingClientRect().left,
-        ),
+        parts: [
+          ...el.querySelectorAll(whole ? ".wl-text > *, .wl-state, .wl-fact" : ".wl-text > *"),
+        ].map((part) => part.getBoundingClientRect().left),
       }))
       .filter(({ box }) => box.top >= view.top && box.bottom <= view.bottom)
-      .map(({ key, box, parts }) => ({ key, top: box.top, width: box.width, parts }));
-  });
+      .map(({ key, box, parts }) => ({
+        key,
+        top: box.top,
+        left: box.left,
+        height: box.height,
+        width: whole ? box.width : null,
+        parts,
+      }));
+  }, whole);
 const scrollTo = async (page: Page, top: number) => {
   await page.evaluate((to) => void (document.getElementById("content")!.scrollTop = to), top);
   await frames(page);
@@ -127,19 +136,71 @@ test("the card opens, takes another word and closes, and no row moves", async ({
   await open(page, MANY);
   await scrollTo(page, 50_000);
   const before = await seen(page);
+  const closed = await seen(page, true);
+  let opened: typeof closed | undefined;
   for (const at of [4, 6]) {
     await page.locator(`[data-key="${before[at]!.key}"] .wl-open`).click();
     await expect(card(page).getByRole("region")).toBeVisible();
     await page.waitForTimeout(500);
     expect(await seen(page)).toEqual(before);
+    // Another word on the card moves nothing at all.
+    opened ??= await seen(page, true);
+    expect(await seen(page, true)).toEqual(opened);
     await expect(page).toHaveURL(/word=/);
   }
   await card(page).getByRole("button", { name: "Close the card" }).click();
   await expect(card(page)).toBeHidden();
   await expect(page).not.toHaveURL(/word=/);
   await expect(page.locator(`[data-key="${before[6]!.key}"] .wl-open`)).toBeFocused();
-  expect(await seen(page)).toEqual(before);
+  expect(await seen(page, true)).toEqual(closed);
 });
+
+for (const [width, height] of [
+  [1920, 1000],
+  [1440, 900],
+  [1280, 640],
+  [1024, 768],
+] as const)
+  test(`${width} px: the rows end before the open card, with the state and the level`, async ({
+    page,
+  }) => {
+    await open(page, PAGE, width, height);
+    // In the very frame that has the card, so nothing is seen to jump after it.
+    const at = await page.evaluate(async () => {
+      document.querySelector<HTMLElement>(".wl-row .wl-open")!.click();
+      const card = document.querySelector<HTMLElement>(".wp-card")!;
+      while (!card.childElementCount) await new Promise((r) => requestAnimationFrame(r));
+      const right = (el: Element) => el.getBoundingClientRect().right;
+      return {
+        card: document.getElementById("content")!.clientWidth - card.offsetWidth,
+        page: document.getElementById("content")!.getBoundingClientRect().left,
+        rows: [...document.querySelectorAll(".wl-row")].map((row) => {
+          const chip = row.querySelector(".wl-state .k-chip")!;
+          const level = row.querySelector(".wl-level")!;
+          return {
+            row: right(row),
+            text: Math.max(...[...row.querySelectorAll(".wl-text > *")].map(right)),
+            chip: chip.checkVisibility() ? chip.getBoundingClientRect().left : null,
+            chipEnd: right(chip),
+            level: level.checkVisibility() ? level.getBoundingClientRect().left : null,
+            end: right(level),
+          };
+        }),
+      };
+    });
+    const card = at.page + at.card;
+    expect(at.rows.length).toBeGreaterThan(5);
+    for (const row of at.rows) {
+      expect(row.row).toBeLessThanOrEqual(card - 20);
+      expect(row.text).toBeLessThanOrEqual(row.row);
+      expect(row.chip).not.toBeNull();
+      expect(row.chip!).toBeGreaterThanOrEqual(row.text);
+      expect(row.level!).toBeGreaterThanOrEqual(row.chipEnd);
+      expect(row.end).toBeLessThanOrEqual(row.row);
+    }
+    // The states stand under each other.
+    expect(new Set(at.rows.map((r) => r.chip && Math.round(r.chip))).size).toBe(1);
+  });
 
 test("the list stays where it is when the card is closed far from its row", async ({ page }) => {
   await open(page, MANY);

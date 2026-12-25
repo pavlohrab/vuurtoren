@@ -53,7 +53,7 @@ export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
           {row.decks.map(deckName).join(", ")}
         </span>
       ) : null}{" "}
-      <span className="wl-fact">{p.level === null ? "–" : starterBand(p.level)}</span>{" "}
+      <span className="wl-fact wl-level">{p.level === null ? "–" : starterBand(p.level)}</span>{" "}
       <span className="wl-state">
         {p.when ? <When text={p.when} /> : null} {state}
       </span>
