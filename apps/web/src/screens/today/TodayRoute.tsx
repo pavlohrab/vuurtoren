@@ -34,7 +34,10 @@ export function TodayGoals() {
       {goals ? (
         <Goals goals={goals} link={linkOf} />
       ) : isError ? (
-        <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => retryToHeading(refetch) }}>
+        <NoticeLine
+          tone="problem"
+          action={{ label: "Try again", onAct: () => retryToHeading(refetch) }}
+        >
           {NEW_TEXTS.goalsFailed}
         </NoticeLine>
       ) : (

@@ -49,7 +49,8 @@ export function ProgressPlate() {
   const q = useRoute();
   const roll = useRoll(q.isFetchedAfterMount);
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
-  if (desk) return q.isError ? <DeskFailed onRetry={() => retryToHeading(q.refetch)} /> : <DeskWait />;
+  if (desk)
+    return q.isError ? <DeskFailed onRetry={() => retryToHeading(q.refetch)} /> : <DeskWait />;
   // The plate's room, so nothing moves when it comes. Failed, it says nothing.
   return (
     <div className={q.isError ? "pl-room pl-none" : "pl-room"} aria-hidden="true">
