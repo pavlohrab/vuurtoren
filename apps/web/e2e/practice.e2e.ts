@@ -38,7 +38,7 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
   const words = ["buurvrouw", "kaas", "markt", "brood"];

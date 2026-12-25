@@ -11,6 +11,14 @@ describe("kindOf", () => {
     "nos.nl/artikel/1",
     "https://nl.wikipedia.org/wiki/Brug_(bouwwerk)?a=b#c",
     "https://münchen.example/straße",
+    "https://localhost/a",
+    "http://localhost:8080/a",
+    "http://192.168.1.4/a",
+    "NOS.NL/artikel/1",
+    "Nos.nl/artikel/1",
+    "(https://nos.nl/a)",
+    "<https://nos.nl/a>",
+    "[nos.nl/a]",
   ])("%s is a link", (t) => expect(kindOf(t)).toBe("url"));
 
   it.each([
@@ -26,6 +34,9 @@ describe("kindOf", () => {
     "https://nos.nl/a https://nos.nl/b",
     "https://nos.nl/a\nhttps://nos.nl/b",
     "huis.De",
+    "1.5/2",
+    "Ja.Nee/Misschien",
+    "(huis)",
     "en/of",
     "a.b.",
     "naam@voorbeeld.nl",
@@ -36,6 +47,14 @@ describe("kindOf", () => {
   it("a link typed without https gets it, and another one stays as it is", () => {
     expect(asLink(" www.nos.nl/a ")).toBe("https://www.nos.nl/a");
     expect(asLink("http://nos.nl/a")).toBe("http://nos.nl/a");
+  });
+
+  it("a link in brackets goes without them, and one that ends in a bracket keeps it", () => {
+    expect(asLink("(https://nos.nl/a)")).toBe("https://nos.nl/a");
+    expect(asLink("<nos.nl/a>")).toBe("https://nos.nl/a");
+    expect(asLink("https://nl.wikipedia.org/wiki/Brug_(bouwwerk)")).toBe(
+      "https://nl.wikipedia.org/wiki/Brug_(bouwwerk)",
+    );
   });
 
   it("names the site of a link", () => {
@@ -89,6 +108,16 @@ describe("partOf: what the one sheet shows", () => {
       slot: "pdfFile",
     });
     expect(partOf({ ...none, content: "c" }, "pdf", null)).toEqual(field("content"));
+  });
+
+  it("is the other file where the file of the address is gone, and then what the field held", () => {
+    const d = { ...none, content: "c", url: "u" };
+    expect(partOf({ ...d, imageFile: file }, "pdf", null)).toEqual({
+      part: "file",
+      slot: "imageFile",
+    });
+    expect(partOf(d, "pdf", null, "url")).toEqual(field("url"));
+    expect(partOf(d, "paste", null, "url")).toEqual(field("content"));
   });
 
   it("is the story for its address", () => {

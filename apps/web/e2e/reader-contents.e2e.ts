@@ -866,7 +866,7 @@ const CHARS = [...LONG.matchAll(/\p{L}+|\d+|[^\s\p{L}\d]/gu)].map((m) => m.index
 async function openAs(page: Page, title: string): Promise<string> {
   await page.goto("/import");
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Dutch text", { exact: true }).fill(LONG);
+  await page.getByLabel(/^Dutch text/).fill(LONG);
   await page.getByRole("button", { name: "Add text" }).click();
   await page.waitForURL(/\/read\//, { timeout: 30_000 });
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: 30_000 });

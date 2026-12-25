@@ -854,7 +854,7 @@ for (const size of SIZES) {
             .filter((f) => f.px < 16),
         );
       await page.goto("/import?demo");
-      await expect(page.getByLabel("Dutch text", { exact: true })).toBeVisible();
+      await expect(page.getByLabel(/^Dutch text/)).toBeVisible();
       expect(await small()).toEqual([]);
       await page.goto("/settings?demo");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

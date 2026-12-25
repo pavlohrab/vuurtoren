@@ -22,12 +22,33 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
 type User = ReturnType<typeof userEvent.setup>;
 
 const anyWindow = window.matchMedia;
-/** The five tabs are a narrow window's; a computer has one sheet (import/addSheet.test.tsx). */
+/** The five tabs are a narrow window's; a computer has one sheet. */
+let desk = false;
 beforeEach(() => {
+  desk = false;
   vi.spyOn(window, "matchMedia").mockImplementation(
-    (q: string) => ({ ...anyWindow(q), matches: q.includes("max-width: 699px") }) as MediaQueryList,
+    (q: string) =>
+      ({ ...anyWindow(q), matches: !desk && q.includes("max-width: 699px") }) as MediaQueryList,
   );
 });
+/** The same in both layouts. */
+const inBoth = (name: string, tests: () => void) =>
+  describe.each(["a narrow window", "a computer"])(`${name}, in %s`, (where) => {
+    beforeEach(() => {
+      desk = where === "a computer";
+    });
+    tests();
+  });
+const textField = () => screen.findByLabelText(/^Dutch text/);
+const pdfField = () =>
+  screen.findByLabelText(desk ? "Choose a file" : "Choose a PDF or drop it here");
+const photoField = () =>
+  screen.findByLabelText(desk ? "Choose a file" : "Choose a photo or drop it here");
+/** To the text: a computer has it on the same sheet. */
+const toPaste = async (user: User) => {
+  if (!desk) await user.click(screen.getByRole("tab", { name: "Paste" }));
+  await textField();
+};
 
 afterEach(() => {
   cleanup();
@@ -64,11 +85,9 @@ function scannedPdf() {
   return { importText, got };
 }
 
-async function addPdf(user: User) {
-  await user.upload(
-    await screen.findByLabelText("Choose a PDF or drop it here"),
-    new File(["%PDF"], "krant.pdf", { type: "application/pdf" }),
-  );
+async function addPdf(user: User, title = "") {
+  await user.upload(await pdfField(), new File(["%PDF"], "krant.pdf", { type: "application/pdf" }));
+  if (title) await user.type(screen.getByLabelText("Title (optional)"), title);
   await user.click(screen.getByRole("button", { name: "Add text" }));
   await screen.findByRole("heading", { name: "Check the text" });
 }
@@ -78,7 +97,7 @@ const takeSuggestion = async (user: User) => {
 };
 const checkBar = () => screen.getByRole("button", { name: "Cancel" }).parentElement!;
 
-describe("the corrections of a scan", () => {
+inBoth("the corrections of a scan", () => {
   it("are still there after another tab of the app", async () => {
     const pdf = scannedPdf();
     const { user } = setup("/import?tab=pdf", { importText: pdf.importText });
@@ -126,7 +145,7 @@ describe("the corrections of a scan", () => {
   });
 });
 
-describe("Try again after the check", () => {
+inBoth("Try again after the check", () => {
   it("goes on from the checked text, without careful mode or its message", async () => {
     const importText = vi.fn<AppServices["importText"]>(async (_input, _step, opts) => {
       if (importText.mock.calls.length > 1) return new Promise<string>(() => {});
@@ -140,11 +159,8 @@ describe("Try again after the check", () => {
       carefulStatus: async () => careful,
       readsPhotoPages: async () => true,
     });
+    await user.upload(await photoField(), new File(["x"], "page.jpg", { type: "image/jpeg" }));
     await user.click(await screen.findByRole("checkbox"));
-    await user.upload(
-      screen.getByLabelText("Choose a photo or drop it here"),
-      new File(["x"], "page.jpg", { type: "image/jpeg" }),
-    );
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await takeSuggestion(user);
     await user.click(within(checkBar()).getByRole("button", { name: "Add text" }));
@@ -192,6 +208,23 @@ describe("what is typed for a second text while the first is prepared", () => {
     await user.click(screen.getByRole("tab", { name: "Link" }));
     expect(await screen.findByLabelText("Web address")).toHaveValue("https://a.nl");
   });
+});
+
+it("a second text typed on a computer while the first is prepared is still there after it", async () => {
+  desk = true;
+  const slow = slowImport();
+  const { user, history } = setup("/import", { importText: slow.importText });
+  await user.type(await textField(), "Eerste tekst.");
+  await user.type(screen.getByLabelText("Title (optional)"), "Eerste");
+  await user.click(screen.getByRole("button", { name: "Add text" }));
+  await user.clear(await textField());
+  await user.type(await textField(), "Tweede tekst.");
+  await slow.finish("t1");
+  await waitFor(() => expect(history.location.pathname).toMatch(/read/));
+  await waitFor(() => expect(screen.queryByLabelText(/^Dutch text/)).toBeNull());
+  act(() => history.back());
+  expect(await textField()).toHaveValue("Tweede tekst.");
+  expect(screen.getByLabelText("Title (optional)")).toHaveValue("");
 });
 
 describe("a title, a text and a link that were typed", () => {
@@ -305,12 +338,13 @@ describe("a text that was being prepared when Vuurtoren closed", () => {
   });
 });
 
-describe("a story's topic, options and notes", () => {
+inBoth("a story's topic, options and notes", () => {
   const ai = () => createMockAI(() => Promise.resolve(), { configured: true });
   const paste = async (user: User) => {
-    await user.click(screen.getByRole("tab", { name: "Paste" }));
-    await screen.findByLabelText("Dutch text");
-    await user.click(screen.getByRole("tab", { name: "AI" }));
+    if (desk) await user.click(screen.getByRole("button", { name: "Paste a text or a link" }));
+    await toPaste(user);
+    if (desk) await user.click(screen.getByRole("button", { name: "Write a text with AI" }));
+    else await user.click(screen.getByRole("tab", { name: "AI" }));
   };
 
   it("stay across the tabs, with the words of the unit it came from", async () => {
@@ -355,7 +389,6 @@ describe("a story's topic, options and notes", () => {
   );
 });
 
-const pdfField = () => screen.findByLabelText("Choose a PDF or drop it here");
 const krant = () =>
   new File(["%PDF"], "krant.pdf", { type: "application/pdf", lastModified: 1_700_000_000_000 });
 const stepOut = async (user: User) => {
@@ -363,15 +396,16 @@ const stepOut = async (user: User) => {
   await screen.findByRole("heading", { name: "Add text" });
 };
 
-describe("a file that waits for its check", () => {
+inBoth("a file that waits for its check", () => {
   it("has left the form, so one press can't add it again, and comes back on Cancel", async () => {
     const pdf = scannedPdf();
     const { user } = setup("/import?tab=pdf", { importText: pdf.importText });
-    await user.type(await screen.findByLabelText("Title (optional)"), "De krant");
-    await addPdf(user);
+    await addPdf(user, "De krant");
     await stepOut(user);
     expect(screen.queryByText("krant.pdf")).toBeNull();
-    expect(screen.getByText("Choose a PDF first.")).toBeVisible();
+    expect(
+      screen.getByText(desk ? "Paste a text or a link first." : "Choose a PDF first."),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
     // Its title is not the next text's.
     expect(screen.getByLabelText("Title (optional)")).toHaveValue("");
@@ -384,8 +418,7 @@ describe("a file that waits for its check", () => {
   it("does not come back over what was typed or chosen meanwhile", async () => {
     const pdf = scannedPdf();
     const { user } = setup("/import?tab=pdf", { importText: pdf.importText });
-    await user.type(await screen.findByLabelText("Title (optional)"), "De krant");
-    await addPdf(user);
+    await addPdf(user, "De krant");
     await stepOut(user);
     await user.upload(
       await pdfField(),
@@ -406,8 +439,8 @@ describe("a file that waits for its check", () => {
     const { user, history } = setup("/import?tab=pdf", { importText });
     await addPdf(user);
     await stepOut(user);
-    await user.click(screen.getByRole("tab", { name: "Paste" }));
-    await user.type(await screen.findByLabelText("Dutch text"), "Mijn tekst.");
+    await toPaste(user);
+    await user.type(await textField(), "Mijn tekst.");
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await user.click(await screen.findByRole("button", { name: "Check this text" }));
     await screen.findByRole("heading", { name: "Check the text" });
@@ -418,7 +451,7 @@ describe("a file that waits for its check", () => {
   });
 });
 
-describe("a failed save after the check", () => {
+inBoth("a failed save after the check", () => {
   it("Add text with the same file goes on from the corrections, as Try again", async () => {
     const importText = vi.fn<AppServices["importText"]>(async (_input, _step, opts) => {
       if (importText.mock.calls.length > 1) return new Promise<string>(() => {});
@@ -457,11 +490,8 @@ describe("a failed save after the check", () => {
         asked ? new Promise((r) => answers.push(() => r(status))) : Promise.resolve(status),
       readsPhotoPages: async () => true,
     });
+    await user.upload(await photoField(), new File(["x"], "page.jpg", { type: "image/jpeg" }));
     await user.click(await screen.findByRole("checkbox"));
-    await user.upload(
-      screen.getByLabelText("Choose a photo or drop it here"),
-      new File(["x"], "page.jpg", { type: "image/jpeg" }),
-    );
     await user.click(screen.getByRole("button", { name: "Add text" }));
     const again = await screen.findByRole("button", { name: "Try again" });
     asked = true;
@@ -513,11 +543,11 @@ describe("a text or a link from outside", () => {
   });
 });
 
-describe("a store that is full", () => {
+inBoth("a store that is full", () => {
   it("does not bring an older version back once the text was added", async () => {
     const slow = slowImport();
     const { user, history } = setup("/import", { importText: slow.importText });
-    const box = await screen.findByLabelText("Dutch text");
+    const box = await textField();
     await user.type(box, "Mijn tekst");
     const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("no", "QuotaExceededError");
@@ -529,6 +559,6 @@ describe("a store that is full", () => {
     full.mockRestore();
     cleanup();
     setup("/import");
-    expect(await screen.findByLabelText("Dutch text")).toHaveValue("");
+    expect(await textField()).toHaveValue("");
   });
 });

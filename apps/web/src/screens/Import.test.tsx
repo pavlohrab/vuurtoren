@@ -204,101 +204,6 @@ describe("Careful mode on Add text", () => {
     expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
   });
 
-  it("careful: the tick starts off on every visit", async () => {
-    const user = setup("/import?tab=photo", { carefulStatus: available });
-    const tick = await screen.findByRole("checkbox", { name: LABEL });
-    expect(tick).not.toBeChecked();
-    await user.click(tick);
-    expect(tick).toBeChecked();
-    cleanup();
-    setup("/import?tab=photo", { carefulStatus: available });
-    expect(await screen.findByRole("checkbox", { name: LABEL })).not.toBeChecked();
-  });
-
-  // That nothing is sent without it is tested in live.test.ts ("careful mode").
-  it("careful: without the tick the import is not careful", async () => {
-    const importText = vi.fn(async () => new Promise<string>(() => {}));
-    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
-    await screen.findByRole("checkbox", { name: LABEL });
-    await user.upload(
-      screen.getByLabelText("Choose a photo or drop it here"),
-      new File(["x"], "page.jpg", { type: "image/jpeg" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Add text" }));
-    await waitFor(() => expect(importText).toHaveBeenCalledTimes(1));
-    expect(importText.mock.calls[0]).toEqual([
-      expect.objectContaining({ kind: "image" }),
-      expect.anything(),
-      expect.not.objectContaining({ careful: true }),
-    ]);
-  });
-
-  it("careful: Try again keeps the tick of the first try", async () => {
-    const importText = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("The server did not answer."))
-      .mockReturnValue(new Promise<string>(() => {}));
-    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
-    const tick = await screen.findByRole("checkbox", { name: LABEL });
-    await user.click(tick);
-    await user.upload(
-      screen.getByLabelText("Choose a photo or drop it here"),
-      new File(["x"], "page.jpg", { type: "image/jpeg" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Add text" }));
-    const retry = await screen.findByRole("button", { name: "Try again" });
-    await user.click(tick);
-    expect(tick).not.toBeChecked();
-    await user.click(retry);
-    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
-    expect(importText.mock.calls[1]?.[2]).toMatchObject({ careful: true });
-  });
-
-  it.each([
-    ["the provider changed", { available: true, provider: "OpenAI" }],
-    ["careful mode went", { available: false, provider: "Mistral" }],
-  ])("careful: Try again is not careful once %s", async (_why, later) => {
-    const importText = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("The server did not answer."))
-      .mockReturnValue(new Promise<string>(() => {}));
-    const status = vi.fn(available);
-    const user = setup("/import?tab=photo", { carefulStatus: status, importText });
-    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
-    await user.upload(
-      screen.getByLabelText("Choose a photo or drop it here"),
-      new File(["x"], "page.jpg", { type: "image/jpeg" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Add text" }));
-    const retry = await screen.findByRole("button", { name: "Try again" });
-    // Settings → AI settings changed while the text waited.
-    status.mockImplementation(async () => later);
-    await user.click(retry);
-    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
-    expect(importText.mock.calls[0]?.[2]).toMatchObject({ careful: true });
-    expect(importText.mock.calls[1]?.[2]).not.toMatchObject({ careful: true });
-    expect(await screen.findByText(CAREFUL_DROPPED)).toBeVisible();
-  });
-
-  it("careful: a tick before Try again does not make the retry careful", async () => {
-    const importText = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("The server did not answer."))
-      .mockReturnValue(new Promise<string>(() => {}));
-    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
-    const tick = await screen.findByRole("checkbox", { name: LABEL });
-    await user.upload(
-      screen.getByLabelText("Choose a photo or drop it here"),
-      new File(["x"], "page.jpg", { type: "image/jpeg" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Add text" }));
-    const retry = await screen.findByRole("button", { name: "Try again" });
-    await user.click(tick);
-    await user.click(retry);
-    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
-    expect(importText.mock.calls[1]?.[2]).not.toMatchObject({ careful: true });
-  });
-
   it("careful: the check screen says when the photo was not sent", async () => {
     const box = { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 };
     const importText = vi.fn(
@@ -528,22 +433,114 @@ describe("Careful mode on Add text", () => {
     );
   });
 
-  it("careful: with the tick the import is careful", async () => {
-    const importText = vi.fn(async () => new Promise<string>(() => {}));
-    const user = setup("/import?tab=photo", { carefulStatus: available, importText });
-    await user.click(await screen.findByRole("checkbox", { name: LABEL }));
-    await user.upload(
-      screen.getByLabelText("Choose a photo or drop it here"),
-      new File(["x"], "page.jpg", { type: "image/jpeg" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Add text" }));
-    await waitFor(() =>
-      expect(importText).toHaveBeenCalledWith(
+  describe.each(["a narrow window", "a computer"])("in %s", (where) => {
+    const desk = where === "a computer";
+    beforeEach(() => {
+      if (desk) vi.spyOn(window, "matchMedia").mockImplementation((q) => anyWindow(q));
+    });
+    /** The photo is chosen, and here is its tick. A computer has it by the chosen photo. */
+    const photoAndTick = async (user: ReturnType<typeof userEvent.setup>) => {
+      const tick = () => screen.findByRole("checkbox", { name: LABEL });
+      if (!desk) await tick();
+      await user.upload(
+        await screen.findByLabelText(desk ? "Choose a file" : "Choose a photo or drop it here"),
+        new File(["x"], "page.jpg", { type: "image/jpeg" }),
+      );
+      return tick();
+    };
+
+    it("careful: the tick starts off on every visit", async () => {
+      const user = setup("/import?tab=photo", { carefulStatus: available });
+      const tick = await photoAndTick(user);
+      expect(tick).not.toBeChecked();
+      await user.click(tick);
+      expect(tick).toBeChecked();
+      cleanup();
+      const again = setup("/import?tab=photo", { carefulStatus: available });
+      expect(await photoAndTick(again)).not.toBeChecked();
+    });
+
+    // That nothing is sent without it is tested in live.test.ts ("careful mode").
+    it("careful: without the tick the import is not careful", async () => {
+      const importText = vi.fn(async () => new Promise<string>(() => {}));
+      const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+      await photoAndTick(user);
+      await user.click(screen.getByRole("button", { name: "Add text" }));
+      await waitFor(() => expect(importText).toHaveBeenCalledTimes(1));
+      expect(importText.mock.calls[0]).toEqual([
         expect.objectContaining({ kind: "image" }),
         expect.anything(),
-        expect.objectContaining({ careful: true }),
-      ),
-    );
+        expect.not.objectContaining({ careful: true }),
+      ]);
+    });
+
+    it("careful: Try again keeps the tick of the first try", async () => {
+      const importText = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("The server did not answer."))
+        .mockReturnValue(new Promise<string>(() => {}));
+      const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+      const tick = await photoAndTick(user);
+      await user.click(tick);
+      await user.click(screen.getByRole("button", { name: "Add text" }));
+      const retry = await screen.findByRole("button", { name: "Try again" });
+      await user.click(tick);
+      expect(tick).not.toBeChecked();
+      await user.click(retry);
+      await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+      expect(importText.mock.calls[1]?.[2]).toMatchObject({ careful: true });
+    });
+
+    it.each([
+      ["the provider changed", { available: true, provider: "OpenAI" }],
+      ["careful mode went", { available: false, provider: "Mistral" }],
+    ])("careful: Try again is not careful once %s", async (_why, later) => {
+      const importText = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("The server did not answer."))
+        .mockReturnValue(new Promise<string>(() => {}));
+      const status = vi.fn(available);
+      const user = setup("/import?tab=photo", { carefulStatus: status, importText });
+      await user.click(await photoAndTick(user));
+      await user.click(screen.getByRole("button", { name: "Add text" }));
+      const retry = await screen.findByRole("button", { name: "Try again" });
+      // Settings → AI settings changed while the text waited.
+      status.mockImplementation(async () => later);
+      await user.click(retry);
+      await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+      expect(importText.mock.calls[0]?.[2]).toMatchObject({ careful: true });
+      expect(importText.mock.calls[1]?.[2]).not.toMatchObject({ careful: true });
+      expect(await screen.findByText(CAREFUL_DROPPED)).toBeVisible();
+    });
+
+    it("careful: a tick before Try again does not make the retry careful", async () => {
+      const importText = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("The server did not answer."))
+        .mockReturnValue(new Promise<string>(() => {}));
+      const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+      const tick = await photoAndTick(user);
+      await user.click(screen.getByRole("button", { name: "Add text" }));
+      const retry = await screen.findByRole("button", { name: "Try again" });
+      await user.click(tick);
+      await user.click(retry);
+      await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+      expect(importText.mock.calls[1]?.[2]).not.toMatchObject({ careful: true });
+    });
+
+    it("careful: with the tick the import is careful", async () => {
+      const importText = vi.fn(async () => new Promise<string>(() => {}));
+      const user = setup("/import?tab=photo", { carefulStatus: available, importText });
+      await user.click(await photoAndTick(user));
+      await user.click(screen.getByRole("button", { name: "Add text" }));
+      await waitFor(() =>
+        expect(importText).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: "image" }),
+          expect.anything(),
+          expect.objectContaining({ careful: true }),
+        ),
+      );
+    });
   });
 });
 

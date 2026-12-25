@@ -4,27 +4,36 @@
  * its tabs, so nothing is lost when the window changes size.
  */
 import { Camera, FileText, Sparkles } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button, Input } from "@app/ui";
 import { usePreview, useTouch } from "./AddTextForm.js";
 import type { Draft } from "./draft.js";
 import { type FieldSlot, fileKind, kindOf, type SheetPart, siteOf } from "./kindOf.js";
 
-/** What the learner is told at the foot, until the next thing they do. */
-type Said = { text: string; undo?: () => void } | null;
+/** What Clear took off the sheet. */
+type Cleared = { title: string } & ({ slot: FieldSlot; text: string } | { file: File });
+/**
+ * What the learner is told at the foot, until the next thing they do. The way back from Clear stays
+ * until something is typed or added, and `before` it that of an earlier Clear.
+ */
+type Said = { text: string; undo?: Cleared; before?: Said } | null;
 
-const NOT_OPENED = "Vuurtoren cannot open this file. Use a PDF or a photo.";
+const CLEARED = "Cleared.";
+const NOT_OPENED = "Vuurtoren can't open this file. Use a PDF";
 const DECK =
   "This is an Anki deck. Open Settings → Cards and new words and press Import a deck file.";
 const ONE_FILE = "You can add one file at a time.";
+
+const UNSEEN = { visibility: "hidden" } as const;
 
 const wordsOf = (text: string) => text.trim().split(/\s+/).length;
 const isField = (el: EventTarget | null) =>
   el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]");
 
 /**
- * Files, texts and links dropped anywhere in the window, and a text pasted while no field has the
- * focus. The browser would open a dropped file in the place of the app.
+ * Files, texts and links dropped anywhere in the window, a file that is pasted, and a text pasted
+ * while no field has the focus.
  */
 function useDropped(onFiles: (files: File[]) => void, onText: (text: string) => void): boolean {
   const [over, setOver] = useState(false);
@@ -43,6 +52,7 @@ function useDropped(onFiles: (files: File[]) => void, onText: (text: string) => 
       if (!files && isField(e.target)) return;
       e.preventDefault();
       if (!files) return;
+      e.dataTransfer!.dropEffect = "copy";
       setOver(true);
       // It repeats while the file is over the window. A window that is left says so in no way that
       // is the same in every web view.
@@ -58,10 +68,14 @@ function useDropped(onFiles: (files: File[]) => void, onText: (text: string) => 
       else act.current.onText(e.dataTransfer?.getData("text/plain") ?? "");
     };
     const paste = (e: ClipboardEvent) => {
-      if (isField(e.target) || document.querySelector('[role="dialog"], [role="alertdialog"]'))
-        return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       const text = e.clipboardData?.getData("text/plain") ?? "";
-      if (!text) return;
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (!text && files.length) {
+        e.preventDefault();
+        return act.current.onFiles(files);
+      }
+      if (!text || isField(e.target)) return;
       e.preventDefault();
       act.current.onText(text);
     };
@@ -85,8 +99,8 @@ interface AddSheetProps {
   onText: (text: string, slot: FieldSlot) => void;
   onTitle: (title: string) => void;
   onFile: (file: File, kind: "pdf" | "image") => void;
-  /** Take the file off the sheet, or put it back. */
-  onKeepFile: (slot: "pdfFile" | "imageFile", file: File | null) => void;
+  /** Take what is on the sheet off it. */
+  onClear: (slot: FieldSlot | "pdfFile" | "imageFile") => void;
   /** Open the story, or leave it. Null where there is no AI provider. */
   onStory: ((open: boolean) => void) | null;
   story: ReactNode;
@@ -106,7 +120,7 @@ interface AddSheetProps {
 }
 
 export function AddSheet(props: AddSheetProps) {
-  const { draft, part, onText, onTitle, onFile, onKeepFile, onStory, readsPhotos } = props;
+  const { draft, part, onText, onTitle, onFile, onClear, onStory, readsPhotos } = props;
   const touch = useTouch();
   const [said, setSaid] = useState<Said>(null);
   const pick = useRef<HTMLInputElement>(null);
@@ -118,6 +132,7 @@ export function AddSheet(props: AddSheetProps) {
   const file = part.part === "file" ? draft[part.slot] : null;
   const filled = text.trim() !== "";
   const link = filled && kindOf(text) === "url";
+  const words = useMemo(() => (filled ? wordsOf(text) : 0), [filled, text]);
   const preview = usePreview(
     file && part.part === "file" && part.slot === "imageFile" ? file : null,
   );
@@ -133,13 +148,22 @@ export function AddSheet(props: AddSheetProps) {
   const move = () => {
     moved.current = true;
   };
+  /** Another message in the place of the one there is, which keeps its Undo. */
+  const say = (message: string | null) =>
+    setSaid((now) =>
+      now?.undo ? { ...now, text: message ?? CLEARED } : message ? { text: message } : null,
+    );
 
   const take = (files: File[]) => {
     const first = files.map((f) => ({ f, kind: fileKind(f) }));
     const good = first.find(({ kind }) => kind === "pdf" || kind === "image");
     if (!good || good.kind === "deck" || good.kind === null)
-      return setSaid({ text: first.some(({ kind }) => kind === "deck") ? DECK : NOT_OPENED });
-    setSaid(files.length > 1 ? { text: ONE_FILE } : null);
+      return say(
+        first.some(({ kind }) => kind === "deck")
+          ? DECK
+          : NOT_OPENED + (readsPhotos ? " or a photo." : "."),
+      );
+    say(files.length > 1 ? ONE_FILE : null);
     move();
     onFile(good.f, good.kind);
   };
@@ -152,20 +176,29 @@ export function AddSheet(props: AddSheetProps) {
   });
 
   const clear = () => {
+    if (part.part === "story") return;
     const { title } = draft;
-    const cleared = { text: "Cleared." };
-    if (part.part === "field") {
-      const { slot } = part;
-      onText("", slot);
-      field.current?.focus();
-      setSaid({ ...cleared, undo: () => (onText(text, slot), onTitle(title)) });
-    } else if (part.part === "file") {
-      const { slot } = part;
+    const undo = part.part === "field" ? { title, slot: part.slot, text } : file && { title, file };
+    // What waited behind it, or the empty field, is there at once and takes the focus.
+    flushSync(() => {
+      onClear(part.slot);
+      onTitle("");
+      if (undo) setSaid({ text: CLEARED, undo, before: said?.undo ? said : null });
+    });
+    (field.current ?? name.current)?.focus();
+  };
+  const undo = ({ undo, before }: { undo: Cleared; before?: Said }) => {
+    setSaid(before ?? null);
+    if ("text" in undo) {
+      // The field that is on the sheet stays; else it comes in the place of the file.
+      if (part.part === "field") field.current?.focus();
+      else move();
+      onText(undo.text, undo.slot);
+    } else {
       move();
-      onKeepFile(slot, null);
-      setSaid({ ...cleared, undo: () => (move(), onKeepFile(slot, file), onTitle(title)) });
+      onFile(undo.file, fileKind(undo.file) === "pdf" ? "pdf" : "image");
     }
-    onTitle("");
+    onTitle(undo.title);
   };
 
   const chooser = (
@@ -209,11 +242,16 @@ export function AddSheet(props: AddSheetProps) {
                 variant="ghost"
                 onClick={() => {
                   move();
+                  say(null);
                   onStory?.(false);
                 }}
               >
                 Paste a text or a link
               </Button>
+            </div>
+            {/* Undo waits for the way back. */}
+            <div role="status" className="ax-story-said">
+              {said && said.text !== CLEARED ? <p>{said.text}</p> : null}
             </div>
             {props.story}
           </div>
@@ -222,8 +260,11 @@ export function AddSheet(props: AddSheetProps) {
       </div>
     );
 
+  // Small under a text, which is the main thing then.
+  const small = filled ? ({ size: "sm", variant: "ghost" } as const) : ({ size: "lg" } as const);
+  const icon = { size: filled ? 16 : 18, "aria-hidden": true };
   const ways =
-    part.part === "field" && (!filled || props.scans) ? (
+    part.part === "field" ? (
       <div className="ax-ways">
         {touch || filled ? null : (
           <p>
@@ -233,24 +274,24 @@ export function AddSheet(props: AddSheetProps) {
           </p>
         )}
         <div className="row">
-          <Button size="lg" onClick={() => pick.current?.click()}>
-            <FileText size={18} aria-hidden /> Choose a file
+          <Button {...small} onClick={() => pick.current?.click()}>
+            <FileText {...icon} /> Choose a file
           </Button>
           {touch && readsPhotos && !props.scans ? (
-            <Button size="lg" onClick={() => camera.current?.click()}>
-              <Camera size={18} aria-hidden /> Take photo
+            <Button {...small} onClick={() => camera.current?.click()}>
+              <Camera {...icon} /> Take photo
             </Button>
           ) : null}
           {onStory ? (
             <Button
-              size="lg"
+              {...small}
               onClick={() => {
                 move();
-                setSaid(null);
+                say(null);
                 onStory(true);
               }}
             >
-              <Sparkles size={18} aria-hidden /> Write a text with AI
+              <Sparkles {...icon} /> Write a text with AI
             </Button>
           ) : null}
         </div>
@@ -278,13 +319,16 @@ export function AddSheet(props: AddSheetProps) {
                 {file.name}
               </h2>
               {preview ? <img src={preview} alt={`The chosen photo, ${file.name}`} /> : null}
+              <Button size="sm" onClick={() => pick.current?.click()}>
+                Replace
+              </Button>
               {props.aboutFile}
             </div>
           ) : part.part === "field" ? (
             <textarea
               ref={field}
               lang="nl"
-              aria-label="Dutch text"
+              aria-label="Dutch text or a web address"
               aria-describedby={link ? "add-site" : undefined}
               placeholder="Paste a Dutch text or a link"
               value={text}
@@ -301,11 +345,13 @@ export function AddSheet(props: AddSheetProps) {
               }}
             />
           ) : null}
-          {link ? (
-            <p id="add-site" className="ax-site">
-              A web page from {siteOf(text)}
-            </p>
-          ) : null}
+          <div role="status">
+            {link ? (
+              <p id="add-site" className="ax-site">
+                A web page from {siteOf(text)}
+              </p>
+            ) : null}
+          </div>
           {ways}
         </div>
         {props.adding ? <div className="ax-adding">{props.adding}</div> : null}
@@ -321,11 +367,7 @@ export function AddSheet(props: AddSheetProps) {
                   <button
                     type="button"
                     className="k-link"
-                    onClick={() => {
-                      said.undo?.();
-                      setSaid(null);
-                      field.current?.focus();
-                    }}
+                    onClick={() => undo({ ...said, undo: said.undo! })}
                   >
                     Undo
                   </button>
@@ -339,24 +381,29 @@ export function AddSheet(props: AddSheetProps) {
             </p>
           ) : filled && !link ? (
             <p>
-              {wordsOf(text).toLocaleString("en")} {wordsOf(text) === 1 ? "word" : "words"}
+              {words.toLocaleString("en")} {words === 1 ? "word" : "words"}
             </p>
           ) : null}
         </div>
-        {filled || file || props.scans || draft.title ? (
-          <div className="ax-title">
-            <Input
-              label="Title (optional)"
-              value={draft.title}
-              onChange={(e) => onTitle(e.target.value)}
-            />
-          </div>
-        ) : null}
-        {filled || file ? (
-          <Button size="lg" variant="ghost" onClick={clear}>
-            Clear
-          </Button>
-        ) : null}
+        {/* Out of sight they keep their place, so the foot is as high once a text is there. */}
+        <div
+          className="ax-title"
+          style={filled || file || props.scans || draft.title ? undefined : UNSEEN}
+        >
+          <Input
+            label="Title (optional)"
+            value={draft.title}
+            onChange={(e) => onTitle(e.target.value)}
+          />
+        </div>
+        <Button
+          size="lg"
+          variant="ghost"
+          style={filled || file ? undefined : UNSEEN}
+          onClick={clear}
+        >
+          Clear
+        </Button>
         {props.submit}
       </div>
     </form>

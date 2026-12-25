@@ -23,7 +23,7 @@ test("add a text, put it on a shelf, find it and delete it", async ({ page }) =>
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
   await page.getByLabel("Title (optional)").fill("De buurvrouw");
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);

@@ -226,7 +226,7 @@ for (const width of [412, 360]) {
         await page.goto("/import");
         await page.getByLabel("Title").fill(title);
         await page
-          .getByLabel("Dutch text", { exact: true })
+          .getByLabel(/^Dutch text/)
           .fill("Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.");
         await page.getByRole("button", { name: "Add text" }).click();
         await page.waitForURL(/\/read\//);

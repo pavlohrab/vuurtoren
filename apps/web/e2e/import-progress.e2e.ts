@@ -37,7 +37,7 @@ async function slowAnalysis(page: Page, fail = false): Promise<{ open: () => voi
 
 async function addSample(page: Page): Promise<void> {
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
 }
 
