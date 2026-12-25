@@ -38,8 +38,8 @@ reading, new words, words you are learning, or words you know. Tap a word to see
 sentences and how your reviews went.
 
 To go through new words one at a time, press **Sort new words**. Swipe a word right if you know it
-and left to keep learning it. In **Check your level**, also on **Words**, you mark the common words
-you know already, many at once.
+and left to keep learning it. **Check your level**, also on **Words**, opens the
+same cards with the common words of your level.
 
 If you already know a word, press **I know it**, here, in a lesson or while reading. It then counts
 as known, and Vuurtoren asks it once more after 3 to 5 weeks. If you miss it then, you learn it

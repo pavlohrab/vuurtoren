@@ -172,12 +172,12 @@ describe("Review's empty page", () => {
 });
 
 describe("Review goes on", () => {
-  it.each(["new", "learning"])(
-    "Continue with %s words reads again the second time",
+  it.each(["new words", "words you are learning"])(
+    "Continue with %s reads again the second time",
     async (kind) => {
       const reviewQueue = vi.fn(nothing());
       const { user } = review({ reviewQueue, moreDueCards: async () => [] });
-      const name = `Continue with ${kind} words`;
+      const name = `Continue with ${kind}`;
       await user.click(await screen.findByRole("link", { name }));
       await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(2));
       await user.click(await screen.findByRole("link", { name }));
@@ -235,7 +235,7 @@ describe("words that are due after the list", () => {
       due,
       "This leaves fewer words for the next days.",
       "Back to Words",
-      "Continue with learning words",
+      "Continue with words you are learning",
     ]);
     expect(first).toHaveClass("k-btn--primary");
     expect(screen.getByRole("link", { name: "Back to Words" })).toHaveClass("k-btn--secondary");

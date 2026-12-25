@@ -117,6 +117,10 @@ describe("a mock exam", () => {
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Hand in" }),
     );
     await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    // The results say it in words.
+    const answers = await screen.findAllByText("Your answer:");
+    expect(answers).toHaveLength(25);
+    for (const a of answers) expect(a.parentElement).toHaveTextContent("Your answer: No answer");
   });
 
   it("records one attempt when the time runs out", async () => {
