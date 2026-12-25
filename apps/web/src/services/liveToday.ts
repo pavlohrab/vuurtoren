@@ -40,7 +40,6 @@ import {
   type AppEvent,
   type HeldPlan,
   type NativeCardChange,
-  type NativeKeyCard,
   type Turn,
   type VuurtorenRepository,
   takeTurn,
