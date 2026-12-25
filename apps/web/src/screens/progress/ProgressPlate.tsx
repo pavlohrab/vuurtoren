@@ -1,18 +1,30 @@
-/** The top of Progress: the way to the next level, with its goals. */
-import { useQuery } from "@tanstack/react-query";
+/**
+ * The top of Progress: the way to the next level, with its goals. A phone has a plate with the
+ * strip of the coast. A computer has it on the page's sheet, beside the map.
+ */
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check } from "lucide-react";
-import { useEffect, useId, useState } from "react";
-import { Count, motionAttr, Plate, RouteStrip, Skeleton, useMotion } from "@app/ui";
+import { useContext, useEffect, useId, useState } from "react";
+import {
+  ComputerFrameContext,
+  Count,
+  Goals,
+  motionAttr,
+  Plate,
+  RouteStrip,
+  Skeleton,
+  useMotion,
+} from "@app/ui";
 import { useFeel } from "../../practice/feel.js";
-import { useServices } from "../../services/context.js";
 import { writeLocal } from "../../storage/local.js";
 import { wordsToBuild } from "../../services/progressData.js";
 import type { RouteView } from "../../services/types.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
 import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
+import { PAGE_OF } from "../today/TodayRoute.js";
+import { useRoute } from "../today/useRoute.js";
 import { GoalBar } from "./GoalBar.js";
-import { goalText } from "./goalText.js";
+import { goalSentence, goalText } from "./goalText.js";
 import { useRoll, useWordRungs } from "./reads.js";
 import "./plate.css";
 
@@ -30,10 +42,11 @@ function seenFull(): string[] | null {
 }
 
 export function ProgressPlate() {
-  const services = useServices();
-  const q = useQuery({ queryKey: ["route"], queryFn: () => services.route() });
+  const desk = useContext(ComputerFrameContext);
+  const q = useRoute();
   const roll = useRoll(q.isFetchedAfterMount);
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
+  if (desk) return q.isError ? null : <DeskWait />;
   // The plate's room, so nothing moves when it comes. Failed, it says nothing.
   return (
     <div className={q.isError ? "pl-room pl-none" : "pl-room"} aria-hidden="true">
@@ -42,9 +55,27 @@ export function ProgressPlate() {
   );
 }
 
+/** The goals on their way: a title, three goals and what is left. As high as they are. */
+const DeskWait = () => (
+  <div className="pl-desk" aria-hidden="true">
+    <Skeleton style={{ width: "min(280px, 80%)", height: 34 }} />
+    <div className="pl-desk-wait">
+      {[0, 1, 2].map((i) => (
+        <span key={i}>
+          <Skeleton style={{ width: "50%", height: 14 }} />
+          <Skeleton style={{ height: 6 }} />
+        </span>
+      ))}
+    </div>
+    <Skeleton style={{ width: "90%", height: 14 }} />
+  </div>
+);
+
 function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
   const id = useId();
-  const moves = useMotion(useFeel().movement);
+  const desk = useContext(ComputerFrameContext);
+  const { movement } = useFeel();
+  const moves = useMotion(movement);
   const { state, current } = route;
   const goals = goalsOf(current).map((g) => ({
     ...g,
@@ -53,20 +84,47 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
   }));
   const full = goals.filter((g) => g.full).map((g) => g.id);
   const [seen] = useState(seenFull);
+  const fills = (g: (typeof goals)[number]) => g.full && seen !== null && !seen.includes(g.id);
   const kept = full.join();
   useEffect(() => {
     const all = new Set([...(seenFull() ?? []), ...(kept ? kept.split(",") : [])]);
     writeLocal(SEEN, JSON.stringify([...all]));
   }, [kept]);
   const reached = routeReached(state);
-  const line = current.words ? goalText(current.words) : null;
+  const title = reached ? "B2 reached" : `On your way to ${state.place}`;
+  const line = current.words ? (desk ? goalSentence : goalText)(current.words) : null;
+  const next = current.words ? (
+    <>
+      {line ? <p className="pl-next">{line}</p> : null}
+      <Build parts={current.words.parts} />
+    </>
+  ) : (
+    <MoveWordsLine />
+  );
+  if (desk)
+    return (
+      <section className="pl-desk" data-look="0.5" aria-labelledby={id}>
+        <h2 className="pl-title" id={id}>
+          {title}
+        </h2>
+        <Goals
+          as="stack"
+          goals={goals}
+          link={(g) => <Link to={PAGE_OF[g.key]} />}
+          roll={roll}
+          fill={goals.filter(fills).map((g) => g.key)}
+          motion={movement}
+        />
+        {next}
+      </section>
+    );
   const at = atOf(route);
   return (
     <section className="pl" data-look="0.5" aria-labelledby={id} {...motionAttr(moves)}>
       <Plate as="div">
         <div className="pl-head">
           <h2 className="pl-title" id={id}>
-            {reached ? "B2 reached" : `On your way to ${state.place}`}
+            {title}
           </h2>
           <Link to="/route" className="k-link k-link--sm">
             Your route <ArrowRight size={14} aria-hidden />
@@ -87,19 +145,12 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
                 said={`${n(g.have)} of ${n(g.need)}${g.unit}`}
                 have={g.have}
                 need={g.need}
-                fill={g.full && seen !== null && !seen.includes(g.id)}
+                fill={fills(g)}
               />
             </li>
           ))}
         </ul>
-        {current.words ? (
-          <>
-            {line ? <p className="pl-next">{line}</p> : null}
-            <Build parts={current.words.parts} />
-          </>
-        ) : (
-          <MoveWordsLine />
-        )}
+        {next}
       </Plate>
     </section>
   );

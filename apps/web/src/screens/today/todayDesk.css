@@ -10,53 +10,12 @@
   box-shadow: none;
 }
 .td-page > .k-psheet {
+  --sea-foot: 28px;
   padding-bottom: 28px;
 }
 
 .td-page .k-psheet .td-act > .k-btn--lg {
   min-width: 170px;
-}
-
-/* The map: the sea is the sheet, and the way to Your route stands at the lower right. */
-.td-sea {
-  position: relative;
-  display: block;
-  height: 380px;
-  container: td-sea / size;
-  color: var(--accent);
-  text-decoration: none;
-}
-.td-sea-go {
-  position: absolute;
-  right: var(--page-pad);
-  bottom: 14px;
-  margin-right: -8px;
-  padding: 5px 8px;
-  background: var(--sheet);
-}
-.td-sea:hover .td-sea-go {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.td-sea:focus-visible {
-  outline-offset: -6px;
-}
-/* Smaller than this its names lie over each other. The link stays. */
-@container td-sea (width < 360px) or (height < 302px) {
-  .td-sea > .cm-ground {
-    display: none;
-  }
-}
-/* Under the lesson in one column, up to the sheet's edges and its line. */
-@container page (max-width: 759.98px) {
-  .td-sea {
-    margin: 0 calc(-1 * var(--page-pad)) -28px;
-  }
-}
-@container page (min-width: 760px) {
-  .td-sea {
-    height: 100%;
-  }
 }
 
 /* The day's list lies over the page, so the sheet and its map keep their size. */

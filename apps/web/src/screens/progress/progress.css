@@ -1,5 +1,6 @@
-/* Progress: the page. A phone has one column; a computer has the mock's two, of 532 px, with the
-   days at the top of the right one. */
+/* Progress: the page. A phone has one column. A computer has the goals and the coast on its sheet,
+   and under it three columns with the words, the days and the weeks, then the grammar and the
+   reading in the same columns. */
 .progress {
   max-width: 704px;
 }
@@ -16,19 +17,75 @@
 .progress-added:empty {
   display: none;
 }
-:root :where(.shell[data-frame="computer"]) .progress {
-  container: progress / inline-size;
-  max-width: 1200px;
+
+/* ---------- Under the sheet, on a computer ---------- */
+.progress > .k-psheet ~ .progress-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px 48px;
 }
-@container progress (min-width: 720px) {
-  .progress-cols {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 532px));
-    column-gap: 56px;
-    align-items: start;
+/* The grammar of a route that could not be read. */
+.progress > .k-psheet ~ .progress-cols > :empty {
+  display: none;
+}
+/* The titles of a row are level: the link beside one adds no height. */
+.progress > .k-psheet ~ .progress-cols .k-section-head > .k-link {
+  margin-block: -6px;
+}
+/* As high as the row it stands in, so the rows under it stay. */
+.progress > .k-psheet ~ .progress-cols .progress-room {
+  height: 393px;
+}
+/* A chart that is read is as high as a drawn one. */
+.progress > .k-psheet ~ .progress-cols .wchart > .k-skeleton {
+  min-height: 118px;
+}
+/* The grid has the space between the sections. */
+.progress > .k-psheet ~ .progress-cols > * > :first-child {
+  margin-top: 0;
+}
+@container page (min-width: 760px) {
+  .progress > .k-psheet ~ .progress-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* The right column starts 32 px down, as the mock's days do. */
-  .progress-col:first-child > :first-child {
-    margin-top: 0;
+  /* The three charts beside each other, over both columns. */
+  .progress-weeks {
+    grid-column: 1 / -1;
+  }
+  .progress-weeks .wcharts {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 24px;
+  }
+  /* With words in Anki there are two charts, as high as the days beside them. */
+  [data-anki] > .progress-weeks {
+    grid-column: auto;
+  }
+  [data-anki] > .progress-weeks .wcharts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container page (min-width: 1080px) {
+  .progress > .k-psheet ~ .progress-cols {
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.8fr) minmax(0, 1.15fr);
+    column-gap: 56px;
+  }
+  .progress > .k-psheet ~ .progress-cols .progress-room {
+    height: 493px;
+  }
+  .progress-weeks {
+    grid-column: auto;
+  }
+  .progress-weeks .wcharts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  } /* Without the words the grammar and the reading have the third column. */
+  .progress > .k-psheet ~ .progress-cols[data-anki] {
+    grid-template: auto 1fr / minmax(280px, 0.8fr) minmax(0, 1.15fr) minmax(0, 1.15fr);
+  }
+  [data-anki] > :is(:nth-child(1), :nth-child(2)) {
+    grid-row: span 2;
+  }
+  [data-anki] > :nth-child(4) {
+    grid-column: 3;
   }
 }
