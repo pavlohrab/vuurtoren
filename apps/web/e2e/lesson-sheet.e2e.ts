@@ -70,3 +70,182 @@ test("a phone has no sheet (412)", async ({ page }) => {
   await demoLesson(page);
   await expect(page.locator(".k-lesson[data-parts], .ex-q, .ex-wire")).toHaveCount(0);
 });
+
+/** The lesson of short and very long words (`?day=long`), at its `at`th exercise. */
+async function longLesson(page: Page, at: number): Promise<void> {
+  await page.goto("/?demo");
+  await page.goto("/lesson?demo&day=long");
+  for (let i = 0; ; i++) {
+    await expect(page.getByRole("progressbar").first()).toBeVisible();
+    await expect(page.locator(".practice-card .ex-ask")).toHaveText(TASKS[i]!);
+    // It takes no tap and no Enter in the first moment.
+    await page.waitForTimeout(450);
+    if (i === at) return;
+    if (TASKS[i] !== "A new word") {
+      await page
+        .locator(".ex-choice")
+        .nth(i === 3 ? 1 : 0)
+        .click();
+      await page.waitForTimeout(450);
+    }
+    await page.locator(".k-lesson > :is(.k-lesson-pinned, .k-result) .k-btn--primary").click();
+    await expect(page.locator(".k-lesson > .k-result")).toHaveCount(0);
+  }
+}
+const TASKS = [
+  "A new word",
+  "A new word",
+  "Choose the missing word",
+  "Choose the Dutch word",
+  "Choose the missing word",
+  "Choose the Dutch word",
+];
+
+/** Whether the line runs through words or a control that it does not join. */
+const crosses = (page: Page) =>
+  page.evaluate(() => {
+    const card = document.querySelector(".ex-card")!;
+    const path = card.querySelector<SVGPathElement>(".ex-wire path");
+    const length = path?.getAttribute("d") ? path.getTotalLength() : 0;
+    const zero = card.querySelector(".ex-wire")!.getBoundingClientRect();
+    const boxes = [...card.querySelectorAll(".ex-choice, .ex-say")].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    const words = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(words.currentNode);
+      boxes.push(...range.getClientRects());
+    }
+    const through: number[] = [];
+    // The last pixel is the edge of the answer it goes into.
+    for (let at = 0; at < length - 1; at++) {
+      const p = path!.getPointAtLength(at);
+      const [x, y] = [p.x + zero.left, p.y + zero.top];
+      if (boxes.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom))
+        through.push(at);
+    }
+    return { length, through: through.length };
+  });
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 640],
+] as const)
+  test(`${width} x ${height}: the green line never runs through words`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await longLesson(page, 2);
+    await page.locator(".ex-choice").first().click();
+    await expect(page.locator(".ex-continue")).toBeFocused();
+    expect(await crosses(page)).toEqual({ length: 0, through: 0 });
+  });
+
+test("a word alone keeps its green line", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await (await demoLesson(page)).click();
+  await expect(page.locator(".ex-continue")).toBeFocused();
+  const line = await crosses(page);
+  expect(line.length).toBeGreaterThan(40);
+  expect(line.through).toBe(0);
+});
+
+test.describe("with movement", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  test("the green line draws in its place, also after the first exercise", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await (await demoLesson(page)).click();
+    // As from the second exercise on.
+    await page
+      .locator(".practice-card")
+      .evaluate((card) => card.classList.remove("practice-first"));
+    const names = await page
+      .locator(".ex-wire")
+      .evaluate((wire) =>
+        wire.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
+      );
+    expect(names).not.toContain("practice-in");
+  });
+});
+
+for (const [width, at, answer] of [
+  [1440, 3, "one very long word"],
+  [1024, 3, "one very long word"],
+  [720, 3, "one very long word"],
+  [1024, 4, "two words"],
+  [1024, 5, "short words with a speaker"],
+] as const)
+  test(`${width}: no answer breaks in a word or grows, ${answer}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await longLesson(page, at);
+    const sizes = () =>
+      page.locator(".ex-choice").evaluateAll((all) =>
+        all.map((el) => {
+          const text = el.querySelector("[lang], span:not(.ex-mark-place)")!.firstChild!;
+          const lines = (from: number, to: number) => {
+            const range = document.createRange();
+            range.setStart(text, from);
+            range.setEnd(text, to);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          };
+          const broken = [...text.textContent!.matchAll(/\S+/g)].filter(
+            (w) => lines(w.index, w.index + w[0].length) > 1,
+          );
+          return { broken: broken.length, height: el.getBoundingClientRect().height };
+        }),
+      );
+    const before = await sizes();
+    expect(before.map((b) => b.broken)).toEqual([0, 0, 0, 0]);
+    await page
+      .locator(".ex-choice")
+      .nth(at === 3 ? 1 : 0)
+      .click();
+    await expect(page.locator(".ex-continue")).toBeFocused();
+    expect(await sizes()).toEqual(before);
+  });
+
+test("1280 x 640: a right answer with a line about its word moves nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await longLesson(page, 2);
+  const before = await measure(page);
+  await page.locator(".ex-choice").first().click();
+  await expect(page.locator(".ex-continue")).toBeFocused();
+  await expect(page.locator(".k-result-text")).toContainText("moves up");
+  const after = await measure(page);
+  expect(after.word).toEqual(before.word);
+  expect(after.answers).toEqual(before.answers);
+});
+
+test("a very long word in a narrow window breaks with a hyphen", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 768 });
+  await longLesson(page, 1);
+  await expect(page.locator(".ex-meet-word")).toHaveCSS("hyphens", "auto");
+});
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 640],
+  [1024, 768],
+] as const)
+  for (const [at, word] of [
+    [0, "a short word without a sentence"],
+    [1, "a very long word with a long meaning"],
+  ] as const)
+    test(`${width} x ${height}: a line from ${word} to its meaning`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await longLesson(page, at);
+      const line = await crosses(page);
+      expect(line.length).toBeGreaterThan(20);
+      expect(line.through).toBe(0);
+      expect((await measure(page)).scrolls).toEqual([0, 0]);
+      const button = await page.getByRole("button", { name: /Got it/ }).boundingBox();
+      expect(button!.y + button!.height).toBeLessThan(height);
+    });
+
+test.describe("a new word that slides in", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  test("has its line where the word comes to stand", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await longLesson(page, 1);
+    await expect(page.locator(".ex-wire path")).toHaveAttribute("d", /^M140 /);
+  });
+});

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { choiceWords, type Exercise } from "@app/core";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
@@ -35,10 +36,17 @@ export function Choices({
   two = false,
 }: ChoicesProps) {
   const said = choiceWords(e);
+  const speaks = e.kind === "word-choice" && !!onSpeak;
   return (
     <div
       className={cn("ex-choices", mode === "gender" && "ex-choices--gender")}
-      data-cols={two ? columnsOf(choices.map(said)) : undefined}
+      {...(two
+        ? {
+            "data-cols": columnsOf(choices.map(said)),
+            "data-speaks": speaks || undefined,
+            style: { "--letters": lettersOf(choices.map(said), dutchChoice(e)) } as CSSProperties,
+          }
+        : {})}
       role="group"
       aria-label="Answers"
     >
@@ -75,7 +83,7 @@ export function Choices({
             ) : null}
           </button>
         );
-        return e.kind === "word-choice" && onSpeak ? (
+        return speaks ? (
           <div key={c} className="ex-choice-with-audio">
             {choice}
             <SpeakButton onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)} word={c} />
@@ -90,6 +98,18 @@ export function Choices({
 
 const columnsOf = (answers: readonly string[]): number =>
   answers.some((a) => a.length > LONG_ANSWER) ? 2 : Math.min(answers.length, 5);
+
+/**
+ * The letters that have to stay on one line: a Dutch word with its article, and else the longest word.
+ * The columns get fewer where they don't fit (parts.css).
+ */
+const lettersOf = (answers: readonly string[], dutch: boolean): number =>
+  Math.max(
+    0,
+    ...answers
+      .flatMap((a) => (dutch && a.length <= LONG_ANSWER ? [a] : a.split(/\s+/)))
+      .map((part) => part.length),
+  );
 
 /** Choices are Dutch words for the reverse and cloze exercises; English meanings otherwise. */
 function dutchChoice(e: Exercise): boolean {

@@ -1395,7 +1395,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   .practice-move:not(.practice-first) .ex-card:has(> .ex-q) {
     animation: none;
   }
-  .practice-move:not(.practice-first) :is(.ex-q, .ex-a) > * {
+  .practice-move:not(.practice-first) :is(.ex-q, .ex-a) > :not(.ex-wire) {
     animation: practice-in var(--dur) var(--ease-out);
   }
 }

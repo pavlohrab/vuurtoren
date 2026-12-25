@@ -1,45 +1,97 @@
 import { useLayoutEffect, useRef } from "react";
 
+type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+/** Where the card has words or a control, without the two that the line joins. */
+function taken(card: Element, joined: readonly Element[]): Box[] {
+  const free = (el: Element | null) => !!el && !joined.some((j) => j.contains(el));
+  const boxes: Box[] = [];
+  for (const part of card.querySelectorAll(".ex-q-main, .ex-a")) {
+    for (const el of part.querySelectorAll("button, input, textarea"))
+      if (free(el)) boxes.push(el.getBoundingClientRect());
+    const words = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      if (!free(words.currentNode.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(words.currentNode);
+      // jsdom has no boxes for a range.
+      boxes.push(...(range.getClientRects?.() ?? []));
+    }
+  }
+  return boxes;
+}
+
 /**
- * The thin green line from the lit word, or the filled blank, down to the right answer. The words
- * and the tick say the same, so a screen reader hears nothing of it. An answer in a second row has
- * none: the line would run through the first.
+ * The thin line from a word on the sheet down to what it means under the line: green ("right") to
+ * the right answer, brown ("word") from a new word. `from` and `to` are selectors in the card. The
+ * words say the same, so a screen reader hears nothing of it. It never runs through words or a
+ * control: where they are in its way there is no line.
  */
-export function Wire() {
+export function Wire({ from, to, tone }: { from: string; to: string; tone: "right" | "word" }) {
   const ref = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
     const svg = ref.current;
     const card = svg?.closest<HTMLElement>(".ex-card");
     if (!svg || !card) return;
+    // A new exercise slides in, and the line comes when its words stand still.
+    const arrives = (card.getAnimations?.({ subtree: true }) ?? []).filter((a) => {
+      const el = (a.effect as KeyframeEffect | null)?.target;
+      return !!el && el !== svg && !!el.parentElement?.matches(".ex-q, .ex-a");
+    });
+    let waits = arrives.length > 0;
     const draw = () => {
-      const from = card.querySelector(".ex-q :is(.k-lit, .ex-blank)");
-      const to = card.querySelector(".ex-choice--right");
-      const first = card.querySelector(".ex-choice");
+      if (waits) return;
+      const word = card.querySelector(from);
+      const answer = card.querySelector(to);
       const path = svg.querySelector("path");
-      if (!from || !to || !first || !path) return;
-      const box = card.getBoundingClientRect();
+      if (!word || !answer || !path) return;
       // The word can stand on two lines: the line leaves its last one.
-      const lines = from.getClientRects?.() ?? [];
-      const a = lines[lines.length - 1] ?? from.getBoundingClientRect();
-      const b = to.getBoundingClientRect();
-      const row = b.top - first.getBoundingClientRect().top < 4;
-      const x = a.left - box.left + 14;
-      const end = b.left - box.left + 20;
-      const top = b.top - box.top;
-      // Down through the sheet's line, along over the answers, and into the right one.
+      const lines = word.getClientRects?.() ?? [];
+      const a = lines[lines.length - 1] ?? word.getBoundingClientRect();
+      const b = answer.getBoundingClientRect();
+      const end = b.left + 20;
+      // A small step to the side would look like a mistake.
+      const x = Math.abs(a.left + 14 - end) < 24 ? end : a.left + 14;
+      const start = a.bottom + 6;
+      // It goes into a button, and stops over words.
+      const stop = b.top - (answer.matches("button") ? 0 : 8);
+      const turn = x === end ? stop : b.top - 14;
+      // Down through the sheet's line, along over the answers, and down to the one.
+      const blocked =
+        start >= turn ||
+        taken(card, [word, answer]).some(
+          (w) =>
+            (w.left < x + 3 && w.right > x - 3 && w.bottom > start && w.top < turn) ||
+            (w.left < Math.max(x, end) &&
+              w.right > Math.min(x, end) &&
+              w.bottom > turn &&
+              w.top < turn) ||
+            (w.left < end && w.right > end && w.bottom > turn && w.top < stop),
+        );
+      const { left, top } = card.getBoundingClientRect();
       path.setAttribute(
         "d",
-        row ? `M${x} ${a.bottom - box.top + 6}V${top - 14}H${end}V${top}` : "",
+        blocked ? "" : `M${x - left} ${start - top}V${turn - top}H${end - left}V${stop - top}`,
       );
     };
     draw();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(draw);
-    for (const el of [card, ...card.querySelectorAll(".ex-q, .ex-q-main, .ex-a")]) ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    let gone = false;
+    const again = () => {
+      waits = false;
+      if (!gone) draw();
+    };
+    // The first draw asked for the reading font, which is taller than the one before it.
+    void Promise.allSettled([document.fonts?.ready, ...arrives.map((a) => a.finished)]).then(again);
+    // jsdom has no ResizeObserver.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(draw);
+    for (const el of [card, ...card.querySelectorAll(".ex-q, .ex-q-main, .ex-a")]) ro?.observe(el);
+    return () => {
+      gone = true;
+      ro?.disconnect();
+    };
+  }, [from, to]);
   return (
-    <svg className="ex-wire" ref={ref} aria-hidden="true">
+    <svg className="ex-wire" data-tone={tone} ref={ref} aria-hidden="true">
       <path pathLength={1} />
     </svg>
   );

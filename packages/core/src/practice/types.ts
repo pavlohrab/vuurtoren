@@ -180,7 +180,10 @@ export interface Exercise {
   prompt: {
     /** Main prompt text (a word, a meaning, or a sentence with the blank already replaced by "____"). */
     text: string;
-    /** For sentence exercises: the original sentence and the blank's span in it. */
+    /**
+     * For sentence exercises: the original sentence and the blank's span in it. For a new word: the
+     * sentence where you met it, and the word's own span.
+     */
     sentence?: string;
     blank?: [number, number];
     /** Translation of the sentence (context help). */

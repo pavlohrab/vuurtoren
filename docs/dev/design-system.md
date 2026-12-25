@@ -243,7 +243,15 @@ The goals of a level on a computer: the name, the number with what is needed, an
 
 The button is 42px over the window's edge under every result, so a longer result grows up. The free place under the answers goes first, then the empty part of the sheet. In a window under 660px high these measures are smaller (`exercise/parts.css`).
 
-A right answer gets a thin green line from its word (`Wire`). A word that filled a blank and is wrong gets none.
+The task stands at the same height over every short question. A longer question or result moves it up.
+
+`Wire` (`exercise/Wire.tsx`) draws the thin line from the sheet to what stands under its line. It stands in `answers` and takes `from` and `to`, two selectors in the card, and a `tone`. The tone `right` is green and goes from the word to the right answer. The tone `word` is brown (`--tower`) and goes from a new word to its meaning. The line goes into a button and ends 8px over text. It is not drawn where it would run through words or a control, and it waits until a new exercise has slid in. A word that filled a blank and is wrong has no line.
+
+A new word (`exercise/Meet.tsx`) is lit on the sheet. Under the line stand its meaning at 22px and the sentence where you met it at 20px, with the word lit there too. The article is lit with it when it stands right before the word. The place of the word is the exercise's `prompt.blank`.
+
+Answers to choose from (`exercise/Choices.tsx`) stand beside each other, up to five. Where the longest word doesn't fit there are two columns, and then one. The tick has its place from the start, so an answer keeps its height. A new kind of answer gets its width in `exercise/parts.css`, else it is as wide as the column.
+
+`/lesson?demo&day=long` shows short and very long words, and `day=kinds` one exercise of each kind.
 
 ### Buttons and links
 

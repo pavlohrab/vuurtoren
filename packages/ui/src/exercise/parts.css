@@ -52,10 +52,6 @@
   flex-direction: column;
   min-height: 0;
 }
-.k-lesson[data-parts] .practice-card > .error-text {
-  margin: 0;
-  padding: 0 var(--lesson-side) 16px;
-}
 :root .k-lesson[data-parts] .ex-card:has(> .ex-q) {
   flex: 1 1 auto;
   min-height: 0;
@@ -75,7 +71,8 @@
   border-bottom: 2px solid var(--tower);
   background: var(--sheet);
 }
-/* The question starts at the same height on every exercise and grows down. */
+/* A short question has this height, so its task stands in the same place in every exercise. A longer
+   one takes more, and its task stands higher. */
 .k-lesson[data-parts] .ex-q-main {
   flex: 0 1 clamp(190px, 26vh, 290px);
   display: flex;
@@ -105,6 +102,7 @@
   font-size: 60px;
   line-height: 1.16;
   letter-spacing: -0.02em;
+  hyphens: auto;
 }
 :root .k-lesson[data-parts] .ex-prompt.ex-prompt[data-long] {
   font-size: 32px;
@@ -184,8 +182,12 @@
   stroke-width: 2;
   stroke-dasharray: 1;
 }
+.ex-wire[data-tone="word"] path {
+  stroke: var(--tower);
+  stroke-width: 1.5;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-wire path {
+  .practice-move .ex-wire path[d] {
     animation: ex-wire-draw 420ms var(--ease-out) 80ms backwards;
   }
 }
@@ -195,7 +197,7 @@
   }
 }
 @media (forced-colors: active) {
-  .ex-wire path {
+  .ex-wire[data-tone] path {
     stroke: CanvasText;
   }
 }
@@ -229,6 +231,9 @@
   margin-top: 20px;
   font: 400 20px/1.4 var(--font-reading);
 }
+.k-lesson[data-parts] .ex-meet-sentence .k-lit {
+  font-weight: 600;
+}
 :root .k-lesson[data-parts] .ex-a .ex-meet .ex-en {
   font-size: 17px;
 }
@@ -239,11 +244,28 @@
   height: 32px;
 }
 
-/* Choices, beside each other. */
+/* Choices, beside each other. A letter takes up to 11.5px, and the key, the tick and the padding
+   98px. Where the longest word (--letters) does not fit, there are two columns, and then one. */
 .k-lesson[data-parts] .ex-choices[data-cols] {
   --cols: 4;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  --need: calc(var(--letters) * 11.5px + 98px + var(--speaker, 0px));
+  --col: calc((100% - (var(--cols) - 1) * 12px) / var(--cols) - 0.5px);
+  --half: calc((100% - 12px) / 2 - 0.5px);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      max(
+        var(--col),
+        min(var(--half), (var(--need) - var(--col)) * 999),
+        min(100%, (var(--need) - var(--half)) * 999)
+      ),
+      1fr
+    )
+  );
   gap: 12px;
+}
+.k-lesson[data-parts] .ex-choices[data-speaks] {
+  --speaker: 54px;
 }
 .k-lesson[data-parts] .ex-choices[data-cols="2"] {
   --cols: 2;
@@ -264,9 +286,15 @@
 }
 :root .k-lesson[data-parts] .ex-choice {
   min-height: 60px;
-  padding: 10px 16px;
+  padding: 10px 46px 10px 16px;
   font-size: 17px;
   font-weight: 600;
+}
+/* Its place is kept from the start, so the answer does not grow when the tick comes. */
+.k-lesson[data-parts] .ex-choice .ex-mark-place {
+  position: absolute;
+  top: calc(50% - 9px);
+  right: 16px;
 }
 :root .k-lesson[data-parts] .ex-choice :is(.ex-dutch, .ex-gender) {
   font-size: 20px;
@@ -380,7 +408,7 @@
 @media (max-height: 660px) {
   .k-lesson[data-parts] {
     --lesson-top: 14px;
-    --lesson-under: 244px;
+    --lesson-under: 252px;
     --lesson-band-h: 96px;
     --lesson-head-h: 92px;
   }

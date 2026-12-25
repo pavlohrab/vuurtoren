@@ -6,6 +6,7 @@ export const LessonPartsContext = createContext(false);
 /**
  * How this exercise is drawn. It keeps that until the next one, also when the window becomes a
  * phone's: moving the parts would take away what is typed or matched. CSS draws both in both.
+ * Each exercise needs its own `key` for that.
  */
 export function useParts(): boolean {
   const now = useContext(LessonPartsContext);

@@ -60,6 +60,8 @@ const ENDS = {
   walklit: { day: "back", due: 0, moreUsed: false, walk: true },
   // The normal day with one group of words only, the new ones.
   onlynew: { day: "normal", due: 0, moreUsed: false },
+  // A lesson of short and very long words, for the look of a lesson.
+  long: { day: "kinds", due: 0, moreUsed: false },
 } as const;
 type End = keyof typeof ENDS;
 export type MockDay = (typeof DAYS)[number] | End;
@@ -85,6 +87,7 @@ export const KINDS: readonly Exercise[] = [
     prompt: {
       text: "de gracht",
       sentence: "Wij wonen aan een gracht.",
+      blank: [18, 24],
       translation: "We live on a canal.",
       hint: "canal",
     },
@@ -146,6 +149,60 @@ export const KINDS: readonly Exercise[] = [
     },
     answer: "De trein komt zo.",
   }),
+];
+
+const INSURANCE = "de arbeidsongeschiktheidsverzekering";
+/** `?day=long`: words and sentences that need little room, and a lot of it. */
+const LONG: readonly Exercise[] = [
+  {
+    ...kind("meet", "ja", "A new word", { prompt: { text: "ja", hint: "yes" }, answer: "ja" }),
+    id: "long-short",
+  },
+  kind("meet", "arbeidsongeschiktheidsverzekering", "A new word", {
+    prompt: {
+      text: INSURANCE,
+      hint: "insurance that pays you a part of your income when you are ill for a long time and cannot do your work, for example after an accident",
+      sentence:
+        "Zonder de arbeidsongeschiktheidsverzekering loopt een zelfstandige een groot risico.",
+      blank: [10, 43],
+      translation: "Without disability insurance a self-employed person runs a great risk.",
+    },
+    answer: INSURANCE,
+  }),
+  kind("cloze-choice", "broer", "Choose the missing word", {
+    prompt: {
+      text: "Mijn ____ heeft gisteren de hele dag in de tuin gewerkt met zijn zoon.",
+      sentence: "Mijn broer heeft gisteren de hele dag in de tuin gewerkt met zijn zoon.",
+      translation: "My brother worked in the garden with his son all day yesterday.",
+    },
+    choices: ["broer", "zus", "fiets", "trein"],
+    answer: "broer",
+  }),
+  kind("word-choice", "arbeidsongeschiktheidsverzekering", "Choose the Dutch word", {
+    prompt: { text: "disability insurance", speak: INSURANCE },
+    choices: ["de brug", INSURANCE, "de tuin", "het huis"],
+    answer: INSURANCE,
+  }),
+  {
+    ...kind("cloze-choice", "bus", "Choose the missing word", {
+      prompt: {
+        text: "Wij gaan met de ____ naar Utrecht.",
+        sentence: "Wij gaan met de vervangende bus naar Utrecht.",
+        translation: "We take the replacement bus to Utrecht.",
+      },
+      choices: ["vervangende bus", "fiets", "auto", "boot"],
+      answer: "vervangende bus",
+    }),
+    id: "long-bus",
+  },
+  {
+    ...kind("word-choice", "brug", "Choose the Dutch word", {
+      prompt: { text: "bridge", speak: "de brug" },
+      choices: ["de brug", "de tuin", "het huis", "de gracht"],
+      answer: "de brug",
+    }),
+    id: "long-brug",
+  },
 ];
 
 /** Seconds an item, so that 40 items are 20 minutes. */
@@ -477,7 +534,7 @@ export function createMockToday(
         exercises: walk
           ? lessonOf(MET.slice(0, 1), "walk")
           : day === "kinds"
-            ? KINDS.filter((e) => !opts?.noVoice || !isListening(e))
+            ? (asked === "long" ? LONG : KINDS).filter((e) => !opts?.noVoice || !isListening(e))
             : fill(
                 ofStep.filter((e) => !opts?.noVoice || !isListening(e)),
                 lesson.refs.length,

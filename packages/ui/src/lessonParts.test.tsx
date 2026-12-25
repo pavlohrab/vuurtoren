@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { ExerciseCard, type ExerciseFeedback } from "./ExerciseCard.js";
+import { Parts } from "./exercise/Parts.js";
+import { Wire } from "./exercise/Wire.js";
 import { LessonFrame } from "./LessonFrame.js";
 import { ComputerFrameContext } from "./mode.js";
 
@@ -50,8 +52,9 @@ const meet = {
   prompt: {
     text: "de gracht",
     hint: "the canal",
-    sentence: "Een gracht.",
-    translation: "A canal.",
+    sentence: "Langs de gracht staan huizen.",
+    blank: [9, 15],
+    translation: "Along the canal stand houses.",
   },
 } as unknown as Exercise;
 
@@ -131,6 +134,41 @@ describe("A lesson on a computer", () => {
     rerender(<Lesson e={{ ...gap, id: "e8" }} />);
     rerender(<Lesson e={{ ...gap, id: "e8" }} feedback={{ correct: true }} submitted="reis" />);
     expect(wire()).not.toBeNull();
+  });
+
+  it("the line takes its two ends and its color from the kind that draws it", () => {
+    render(
+      <section className="ex-card">
+        <Parts
+          two
+          ask="Task"
+          question={<b className="a">de gracht</b>}
+          answers={
+            <>
+              <p className="b">the canal</p>
+              <Wire from=".a" to=".b" tone="word" />
+            </>
+          }
+        />
+      </section>,
+    );
+    const wire = document.querySelector("svg.ex-wire");
+    expect(wire).toHaveAttribute("data-tone", "word");
+    expect(wire!.querySelector("path")).toHaveAttribute("d");
+  });
+
+  it("a new word has a brown line to its meaning, and is lit in its sentence with its article", () => {
+    const { rerender } = render(<Lesson e={meet} />);
+    expect(answers()!.querySelector("svg.ex-wire")).toHaveAttribute("data-tone", "word");
+    const lit = () => answers()!.querySelector("mark");
+    expect(lit()).toHaveTextContent(/^de gracht$/);
+    expect(answers()).toHaveTextContent("Langs de gracht staan huizen.");
+    // Another article in the sentence is not the word's.
+    const other = { ...meet.prompt, sentence: "Hij ziet een gracht.", blank: [13, 19] };
+    rerender(<Lesson e={{ ...meet, id: "e10", prompt: other } as Exercise} />);
+    expect(lit()).toHaveTextContent(/^gracht$/);
+    rerender(<Lesson e={{ ...meet, id: "e11", prompt: { text: "ja", hint: "yes" } }} />);
+    expect(lit()).toBeNull();
   });
 
   it("de or het: the article comes in its own place before the word", () => {

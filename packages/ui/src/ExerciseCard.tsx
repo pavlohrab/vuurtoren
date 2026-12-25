@@ -643,7 +643,9 @@ export function ExerciseCard({
                   motion={motion}
                   two={two}
                 />
-                {wire && feedback ? <Wire /> : null}
+                {wire && feedback ? (
+                  <Wire from=".ex-q :is(.k-lit, .ex-blank)" to=".ex-choice--right" tone="right" />
+                ) : null}
               </>
             ) : null}
 

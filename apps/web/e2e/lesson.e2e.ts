@@ -358,14 +358,16 @@ async function threeKinds(page: Page): Promise<void> {
   await takesTaps(page, page.locator(".practice-card .ex-choice").first());
 }
 
-for (const { width, height, touch } of [
-  { width: 412, height: 915, touch: true },
-  { width: 360, height: 780, touch: true },
-  { width: 320, height: 640, touch: true },
-  { width: 1440, height: 900, touch: false },
-  { width: 1280, height: 800, touch: false },
-  { width: 1024, height: 768, touch: false },
-  { width: 1440, height: 540, touch: false },
+// `top` is where the task stands. On a computer that is over the sheet's line, which follows the
+// window's height.
+for (const { width, height, touch, top } of [
+  { width: 412, height: 915, touch: true, top: 228 },
+  { width: 360, height: 780, touch: true, top: 228 },
+  { width: 320, height: 640, touch: true, top: 228 },
+  { width: 1440, height: 900, touch: false, top: 311 },
+  { width: 1280, height: 800, touch: false, top: 237 },
+  { width: 1024, height: 768, touch: false, top: 213 },
+  { width: 1440, height: 540, touch: false, top: 113 },
 ]) {
   test.describe(`a lesson at ${width} x ${height}`, () => {
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
@@ -375,13 +377,9 @@ for (const { width, height, touch } of [
       await threeKinds(page);
       const card = page.locator(".practice-card");
       const ask = page.locator(".ex-ask");
-      // On a computer the task stands over the sheet's line, which follows the window's height.
-      const sheet = !touch || (width >= 700 && height >= 560);
-      let top = 228;
       for (const said of ["1 of 3", "2 of 3", "3 of 3"]) {
         await expect(place(page)).toHaveAttribute("aria-valuetext", said);
         const { y } = (await ask.boundingBox())!;
-        if (sheet && said === "1 of 3") top = y;
         expect(y).toBeCloseTo(top, 0);
         const over = await page.locator(".k-lesson-scroll").evaluate((el) => ({
           x: el.scrollWidth - el.clientWidth,
