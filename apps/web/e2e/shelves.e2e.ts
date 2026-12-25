@@ -8,8 +8,8 @@ test("dragging a cover to a shelf moves it, and Undo puts it back", async ({ pag
   const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
   // The story shelves load last and push the shelves under them down: wait, or the drag
-  // starts on one place and ends on another.
-  await expect(page.getByRole("region", { name: /A1/ })).toBeVisible();
+  // starts on one place and ends on another. The demo's learner is at A2.
+  await expect(page.getByRole("region", { name: "A2", exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   const opmaat = page.getByRole("region", { name: "De Opmaat" });
   const weer = opmaat.getByRole("link", { name: "Het weer" });
@@ -36,7 +36,9 @@ test("a story dragged onto a shelf joins your texts there", async ({ page }) => 
   await page.goto("/library?demo");
   const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
-  const a1 = page.getByRole("region", { name: /^A1/ });
+  // Klaas Vaak is a story of A1, and the demo's learner is at A2.
+  await page.getByRole("tablist", { name: "Level" }).getByRole("tab", { name: "A1" }).click();
+  const a1 = page.getByRole("region", { name: "A1", exact: true });
   await expect(a1).toBeVisible();
   await page.waitForLoadState("networkidle");
   const klaas = a1.getByRole("button", { name: "Klaas Vaak" });
