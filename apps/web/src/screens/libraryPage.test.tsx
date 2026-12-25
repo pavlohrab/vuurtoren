@@ -11,6 +11,7 @@ import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 import { layout } from "../shell/testLayout.js";
 import { writeSupport } from "../support.js";
+import { writeUpdates } from "../updates.js";
 
 vi.mock("../platform/index.js", async (load) => {
   const real = await load<typeof import("../platform/index.js")>();
@@ -361,6 +362,14 @@ describe("Library's page", () => {
       expect(follows(head, own.getByText(ANKI))).toBe(true);
       expect(follows(head, own.getByText("Vuurtoren is made by one person."))).toBe(true);
       expect(screen.getAllByText(ANKI)).toHaveLength(1);
+    });
+
+    it("has the update over the stories, where it is seen", async () => {
+      writeUpdates({ checkedAt: Date.now(), latest: "99.0.0" });
+      const own = await early();
+      const card = screen.getByText("Vuurtoren 99.0.0 is out.");
+      expect(follows(card, screen.getByRole("heading", { name: "Stories for you" }))).toBe(true);
+      expect(own.getByText(ANKI)).toBeVisible();
     });
 
     it("has the away line there, and its room when the server is back", async () => {

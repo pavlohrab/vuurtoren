@@ -84,7 +84,7 @@ function writePref(key: string, value: string): void {
 
 /**
  * Library: what there is to read. On a computer the text to continue stands in a band under the
- * head. Then the notes (on a computer they are in Your texts), then Stories for you (the bundled
+ * head. Then the notes (on a computer only the update, and the others are in Your texts), then Stories for you (the bundled
  * stories, one level at a time), then Your texts: a bookshelf
  * of rows of covers (Also reading, the learner's shelves, To read, Finished) that scroll
  * sideways, or every text in a grid; search, sort, multi-select, and per-cover details, cover
@@ -469,7 +469,7 @@ export function Library() {
     </NoticeLine>
   ) : null;
 
-  // On a computer they stand in Your texts, under the band and the stories.
+  // On a computer they stand in Your texts, under the band and the stories. The update stands over them.
   const notes = (
     <>
       <SyncStoppedLine />
@@ -478,7 +478,10 @@ export function Library() {
         <div style={away.away ? undefined : { visibility: "hidden" }}>{awayLine}</div>
       ) : null}
 
-      <LibraryNotes needsAnki={needsAnki && ankiLate === false} />
+      <LibraryNotes
+        needsAnki={needsAnki && ankiLate === false}
+        only={desk ? "others" : undefined}
+      />
     </>
   );
 
@@ -509,7 +512,7 @@ export function Library() {
         {/* What stands under the head is drawn once it is known whether the server is away. */}
         {away.known ? (
           <>
-            {desk ? null : notes}
+            {desk ? <LibraryNotes only="update" /> : notes}
 
             <ShelfMotion texts={texts.data} viewKey={viewKey} moves={moves} />
 

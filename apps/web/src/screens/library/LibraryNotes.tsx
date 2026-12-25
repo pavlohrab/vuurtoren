@@ -1,4 +1,5 @@
-// Under Library's head, and on a computer in Your texts: one card (the update or support) and the note to connect Anki.
+// Under Library's head: one card (the update or support) and the note to connect Anki. On a computer
+// the update stands there too, and the others are in Your texts.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useState } from "react";
@@ -23,7 +24,14 @@ export function AnkiLine() {
   );
 }
 
-export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
+export function LibraryNotes({
+  needsAnki = false,
+  only,
+}: {
+  needsAnki?: boolean;
+  /** One part of them, where the page has two places for them. */
+  only?: "update" | "others" | undefined;
+}) {
   const desk = useContext(ComputerFrameContext);
   const check = checksForUpdates();
   // Asks GitHub for the next visit. What shows now is the last answer, read before the first
@@ -54,7 +62,7 @@ export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
 
   return (
     <>
-      {note === "update" && update ? (
+      {note === "update" && update && only !== "others" ? (
         <UpdateCard
           update={update}
           onDone={() => {
@@ -63,7 +71,7 @@ export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
           }}
         />
       ) : null}
-      {note === "support" ? <SupportCard onDone={leave} /> : null}
+      {note === "support" && only !== "update" ? <SupportCard onDone={leave} /> : null}
 
       {needsAnki ? <AnkiLine /> : null}
     </>
