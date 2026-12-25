@@ -64,6 +64,18 @@ export function topicState(
   return score.state === "mastered" ? "Mastered" : `${score.percent}% right`;
 }
 
+/** A topic's name, with each ending such as "-en" or "-heid" kept on one line. */
+export const topicName = (title: string) =>
+  title.split(/(\(?-[^\s]*)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} style={{ whiteSpace: "nowrap" }}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
 /** A text that goes on after a comma. */
 export const small = (text: string): string => text.slice(0, 1).toLowerCase() + text.slice(1);
 

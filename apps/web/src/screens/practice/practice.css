@@ -21,6 +21,7 @@
 }
 /* The page's column starts its children at the left; these fill it. */
 .practice-main > .pg-day,
+.practice-main > .k-list,
 .practice-main > .pg-group {
   align-self: stretch;
 }

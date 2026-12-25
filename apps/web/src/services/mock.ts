@@ -40,7 +40,7 @@ import { createMockExam, demoAttempts } from "./mockExam.js";
 import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
 import { createMockNative } from "./mockNative.js";
-import { type MockDay, createMockToday, dayFromAddress } from "./mockToday.js";
+import { type MockDay, createMockToday, DEMO_TOPICS, dayFromAddress } from "./mockToday.js";
 import { type MockRouteState, createMockRoute } from "./mockRoute.js";
 import { practicableTopics } from "./grammarLevels.js";
 import type { ShelfEntry } from "./todayTypes.js";
@@ -52,6 +52,8 @@ import { type StarterWord, starterKey } from "@app/anki";
 import {
   type BundledStory,
   loadStories,
+  setProfileStart,
+  startLevelHere,
   storyCovers,
   storyEnglish,
   storyRef,
@@ -1214,11 +1216,22 @@ export function createMockServices(
       // As the demo's route says: 9 of A2's topics mastered, 6 in progress and 2 not practiced.
       const good = scores["separable-verbs"]!;
       const half = scores["inversion"]!;
-      const topics = practicableTopics("A2");
+      // Practice's three topics are among the six, with Practice's numbers.
+      const practice = new Map(
+        DEMO_TOPICS.map(([id, right, of]) => [id as string, grammar.scored(right, of, 1)]),
+      );
+      const all = practicableTopics("A2");
+      const topics = [
+        ...all.filter((t) => !practice.has(t)).slice(0, 9),
+        ...practice.keys(),
+        ...all.filter((t) => !practice.has(t)).slice(9),
+      ];
       const kept = Object.entries(scores).filter(([t]) => !topics.includes(t));
       return Object.fromEntries([
         ...kept,
-        ...topics.slice(0, 15).map((t, i) => [t, i < 9 ? good : half] as const),
+        ...topics
+          .slice(0, 15)
+          .map((t, i) => [t, practice.get(t) ?? (i < 9 ? good : half)] as const),
       ]);
     },
     async listTexts() {
@@ -1232,6 +1245,8 @@ export function createMockServices(
       const model: LearnerModel = new Map(
         [...lexicon.values()].map((e) => [e.key, { state: e.state, pKnown: e.pKnown }]),
       );
+      // The demo's learner is at A2, as Today says, unless a level was said on this device.
+      if (options.demoLibrary && !firstDay) setProfileStart(startLevelHere() ? null : "A2");
       const list = await loadStories();
       for (const s of list) {
         for (const t of s.tokens) {

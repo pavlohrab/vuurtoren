@@ -18,6 +18,7 @@ import {
   topicCount,
   small,
   topicLine,
+  topicName,
   topicState,
   frequent,
   useGrammarScores,
@@ -259,7 +260,7 @@ function TopicRow({
   return (
     <li>
       <RowLink
-        label={<span className="grammar-row-title">{t.title}</span>}
+        label={<span className="grammar-row-title">{topicName(t.title)}</span>}
         line={level ? topicLine({ level: t.level, state: facts }) : facts || undefined}
         {...(state
           ? {

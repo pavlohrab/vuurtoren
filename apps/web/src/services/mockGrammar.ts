@@ -516,6 +516,9 @@ export function createMockGrammar(
   }
 
   return {
+    /** A topic's score from `of` demo answers, the last `right` of them right. */
+    scored,
+
     async textGrammar(textId: string): Promise<GrammarHit[]> {
       await wait();
       const t = texts().find((x) => x.id === textId);
