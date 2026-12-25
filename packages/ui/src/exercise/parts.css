@@ -257,6 +257,13 @@
 :root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled))) .ex-built {
   border-color: transparent;
 }
+/* In the right order: its line and its words are green, as a typed answer is. */
+:root .k-lesson[data-parts] .ex-card .ex-built.ex-built[data-s="right"] {
+  border-color: var(--success);
+}
+:root .k-lesson[data-parts] .ex-built[data-s="right"] .ex-piece {
+  color: color-mix(in srgb, var(--success) 80%, var(--ink));
+}
 :root .k-lesson[data-parts] .ex-built .ex-piece {
   min-width: 0;
   min-height: 0;
@@ -394,6 +401,9 @@
 @media (forced-colors: active) {
   .ex-wire[data-tone] path {
     stroke: CanvasText;
+  }
+  .k-lesson[data-parts] .ex-pair--on {
+    outline: 3px solid Highlight;
   }
 }
 
@@ -628,10 +638,10 @@
   justify-content: flex-start;
   margin: 0 auto 0 0;
 }
-/* The ways past speaking stand before the button. */
+/* Speaking: its line at the left, where it changes no height, and the ways past before the button. */
 :root .k-lesson[data-parts] .ex-say-it .ex-mic-line {
-  flex: 1 1 100%;
-  text-align: right;
+  flex: 1 1 0;
+  margin: 0;
 }
 .k-lesson[data-parts] .ex-say-it .ex-mic {
   order: 1;
@@ -639,6 +649,11 @@
 /* Else the button stands 2 px higher than Check and Continue. */
 .k-lesson[data-parts] .ex-say-it .ex-ways {
   margin-top: 0;
+}
+
+/* Continue comes in Check's place, so the band only fades in. */
+.k-lesson[data-parts] > .k-result[data-motion="on"] {
+  animation: k-appear var(--dur) var(--ease-out);
 }
 
 /* The result: what it is at the left, the rest in the middle. */
@@ -660,6 +675,61 @@
 }
 .k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title:only-child {
   grid-column: 1 / -1;
+}
+.k-lesson[data-parts] > .k-result .k-result-head {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+.k-lesson[data-parts] > .k-result .k-result-rest {
+  grid-area: 1 / 2;
+  align-self: center;
+}
+.k-lesson[data-parts] > .k-result .k-result-head:has(+ .k-result-rest:empty) {
+  grid-column: 1 / -1;
+}
+.k-lesson[data-parts] > .k-result .k-result-title {
+  font-size: 19px;
+}
+:root .k-lesson[data-parts] > .k-result .k-result-rest > :first-child {
+  margin-top: 0;
+}
+.k-lesson[data-parts] > .k-result :is(.ex-comes, .ex-moved) {
+  font-size: 14px;
+}
+.ex-result-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin-top: 4px;
+}
+.ex-result-links .k-link {
+  min-height: 32px;
+}
+.ex-in-sentence {
+  margin-top: 6px;
+  outline: none;
+}
+.k-result .ex-in-sentence .ex-dutch {
+  font: 400 20px/1.4 var(--font-reading);
+}
+.k-result .ex-in-sentence .k-lit {
+  font-weight: 600;
+}
+.k-result .ex-in-sentence :is(.ex-translation, .ex-metin) {
+  margin-top: 2px;
+}
+.k-lesson[data-parts] > .k-result .ex-in-sentence .ex-metin {
+  font-size: 14px;
+}
+/* Your own sentence put right, and a note about it, are long and the title is short. */
+.k-lesson[data-parts] > .k-result[data-writing-feedback] > .k-result-text {
+  grid-template-columns: minmax(0, 310px) minmax(0, 1fr);
+}
+/* Its letters come one by one, and it moves with none of them. */
+.k-result.k-result .ex-letter-diff .ex-letter-word {
+  display: inline-block;
+  white-space: nowrap;
+  animation: none;
 }
 /* The first line beside the title stands level with it. */
 :root .k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title + * {
@@ -706,6 +776,21 @@
   .k-lesson[data-parts] > .k-result > .k-result-text {
     padding-bottom: calc(12px + var(--safe-bottom));
   }
+  /* An opened sentence takes less height, so the question keeps its place over it. */
+  .k-lesson[data-parts] > .k-result .ex-in-sentence {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 16px;
+    margin-top: 2px;
+  }
+  .k-lesson[data-parts] > .k-result .ex-in-sentence > .ex-dutch {
+    flex: 1 0 100%;
+    font-size: 18px;
+  }
+  .k-lesson[data-parts] > .k-result .ex-in-sentence :is(.ex-translation, .ex-metin) {
+    margin-top: 0;
+    font-size: 14px;
+  }
   .k-lesson[data-parts] .ex-q-main {
     flex-basis: 150px;
     gap: 10px;
@@ -737,6 +822,18 @@
     min-height: 44px;
   }
 }
+@container lesson (max-width: 1100px) {
+  .k-lesson[data-parts] > .k-result[data-writing-feedback] > .k-result-text {
+    grid-template-columns: minmax(0, 210px) minmax(0, 1fr);
+    column-gap: 24px;
+  }
+}
+/* A sentence to hear of this length would grow to a third line. */
+@container lesson (max-width: 1100px) {
+  :root .k-lesson[data-parts] .ex-q .ex-input[data-mid] {
+    font-size: 32px;
+  }
+}
 /* The number stands over its word where the columns are narrow. */
 @container lesson (max-width: 1200px) {
   :root .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair {
@@ -761,12 +858,13 @@
   .k-lesson[data-parts] > .k-result > .k-result-text {
     display: block;
   }
-  :root .k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title + * {
+  :root .k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title + *,
+  .k-lesson[data-parts] > .k-result .k-result-rest:not(:empty) {
     margin-top: 4px;
   }
   :root .k-lesson[data-parts] .ex-prompt:not([data-long]),
   :root .k-lesson[data-parts] .ex-prompt--word.ex-prompt,
-  :root .k-lesson[data-parts] .ex-meet-word {
+  :root .k-lesson[data-parts] .ex-meet .ex-meet-word {
     font-size: 40px;
   }
 }

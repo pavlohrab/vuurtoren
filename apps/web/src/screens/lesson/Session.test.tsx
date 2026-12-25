@@ -189,11 +189,11 @@ describe("where leaving goes", () => {
     ["Back", LEAVE.Back],
   ])("%s closes the word card first, then the lesson", async (_way, leave) => {
     const app = await run(WORDS);
-    // After a miss the Dutch stands on the panel.
+    // On a computer the word on the sheet opens its card after the answer.
     await app.user.keyboard("2");
     await next();
     await panelRested();
-    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    await app.user.click(document.querySelector(".ex-q [data-word]")!);
     const shell = document.querySelector(".shell")!;
     await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
     await leave(app.user);
@@ -322,7 +322,11 @@ describe("the word card when the lesson goes on", () => {
     await app.user.keyboard("2");
     const on = await next();
     await panelRested();
-    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    await app.user.click(
+      document.querySelector(
+        kind === "phone" ? ".ex-strip-dutch [data-word]" : ".ex-q [data-word]",
+      )!,
+    );
     const card = () => document.querySelector(".k-sheet .k-wc, [data-inspector='open']");
     await waitFor(() => expect(card()).not.toBeNull());
     fireEvent.click(on);
@@ -704,20 +708,34 @@ describe("the result of an answer", () => {
   });
 
   it.each([
-    ["right", "1"],
-    ["wrong", "2"],
-  ])("Where you met it stands under a %s answer, with the sentence", async (_name, key) => {
-    const met = "Ze woont in een mooie stad met veel grachten.";
-    const app = await run(WORDS, {
-      more: {
-        startPractice: vi.fn(async () => [{ ...lesson(1)[0]!, metIn: { text: met } }]),
-      },
-    });
-    await app.user.keyboard(key);
-    await next();
-    const line = screen.getByText(/Where you met it:/).closest("p");
-    expect(line).toHaveTextContent(met);
-  });
+    ["right", "phone", "1"],
+    ["wrong", "phone", "2"],
+    ["right", "computer", "1"],
+    ["wrong", "computer", "2"],
+  ] as const)(
+    "a %s answer has the sentence of Where you met it on a %s",
+    async (_name, kind, key) => {
+      layout(kind);
+      const met = "Ze woont in een mooie stad met veel grachten.";
+      const app = await run(WORDS, {
+        more: {
+          startPractice: vi.fn(async () => [{ ...lesson(1)[0]!, metIn: { text: met } }]),
+        },
+      });
+      await app.user.keyboard(key);
+      await next();
+      if (kind === "computer") {
+        expect(panel()).not.toHaveTextContent(met);
+        await panelRested();
+        await app.user.click(screen.getByRole("button", { name: "See it in a sentence" }));
+        expect(panel()).toHaveTextContent(met);
+      } else {
+        const line = screen.getByText(/Where you met it:/).closest("p");
+        expect(line).toHaveTextContent(met);
+      }
+      vi.unstubAllGlobals();
+    },
+  );
 });
 
 const said = () => document.querySelector(".k-lesson-counts [role=status]")!.textContent;

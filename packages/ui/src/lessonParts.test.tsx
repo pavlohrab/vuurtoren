@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
-import { ExerciseCard, type ExerciseFeedback } from "./ExerciseCard.js";
+import { ExerciseCard, type ExerciseCardProps, type ExerciseFeedback } from "./ExerciseCard.js";
 import { Parts } from "./exercise/Parts.js";
 import { Wire } from "./exercise/Wire.js";
 import { LessonFrame } from "./LessonFrame.js";
@@ -84,7 +84,8 @@ function Lesson({
   parts = true,
   feedback = null,
   submitted = null,
-}: {
+  ...more
+}: Partial<ExerciseCardProps> & {
   e?: Exercise;
   computer?: boolean;
   parts?: boolean;
@@ -103,6 +104,7 @@ function Lesson({
           onContinue={() => {}}
           onSpeak={() => {}}
           onFoot={put}
+          {...more}
         />
       </LessonFrame>
     </ComputerFrameContext.Provider>
@@ -322,6 +324,194 @@ describe("A lesson on a computer", () => {
     rerender(<Lesson e={e} feedback={{ correct: false }} submitted="de" />);
     expect(question()!.querySelector(".ex-article")).toBe(place);
     expect(place).toHaveTextContent("het");
+  });
+
+  it("a sentence in the right order is green on the sheet, and a missed one is not", () => {
+    const { rerender } = render(<Lesson e={tiles} />);
+    const built = screen.getByRole("group", { name: "Your sentence" });
+    fireEvent.click(screen.getByRole("button", { name: "Zij" }));
+    fireEvent.click(screen.getByRole("button", { name: "reist." }));
+    expect(built).not.toHaveAttribute("data-s");
+    rerender(<Lesson e={tiles} feedback={{ correct: false }} submitted="reist. Zij" />);
+    expect(built).not.toHaveAttribute("data-s");
+    rerender(<Lesson e={tiles} feedback={{ correct: true }} submitted="Zij reist." />);
+    expect(built).toHaveAttribute("data-s", "right");
+  });
+
+  it("your own sentence has one size from its first letter", () => {
+    render(<Lesson e={own} />);
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-long");
+  });
+
+  it("a middling sentence to hear is marked for a narrow lesson", () => {
+    const hear = (id: string, answer: string) =>
+      ({ ...typed, id, kind: "dictation", prompt: { text: "" }, answer }) as unknown as Exercise;
+    const { rerender } = render(<Lesson e={hear("e20", "de reis")} />);
+    expect(screen.getByRole("textbox")).not.toHaveAttribute("data-long");
+    rerender(<Lesson e={hear("e21", "Zij reist morgen met haar zus naar het huis van oma.")} />);
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-mid");
+    rerender(<Lesson e={hear("e22", "Zij reist morgen met haar zus ".repeat(3))} />);
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-long");
+    expect(screen.getByRole("textbox")).not.toHaveAttribute("data-mid");
+  });
+
+  describe("the result", () => {
+    /** The panel that the card gives the frame, and its two columns. */
+    const result = (
+      e: Exercise,
+      feedback: ExerciseFeedback,
+      submitted: string,
+      more: Partial<ExerciseCardProps> = {},
+    ) => {
+      const { rerender } = render(<Lesson e={e} />);
+      rerender(<Lesson e={e} feedback={feedback} submitted={submitted} {...more} />);
+      const at = render(<>{put.mock.lastCall![0]}</>).container;
+      return {
+        at,
+        head: at.querySelector(".k-result-head")!,
+        rest: at.querySelector(".k-result-rest")!,
+      };
+    };
+    const missed = { correct: false };
+    const cloze = {
+      ...typed,
+      id: "r1",
+      prompt: { ...typed.prompt, sentence: "Zij maakt een lange reis door Europa." },
+    } as Exercise;
+
+    it("says under its title that the word comes back", () => {
+      const { head, rest } = result(gap, missed, "rust", { comesBack: true });
+      expect(head).toHaveTextContent(
+        "Not quite. The answer is reis.This word comes back at the end of the lesson.",
+      );
+      expect(rest).not.toHaveTextContent("comes back");
+    });
+
+    it("a right answer without more to say has an empty second column", () => {
+      const { head, rest } = result(tiles, { correct: true }, "Zij reist.");
+      expect(head.querySelector(".ex-tick")).not.toBeNull();
+      expect(rest).toBeEmptyDOMElement();
+    });
+
+    it("English that stands on the screen already is not said twice", () => {
+      expect(result(cloze, missed, "reus").at).not.toHaveTextContent("She travels.");
+    });
+
+    it("English that is not on the screen stays in it", () => {
+      const hear = {
+        ...tiles,
+        id: "r2",
+        kind: "listen-build",
+        prompt: { text: "", speak: "Zij reist.", translation: "She travels." },
+      } as unknown as Exercise;
+      expect(result(hear, missed, "reist. Zij").rest).toHaveTextContent("She travels.");
+    });
+
+    it("a missed typed word stands in the title, letter by letter", () => {
+      const { head, rest } = result(cloze, { ...missed, note: "Check the word." }, "reus");
+      expect(head).toHaveTextContent("Almost. The answer is reis.");
+      expect(head.querySelectorAll(".ex-letter-diff .no")).toHaveLength(1);
+      expect(rest).toHaveTextContent("Zij maakt een lange reis door Europa.");
+      expect(rest).toHaveTextContent("Check the word.");
+      expect(rest.querySelector(".ex-letter-diff")).toBeNull();
+    });
+
+    it("an answer that was given up stands in the title too", () => {
+      const { head, rest } = result(cloze, missed, "");
+      expect(head).toHaveTextContent("Not quite. The answer is reis.");
+      expect(rest).not.toHaveTextContent("Answer:");
+    });
+
+    it("a question about one word opens its sentence only when asked", () => {
+      const onWord = vi.fn();
+      const met = {
+        ...word,
+        id: "r3",
+        prompt: { text: "de gracht" },
+        metIn: {
+          text: "Langs de gracht staan huizen.",
+          translation: "Along the canal stand houses.",
+          title: "Utrecht",
+        },
+      } as unknown as Exercise;
+      const { at, rest } = result(met, { correct: true }, "the canal", { onWord });
+      expect(at).not.toHaveTextContent("Langs de");
+      vi.spyOn(question()!, "offsetHeight", "get").mockReturnValue(300);
+      vi.spyOn(performance, "now").mockReturnValue(1e9);
+      fireEvent.pointerDown(within(at).getByRole("button", { name: "See it in a sentence" }));
+      fireEvent.click(within(at).getByRole("button", { name: "See it in a sentence" }));
+      expect(rest).toHaveTextContent("Langs de gracht staan huizen.");
+      // The sheet keeps its height, until the window gets another one.
+      expect(question()!.style.flex).toBe("0 0 300px");
+      fireEvent(window, new Event("resize"));
+      expect(question()!.style.flex).toBe("");
+      expect(rest).toHaveTextContent("Along the canal stand houses.");
+      expect(rest).toHaveTextContent("Where you met it: Utrecht");
+      expect(rest.querySelector("mark")).toHaveTextContent(/^de gracht$/);
+      expect(within(at).queryByRole("button", { name: "See it in a sentence" })).toBeNull();
+      expect(rest.contains(document.activeElement)).toBe(true);
+      fireEvent.click(within(at).getByRole("button", { name: "huizen" }));
+      expect(onWord).toHaveBeenCalledWith("huizen", met.metIn!.text, expect.anything());
+      vi.restoreAllMocks();
+    });
+
+    it("the sentence that a word was met in is offered from the question too", () => {
+      const e = { ...word, id: "r4", prompt: { text: "de gracht", sentence: "Een gracht." } };
+      const { at, rest } = result(e as Exercise, missed, "the garden");
+      expect(within(at).getByRole("button", { name: "See it in a sentence" })).toBeVisible();
+      // The word keeps its place and its speaker on the sheet.
+      expect(rest).not.toHaveTextContent("de gracht");
+    });
+
+    it("after de or het the speaker on the sheet says the word with its article", () => {
+      const e = {
+        ...word,
+        id: "r5",
+        kind: "gender",
+        prompt: { text: "gesprek" },
+        answer: "het",
+        choices: ["de", "het"],
+      } as unknown as Exercise;
+      const { rest } = result(e, missed, "de");
+      expect(question()).toContainElement(
+        within(question()!).getByRole("button", { name: "Play het gesprek" }),
+      );
+      expect(rest).toBeEmptyDOMElement();
+    });
+
+    it("your own sentence stands on the sheet, so the panel has only its speaker", () => {
+      const { rest } = result(own, { ...missed, note: "Almost there." }, "Mijn reis lang.");
+      expect(rest).toHaveTextContent("Almost there.");
+      expect(rest).not.toHaveTextContent("Mijn reis lang.");
+      expect(within(rest as HTMLElement).getByRole("button", { name: "Play the sentence" }));
+      const better = { ...missed, better: "Mijn reis was lang." };
+      const other = result({ ...own, id: "r6" }, better, "Mijn reis lang.");
+      expect(other.rest).toHaveTextContent("Mijn reis was lang.");
+    });
+
+    it("the word on the sheet opens the word card once it is answered", () => {
+      const onWord = vi.fn();
+      const e = { ...word, id: "r7", prompt: { text: "de gracht" } } as Exercise;
+      const { rerender } = render(<Lesson e={e} onWord={onWord} />);
+      expect(question()!.querySelector("[data-word]")).toBeNull();
+      rerender(<Lesson e={e} onWord={onWord} feedback={missed} submitted="the garden" />);
+      fireEvent.click(within(question()!).getByRole("button", { name: "gracht" }));
+      expect(onWord).toHaveBeenCalledWith("gracht", "de gracht", expect.anything());
+      const noun = { ...e, id: "r8", kind: "gender", prompt: { text: "gesprek" }, answer: "het" };
+      rerender(<Lesson e={noun as Exercise} onWord={onWord} feedback={missed} submitted="de" />);
+      fireEvent.click(within(question()!).getByRole("button", { name: "gesprek" }));
+      expect(onWord).toHaveBeenLastCalledWith("gesprek", "het gesprek", expect.anything());
+    });
+
+    it("the words to use make room for the result of your own sentence", () => {
+      const { rerender } = render(<Lesson e={own} />);
+      const bar = render(<>{put.mock.lastCall![0]}</>);
+      fireEvent.click(bar.getByRole("button", { name: "Give me some words" }));
+      bar.unmount();
+      expect(answers()).toHaveTextContent("Words you could use");
+      rerender(<Lesson e={own} feedback={missed} submitted="Mijn reis" />);
+      expect(answers()).not.toHaveTextContent("Words you could use");
+    });
   });
 
   it("says how many answers stand beside each other", () => {

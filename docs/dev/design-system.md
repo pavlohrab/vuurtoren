@@ -255,6 +255,10 @@ The button is 42px over the window's edge under every result, so a longer result
 
 The task stands at the same height over every short question. A longer question or result moves it up.
 
+The result has two columns before its button (`ResultSheet` with `under`). The title and "This word comes back" stand in the first one, and the correcting line, the Dutch with its speaker, the note and the links in the second. English that is on the screen already is not repeated. A missed typed word is in the title, letter by letter. The band only fades in, because Continue comes where Check was.
+
+A question about one word keeps that word in its place. Its sentence opens in the second column with **See it in a sentence** (`exercise/InSentence.tsx`), and the sheet keeps its height while it does. A sentence in the right order is green on its line.
+
 `Wire` (`exercise/Wire.tsx`) draws the thin line from the sheet to what stands under its line. It stands in `answers` and takes `from` and `to`, two selectors in the card, and a `tone`. The tone `right` is green and goes from the word to the right answer. The tone `word` is brown (`--tower`) and goes from a new word to its meaning. The line goes into a button and ends 8px over text. It is not drawn where it would run through words or a control, and it waits until a new exercise has slid in. A word that filled a blank and is wrong has no line.
 
 A new word (`exercise/Meet.tsx`) is lit on the sheet. Under the line stand its meaning at 22px and the sentence where you met it at 20px, with the word lit there too. The article is lit with it when it stands right before the word. The place of the word is the exercise's `prompt.blank`.

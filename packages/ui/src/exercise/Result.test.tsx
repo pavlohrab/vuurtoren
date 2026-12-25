@@ -230,6 +230,21 @@ describe("what the panel holds", () => {
 });
 
 describe("the panel's place and its presses", () => {
+  it("in a lesson the last tile placed with the keyboard gives the focus to Check in the bar", () => {
+    const tiles = {
+      ...gracht,
+      id: "t1",
+      kind: "scramble",
+      choices: undefined,
+      pieces: ["Zij", "reist"],
+    };
+    render(<InFrame given="" feedback={null} exercise={tiles as unknown as Exercise} />);
+    const words = within(screen.getByRole("group", { name: "Words" }));
+    fireEvent.click(words.getByRole("button", { name: "Zij" }));
+    fireEvent.click(words.getByRole("button", { name: "reist" }));
+    expect(screen.getByRole("button", { name: /^Check/ })).toHaveFocus();
+  });
+
   it("in a lesson it stands beside the card's scroll, elsewhere in the card", () => {
     const { unmount } = render(<InFrame given="canal" />);
     expect(sheet().closest(".k-lesson-scroll")).toBeNull();

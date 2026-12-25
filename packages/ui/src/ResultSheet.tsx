@@ -26,6 +26,11 @@ export interface ResultSheetProps extends DivProps {
   say?: string;
   /** Its words are an alert, read at once. The frame's live region then says nothing. */
   alert?: boolean;
+  /**
+   * On a computer: the title with these words under it is the first column, and the children the
+   * second one.
+   */
+  under?: ReactNode;
   ref?: Ref<HTMLDivElement> | undefined;
   children?: ReactNode;
   /** Continue and what stands beside it. They stay in view while the rest scrolls. */
@@ -51,6 +56,7 @@ export function ResultSheet({
   tone,
   title,
   heading,
+  under,
   say: said = title,
   alert = false,
   children,
@@ -97,7 +103,19 @@ export function ResultSheet({
         role={alert ? "alert" : undefined}
         onScroll={markMore}
       >
-        <p className="k-result-title">{heading ?? title}</p> {children}
+        {under === undefined ? (
+          <>
+            <p className="k-result-title">{heading ?? title}</p> {children}
+          </>
+        ) : (
+          <>
+            <div className="k-result-head">
+              <p className="k-result-title">{heading ?? title}</p>
+              {under}
+            </div>
+            <div className="k-result-rest">{children}</div>
+          </>
+        )}
       </div>
       <div className="k-result-actions">{actions}</div>
     </div>

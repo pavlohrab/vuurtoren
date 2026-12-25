@@ -7,6 +7,7 @@ import type { ExerciseCardProps, ExerciseFeedback } from "../ExerciseCard.js";
 import { ResultSheet } from "../ResultSheet.js";
 import { SayResult } from "../sayResult.js";
 import { WordText } from "../WordText.js";
+import { holdQuestion, InSentence } from "./InSentence.js";
 import { isChoice, resultOf, typedMiss, wordOf } from "./resultOf.js";
 import { fold, type Mode, SpeakButton, Tick } from "./shared.js";
 
@@ -34,6 +35,10 @@ interface ResultProps {
   continueLabel: string;
   motion: boolean;
   keys: boolean;
+  /** `useParts()`: the panel has two columns, and says nothing that stands over it already. */
+  two: boolean;
+  /** The sentence's English is in the exercise, over the panel. */
+  englishShown: boolean;
 }
 
 /** The names of the rungs a word can move up to (STAGE_NAMES of @app/core). */
@@ -67,13 +72,21 @@ export function Result({
   continueLabel,
   motion,
   keys,
+  two,
+  englishShown,
 }: ResultProps) {
+  const [opened, setOpened] = useState(false);
   const [arrivedAt] = useState(() => performance.now());
   // The frame's own live region says the result. Without a frame the panel is read itself.
   const inFrame = useContext(SayResult) !== null;
   const right = feedback.correct;
   const given = submitted ?? "";
-  const { title, line, back, moved } = resultOf(e, given, {
+  const {
+    title: short,
+    line,
+    back,
+    moved,
+  } = resultOf(e, given, {
     ...feedback,
     streak,
     comesBack,
@@ -82,11 +95,50 @@ export function Result({
   });
   const typed = typedMiss(e, given, feedback);
   const better = e.kind === "use" && !!feedback.better;
-  /** The Dutch with its speaker, after a miss. The correcting line has the word already. */
-  const showDutch = better || (!right && (!line || !!e.prompt.sentence));
   const inTitle = !right && isChoice(e);
+  /** One word was asked, and on a computer it keeps its place. Its sentence opens on request. */
+  const lone = two && ["meaning-choice", "word-choice", "gender"].includes(e.kind);
+  const sentence =
+    !lone || e.fromTopic
+      ? undefined
+      : (e.metIn ??
+        (e.prompt.sentence
+          ? { text: e.prompt.sentence, translation: e.prompt.translation }
+          : undefined));
+  /** The Dutch with its speaker, after a miss. The correcting line has the word already. */
+  const showDutch =
+    better ||
+    (!right &&
+      (!line || !!e.prompt.sentence) &&
+      // The word and its speaker are on the sheet.
+      !(lone && e.kind !== "word-choice"));
+  /** Your own sentence, unchanged, stands on the sheet: here it has its speaker only. */
+  const ownOnSheet = two && e.kind === "use" && !better;
+  /** The missing word of a sentence, which on a computer stands in the title. */
+  const missing =
+    two && !right && !inTitle && e.kind !== "use" && resultDutch !== e.answer
+      ? e.answer.replace(/\.$/, "")
+      : "";
+  const title = missing ? `${short}. The answer is ${missing}.` : short;
   const words = (text: string, sentence: string): ReactNode =>
     onWord ? <WordText text={text} onWord={(form, el) => onWord(form, sentence, el)} /> : text;
+  const comes = back ? (
+    <p className="ex-comes">
+      <RotateCcw size={13} aria-hidden />
+      {back}
+    </p>
+  ) : null;
+  const more =
+    topic && !right ? (
+      <button type="button" className="k-link k-link--sm" onClick={topic.onOpen}>
+        More about {topic.title}
+      </button>
+    ) : null;
+  const another = onAnother ? (
+    <button type="button" className="k-link k-link--sm" onClick={onAnother}>
+      Another example
+    </button>
+  ) : null;
   return (
     <ResultSheet
       className={cn("ex-strip", right ? "ex-strip--right" : "ex-strip--wrong")}
@@ -102,7 +154,19 @@ export function Result({
         <>
           {right ? <Tick /> : null}
           <span>
-            {inTitle && e.kind !== "meaning-choice" ? (
+            {missing ? (
+              <>
+                {short}. The answer is{" "}
+                {typed ? (
+                  <Dutch>
+                    <LetterDiff answer={missing} given={given} label={missing} />
+                  </Dutch>
+                ) : (
+                  <Dutch>{missing}</Dutch>
+                )}
+                .
+              </>
+            ) : inTitle && e.kind !== "meaning-choice" ? (
               <WithDutch text={title} dutch={e.answer.replace(/\.$/, "")} />
             ) : (
               title
@@ -110,6 +174,7 @@ export function Result({
           </span>
         </>
       }
+      under={two ? comes : undefined}
       arrivedAt={arrivedAt}
       motion={motion}
       actions={
@@ -159,7 +224,7 @@ export function Result({
           />
         </p>
       ) : null}
-      {showDutch ? (
+      {showDutch && !(ownOnSheet && !onSpeak) ? (
         <p className="ex-strip-dutch ex-dutch" lang="nl">
           {onSpeak ? (
             <SpeakButton
@@ -167,17 +232,19 @@ export function Result({
               {...(spoken.sentence ? { label: "Play the sentence" } : { word: spoken.text })}
             />
           ) : null}
-          <span>
-            {typed && resultDutch === e.answer ? (
-              // The answer is the whole line: show it once, letter by letter.
-              <LetterDiff answer={e.answer} given={given} />
-            ) : given &&
-              (mode === "scramble" || mode === "dictation" || mode === "say" || better) ? (
-              <MarkedSentence answer={resultDutch} given={given} />
-            ) : (
-              words(resultDutch, e.prompt.sentence ?? resultDutch)
-            )}
-          </span>
+          {ownOnSheet ? null : (
+            <span>
+              {typed && resultDutch === e.answer ? (
+                // The answer is the whole line: show it once, letter by letter.
+                <LetterDiff answer={e.answer} given={given} whole={two} />
+              ) : given &&
+                (mode === "scramble" || mode === "dictation" || mode === "say" || better) ? (
+                <MarkedSentence answer={resultDutch} given={given} />
+              ) : (
+                words(resultDutch, e.prompt.sentence ?? resultDutch)
+              )}
+            </span>
+          )}
           {onSpeak && keys ? (
             <kbd className="ex-key ex-space-key" aria-hidden>
               Space
@@ -185,7 +252,7 @@ export function Result({
           ) : null}
         </p>
       ) : null}
-      {typed && resultDutch !== e.answer ? (
+      {missing ? null : typed && resultDutch !== e.answer ? (
         <p className="ex-dutch" lang="nl">
           <LetterDiff answer={e.answer} given={given} />
         </p>
@@ -197,12 +264,7 @@ export function Result({
           </strong>
         </p>
       ) : null}
-      {back ? (
-        <p className="ex-comes">
-          <RotateCcw size={13} aria-hidden />
-          {back}
-        </p>
-      ) : null}
+      {two ? null : comes}
       {right && feedback.movedUp ? (
         <p className="ex-moved">
           <span className="ex-rung" aria-hidden>
@@ -215,21 +277,17 @@ export function Result({
           </span>
         </p>
       ) : null}
-      {e.prompt.translation ? <p className="ex-translation">{e.prompt.translation}</p> : null}
+      {e.prompt.translation && !englishShown && !sentence ? (
+        <p className="ex-translation">{e.prompt.translation}</p>
+      ) : null}
       {feedback.note ? <p className="ex-note">{feedback.note}</p> : null}
       {e.explanation ? (
         <p className="ex-explanation">
           <QuotedDutch text={e.explanation} />
         </p>
       ) : null}
-      {topic && !right ? (
-        <p>
-          <button type="button" className="k-link k-link--sm" onClick={topic.onOpen}>
-            More about {topic.title}
-          </button>
-        </p>
-      ) : null}
-      {e.metIn && !e.fromTopic ? (
+      {more && !two ? <p>{more}</p> : null}
+      {e.metIn && !e.fromTopic && !lone ? (
         <p className="ex-metin">
           Where you met it: <i lang="nl">{words(e.metIn.text, e.metIn.text)}</i>
           {e.metIn.title ? (
@@ -242,12 +300,25 @@ export function Result({
           ) : null}
         </p>
       ) : null}
-      {onAnother ? (
-        <p>
-          <button type="button" className="k-link k-link--sm" onClick={onAnother}>
-            Another example
-          </button>
-        </p>
+      {another && !two ? <p>{another}</p> : null}
+      {sentence && opened ? <InSentence word={wordOf(e)} onWord={onWord} {...sentence} /> : null}
+      {two && ((sentence && !opened) || more || another) ? (
+        <div className="ex-result-links">
+          {sentence && !opened ? (
+            <button
+              type="button"
+              className="k-link k-link--sm"
+              onClick={() => {
+                holdQuestion();
+                setOpened(true);
+              }}
+            >
+              See it in a sentence
+            </button>
+          ) : null}
+          {more}
+          {another}
+        </div>
       ) : null}
     </ResultSheet>
   );
@@ -333,19 +404,37 @@ function MarkedSentence({ answer, given }: { answer: string; given: string }) {
 }
 
 /** The right word letter by letter: green where it was right, red where it wasn't. */
-function LetterDiff({ answer, given }: { answer: string; given: string }) {
+function LetterDiff({
+  answer,
+  given,
+  label = `Answer: ${answer}`,
+  whole = false,
+}: {
+  answer: string;
+  given: string;
+  label?: string;
+  /** A word never breaks between its letters. */
+  whole?: boolean;
+}) {
+  const letters = [...answer].map((ch, k) => (
+    <span
+      key={k}
+      className={given[k]?.toLowerCase() === ch.toLowerCase() ? "ok" : "no"}
+      style={{ animationDelay: `${0.3 + k * 0.05}s` }}
+    >
+      {/* Each letter is its own box when it moves: a plain space would collapse. */}
+      {ch === " " ? "\u00a0" : ch}
+    </span>
+  ));
   return (
-    <span className="ex-diff ex-letter-diff" aria-label={`Answer: ${answer}`}>
-      {[...answer].map((ch, k) => (
-        <span
-          key={k}
-          className={given[k]?.toLowerCase() === ch.toLowerCase() ? "ok" : "no"}
-          style={{ animationDelay: `${0.3 + k * 0.05}s` }}
-        >
-          {/* Each letter is its own box when it moves: a plain space would collapse. */}
-          {ch === " " ? " " : ch}
-        </span>
-      ))}
+    <span className="ex-diff ex-letter-diff" aria-label={label}>
+      {whole
+        ? [...answer.matchAll(/\S+\s*/g)].map(({ 0: word, index }) => (
+            <span key={index} className="ex-letter-word">
+              {letters.slice(index, index + word.length)}
+            </span>
+          ))
+        : letters}
     </span>
   );
 }

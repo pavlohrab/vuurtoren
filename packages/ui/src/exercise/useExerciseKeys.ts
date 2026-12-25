@@ -1,4 +1,4 @@
-import { type RefObject, type SetStateAction, useEffect } from "react";
+import { type RefObject, useEffect } from "react";
 import type { Exercise } from "@app/core";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { type Mode, shortcutBlocked, useTabbed } from "./shared.js";
@@ -19,7 +19,7 @@ interface ExerciseKeys {
   choices: readonly string[];
   pieces: readonly string[];
   picked: number[];
-  moveTiles: (next: SetStateAction<number[]>) => void;
+  placeTile: (i: number) => void;
   nextTile: () => void;
   takeBack: (at: number | "last") => void;
   scrambleAnswer: () => string;
@@ -45,7 +45,7 @@ export function useExerciseKeys({
   choices,
   pieces,
   picked,
-  moveTiles,
+  placeTile,
   nextTile,
   takeBack,
   scrambleAnswer,
@@ -56,11 +56,11 @@ export function useExerciseKeys({
     const onKey = (ev: KeyboardEvent) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
       // A held Enter would click the button that gets the focus: Continue after an answer, and
-      // after "I know it" or Undo.
+      // after "I know it" or Undo, and the next word after one that is placed.
       if (
         ev.repeat &&
         ev.key === "Enter" &&
-        (mode === "meet" || answered) &&
+        (mode === "meet" || mode === "scramble" || answered) &&
         // The buttons of a new word and of the result stand under the card in a lesson.
         (cardRef.current?.contains(ev.target as Node) ||
           (ev.target instanceof Element && ev.target.closest(".k-lesson-pinned, .k-result")))
@@ -158,7 +158,7 @@ export function useExerciseKeys({
           const i = Number(ev.key) - 1;
           if (i < pieces.length && !picked.includes(i)) {
             ev.preventDefault();
-            moveTiles((p) => [...p, i]);
+            placeTile(i);
           }
         } else if (ev.key === "?") {
           ev.preventDefault();
