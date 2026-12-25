@@ -18,6 +18,10 @@ const READER_PHONE = "(max-width: 699px)";
 export const isComputer = (reader = false): boolean =>
   !matchMedia(reader ? READER_PHONE : PHONE).matches;
 
+/** The main pointer is a mouse, so there is a keyboard too. */
+export const hasMouse = (): boolean =>
+  window.matchMedia?.("(hover: hover) and (pointer: fine)").matches === true;
+
 /** What a sentence calls this device: "this phone", or "this computer". */
 export function thisDevice(computer = isComputer()): "this phone" | "this computer" {
   const { kind } = currentDevice();

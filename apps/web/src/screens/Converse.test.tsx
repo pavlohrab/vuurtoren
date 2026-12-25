@@ -200,6 +200,25 @@ describe("Talk entry points and Your texts", () => {
     expect(started[0]).toMatchObject({ targetWords: ["gezellig", "afspraak"] });
   });
 
+  it.each([
+    [true, "has"],
+    [false, "leaves"],
+  ])("with a mouse %s: a talk that opens %s the focus in its field", async (mouse) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("hover: hover") && mouse,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const { user } = setup("/talk");
+      await user.click(await screen.findByRole("button", { name: /^At the bakery/ }));
+      const field = await screen.findByRole("textbox", { name: "Your message" });
+      expect(document.activeElement === field).toBe(mouse);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("is seeded with words and a topic from the URL, titles the topic in sentence case and saves the chat to Your texts", async () => {
     const imported: unknown[] = [];
     const { user } = setup("/talk?words=gracht,brug&topic=een%20dag%20in%20utrecht", true, {
