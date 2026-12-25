@@ -176,27 +176,24 @@
 
 /* The bar of the chosen words, on one line at 412 px. */
 .wp .k-selectbar {
-  gap: 8px 4px;
+  gap: 8px;
   padding-inline: 10px;
 }
+/* A long count takes two lines of its own, so the buttons stay beside it. */
 .wp .k-selectbar-count {
-  font-size: 16px;
+  flex: 1;
+  min-width: 4.5em;
 }
 .wp .k-selectbar-actions {
-  gap: 0;
+  gap: 8px;
   margin-left: auto;
 }
 .wp .k-selectbar-actions > .k-btn--primary {
-  margin-left: 4px;
+  padding-inline: 12px;
 }
 .wp .k-selectbar-actions > .k-btn--ghost {
   padding-inline: 0;
 }
-/* A computer has a second button beside Add. */
-.wp-grid[data-cols] .k-selectbar-actions {
-  gap: 8px;
-}
-
 /* While words are chosen the line with the menu stays at the top of the screen. */
 .wm[data-choosing] {
   display: contents;
