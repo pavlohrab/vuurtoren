@@ -170,15 +170,7 @@
   margin: 0;
   font-size: 15px;
 }
-.pl-desk-wait {
-  display: grid;
+/* The bars of the goals stand where the goals will, with their room over and under. */
+.pl-desk > .k-goals[aria-busy] {
   margin: 22px 0 18px;
-  border-bottom: 1px solid var(--line-strong);
-}
-.pl-desk-wait > span {
-  display: grid;
-  align-content: center;
-  gap: 12px;
-  min-height: 66px;
-  border-top: 1px solid var(--line-strong);
 }

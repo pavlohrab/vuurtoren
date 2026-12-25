@@ -1,10 +1,12 @@
 /** Today on a computer: the sheet with the lesson and the coast, the goals, and two columns. */
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "./testKit.js";
 
+// The first test goes to Your route: loaded here, so its wait has only the page to draw.
+beforeAll(() => import("../route/RoutePage.js"));
 beforeEach(() => layout("computer"));
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -120,6 +122,9 @@ describe("Today on a computer", () => {
     await userEvent.click(within(goals).getByRole("button", { name: "Try again" }));
     await screen.findByRole("link", { name: /^Words for A2 / });
     expect(screen.queryByText(/could not load your goals/)).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Today" })).toHaveFocus(),
+    );
   });
 
   it("the postcard stands under the line, before Continue reading", async () => {

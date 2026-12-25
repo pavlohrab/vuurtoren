@@ -158,3 +158,23 @@
 .rt-wait > span:last-child {
   border-bottom: 1px solid var(--line-strong);
 }
+
+/* A computer in a low window: less space, so Continue on Today is in view as the page opens. */
+@media (max-height: 760px) {
+  .route > .k-psheet > .k-psheet-next {
+    margin-top: 12px;
+  }
+  .rt-stops h2 button {
+    min-height: 44px;
+  }
+  .rt-in {
+    gap: 8px;
+  }
+  .rt-stops .k-goals[data-as="stack"] .k-goal {
+    min-height: 0;
+    padding-block: 8px;
+  }
+  .rt-wait > span {
+    height: 44px;
+  }
+}

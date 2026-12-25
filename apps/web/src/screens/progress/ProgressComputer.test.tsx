@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
+import { NEW_TEXTS } from "../../texts050.js";
 import { demo, renderApp } from "../today/testKit.js";
 
 beforeEach(() => layout("computer"));
@@ -81,7 +82,27 @@ describe("Progress on a computer", () => {
     open({ ...demo({ day: "normal" }), route: never });
     await screen.findByRole("heading", { level: 1, name: "Progress" });
     expect(sheet().querySelector(".pl-desk[aria-hidden]")).not.toBeNull();
+    // The bars of @app/ui, as high as three goals.
+    expect(sheet().querySelectorAll('.k-goals[data-as="stack"][aria-busy] .k-goal')).toHaveLength(
+      3,
+    );
     expect(screen.getByRole("link", { name: "Your route" })).toBeVisible();
+  });
+
+  it("a route that fails keeps the room, says so, and Try again brings the goals", async () => {
+    const services = demo({ day: "normal" });
+    let fails = true;
+    const route = async () => (fails ? Promise.reject(new Error("x")) : services.route());
+    open({ ...services, route });
+    const line = await screen.findByText(NEW_TEXTS.goalsFailed);
+    expect(line.closest(".pl-desk")).not.toBeNull();
+    expect(sheet()).toContainElement(line);
+    fails = false;
+    await userEvent.click(within(sheet()).getByRole("button", { name: "Try again" }));
+    await way();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Progress" })).toHaveFocus(),
+    );
   });
 
   it("a goal full for the first time draws its bar full", async () => {

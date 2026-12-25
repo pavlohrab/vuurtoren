@@ -62,12 +62,12 @@ const tower = (name: RegExp) =>
 /** The stops that are open, in the list and on the map. */
 const opened = async () => {
   const stops = await list();
-  const names = (root: HTMLElement) =>
-    [...root.querySelectorAll('button[aria-expanded="true"]')].map((b) =>
+  const names = (root: HTMLElement, open: string) =>
+    [...root.querySelectorAll(`button[${open}="true"]`)].map((b) =>
       (b.getAttribute("aria-label") ?? b.textContent).slice(0, 2),
     );
   const map = screen.getByRole("group", { name: "Your route along the coast" });
-  return { list: names(stops), map: names(map) };
+  return { list: names(stops, "aria-expanded"), map: names(map, "aria-current") };
 };
 /** The part of a stop that opens. */
 const body = async (name: RegExp) =>
@@ -241,7 +241,7 @@ describe("the way on", () => {
       expect(document.querySelectorAll('.cm-tower[data-look="lit"]')).toHaveLength(2),
     );
     await waitFor(() =>
-      expect(document.querySelector('.cm-stop[aria-expanded="true"]')).toHaveAccessibleName(/^B1/),
+      expect(document.querySelector('.cm-stop[aria-current="true"]')).toHaveAccessibleName(/^B1/),
     );
     expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Go on to B1?");
   });
@@ -271,11 +271,17 @@ it("while it loads the sheet has bars, and a route that fails has Try again on t
     .mockRejectedValue(new Error("no"));
   open(v, { route });
   await waitFor(() => expect(document.querySelector(".k-psheet .rt-wait")).not.toBeNull());
+  // The map's half is kept, so the bars stand where the stops will.
+  expect(document.querySelector(".k-psheet > .k-psheet-aside > .rt-map")).not.toBeNull();
   act(() => fail(new Error("no")));
   const line = await screen.findByText("Your route could not be loaded.");
   expect(document.querySelector(".k-psheet")).toContainElement(line);
   expect(document.querySelector(".rt-wait")).toBeNull();
+  expect(document.querySelector(".k-psheet > .k-psheet-aside > .rt-map")).not.toBeNull();
   route.mockResolvedValue(v);
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await opened()).toEqual({ list: ["A2"], map: ["A2"] });
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { level: 1, name: "Your route" })).toHaveFocus(),
+  );
 });

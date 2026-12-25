@@ -13,6 +13,11 @@
 .td-page > .k-psheet > .k-psheet-next {
   min-height: 279px;
 }
+/* The notes are first, also when they are empty, and the card after them has its own room. The
+   shared 16px between the parts would make the sheet higher than the card while it loads. */
+:root .td-page > .k-psheet > .k-psheet-next > * + * {
+  margin-top: 0;
+}
 /* Without the line under the title its room is here. */
 .td-page > .k-psheet:not(:has(.k-pagehead-line)) > .k-psheet-next {
   min-height: 306px;

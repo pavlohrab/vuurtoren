@@ -10,6 +10,7 @@ import {
   Count,
   Goals,
   motionAttr,
+  NoticeLine,
   Plate,
   RouteStrip,
   Skeleton,
@@ -19,8 +20,10 @@ import { useFeel } from "../../practice/feel.js";
 import { writeLocal } from "../../storage/local.js";
 import { wordsToBuild } from "../../services/progressData.js";
 import type { RouteView } from "../../services/types.js";
+import { retryToHeading } from "../../shell/focusHeading.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
 import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
+import { NEW_TEXTS } from "../../texts050.js";
 import { PAGE_OF } from "../today/TodayRoute.js";
 import { useRoute } from "../today/useRoute.js";
 import { GoalBar } from "./GoalBar.js";
@@ -46,7 +49,8 @@ export function ProgressPlate() {
   const q = useRoute();
   const roll = useRoll(q.isFetchedAfterMount);
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
-  if (desk) return q.isError ? null : <DeskWait />;
+  if (desk)
+    return q.isError ? <DeskFailed onRetry={() => retryToHeading(q.refetch)} /> : <DeskWait />;
   // The plate's room, so nothing moves when it comes. Failed, it says nothing.
   return (
     <div className={q.isError ? "pl-room pl-none" : "pl-room"} aria-hidden="true">
@@ -55,18 +59,20 @@ export function ProgressPlate() {
   );
 }
 
+/** The line that Today has for this, in the room of the goals, so the sheet keeps its height. */
+const DeskFailed = ({ onRetry }: { onRetry: () => void }) => (
+  <div className="pl-desk" data-look="0.5">
+    <NoticeLine tone="problem" action={{ label: "Try again", onAct: onRetry }}>
+      {NEW_TEXTS.goalsFailed}
+    </NoticeLine>
+  </div>
+);
+
 /** The goals on their way: a title, three goals and what is left. As high as they are. */
 const DeskWait = () => (
   <div className="pl-desk" aria-hidden="true">
     <Skeleton style={{ width: "min(280px, 80%)", height: 34 }} />
-    <div className="pl-desk-wait">
-      {[0, 1, 2].map((i) => (
-        <span key={i}>
-          <Skeleton style={{ width: "50%", height: 14 }} />
-          <Skeleton style={{ height: 6 }} />
-        </span>
-      ))}
-    </div>
+    <Goals as="stack" waiting link={(g) => <Link to={PAGE_OF[g.key]} />} />
     <Skeleton style={{ width: "90%", height: 14 }} />
   </div>
 );

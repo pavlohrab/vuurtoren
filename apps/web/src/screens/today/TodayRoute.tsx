@@ -2,6 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { type Goal, Goals, NoticeLine } from "@app/ui";
+import { retryToHeading } from "../../shell/focusHeading.js";
 import { goalsOf } from "../../shell/routeGoals.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { NEW_TEXTS } from "../../texts050.js";
@@ -33,7 +34,10 @@ export function TodayGoals() {
       {goals ? (
         <Goals goals={goals} link={linkOf} />
       ) : isError ? (
-        <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => void refetch() }}>
+        <NoticeLine
+          tone="problem"
+          action={{ label: "Try again", onAct: () => retryToHeading(refetch) }}
+        >
           {NEW_TEXTS.goalsFailed}
         </NoticeLine>
       ) : (
