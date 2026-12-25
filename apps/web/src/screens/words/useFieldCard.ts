@@ -6,6 +6,13 @@ import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
 import { useWordActions } from "../useWordActions.js";
 import type { FieldWord } from "./levels.js";
+import { fromCard } from "./rowSentence.js";
+
+/** The card of a word added in Vuurtoren keeps quotation marks in its sentence as HTML. */
+function asRead(entry: InspectorEntry): InspectorEntry {
+  const { text, span } = fromCard(entry.sentence, entry.sentenceHighlight);
+  return { ...entry, sentence: text, sentenceHighlight: span! };
+}
 
 /**
  * A word that has no card yet shows what the starter list says of it, and a card made from here
@@ -44,7 +51,7 @@ export function useFieldCard(at: FieldWord | undefined) {
     queryFn: () => services.inspectWord(at!.key),
     enabled: !!at,
   });
-  const entry = inspect.data && list ? withListed(inspect.data, listed) : null;
+  const entry = inspect.data && list ? withListed(asRead(inspect.data), listed) : null;
   return {
     /** The word as the starter list has it: there at once, before `entry` is read. */
     listed,

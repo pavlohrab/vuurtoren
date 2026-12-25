@@ -71,7 +71,7 @@ const SIGNS: Record<string, string> = {
 const plain = (s: string) => s.replace(/&(?:quot|#39|lt|gt|nbsp|amp);/g, (sign) => SIGNS[sign]!);
 
 /** A card made in Vuurtoren keeps quotation marks and the like as HTML. */
-function fromCard(html: string, at: Span | undefined): RowSentence {
+export function fromCard(html: string, at: Span | undefined): RowSentence {
   if (!at) return { text: plain(html), span: null };
   const before = plain(html.slice(0, at[0]));
   const word = plain(html.slice(...at));

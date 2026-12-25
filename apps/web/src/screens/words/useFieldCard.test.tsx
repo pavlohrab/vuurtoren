@@ -146,3 +146,18 @@ it("a list word without an article takes none from the dictionary", async () => 
   expect(at.current.card.listed).not.toHaveProperty("article");
   expect(at.current.card.entry).not.toHaveProperty("article");
 }, 60_000);
+
+it("a new card's sentence shows its quotation marks, with the word in its place", async () => {
+  const { show } = await open("broer");
+  const at = show("zeggen");
+  await waitFor(() => expect(at.current.card.entry).not.toBeNull(), SLOW);
+  const listed = (await loadStarterWords()).find((w) => w.word === "zeggen")!;
+  expect(listed.sentence).toContain('"');
+  act(() => at.current.card.actions.onAddToAnki!());
+  await waitFor(() => expect(at.current.card.entry?.anki.noteIds).toHaveLength(1), SLOW);
+  expect(at.current.card.entry).toMatchObject({
+    sentence: listed.sentence,
+    sentenceHighlight: listed.mark,
+    sentenceTranslation: listed.translation,
+  });
+}, 60_000);
