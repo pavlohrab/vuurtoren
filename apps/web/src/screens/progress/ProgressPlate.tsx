@@ -5,16 +5,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useContext, useEffect, useId, useState } from "react";
-import {
-  ComputerFrameContext,
-  Goals,
-  motionAttr,
-  NoticeLine,
-  Plate,
-  RouteStrip,
-  Skeleton,
-  useMotion,
-} from "@app/ui";
+import { ComputerFrameContext, Goals, NoticeLine, Plate, RouteStrip, Skeleton } from "@app/ui";
 import { useFeel } from "../../practice/feel.js";
 import { writeLocal } from "../../storage/local.js";
 import { wordsToBuild } from "../../services/progressData.js";
@@ -95,7 +86,6 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
   const id = useId();
   const desk = useContext(ComputerFrameContext);
   const { movement } = useFeel();
-  const moves = useMotion(movement);
   const { state, current } = route;
   const goals = goalsOf(current).map((g) => ({
     ...g,
@@ -140,7 +130,7 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
     );
   const at = atOf(route);
   return (
-    <section className="pl" data-look="0.5" aria-labelledby={id} {...motionAttr(moves)}>
+    <section className="pl" data-look="0.5" aria-labelledby={id}>
       <Plate as="div">
         <div className="pl-head">
           <h2 className="pl-title" id={id}>

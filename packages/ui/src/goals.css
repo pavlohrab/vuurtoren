@@ -151,14 +151,14 @@
   a.k-goal:hover {
     background: var(--accent-soft);
   }
-  .k-goals[data-as="stack"] .k-goal:hover,
-  .k-goals[data-as="row"] li:first-child .k-goal:hover {
+  .k-goals[data-as="stack"] a.k-goal:hover,
+  .k-goals[data-as="row"] li:first-child a.k-goal:hover {
     box-shadow: -12px 0 var(--accent-soft);
   }
-  .k-goals[data-as="row"] li:last-child .k-goal:hover {
+  .k-goals[data-as="row"] li:last-child a.k-goal:hover {
     box-shadow: 12px 0 var(--accent-soft);
   }
-  .k-goals[data-as="stack"] .k-goal:hover {
+  .k-goals[data-as="stack"] a.k-goal:hover {
     box-shadow:
       -12px 0 var(--accent-soft),
       12px 0 var(--accent-soft);
