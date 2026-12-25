@@ -41,6 +41,8 @@ vi.mock("../../audio/play.js", async (importOriginal) => {
 /** What `Element.animate` played, in order: jsdom has none, so a recorder stands in. */
 let played: { el: Element; keyframes: Keyframe[]; timing: KeyframeAnimationOptions }[] = [];
 beforeEach(() => {
+  // jsdom has no layout, and no range knows its place.
+  Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, height: 0 }) as DOMRect;
   said.length = 0;
   wordMs.value = 0;
   played = [];
@@ -1141,6 +1143,23 @@ describe("Review", () => {
     expect(await services.lastReview()).toBeNull();
   });
 
+  it("Z held down takes back one answer", async () => {
+    const { user, services } = setup();
+    const undone = vi.spyOn(services, "undoReview");
+    for (let i = 0; i < 2; i++) {
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      await user.keyboard("3");
+    }
+    fireEvent.keyDown(window, { key: "z" });
+    // The browser does nothing with the held key either.
+    for (let i = 0; i < 5; i++)
+      expect(fireEvent.keyDown(window, { key: "z", repeat: true })).toBe(false);
+    await waitFor(() => expect(undone).toHaveBeenCalled());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(undone).toHaveBeenCalledTimes(1);
+  });
+
   it("renders clozes and other templates sanitised", async () => {
     const { user } = setup();
     for (let i = 0; i < 2; i++) {
@@ -1171,6 +1190,89 @@ describe("Review", () => {
     expect(sanitizeCardHtml(html, { "a.png": "blob:1" })).toBe(
       '<div>a<img src="blob:1"><b>b</b></div>',
     );
+  });
+
+  it("keeps no name of the deck's own but the cloze's and the answer's", () => {
+    const names =
+      '<div class="k-lesson k-overlay" id="root">a<span class="k-sr cloze big">b</span></div>';
+    expect(sanitizeCardHtml(names)).toBe('<div>a<span class="cloze">b</span></div>');
+    expect(sanitizeCardHtml('<p class="k-sr" title="t">a</p><hr id="answer" class="x">b')).toBe(
+      '<p title="t">a</p><hr id="answer">b',
+    );
+  });
+
+  describe("the meaning after the turn", () => {
+    /** A room of 300 px. Each thing on the card stands where `at` says, less what is scrolled. */
+    const room = (at: (el: Element | string) => [top: number, height: number] | undefined) => {
+      const scrolled = () => document.querySelector(".k-lesson-scroll")?.scrollTop ?? 0;
+      const rect = ([top, height]: [number, number], by = 0) =>
+        ({
+          top: top - by,
+          bottom: top - by + height,
+          height,
+          left: 0,
+          right: 0,
+          width: 9,
+        }) as DOMRect;
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: Element,
+      ) {
+        if (this.matches(".k-lesson-scroll")) return rect([0, 300]);
+        return rect(at(this) ?? [0, 0], scrolled());
+      });
+      Range.prototype.getBoundingClientRect = function () {
+        return rect(at(this.toString().trim()) ?? [0, 0], scrolled());
+      };
+      return scrolled;
+    };
+    afterEach(() => void vi.restoreAllMocks());
+    const template = async (back: string) => {
+      const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+      const queue = await base.reviewQueue();
+      const card = { ...queue.cards[0]!, layout: "template" as const, front: "vraag", back };
+      return setup("/review", { reviewQueue: async () => ({ ...queue, cards: [card] }) });
+    };
+
+    it.each([
+      ["in sight stays where it is", [200, 40], 0],
+      ["under the answers comes into sight, no further", [320, 40], 72],
+      ["higher than the room starts at its top", [320, 400], 308],
+    ] as const)("%s", async (_, where, wanted) => {
+      const scrolled = room((el) =>
+        el instanceof Element && el.matches(".review-gloss") ? [...where] : undefined,
+      );
+      const { user } = setup();
+      await screen.findByRole("button", { name: /Show answer/ });
+      expect(scrolled()).toBe(0);
+      await user.keyboard(" ");
+      expect(scrolled()).toBe(wanted);
+    });
+
+    it.each([
+      ["after the line", 'vraag<hr id="answer"> <div>het antwoord</div>en meer'],
+      ["in the element", 'vraag<div id="answer"><b>het antwoord</b></div>'],
+    ])("on a card with its own template is what stands %s", async (_, back) => {
+      const scrolled = room((el) => (el === "het antwoord" ? [400, 30] : undefined));
+      const { user } = await template(back);
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      expect(scrolled()).toBe(142);
+    });
+
+    it("comes into sight again when a picture over it has loaded, unless the learner scrolled", async () => {
+      let top = 200;
+      const scrolled = room((el) => (el === "het antwoord" ? [top, 30] : undefined));
+      const { user } = await template('<b>vraag</b><hr id="answer">het antwoord');
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      expect(scrolled()).toBe(0);
+      top = 400;
+      fireEvent.load(document.querySelector(".review-html b")!);
+      expect(scrolled()).toBe(142);
+      document.querySelector(".k-lesson-scroll")!.scrollTop = 20;
+      fireEvent.load(document.querySelector(".review-html b")!);
+      expect(scrolled()).toBe(20);
+    });
   });
 
   it("shows a picture whose name has a % in it, as it is or encoded", () => {

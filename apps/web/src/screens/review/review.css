@@ -289,7 +289,7 @@
   font-size: 18px;
 }
 /* A card with its own template is a column of 640 px. Nothing of it reaches out of that: a wide
-   table scrolls in it, and a class or a position from the deck changes nothing around it. */
+   table scrolls in it. */
 .k-lesson[data-parts] .review-card:not([data-layout="vocab"]) :is(.review-over, .review-front) {
   width: 100%;
   max-width: 640px;
@@ -299,10 +299,6 @@
   contain: layout paint;
   max-width: none;
   overflow-x: auto;
-}
-/* A name in the deck's own HTML can be one of the app's. */
-.review-front .review-html * {
-  position: static !important;
 }
 .review-front .review-html img {
   width: auto;
