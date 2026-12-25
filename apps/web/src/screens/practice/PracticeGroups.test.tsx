@@ -96,6 +96,20 @@ describe("Practice, what stays", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/progress"));
   });
 
+  it("Write what you hear says before the click that there is no Dutch voice", async () => {
+    open();
+    const row = await screen.findByRole("button", { name: /^Write what you hear/ });
+    // The voices of the browser are waited for a second.
+    await waitFor(
+      () =>
+        expect(row).toHaveTextContent(
+          "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app.",
+        ),
+      { timeout: 3000 },
+    );
+    expect(screen.getAllByText(/no Dutch voice/)).toHaveLength(1);
+  });
+
   it("the heading is there before the numbers are", async () => {
     open({ practiceOverview: never, today: never, slips: never });
     expect(await screen.findByRole("heading", { level: 1, name: "Practice" })).toBeVisible();

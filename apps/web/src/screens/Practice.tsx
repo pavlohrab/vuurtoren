@@ -530,6 +530,7 @@ function StartView({
         <div className={wide ? "practice-start pg-cols" : "practice-form practice-main"}>
           <PracticeGroups
             wide={wide}
+            noVoice={noVoice}
             slips={slips && anki ? { ...slips, more: null } : slips}
             {...read}
             weak={sources.isPending ? undefined : (src?.weak ?? null)}
