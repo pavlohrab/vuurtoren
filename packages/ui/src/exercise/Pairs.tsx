@@ -1,7 +1,15 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
+import { Parts } from "./Parts.js";
 import { Mark, shortcutBlocked, Tick, useFoot, useTabbed } from "./shared.js";
 import { Sparks } from "./Sparks.js";
 
@@ -15,8 +23,13 @@ const onceOnly = (ev: ReactKeyboardEvent) => {
   if (ev.repeat && ev.key === "Enter") ev.preventDefault();
 };
 
-/** Match pairs: tap a word, then the one that goes with it in the other column. A warm-up, so misses only flash. */
+/**
+ * Match pairs: tap a word, then the one that goes with it in the other column. A warm-up, so misses only flash.
+ * On a computer the Dutch words are a row on the sheet and the meanings a row under its line.
+ */
 export function Pairs({
+  ask,
+  two,
   pairs,
   onDone,
   onSay,
@@ -25,6 +38,10 @@ export function Pairs({
   onRight,
   onFoot,
 }: {
+  /** The task. */
+  ask: ReactNode;
+  /** `useParts()`. */
+  two: boolean;
   pairs: readonly { nl: string; en: string }[];
   onDone: () => void;
   /** Say a Dutch word when it's tapped. */
@@ -48,6 +65,8 @@ export function Pairs({
   const isOn = (side: Side, word: string) => picked?.side === side && picked.word === word;
   const all = done.size === pairs.length;
   const boxRef = useRef<HTMLDivElement | null>(null);
+  /** What holds both columns, or both rows, and the lines between them. */
+  const board = () => (two ? boxRef.current?.closest(".ex-card") : boxRef.current);
   // Enter goes on once every pair is matched, like Continue anywhere else.
   const ownsEnter = useTabbed();
   useEffect(() => {
@@ -80,8 +99,8 @@ export function Pairs({
     const right = pairs.find((p) => p.nl === nl)?.en === en;
     if (right) {
       const wordEl = (w: string, of: Side = "nl") =>
-        boxRef.current?.querySelector<HTMLElement>(`[data-${of}="${CSS.escape(w)}"]`);
-      const box = boxRef.current?.getBoundingClientRect();
+        board()?.querySelector<HTMLElement>(`[data-${of}="${CSS.escape(w)}"]`);
+      const box = board()?.getBoundingClientRect();
       const a = wordEl(nl)?.getBoundingClientRect();
       const b = wordEl(en, "en")?.getBoundingClientRect();
       setPicked(null);
@@ -96,12 +115,19 @@ export function Pairs({
           nl,
           line:
             box && a && b
-              ? [
-                  a.right - box.left,
-                  a.top + a.height / 2 - box.top,
-                  b.left - box.left,
-                  b.top + b.height / 2 - box.top,
-                ]
+              ? two
+                ? [
+                    a.left + a.width / 2 - box.left,
+                    a.bottom - box.top,
+                    b.left + b.width / 2 - box.left,
+                    b.top - box.top,
+                  ]
+                : [
+                    a.right - box.left,
+                    a.top + a.height / 2 - box.top,
+                    b.left - box.left,
+                    b.top + b.height / 2 - box.top,
+                  ]
               : null,
         },
       ]);
@@ -145,87 +171,138 @@ export function Pairs({
       </Button>
     </div>,
   );
-  return (
-    <>
-      <p className="ex-en">This warm-up is not counted.</p>
-      <p className="k-sr" role="status">
-        {said ? (
+  /** The key of a word, in the row whose turn it is (useExerciseKeys). */
+  const number = (i: number) =>
+    two ? (
+      <kbd className="ex-key" aria-hidden>
+        {i + 1}
+      </kbd>
+    ) : null;
+  const note = <p className="ex-en">This warm-up is not counted.</p>;
+  const heard = (
+    <p className="k-sr" role="status">
+      {said ? (
+        <>
+          Right: <span lang="nl">{said.nl}</span>, {said.en}
+        </>
+      ) : null}
+    </p>
+  );
+  const lines = leaving.length ? (
+    <svg className="ex-pair-link" aria-hidden>
+      {leaving.map(({ nl, line }) =>
+        line ? (
+          <line key={nl} pathLength={400} x1={line[0]} y1={line[1]} x2={line[2]} y2={line[3]} />
+        ) : null,
+      )}
+    </svg>
+  ) : null;
+  // The board is empty: the tick of a right answer stands in its middle.
+  const tick =
+    all && !lines ? (
+      <span className="ex-pairs-right" aria-hidden>
+        <Tick />
+        <Sparks />
+      </span>
+    ) : null;
+  const dutch = (
+    <div role="group" aria-label="Dutch" data-turn={picked?.side === "nl" ? undefined : ""}>
+      {pairs.map((p, i) => (
+        <button
+          key={p.nl}
+          data-nl={p.nl}
+          type="button"
+          lang="nl"
+          className={cn(
+            "ex-pair ex-dutch",
+            isOn("nl", p.nl) && "ex-pair--on",
+            leaves(p.nl) && "ex-pair--match",
+            done.has(p.nl) && "ex-pair--done",
+            missNl === p.nl && !done.has(p.nl) && "ex-pair--miss",
+          )}
+          disabled={done.has(p.nl)}
+          aria-pressed={isOn("nl", p.nl)}
+          onClick={(ev) => press("nl", p.nl, ev.detail === 0)}
+        >
+          {number(i)}
+          {p.nl}
+          {done.has(p.nl) ? <Mark right /> : missNl === p.nl ? <Mark right={false} /> : null}
+        </button>
+      ))}
+    </div>
+  );
+  const english = (
+    <div role="group" aria-label="Meanings" data-turn={picked?.side === "nl" ? "" : undefined}>
+      {meanings.map((p, i) => (
+        <button
+          key={p.en}
+          data-en={p.en}
+          type="button"
+          className={cn(
+            "ex-pair",
+            isOn("en", p.en) && "ex-pair--on",
+            done.has(p.nl) && "ex-pair--done",
+            miss === p.en && !done.has(p.nl) && "ex-pair--miss",
+            leaves(p.nl) && "ex-pair--match",
+          )}
+          disabled={done.has(p.nl)}
+          aria-pressed={isOn("en", p.en)}
+          onClick={(ev) => press("en", p.en, ev.detail === 0)}
+        >
+          {number(i)}
+          {p.en}
+          {done.has(p.nl) ? <Mark right /> : miss === p.en ? <Mark right={false} /> : null}
+        </button>
+      ))}
+    </div>
+  );
+  if (two) {
+    const row = {
+      className: "ex-pairs",
+      "data-row": "",
+      style: { "--n": pairs.length } as CSSProperties,
+      onKeyDown: onceOnly,
+    };
+    return (
+      <Parts
+        two
+        ask={ask}
+        question={
+          <div {...row}>
+            {tick}
+            {dutch}
+          </div>
+        }
+        answers={
           <>
-            Right: <span lang="nl">{said.nl}</span>, {said.en}
+            {heard}
+            {lines}
+            <div {...row} ref={boxRef}>
+              {english}
+            </div>
+            {note}
+            {foot}
           </>
-        ) : null}
-      </p>
-      <div className="ex-pairs" ref={boxRef} onKeyDown={onceOnly}>
-        {leaving.length ? (
-          <svg className="ex-pair-link" aria-hidden>
-            {leaving.map(({ nl, line }) =>
-              line ? (
-                <line
-                  key={nl}
-                  pathLength={400}
-                  x1={line[0]}
-                  y1={line[1]}
-                  x2={line[2]}
-                  y2={line[3]}
-                />
-              ) : null,
-            )}
-          </svg>
-        ) : all ? (
-          // The board is empty: the tick of a right answer stands in its middle.
-          <span className="ex-pairs-right" aria-hidden>
-            <Tick />
-            <Sparks />
-          </span>
-        ) : null}
-        {/* The number keys pick in the column whose turn it is (useExerciseKeys). */}
-        <div role="group" aria-label="Dutch" data-turn={picked?.side === "nl" ? undefined : ""}>
-          {pairs.map((p) => (
-            <button
-              key={p.nl}
-              data-nl={p.nl}
-              type="button"
-              lang="nl"
-              className={cn(
-                "ex-pair ex-dutch",
-                isOn("nl", p.nl) && "ex-pair--on",
-                leaves(p.nl) && "ex-pair--match",
-                done.has(p.nl) && "ex-pair--done",
-                missNl === p.nl && !done.has(p.nl) && "ex-pair--miss",
-              )}
-              disabled={done.has(p.nl)}
-              aria-pressed={isOn("nl", p.nl)}
-              onClick={(ev) => press("nl", p.nl, ev.detail === 0)}
-            >
-              {p.nl}
-              {done.has(p.nl) ? <Mark right /> : missNl === p.nl ? <Mark right={false} /> : null}
-            </button>
-          ))}
-        </div>
-        <div role="group" aria-label="Meanings" data-turn={picked?.side === "nl" ? "" : undefined}>
-          {meanings.map((p) => (
-            <button
-              key={p.en}
-              data-en={p.en}
-              type="button"
-              className={cn(
-                "ex-pair",
-                isOn("en", p.en) && "ex-pair--on",
-                done.has(p.nl) && "ex-pair--done",
-                miss === p.en && !done.has(p.nl) && "ex-pair--miss",
-                leaves(p.nl) && "ex-pair--match",
-              )}
-              disabled={done.has(p.nl)}
-              aria-pressed={isOn("en", p.en)}
-              onClick={(ev) => press("en", p.en, ev.detail === 0)}
-            >
-              {p.en}
-              {done.has(p.nl) ? <Mark right /> : miss === p.en ? <Mark right={false} /> : null}
-            </button>
-          ))}
-        </div>
-      </div>
-      {foot}
-    </>
+        }
+      />
+    );
+  }
+  return (
+    <Parts
+      two={false}
+      ask={ask}
+      answers={
+        <>
+          {note}
+          {heard}
+          <div className="ex-pairs" ref={boxRef} onKeyDown={onceOnly}>
+            {lines ?? tick}
+            {dutch}
+            {english}
+          </div>
+          {foot}
+        </>
+      }
+    />
   );
 }

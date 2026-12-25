@@ -9,6 +9,14 @@
   display: contents;
 }
 
+/* The two rows of pairs are there one list, and its words need no numbers. */
+:root .ex-pairs[data-row] {
+  grid-template-columns: 1fr;
+}
+.k-lesson:not([data-parts]) .ex-pair .ex-key {
+  display: none;
+}
+
 /* ---------- The frame ---------- */
 .k-lesson[data-parts] {
   --lesson-top: 28px;
@@ -229,6 +237,11 @@
 .ex-hear > .ex-sheet-field {
   flex: 1 1 0;
 }
+/* Your own sentence has the whole width. */
+:root .k-lesson[data-parts] .ex-q .ex-q-main > .ex-sheet-field.ex-input--tall {
+  flex: 0 0 auto;
+  width: 100%;
+}
 
 /* The sentence that is built: words on a line. A word goes back when it is pressed. */
 :root .k-lesson[data-parts] .ex-built {
@@ -272,6 +285,72 @@
 }
 :root .k-lesson[data-parts] .ex-q :is(.ex-built, .ex-input)[data-long] {
   font-size: 32px;
+}
+
+/* The pairs: the Dutch words in a row here, and their meanings in the same columns under the line.
+   Equal rows, so a word on two lines changes nothing beside it. */
+:root .k-lesson[data-parts] .ex-pairs[data-row] {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+:root .k-lesson[data-parts] .ex-pairs[data-row] > div {
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 12px;
+}
+:root .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 8px 12px;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
+}
+:root .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair.ex-dutch {
+  padding-inline: 8px 6px;
+  font: 500 20px/1.2 var(--font-reading);
+  letter-spacing: -0.015em;
+}
+:root .k-lesson[data-parts] .ex-q .ex-pair:not(.ex-pair--on, .ex-pair--match, .ex-pair--miss) {
+  border-color: transparent transparent var(--line-strong);
+  background: none;
+}
+:root .k-lesson[data-parts] .ex-a .ex-pair:not(.ex-pair--on, .ex-pair--match, .ex-pair--miss) {
+  border-color: var(--tower);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root
+    .k-lesson[data-parts]
+    .ex-pairs[data-row]
+    .ex-pair:hover:not(:disabled, .ex-pair--on, .ex-pair--miss) {
+    border-color: var(--accent);
+  }
+}
+:root .k-lesson[data-parts] .ex-pair .ex-key {
+  flex: none;
+  padding: 1px 6px;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: 500 11px/1.5 var(--font-ui);
+}
+/* The dark --accent-soft is too close to the sheet here too. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair--on {
+    background: color-mix(in srgb, var(--accent) 24%, var(--sheet));
+  }
+}
+:root[data-theme="dark"] .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair--on {
+  background: color-mix(in srgb, var(--accent) 24%, var(--sheet));
+}
+/* The number keys pick in one row at a time, which is the one that shows them. */
+.k-lesson[data-parts] .ex-pairs > div:not([data-turn]) .ex-key {
+  visibility: hidden;
 }
 
 /* As wide as "het", so the word does not move when its article comes. */
@@ -331,8 +410,8 @@
   margin-top: 0;
   margin-bottom: 0;
 }
-/* A kind that is not drawn for a computer yet: a column that reads well, at the left. */
-.k-lesson[data-parts] .ex-a > :is(.ex-pairs, .ex-typed, .ex-note) {
+/* A column that reads well, at the left. */
+.k-lesson[data-parts] .ex-a > :is(.ex-typed, .ex-note) {
   width: 100%;
   max-width: 860px;
 }
@@ -372,6 +451,32 @@
   color: var(--ink-muted);
   font-size: 17px;
   line-height: 1.45;
+}
+/* The word that your own sentence is about. */
+.ex-about-word {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.ex-about-word > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.k-lesson[data-parts] .ex-about-word > b {
+  font: 700 26px/1.2 var(--font-reading);
+}
+.k-lesson[data-parts] .ex-about > .ex-about-word + .ex-hint {
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1.3;
+}
+.k-lesson[data-parts] .ex-a .ex-blocks {
+  font-size: 17px;
+  gap: 8px;
+}
+.k-lesson[data-parts] .ex-a .ex-block {
+  font-size: 20px;
 }
 .k-lesson[data-parts] .ex-a > .ex-hear {
   gap: 14px;
@@ -531,6 +636,10 @@
 .k-lesson[data-parts] .ex-say-it .ex-mic {
   order: 1;
 }
+/* Else the button stands 2 px higher than Check and Continue. */
+.k-lesson[data-parts] .ex-say-it .ex-ways {
+  margin-top: 0;
+}
 
 /* The result: what it is at the left, the rest in the middle. */
 .k-lesson[data-parts] > .k-result > .k-result-text {
@@ -606,12 +715,18 @@
     gap: 12px;
     padding-top: 26px;
   }
+  /* The word, its English and the words to use fit over the band. */
+  .k-lesson[data-parts] .ex-about:has(.ex-about-word) {
+    gap: 2px;
+    margin-bottom: -4px;
+  }
   :root
     .k-lesson[data-parts]
     :is(
       .ex-prompt:not(.ex-prompt--word, [data-long]),
       .ex-built:not([data-long]),
-      .ex-hear > .ex-sheet-field:not([data-long])
+      .ex-hear > .ex-sheet-field:not([data-long]),
+      .ex-q-main > .ex-sheet-field.ex-input--tall:not([data-long])
     ) {
     font-size: 36px;
   }
@@ -622,13 +737,22 @@
     min-height: 44px;
   }
 }
-/* Text at 200%: an answer that is made on the sheet gives its empty room to what stands below. */
+/* The number stands over its word where the columns are narrow. */
+@container lesson (max-width: 1200px) {
+  :root .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+  }
+}
+/* Text at 200%: an answer on the sheet gives its empty room to what stands below. */
 @media (max-height: 500px) {
-  .k-lesson[data-parts] .ex-q-main:has(.ex-built, .ex-sheet-field, .ex-blank-field) {
+  .k-lesson[data-parts] .ex-q-main:has(.ex-built, .ex-sheet-field, .ex-blank-field, .ex-pairs) {
     flex-basis: auto;
     padding: 12px 0;
   }
-  .k-lesson[data-parts] .ex-q:has(.ex-built, .ex-sheet-field, .ex-blank-field) + .ex-a {
+  .k-lesson[data-parts] .ex-q:has(.ex-built, .ex-sheet-field, .ex-blank-field, .ex-pairs) + .ex-a {
     padding-top: 16px;
   }
 }

@@ -58,6 +58,25 @@ const meet = {
   },
 } as unknown as Exercise;
 
+const own = {
+  ...word,
+  id: "e16",
+  kind: "use",
+  instruction: "Write your own sentence",
+  choices: undefined,
+  prompt: { text: "de reis", hint: "the journey", starter: "Mijn reis was", blocks: ["lang"] },
+  answer: "reis",
+} as unknown as Exercise;
+const say = {
+  ...word,
+  id: "e17",
+  kind: "say",
+  instruction: "Say this sentence",
+  choices: undefined,
+  prompt: { text: "Mag ik een afspraak maken?", translation: "May I make an appointment?" },
+  answer: "Mag ik een afspraak maken?",
+} as unknown as Exercise;
+
 const put = vi.fn<(foot: ReactNode, result?: boolean) => void>();
 function Lesson({
   e = word,
@@ -97,7 +116,7 @@ describe("A lesson on a computer", () => {
   it.each([
     ["a choice", word, "de gracht", "the garden"],
     ["tiles", tiles, "Choose the missing word", "She travels."],
-    ["pairs", pairs, "Choose the missing word", "de reis"],
+    ["pairs", pairs, "de reis", "the journey"],
     ["a new word", meet, "de gracht", "the canal"],
   ])("%s has its question and its answers in two parts", (_, e, asked, answer) => {
     render(<Lesson e={e} />);
@@ -130,6 +149,69 @@ describe("A lesson on a computer", () => {
       expect(question()).toContainElement(field());
       expect(field()).not.toHaveAttribute("aria-describedby");
     }
+  });
+
+  it("your own sentence is written on the sheet, with its word and the helps under the line", () => {
+    const foot = () => render(<>{put.mock.lastCall![0]}</>);
+    const { rerender } = render(<Lesson e={own} />);
+    const field = screen.getByRole("textbox", { name: "Your answer" });
+    expect(question()).toContainElement(field);
+    expect(question()).not.toHaveTextContent("de reis");
+    expect(answers()).toHaveTextContent("de reis");
+    expect(field).toHaveAccessibleDescription("de reis the journey");
+    expect(answers()).toContainElement(screen.getByRole("button", { name: "Play de reis" }));
+    let bar = foot();
+    fireEvent.click(bar.getByRole("button", { name: "Give me some words" }));
+    bar.unmount();
+    expect(answers()).toHaveTextContent("Words you could use: lang");
+    bar = foot();
+    fireEvent.click(bar.getByRole("button", { name: "Help me start" }));
+    bar.unmount();
+    expect(field).toHaveValue("Mijn reis was ");
+    expect(card().querySelector(".ex-letters")).toBeNull();
+    // A sentence that can be better is still the learner's own, and is not colored as a mistake.
+    rerender(<Lesson e={own} feedback={{ correct: false }} submitted="Mijn reis was" />);
+    expect(field).not.toHaveAttribute("data-s");
+    rerender(<Lesson e={own} feedback={{ correct: true }} submitted="Mijn reis was" />);
+    expect(field).toHaveAttribute("data-s", "right");
+  });
+
+  it("the sentence to say stands on the sheet with its speaker, and its English under the line", () => {
+    render(<Lesson e={say} />);
+    expect(question()).toHaveTextContent("Mag ik een afspraak maken?");
+    expect(question()).toContainElement(screen.getByRole("button", { name: "Play the sentence" }));
+    expect(question()).not.toHaveTextContent("May I make");
+    expect(answers()).toHaveTextContent("May I make an appointment?");
+  });
+
+  it("the Dutch words of the pairs stand on the sheet and their meanings under the line", () => {
+    const e = {
+      ...pairs,
+      id: "e18",
+      pairs: [...pairs.pairs!, { nl: "de brug", en: "the bridge" }],
+    } as Exercise;
+    render(<Lesson e={e} />);
+    const dutch = screen.getByRole("group", { name: "Dutch" });
+    const meanings = screen.getByRole("group", { name: "Meanings" });
+    expect(question()).toContainElement(dutch);
+    expect(answers()).toContainElement(meanings);
+    expect(answers()).toHaveTextContent("This warm-up is not counted.");
+    // The number keys go to the row that has its numbers.
+    expect(dutch).toHaveAttribute("data-turn");
+    fireEvent.keyDown(document.body, { key: "1" });
+    expect(screen.getByRole("button", { name: "de reis" })).toHaveAttribute("aria-pressed", "true");
+    expect(meanings).toHaveAttribute("data-turn");
+    // A meaning can still be the first of its pair.
+    fireEvent.click(screen.getByRole("button", { name: "the journey" }));
+    expect(answers()!.querySelectorAll(".ex-pair-link line")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "de brug" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "the bridge" }));
+    expect(screen.getByRole("button", { name: "the bridge" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "de brug" }));
+    expect(render(<>{put.mock.lastCall![0]}</>).container.querySelector("button")).toBeEnabled();
   });
 
   it("the sentence is built on the sheet from the words under the line", () => {
@@ -266,11 +348,11 @@ describe("A lesson on a computer", () => {
     ["on a phone", { computer: false }],
     ["in a frame without parts", { parts: false }],
   ])("%s nothing stands around the question", (_, props) => {
-    for (const e of [word, gap, typed, tiles, pairs, meet]) {
+    for (const e of [word, gap, typed, tiles, pairs, meet, own, say]) {
       const { unmount } = render(<Lesson e={e} {...props} />);
       expect(
         card().querySelector(
-          ".ex-q, .ex-a, .ex-q-main, .ex-wire, .ex-article, .ex-about, mark, [data-cols]",
+          ".ex-q, .ex-a, .ex-q-main, .ex-wire, .ex-article, .ex-about, mark, [data-cols], [data-row]",
         ),
       ).toBeNull();
       expect(document.querySelector("[data-parts]")).toBeNull();
