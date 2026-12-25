@@ -197,9 +197,8 @@ export function Converse() {
   const [topic, setTopic] = useState(seed.topic ?? "");
   const [targets, setTargets] = useState<string | null>(
     seed.words
-      ? seed.words
-          .split(",")
-          .map((w) => w.trim())
+      ? // The link names a meaning by its key, and a person reads and says the word.
+        [...new Set(seed.words.split(",").map((w) => splitMeaningKey(w.trim()).lemma))]
           .filter(Boolean)
           .join(", ")
       : null,

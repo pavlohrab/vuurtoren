@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { grammarTopic } from "@app/content";
+import { splitMeaningKey } from "@app/core";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   AnkiStatusChip,
@@ -129,7 +130,7 @@ function WordsTab({
               aria-pressed={inspector.current === w.key}
               onClick={(e) => inspector.openKey(w.key, e.currentTarget)}
             >
-              <Lemma lemma={w.lemma} article={w.article} />
+              <Lemma lemma={splitMeaningKey(w.lemma).lemma} article={w.article} />
             </button>
             <UnitWordState state={w.state} />
             {w.gloss ? <span className="cs-gloss">{w.gloss}</span> : null}

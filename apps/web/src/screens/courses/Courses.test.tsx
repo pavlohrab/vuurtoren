@@ -124,6 +124,22 @@ describe("Courses", () => {
     }
   });
 
+  it("a unit's word that is a meaning shows as its word", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const unit: AppServices["unit"] = async (c, n) => {
+      const u = await base.unit(c, n);
+      const [first] = u?.words ?? [];
+      return u && { ...u, words: [{ ...first!, key: "bank~bench", lemma: "bank~bench" }] };
+    };
+    const { user } = setup("/courses/demo-course/1", { unit });
+    await user.click(await screen.findByRole("tab", { name: /^Words/ }));
+    const row = await screen.findByText(/^(de |het )?bank$/, {
+      selector: ".cs-word-link, .cs-word-link *",
+    });
+    expect(row).toBeVisible();
+    expect(document.body.textContent).not.toContain("~");
+  });
+
   it("an empty tab is not shown with a 0 and says what is missing", async () => {
     const base = createMockServices({ latencyMs: 0 });
     const unit: AppServices["unit"] = async (c, n) => {

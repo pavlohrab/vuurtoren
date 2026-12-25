@@ -83,6 +83,19 @@ describe("tool handlers", () => {
     expect((await h.getKnownWords({ limit: 1 })).count).toBe(1);
   });
 
+  it("get_known_words names the word of a meaning", async () => {
+    const entry = { key: "bank~bench", state: "known" as const, pKnown: 0.95, gloss: "bench" };
+    await repo.append({
+      type: "AnkiSnapshotImported",
+      lang: "nl",
+      sources: ["d"],
+      entries: [{ ...entry, noteIds: [9], decks: ["d"] }],
+    });
+    expect((await handlers().getKnownWords({})).words).toEqual([
+      { word: "bank", state: "known", gloss: "bench" },
+    ]);
+  });
+
   it("check_coverage scores text and names unknown words; explains a missing NLP server", async () => {
     const r = await handlers().checkCoverage({ text: "Ik drink koffie en zonnebloem" });
     expect(r.words).toBe(5);

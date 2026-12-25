@@ -17,6 +17,7 @@ import {
   planText,
   readingTexts,
   wordKey,
+  splitMeaningKey,
 } from "@app/core";
 import { contentHash, countWords, type VuurtorenRepository } from "@app/db";
 
@@ -123,7 +124,7 @@ export function createToolHandlers(deps: ToolDeps) {
       return {
         count: words.length,
         words: words.map((w) => ({
-          word: w.key,
+          word: splitMeaningKey(w.key).lemma,
           state: w.state,
           ...(w.gloss ? { gloss: w.gloss } : {}),
         })),
