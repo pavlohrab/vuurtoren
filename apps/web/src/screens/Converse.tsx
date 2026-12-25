@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ChevronRight, MessagesSquare, SendHorizontal } from "lucide-react";
 import {
-  type ReactNode,
+  type ComponentProps,
   type RefObject,
   useContext,
   useEffect,
@@ -274,6 +274,11 @@ function useFollowEnd({
   }, [on, talkId]);
   return list;
 }
+
+/** One of the small buttons of a talk. */
+const TalkLink = (props: ComponentProps<"button">) => (
+  <button type="button" className="k-link k-link--sm" {...props} />
+);
 
 const focusLost = () => !document.activeElement || document.activeElement === document.body;
 
@@ -723,39 +728,26 @@ export function Converse() {
       Practicing <span lang="nl">{conv.targetWords.join(", ")}</span>
     </p>
   ) : null;
-  const link = (
-    label: ReactNode,
-    onClick: () => void,
-    disabled = false,
-    ref?: RefObject<HTMLButtonElement | null>,
-  ) => (
-    <button
-      type="button"
-      ref={ref}
-      className="k-link k-link--sm"
-      disabled={disabled}
-      onClick={onClick}
+  const saved = savedAs?.conv === conv.id ? savedAs.textId : null;
+  // One button all along, so it keeps the focus as its text changes.
+  const saveLink = (
+    <TalkLink
+      ref={saveButton}
+      disabled={saved === null && (save.isPending || conv.messages.length === 0)}
+      onClick={() =>
+        saved === null
+          ? save.mutate(conv)
+          : void navigate({ to: "/read/$textId", params: { textId: saved } })
+      }
     >
-      {label}
-    </button>
+      {saved !== null ? "Read it now" : save.isPending ? "Saving…" : "Save to my texts"}
+    </TalkLink>
   );
-  const saveLink =
-    savedAs?.conv === conv.id
-      ? link(
-          "Read it now",
-          () => void navigate({ to: "/read/$textId", params: { textId: savedAs.textId } }),
-          false,
-          saveButton,
-        )
-      : link(
-          save.isPending ? "Saving…" : "Save to my texts",
-          () => save.mutate(conv),
-          save.isPending || conv.messages.length === 0,
-          saveButton,
-        );
-  const addLink = fresh.length
-    ? link("Add the new words", () => void addAll(), add.isPending)
-    : null;
+  const addLink = fresh.length ? (
+    <TalkLink disabled={add.isPending} onClick={() => void addAll()}>
+      Add the new words
+    </TalkLink>
+  ) : null;
   return (
     // Both layouts have the same parts in the same places, so a window that changes size keeps
     // the field and what is typed in it.
@@ -844,14 +836,14 @@ export function Converse() {
           ) : null}
           <div className="cv-side-end">
             {saveLink}
-            {link("New talk", leave)}
+            <TalkLink onClick={leave}>New talk</TalkLink>
           </div>
         </aside>
       ) : (
         <div className="cv-links">
           {saveLink}
           {addLink}
-          {link("New", leave)}
+          <TalkLink onClick={leave}>New</TalkLink>
         </div>
       )}
       {waitLine}
