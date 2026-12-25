@@ -125,11 +125,21 @@ function EmptyNext() {
   return <NextUp name={EMPTY.title} state={EMPTY.line} action={useEmptyAction("lg")} />;
 }
 
-/** Quiet bars in the place of the next thing, as high as it was on the last visit. */
+/**
+ * Quiet bars in NextUp's frame, as high as the next thing was on the last visit. Not NextUp: its
+ * heading is as wide as its text, so a bar in it has no width.
+ */
 const Waiting = ({ height }: { height: number }) => (
-  <div className="k-psheet-wait pr-wait" style={{ minHeight: height }} aria-hidden="true">
-    <Skeleton className="k-psheet-wait-name" />
-    <Skeleton className="k-psheet-wait-line" />
-    <Skeleton className="k-psheet-wait-go" />
+  // `clip`, as `hidden` would move the bars down in the frame.
+  <div className="pr-wait" style={{ height, overflow: "clip" }} aria-hidden="true">
+    <div className="k-nx">
+      <div className="k-nx-main">
+        <Skeleton className="k-psheet-wait-name" style={{ height: 24 }} />
+        <Skeleton className="k-psheet-wait-line" style={{ height: 38 }} />
+      </div>
+      <div className="k-nx-act">
+        <Skeleton className="k-psheet-wait-go" style={{ height: 48 }} />
+      </div>
+    </div>
   </div>
 );
