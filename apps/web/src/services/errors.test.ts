@@ -137,9 +137,7 @@ describe("where there is no language server", () => {
 
   it("the browser app never says a server is missing, nor that it is a phone", () => {
     site.on = true;
-    expect(describeError(refused).message).toBe(
-      "To add your own texts, use the desktop app.",
-    );
+    expect(describeError(refused).message).toBe("To add your own texts, use the desktop app.");
     site.on = false;
   });
 });
