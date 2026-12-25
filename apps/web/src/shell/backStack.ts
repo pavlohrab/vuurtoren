@@ -4,7 +4,7 @@
  * level up (a Settings section to the Settings list, a grammar topic to Grammar, a course unit
  * to its course), from a page with no level above to the start of the current tab (Today,
  * Library, Words or Practice; everything under More counts as Today), and from a tab's start it
- * leaves the app. Back never walks through the pages visited before, but for the list of Settings,
+ * leaves the app. A text goes back to where it was opened (textOrigin.ts). Back never walks through the pages visited before, but for the list of Settings,
  * which goes back to the page it was opened from.
  *
  * Overlays of the app say so with `useBackClose` while they are open; the last one opened is on
@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readerReturnFor } from "../screens/reader/readerReturn.js";
 import { isRightAfterLesson, practiceReturnFor } from "../screens/practiceReturn.js";
 import { desktopBridge } from "../desktop/bridge.js";
+import { textOrigin } from "./textOrigin.js";
 import { backTransition, previousHref, stepsToLeave } from "./viewTransition.js";
 
 type Close = () => void;
@@ -189,11 +190,15 @@ function isRoot(pathname: string): boolean {
   );
 }
 
+interface LevelUp {
+  to: string;
+  search?: Record<string, unknown>;
+  /** The address of the page this one was opened from, for the entry before. */
+  href?: string;
+}
+
 /** Where a page goes one level up, or null when it has no level above (the tab's start then). */
-export function levelUp(
-  pathname: string,
-  search: Record<string, unknown> = {},
-): { to: string; search?: Record<string, unknown> } | null {
+export function levelUp(pathname: string, search: Record<string, unknown> = {}): LevelUp | null {
   if (pathname === "/settings" && search.section) return { to: "/settings" };
   if (pathname === "/intro" && search.from === "settings") return { to: "/settings" };
   const parts = pathname.split("/").filter(Boolean);
@@ -214,6 +219,11 @@ export function levelUp(
   if (area === "courses" && id)
     return { to: sub && id !== "import" ? `/courses/${id}` : "/courses" };
   if (area === "read" && id && sub) return { to: `/read/${id}` };
+  if (area === "read" && id) {
+    const from = textOrigin(decodeURIComponent(id));
+    if (!from) return null;
+    return { to: from.to, ...(from.search ? { search: from.search } : {}), href: from.href };
+  }
   // Practice, Review and the day's lesson started elsewhere go back there.
   if ((area === "practice" || area === "review" || area === "lesson") && !id) {
     const from = typeof search.from === "string" ? search.from : "";
@@ -234,7 +244,7 @@ export function systemBack(
   nav: {
     toTab(root: TabRoot): void;
     exit(): void;
-    up?(to: { to: string; search?: Record<string, unknown> }): void;
+    up?(to: LevelUp): void;
     /** Back to the page before this one; false when the app opened here. */
     cameFrom?(): boolean;
   },
@@ -269,10 +279,11 @@ export function routerBackNav(
   const before = router.history ? previousHref(router.history) : undefined;
   return {
     toTab: (to) => void router.navigate({ to, replace: true, viewTransition }),
-    up: ({ to, search }) => {
+    up: ({ to, search, href }) => {
       // The list is the entry before: a replace would leave it there twice, and its own Back
       // would then lead to itself.
       if (to === "/settings" && before === to) return router.history?.back();
+      if (href !== undefined && before === href) return router.history?.back();
       void router.navigate({ to, ...(search ? { search } : {}), replace: true, viewTransition });
     },
     cameFrom: () => {

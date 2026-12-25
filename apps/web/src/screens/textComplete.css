@@ -54,7 +54,7 @@
   gap: 6px;
   max-width: 320px;
 }
-/* As the mock's: square, a thin line, in ink. The reader's own keep the look of the book. */
+/* As the mock's: a thin line, in ink. The reader's own keep the look of the book. */
 .text-done-practice .page-end-chip {
   padding: 4px 10px;
   border: 1px solid var(--line-strong);

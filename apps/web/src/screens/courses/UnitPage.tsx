@@ -20,6 +20,7 @@ import {
 } from "@app/ui";
 import { storySearch, useAIReady } from "../StoryForm.js";
 import { type WordInspectorHandle, useWordInspector } from "../useWordInspector.js";
+import { useAddTextHidden } from "../../platform/canAddTexts.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
@@ -277,6 +278,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   const qc = useQueryClient();
   const toast = useToast();
   const aiReady = useAIReady();
+  const noStories = useAddTextHidden();
   const inspector = useWordInspector("course");
   const native = useNativeMode();
   const where = native ? "" : " in Anki";
@@ -406,7 +408,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
         <Link to="/talk" search={{ words: talkWords, topic: u.unit.title }} className="k-link">
           Talk about this unit
         </Link>
-        {aiReady ? (
+        {aiReady && !noStories ? (
           <Link
             to="/import"
             search={storySearch({

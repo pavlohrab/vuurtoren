@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -25,7 +25,7 @@ vi.mock("../platform/index.js", async (load) => {
   return { ...real, currentDevice: vi.fn(real.currentDevice) };
 });
 
-const ADD_TEXTS = "To add your own texts, use the desktop app or your own server.";
+const ADD_TEXTS = "To add your own texts, use the desktop app.";
 const COURSE = "Adding a textbook needs the desktop app or your own server.";
 
 /** The browser app as the site serves it: no address of its own, so the default one. */
@@ -89,21 +89,16 @@ describe("the browser app without a server", () => {
     expect(screen.queryByRole("button", { name: "Save the outline" })).toBeNull();
   });
 
-  it("Settings says the same next to the language server address", async () => {
-    setup("/settings?section=devices");
-    const user = userEvent.setup();
-    await user.click(await screen.findByText("Advanced"));
-    await screen.findByLabelText("Language server address");
-    expect(await screen.findByText(ADD_TEXTS)).toBeInTheDocument();
-  });
-
-  it("with a server address set, Settings does not say it", async () => {
-    setup("/settings?section=devices", "https://my.server/nlp");
-    const user = userEvent.setup();
-    await user.click(await screen.findByText("Advanced"));
-    await screen.findByLabelText("Language server address");
-    expect(screen.queryByText(ADD_TEXTS, { exact: false })).toBeNull();
-  });
+  it.each(["/nlp", "https://my.server/nlp"])(
+    "Settings says what the language server address is for, at %s",
+    async (url) => {
+      setup("/settings?section=devices", url);
+      await userEvent.click(await screen.findByText("Advanced"));
+      await screen.findByLabelText("Language server address");
+      expect(screen.getByText(/^The server that reads Dutch grammar/)).toBeInTheDocument();
+      expect(screen.queryByText(ADD_TEXTS)).toBeNull();
+    },
+  );
 
   it("Grammar says nothing about the server when texts could not be checked", async () => {
     const base = createMockServices({ latencyMs: 0 });
@@ -249,7 +244,37 @@ describe("the browser app without a server", () => {
     expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
   });
 
-  it("with a server address set, the lines are gone and Add text is there", async () => {
+  describe("with a server of its own (decision 284)", () => {
+    const SERVER = "https://my.server/nlp";
+
+    it("the address of Add text says where, with a way back and no form", async () => {
+      setup("/import", SERVER);
+      expect(await screen.findByText(ADD_TEXTS)).toBeInTheDocument();
+      expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
+      const main = document.querySelector<HTMLElement>("#content")!;
+      await userEvent.click(within(main).getByRole("link", { name: "Library" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+    });
+
+    it.each([["with texts"], ["empty"]])("Library has the line and no button, %s", async (how) => {
+      setup("/library", SERVER, how === "empty" ? { listTexts: async () => [] } : {});
+      expect(await screen.findByText(ADD_TEXTS)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Add text" })).toBeNull();
+      expect(screen.queryByText(/On a phone you add them/)).toBeNull();
+    });
+
+    it("the command menu has no Add text", async () => {
+      setup("/library", SERVER);
+      await screen.findByText(ADD_TEXTS);
+      await userEvent.keyboard("{Control>}k{/Control}");
+      expect(await screen.findByRole("option", { name: /Start lesson/ })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: /Add text/ })).toBeNull();
+    });
+  });
+
+  it("outside the browser app Add text stays, with a server address too", async () => {
+    site.on = false;
     setup("/import", "https://my.server/nlp");
     expect(await screen.findByLabelText("Dutch text", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(ADD_TEXTS)).toBeNull();

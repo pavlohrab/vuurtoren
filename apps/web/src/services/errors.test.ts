@@ -118,7 +118,7 @@ describe("our own messages", () => {
       "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.",
     );
     const demo = waitingForAnalysis("browser", true);
-    expect(demo).toBe("To add your own texts, use the desktop app or your own server.");
+    expect(demo).toBe("To add your own texts, use the desktop app.");
     expect(demo).not.toMatch(/no language server/i);
     expect(waitingForAnalysis("desktop", false)).not.toMatch(/on your computer/);
   });
@@ -138,7 +138,7 @@ describe("where there is no language server", () => {
   it("the browser app never says a server is missing, nor that it is a phone", () => {
     site.on = true;
     expect(describeError(refused).message).toBe(
-      "To add your own texts, use the desktop app or your own server.",
+      "To add your own texts, use the desktop app.",
     );
     site.on = false;
   });
