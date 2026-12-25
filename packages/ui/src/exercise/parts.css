@@ -52,10 +52,6 @@
   flex-direction: column;
   min-height: 0;
 }
-.k-lesson[data-parts] .practice-card > .error-text {
-  margin: 0;
-  padding: 0 var(--lesson-side) 16px;
-}
 :root .k-lesson[data-parts] .ex-card:has(> .ex-q) {
   flex: 1 1 auto;
   min-height: 0;

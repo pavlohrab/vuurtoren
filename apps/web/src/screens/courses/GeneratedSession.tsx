@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Fragment,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -11,6 +12,7 @@ import { createPortal } from "react-dom";
 import type { Exercise } from "@app/core";
 import {
   Button,
+  ComputerFrameContext,
   Count,
   ExerciseCard,
   type ExerciseFeedback,
@@ -32,7 +34,9 @@ import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { UnsavedPanel } from "../lesson/NotTaken.js";
 import { Arriving, footPlace, useAnswersInSight } from "../lesson/Session.js";
+import { UNSAVED } from "../practiceSession.js";
 import "../lesson/lessonDone.css";
 import "./courses.css";
 
@@ -86,6 +90,10 @@ export function GeneratedSession({
   const head = useRef<HTMLHeadingElement>(null);
   // An answer is saved once, also when it is sent twice before the first is in.
   const sent = useRef(false);
+  /** The answer that was given last, for Try again. */
+  const last = useRef<ExerciseSubmit | null>(null);
+  // On a computer the answers stand far from the window's edge, and the panel says it there.
+  const panel = useContext(ComputerFrameContext);
   const here = useHere();
   // When the current card was shown (set after render; Date.now() is impure during render).
   const shownAt = useRef(0);
@@ -125,6 +133,7 @@ export function GeneratedSession({
   const submit = async (s: ExerciseSubmit) => {
     if (sent.current) return;
     sent.current = true;
+    last.current = s;
     setSaving(true);
     setError(null);
     try {
@@ -143,7 +152,7 @@ export function GeneratedSession({
       if (!result.correct) buzz(feel);
     } catch (e) {
       sent.current = false;
-      setError(errorText(e, "The answer could not be saved."));
+      setError(errorText(e, UNSAVED));
     } finally {
       setSaving(false);
     }
@@ -181,7 +190,18 @@ export function GeneratedSession({
           />
         )
       }
-      bottom={ended ? null : <Foot place={foot} at={current.id} />}
+      bottom={
+        ended ? null : error && panel ? (
+          <UnsavedPanel
+            message={error}
+            onTryAgain={() => last.current && void submit(last.current)}
+            motion={moving(feel)}
+            keys
+          />
+        ) : (
+          <Foot place={foot} at={current.id} />
+        )
+      }
     >
       {ended ? (
         <div className="ld cs-end">
@@ -222,6 +242,7 @@ export function GeneratedSession({
             feedback={feedback}
             submitted={submitted}
             onSubmit={(s) => void submit(s)}
+            {...(panel ? { onEdit: () => setError(null) } : {})}
             onContinue={next}
             continueLabel={index + 1 >= exercises.length ? "Finish" : "Continue"}
             motion={moving(feel)}
@@ -230,7 +251,7 @@ export function GeneratedSession({
             onRight={() => playSound("right", feel)}
             onFoot={foot.put}
           />
-          {error ? (
+          {error && !panel ? (
             <p className="error-text" role="alert">
               {error}
             </p>
