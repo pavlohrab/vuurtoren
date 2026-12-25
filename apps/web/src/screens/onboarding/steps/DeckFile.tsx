@@ -2,7 +2,7 @@ import { PageHead } from "@app/ui";
 import { ImportPackage } from "../../settings/cards/DeckFiles.js";
 import { StepForm } from "./StepForm.js";
 
-/** A phone brings its Anki cards in as a file. */
+/** A phone or an iPad brings its Anki cards in as a file. */
 export function DeckFile({ leaving, onContinue }: { leaving: boolean; onContinue: () => void }) {
   return (
     <StepForm busy={leaving} onSubmit={onContinue}>

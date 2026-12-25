@@ -10,7 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { mergedText } from "../../importText.js";
@@ -566,6 +566,43 @@ describe("onboarding", () => {
     } finally {
       vi.mocked(currentDevice).mockImplementation(() => real);
     }
+  });
+
+  describe("on an iPhone, in the browser", () => {
+    const agent = navigator.userAgent;
+    const setAgent = (value: string) =>
+      Object.defineProperty(navigator, "userAgent", { configurable: true, value });
+    beforeEach(() => setAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari"));
+    afterEach(() => setAgent(agent));
+
+    it("Yes to Anki offers a deck file, not AnkiConnect, and no server", async () => {
+      const { user, saveLanguageProfile } = setup();
+      await user.click(await screen.findByRole("button", { name: "Yes" }));
+      expect(await screen.findByRole("heading", { name: "Your Anki cards" })).toBeVisible();
+      expect(screen.getByLabelText("Choose a file")).toHaveAttribute("accept", ".apkg,.colpkg");
+      expect(screen.queryByText(/Keep using Anki|AnkiConnect/)).toBeNull();
+      expect(saveLanguageProfile.mock.calls[0]![0].mode).toBe("native");
+      await user.click(cont());
+      expect(await screen.findByText(/^From your Anki reviews/)).toBeVisible();
+      await user.click(cont());
+      expect(await screen.findByRole("heading", { name: HOW_MUCH })).toBeVisible();
+    });
+
+    it.each(["Yes", "No"])(
+      "%s with words in Anki: they stay, and no step needs Anki",
+      async (a) => {
+        const { user, saveLanguageProfile } = setup({
+          languageProfile: async () => ({ ...defaultProfile("nl"), mode: "connected" }),
+        });
+        localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "uses" }));
+        await user.click(await screen.findByRole("button", { name: a }));
+        expect(await screen.findByRole("heading", { name: HOW_MUCH })).toBeVisible();
+        expect(screen.queryByRole("button", { name: /20 words/ })).toBeNull();
+        expect(saveLanguageProfile).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button", { name: LEVELS.A2 }));
+        expect(await screen.findByRole("heading", { name: READY })).toBeVisible();
+      },
+    );
   });
 
   it("saving a step the flow no longer shows goes forward, not back to the server step", async () => {

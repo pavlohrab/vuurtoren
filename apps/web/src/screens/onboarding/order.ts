@@ -31,8 +31,10 @@ const ORDER = [
 export type StepId = (typeof ORDER)[number];
 
 export interface VisitFacts {
-  /** AnkiConnect needs Anki on a computer: a phone brings its decks in as a file. */
+  /** The app on an Android phone. */
   phone: boolean;
+  /** AnkiConnect needs Anki on a computer: a phone or an iPad brings its decks in as a file. */
+  ankiFile: boolean;
   /** This device joined data of another one, and there the words live in Vuurtoren or in Anki. */
   joined: "native" | "anki" | null;
   /** The profile of that data is here: its first sync has finished. */
@@ -65,10 +67,11 @@ export function visitSteps(f: VisitFacts): StepId[] {
     ...(f.converts ? (["convert"] as const) : []),
     ...(f.reviewsKnown ? (["known"] as const) : []),
   ];
-  if (f.anki && f.phone) {
+  if (f.anki && f.ankiFile) {
     // A deck file here would say that the words live in Vuurtoren, on every device. So there is
     // none beside words in Anki, nor before the first sync says where they live.
-    if (!f.joined || (f.joined === "native" && f.hasProfile)) steps.push("apkg", ...fromReviews);
+    if (!f.joined ? f.phone || !f.keepsAnki : f.joined === "native" && f.hasProfile)
+      steps.push("apkg", ...fromReviews);
   } else if (f.anki && !f.joined) {
     steps.push("choice", "anki", "decks", "destinations");
     if (f.keepsAnki) steps.push(...(f.freshDecks ? (["placement"] as const) : []));
