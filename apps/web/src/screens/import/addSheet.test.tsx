@@ -65,7 +65,7 @@ function setup(path = "/import", patch: Partial<AppServices> = {}) {
   render(<App services={services} history={history} />);
   return { user: userEvent.setup(), importText, history };
 }
-const field = () => screen.findByRole("textbox", { name: "Dutch text" });
+const field = () => screen.findByRole("textbox", { name: "Dutch text or a web address" });
 const add = () => screen.getByRole("button", { name: "Add text" });
 const pdf = new File(["%PDF"], "les.pdf", { type: "application/pdf" });
 const photo = new File(["x"], "page.jpg", { type: "image/jpeg" });
@@ -89,7 +89,7 @@ describe("the one field", () => {
     expect(screen.queryByRole("tab")).toBeNull();
     const box = await field();
     expect(add()).toBeDisabled();
-    expect(add()).toHaveAccessibleDescription("Paste or type a text first.");
+    expect(add()).toHaveAccessibleDescription("Paste a text or a link first.");
     await user.click(box);
     await user.paste("www.nos.nl/artikel/1");
     expect(await field()).toHaveAccessibleDescription("A web page from nos.nl");
@@ -132,6 +132,31 @@ describe("the one field", () => {
     expect(await field()).toHaveValue("Een tweede tekst.");
   });
 
+  it("a screen reader hears that a link is read as a web page", async () => {
+    const { user } = setup();
+    await field();
+    const said = () => screen.getAllByRole("status").map((r) => r.textContent);
+    const regions = screen.getAllByRole("status");
+    expect(said().join("")).toBe("");
+    await user.type(await field(), "https://nos.nl/a");
+    // The region was there before its line, or nothing is read out.
+    expect(screen.getAllByRole("status")).toEqual(regions);
+    expect(said()).toContain("A web page from nos.nl");
+    await user.type(await field(), " en meer");
+    expect(said().join("")).toBe("");
+    expect(screen.getByText("3 words")).toBeVisible();
+  });
+
+  it("the title and Clear have their place in the foot before anything is typed", async () => {
+    const { user } = setup();
+    await field();
+    expect(screen.getByLabelText("Title (optional)")).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    await user.type(await field(), "D");
+    expect(screen.getByLabelText("Title (optional)")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeVisible();
+  });
+
   it("clears with a way back", async () => {
     const { user } = setup();
     await user.type(await field(), "De brug is open.");
@@ -169,6 +194,22 @@ describe("a file", () => {
     expect(await screen.findByRole("heading", { name: "les.pdf" })).toBeVisible();
   });
 
+  it("has Replace, which keeps the file when none is chosen", async () => {
+    const { user } = setup();
+    await field();
+    drop([pdf]);
+    await screen.findByRole("heading", { name: "les.pdf" });
+    const open = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    await press(user, "Replace");
+    expect(open.mock.contexts[0]).toBe(screen.getByLabelText("Choose a file"));
+    open.mockRestore();
+    fireEvent.change(screen.getByLabelText("Choose a file"), { target: { files: [] } });
+    expect(screen.getByRole("heading", { name: "les.pdf" })).toBeVisible();
+    await user.upload(screen.getByLabelText("Choose a file"), photo);
+    expect(await screen.findByRole("heading", { name: "page.jpg" })).toHaveFocus();
+    expect(screen.queryByRole("heading", { name: "les.pdf" })).toBeNull();
+  });
+
   it("chosen with the button is added as a photo", async () => {
     const { user, importText } = setup();
     await field();
@@ -195,7 +236,7 @@ describe("a file", () => {
     await user.type(await field(), "Mijn tekst.");
     expect(drop([docx])).toEqual([true, true]);
     expect(
-      await screen.findByText("Vuurtoren cannot open this file. Use a PDF or a photo."),
+      await screen.findByText("Vuurtoren can't open this file. Use a PDF or a photo."),
     ).toBeVisible();
     expect(await field()).toHaveValue("Mijn tekst.");
     drop([new File(["x"], "woorden.apkg")]);
@@ -210,6 +251,8 @@ describe("a file", () => {
     expect(await screen.findByText("You can also drop a PDF here.")).toBeVisible();
     drop([photo]);
     await screen.findByRole("heading", { name: "page.jpg" });
+    drop([docx]);
+    expect(await screen.findByText("Vuurtoren can't open this file. Use a PDF.")).toBeVisible();
     expect(add()).toBeDisabled();
     expect(add()).toHaveAccessibleDescription(
       "The server that prepares texts can't read photos. A PDF with text in it works.",
