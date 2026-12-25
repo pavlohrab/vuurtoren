@@ -94,4 +94,20 @@ describe("Reading", { timeout: 20_000 }, () => {
     expect(await screen.findByText(/^Not saved:/)).toBeInTheDocument();
     await waitFor(() => expect((marks as HTMLInputElement).checked).toBe(before));
   });
+
+  it("Help changed right before the page is left says it when the save fails", async () => {
+    const user = open("reading", {
+      ...mock(),
+      saveSettings: async () => {
+        throw new Error("disk full");
+      },
+    });
+    const dial = await screen.findByRole("slider", { name: "Help while reading" });
+    act(() => dial.focus());
+    await user.keyboard("{ArrowRight}");
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    await user.click(within(nav).getByRole("link", { name: "Words" }));
+    expect(await screen.findByText(/^Not saved:/)).toBeInTheDocument();
+    expect(screen.queryByRole("slider", { name: "Help while reading" })).toBeNull();
+  });
 });

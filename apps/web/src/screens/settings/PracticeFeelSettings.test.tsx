@@ -1,3 +1,4 @@
+import { ToastProvider } from "@app/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -22,11 +23,13 @@ afterEach(() => {
 
 const show = (services: AppServices = createMockServices({ latencyMs: 0, native: true })) =>
   render(
-    <ServicesProvider services={services}>
-      <QueryClientProvider client={new QueryClient()}>
-        <PracticeFeelSettings />
-      </QueryClientProvider>
-    </ServicesProvider>,
+    <ToastProvider>
+      <ServicesProvider services={services}>
+        <QueryClientProvider client={new QueryClient()}>
+          <PracticeFeelSettings />
+        </QueryClientProvider>
+      </ServicesProvider>
+    </ToastProvider>,
   );
 
 const row = () => screen.queryByRole("switch", { name: /^Keys for answers/ });
