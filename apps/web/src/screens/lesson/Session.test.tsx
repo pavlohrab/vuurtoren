@@ -694,7 +694,52 @@ describe("the bottom bar", () => {
 });
 
 describe("the result of an answer", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("the answers are scrolled back when the panel grows, but not for an opened sentence", async () => {
+    const grown: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private cb: () => void) {}
+        observe(el: Element) {
+          if (el.matches(".k-result")) grown.push(this.cb);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    let high = 100;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => high);
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.matches("[data-result]")) scrolled();
+    };
+    const metIn = { text: "Ze heeft een fiets." };
+    const app = await run(WORDS, {
+      more: { startPractice: vi.fn(async () => [{ ...lesson(1)[0]!, metIn }]) },
+    });
+    const grow = () => {
+      high += 40;
+      act(() => grown.forEach((cb) => cb()));
+    };
+    await app.user.keyboard("2");
+    await resultRested();
+    scrolled.mockClear();
+    grow();
+    expect(scrolled).toHaveBeenCalled();
+    scrolled.mockClear();
+    await app.user.click(screen.getByRole("button", { name: "See it in a sentence" }));
+    grow();
+    expect(scrolled).not.toHaveBeenCalled();
+    // The next change is another one, such as an error of the save.
+    grow();
+    expect(scrolled).toHaveBeenCalled();
+  });
 
   it("a miss in a topic session comes back once at the end, and not a second time", async () => {
     const comeBack = createMockServices({ latencyMs: 0 }).comeBack!;
