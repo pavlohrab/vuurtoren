@@ -120,12 +120,9 @@ describe("the ground of a page", () => {
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(
       LEVELS.map((l, i) => `${l} ${NAMES[i]}`),
     );
-    expect(buttons.map((b) => b.getAttribute("aria-expanded"))).toEqual([
-      "false",
-      "true",
-      "false",
-      "false",
-    ]);
+    // The open stop is the current one. A button does not say "expanded": a press never closes.
+    expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual([null, "true", null, null]);
+    expect(buttons.filter((b) => b.hasAttribute("aria-expanded"))).toEqual([]);
     fireEvent.click(buttons[2]!);
     expect(onStop).toHaveBeenCalledExactlyOnceWith("B1");
   });

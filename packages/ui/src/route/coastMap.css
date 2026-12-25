@@ -258,14 +258,14 @@
     border-color: var(--line-strong);
   }
 }
-.cm-stop[aria-expanded="true"] {
+.cm-stop[aria-current="true"] {
   border-color: var(--accent);
 }
 @media (forced-colors: active) {
   .cm-stop {
     border-color: ButtonBorder;
   }
-  .cm-stop[aria-expanded="true"] {
+  .cm-stop[aria-current="true"] {
     border-width: 4px;
     border-color: Highlight;
   }

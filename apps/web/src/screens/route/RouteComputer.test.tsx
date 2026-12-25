@@ -62,12 +62,12 @@ const tower = (name: RegExp) =>
 /** The stops that are open, in the list and on the map. */
 const opened = async () => {
   const stops = await list();
-  const names = (root: HTMLElement) =>
-    [...root.querySelectorAll('button[aria-expanded="true"]')].map((b) =>
+  const names = (root: HTMLElement, open: string) =>
+    [...root.querySelectorAll(`button[${open}="true"]`)].map((b) =>
       (b.getAttribute("aria-label") ?? b.textContent).slice(0, 2),
     );
   const map = screen.getByRole("group", { name: "Your route along the coast" });
-  return { list: names(stops), map: names(map) };
+  return { list: names(stops, "aria-expanded"), map: names(map, "aria-current") };
 };
 /** The part of a stop that opens. */
 const body = async (name: RegExp) =>
@@ -241,7 +241,7 @@ describe("the way on", () => {
       expect(document.querySelectorAll('.cm-tower[data-look="lit"]')).toHaveLength(2),
     );
     await waitFor(() =>
-      expect(document.querySelector('.cm-stop[aria-expanded="true"]')).toHaveAccessibleName(/^B1/),
+      expect(document.querySelector('.cm-stop[aria-current="true"]')).toHaveAccessibleName(/^B1/),
     );
     expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Go on to B1?");
   });

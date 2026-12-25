@@ -209,7 +209,7 @@ export function CoastGround({
                 key={s.stop}
                 type="button"
                 className="cm-stop"
-                aria-expanded={s.stop === open}
+                aria-current={s.stop === open ? "true" : undefined}
                 aria-label={`${s.stop} ${s.name}`}
                 style={{
                   left: (x - view.x) * view.scale,
