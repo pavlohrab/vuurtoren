@@ -2669,6 +2669,12 @@ html:has(#how:not([hidden])) {
 }
 .v-map .cm-water {
   font: italic 400 11px/1 var(--font-reading);
+  /* At full strength and on their own paper, so the rings of the sea don't run through the letters. */
+  opacity: 1;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 .v-map .cm-lane {
   stroke-width: 2;
@@ -2688,6 +2694,23 @@ html:has(#how:not([hidden])) {
   font: italic 500 13px/1 var(--font-reading);
   fill: var(--ink);
 }
+/* Between the two layouts the texts stand one under the other, and the map beside both, on the closing line. */
+@media (min-width: 861px) and (max-width: 1179px) {
+  .v-coast-s .v-why {
+    position: relative;
+    z-index: 1;
+    grid-template-columns: minmax(0, 46%);
+    gap: 48px;
+    padding-bottom: var(--sec);
+  }
+  .v-map {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 54%;
+    margin: 0;
+  }
+}
 @media (min-width: 1180px) {
   .v-coast-s .v-why {
     position: relative;
@@ -2700,7 +2723,7 @@ html:has(#how:not([hidden])) {
     position: absolute;
     right: 0;
     bottom: 0;
-    width: min(56%, 900px);
+    width: min(54%, 900px);
     height: 100%;
     max-height: 960px;
     margin: 0;

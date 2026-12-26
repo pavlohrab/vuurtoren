@@ -1789,12 +1789,13 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 .v-coast-s{position: relative; overflow: hidden; --sea: var(--bg); --sea-line: color-mix(in srgb, var(--tower) 38%, var(--bg)); --land: color-mix(in srgb, var(--tower) 13%, var(--bg)); --abroad: color-mix(in srgb, var(--tower) 5%, var(--bg));}
 .v-coast-s + .v-sec{padding-top: 0;}
 .v-map{display: block; width: min(100%, 560px); margin: 24px 0 0 auto; aspect-ratio: 1;}
-.v-map .cm-water{font: italic 400 11px/1 var(--font-reading);}
+.v-map .cm-water{font: italic 400 11px/1 var(--font-reading); opacity: 1; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round;}
 .v-map .cm-lane{stroke-width: 2; opacity: 0.8;}
 .v-map .co-n{paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round;}
 .v-map .co-lv{font: 700 15px/1 var(--font-ui); fill: var(--accent);}
 .v-map .co-pl{font: italic 500 13px/1 var(--font-reading); fill: var(--ink);}
-@media (min-width: 1180px){.v-coast-s .v-why{position: relative; z-index: 1; grid-template-columns: minmax(0, 540px); gap: 48px; padding-bottom: var(--sec);}.v-map{position: absolute; right: 0; bottom: 0; width: min(56%, 900px); height: 100%; max-height: 960px; margin: 0; aspect-ratio: auto;}}
+@media (min-width: 861px) and (max-width: 1179px){.v-coast-s .v-why{position: relative; z-index: 1; grid-template-columns: minmax(0, 46%); gap: 48px; padding-bottom: var(--sec);}.v-map{position: absolute; right: 0; bottom: 0; width: 54%; margin: 0;}}
+@media (min-width: 1180px){.v-coast-s .v-why{position: relative; z-index: 1; grid-template-columns: minmax(0, 540px); gap: 48px; padding-bottom: var(--sec);}.v-map{position: absolute; right: 0; bottom: 0; width: min(54%, 900px); height: 100%; max-height: 960px; margin: 0; aspect-ratio: auto;}}
 @media (max-width: 600px){.v-map{width: 100%; margin-left: 12px;}.v-map .cm-water{font-size: 14px;}.v-map .co-lv{font-size: 17px;}.v-map .co-pl{font-size: 15px;}}
 @media (max-width: 360px){.v-map{width: 118%;}}
 #about .v-stop p{font-size: 16px; color: inherit;}

@@ -106,8 +106,7 @@ const P = (pts, k, close = true) => "M" + thin(pts, k).map((p) => pj(p, k).map((
 import fs from "fs";
 const GEO = JSON.parse(fs.readFileSync(new URL("./geo.json", import.meta.url), "utf8"));
 // Keep the neighbours inside the frame: points outside it are clamped to its edge.
-const clampRing = (r) => r.map(([x, y]) => [Math.min(7.8, Math.max(2.6, x)), Math.min(54.1, Math.max(50.3, y))]).filter((p, i, a) => !i || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]);
-GEO.abroad = GEO.abroad.map(clampRing);
+const clampRing = (r, west) => r.map(([x, y]) => [Math.min(7.8, Math.max(west, x)), Math.min(54.1, Math.max(50.3, y))]).filter((p, i, a) => !i || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]);
 // The stops: real lighthouses on the coast, south to north.
 export const STOPS = [
   { lv: "A1", name: "Westkapelle", at: [3.448, 51.529], lane: [3.3, 51.55] },
@@ -119,12 +118,12 @@ const LANE = [[3.12, 51.38], [3.3, 51.55], [3.55, 51.75], [3.82, 51.93], [4.12, 
 
 // stops: [{state: "lit"|"next"|"later", stamp}], f: how far from the last lit stop to the next.
 // sel: index of a selected stop (its sheet is open). labels: "full" | "short".
-export function coastMap({ width = 360, states, f = 0, sel = -1, labels = "full" }) {
+export function coastMap({ width = 360, states, f = 0, sel = -1, labels = "full", west = 2.6 }) {
   const k = width / ((7.35 - LON0) * COS);
   const height = Math.round((LAT0 - 50.72) * k);
   const sea = P([[2.5, 54], [8, 54], [8, 50], [2.5, 50]], k);
   const coastPaths = GEO.nl.map((r) => P(r, k)).join("");
-  const abroad = GEO.abroad.map((r) => P(r, k)).join("");
+  const abroad = GEO.abroad.map((r) => P(clampRing(r, west), k)).join("");
   const lakes = GEO.lakes.map((l) => P(l.ring, k)).join("");
   let rings = "";
   const gap = Math.max(2.6, width / 150);
