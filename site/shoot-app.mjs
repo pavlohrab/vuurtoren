@@ -249,7 +249,7 @@ async function toWebp(page, png) {
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     canvas.getContext("2d").drawImage(img, 0, 0);
-    return canvas.toDataURL("image/webp", 0.5);
+    return canvas.toDataURL("image/webp", 0.4);
   }, png.toString("base64"));
   return Buffer.from(url.split(",")[1], "base64");
 }
