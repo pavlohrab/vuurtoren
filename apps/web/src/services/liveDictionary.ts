@@ -456,31 +456,40 @@ export function createLiveDictionary({
    */
   async function alignWords(words: WordInSentence[]): Promise<Map<string, AlignedMeaning>> {
     const open = () => words.filter((w) => !alignCache.has(alignKey(w)) && !gaveUp(w.sentence));
+    let first = new Map<string, AlignedMeaning>();
     try {
-      const learned = await askWords(open());
+      const { learned, read } = await askWords(open());
       // The server reads a word off its own new English a little differently ("She lives" for
       // "woont") than off a given one ("lives"), as a text's extras do (liveExtras.ts). The words
       // are asked for again with that English, so a tap before the extras says the same.
+      first = read;
       if (learned.size) await askWords(open().filter((w) => learned.has(w.sentence)));
+      first = new Map();
     } catch (e) {
       // optional: model not fetched (503) or server down
       await translationFailed(e);
     }
     const out = new Map<string, AlignedMeaning>();
     for (const w of words) {
-      const a = alignCache.get(alignKey(w));
-      if (a) out.set(alignKey(w), a);
+      const key = alignKey(w);
+      // The second question failed: the first answer serves this time, and the next asks again.
+      const a = alignCache.has(key) ? alignCache.get(key) : first.get(key);
+      if (a) out.set(key, a);
     }
     return out;
   }
 
   /**
    * One request for the English of `words`, kept where it was read off the sentence's English. The
-   * sentences whose words still have to be read off the English that came with this answer.
+   * sentences whose words still have to be read off the English that came with this answer
+   * (`learned`), and what this answer says of those words (`read`).
    */
-  async function askWords(words: WordInSentence[]): Promise<Set<string>> {
+  async function askWords(
+    words: WordInSentence[],
+  ): Promise<{ learned: Set<string>; read: Map<string, AlignedMeaning> }> {
     const learned = new Set<string>();
-    if (!words.length) return learned;
+    const read = new Map<string, AlignedMeaning>();
+    if (!words.length) return { learned, read };
     const bySentence = new Map<string, [number, number][]>();
     for (const w of words) {
       const spans = bySentence.get(w.sentence) ?? [];
@@ -508,30 +517,32 @@ export function createLiveDictionary({
       }
       const known = translationCache.get(r.text);
       const asked = given.get(r.text);
+      const meanings = r.words.map((word) => ({
+        key: alignKey({ sentence: r.text, start: word.start, end: word.end }),
+        meaning: word.text
+          ? {
+              text: word.text,
+              confident: word.confidence >= ALIGN_MIN_CONFIDENCE,
+              confidence: word.confidence,
+            }
+          : null,
+      }));
       if (asked ? asked !== known : r.source === "mt") {
         learned.add(r.text);
+        // Read off another English than the sentence has now: of no use.
+        if (r.translation === known)
+          for (const { key, meaning } of meanings) if (meaning) read.set(key, meaning);
         continue;
       }
       // An older server ignores the given English and translates: its words fit only when its
       // English is the same.
       if (r.source !== "given" && r.translation !== known) continue;
-      for (const word of r.words) {
-        const key = alignKey({ sentence: r.text, start: word.start, end: word.end });
+      for (const { key, meaning } of meanings) {
         // The text's extras came while the server answered: their English stays.
-        if (alignCache.has(key)) continue;
-        alignCache.set(
-          key,
-          word.text
-            ? {
-                text: word.text,
-                confident: word.confidence >= ALIGN_MIN_CONFIDENCE,
-                confidence: word.confidence,
-              }
-            : null,
-        );
+        if (!alignCache.has(key)) alignCache.set(key, meaning);
       }
     }
-    return learned;
+    return { learned, read };
   }
 
   /** Sentence translations (offline MT), cached; missing entries when the model is unavailable. */
