@@ -89,7 +89,8 @@ const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: 
 const views = [320, 412, 768, 1440].map((width) => ({ width, scripts: true }));
 views.push({ width: 320, scripts: false }, { width: 1440, scripts: false });
 const sizes = [];
-// What a page may load, in KB: before anyone scrolls, and scrolled to its end.
+// What a page may load, in KB: before anyone scrolls, and scrolled to its end. Without JavaScript a browser loads every
+// picture at once, also the lazy ones, so there only the second counts.
 const START_KB = 500;
 const WHOLE_KB = 900;
 for (const { file, asks, maxKB = START_KB } of [...PAGES, ...docsPages])
@@ -137,7 +138,7 @@ for (const { file, asks, maxKB = START_KB } of [...PAGES, ...docsPages])
     if (!(await p.locator("h1:visible").count())) say("the title doesn't show");
     if (asked !== (asks && scripts ? 1 : 0)) say(`asks for ${asks?.url} ${asked} times`);
     const kB = Math.round(bytes / 1024);
-    if (start > maxKB) say(`loads ${start} KB before anyone scrolls, more than ${maxKB}`);
+    if (scripts && start > maxKB) say(`loads ${start} KB before anyone scrolls, more than ${maxKB}`);
     if (kB > WHOLE_KB) say(`loads ${kB} KB in all, more than ${WHOLE_KB}`);
     if (width === 1440 && scripts) sizes.push(`${file} ${start} KB, whole ${kB} KB`);
     await context.close();
