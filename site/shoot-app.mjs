@@ -6,7 +6,8 @@
 //   VITE_FEEDBACK_KEY=pictures pnpm build && pnpm --filter @app/web exec vite preview --port 4600
 //   node site/shoot-app.mjs http://localhost:4600 [name ...]
 //
-// Writes site/img/app/<name>-<light|dark>.webp at twice the size of the screen, for sharp screens.
+// Writes site/img/app/<name>-<light|dark>.webp at twice the size of the screen, for sharp screens, or at
+// the scale of the picture: a page may load 500 KB (check.mjs), and Home and How it works are near that.
 // Date, random numbers and motion are fixed, so a second run gives the same files.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -27,7 +28,7 @@ const WINDOW = { width: 1085, height: 678 };
 // Narrower than 900 px, or lower than 560, the card is a sheet over the page.
 const NARROW = { width: 900, height: 563 };
 // Ends after a paragraph, so that the picture cuts no line.
-const PANE = { width: 780, height: 736 };
+const PANE = { width: 780, height: 650 };
 const PHONE = { width: 412, height: 842 };
 const SAFARI = { width: 412, height: 744 };
 
@@ -138,9 +139,14 @@ const heading = (path, name) => async (page, go) => {
 };
 
 export const SHOTS = [
-  { name: "reader-full", size: FULL, open: book("beetje", { chapter: "De verkeerde trein" }) },
-  { name: "reader-window", size: WINDOW, open: book("fietsen") },
-  { name: "reader-narrow", size: NARROW, open: book("fietsen", { size: 4 }) },
+  {
+    name: "reader-full",
+    size: FULL,
+    scale: 1.5,
+    open: book("beetje", { chapter: "De verkeerde trein" }),
+  },
+  { name: "reader-window", size: WINDOW, scale: 1.2, open: book("fietsen") },
+  { name: "reader-narrow", size: NARROW, scale: 1.5, open: book("fietsen", { size: 4 }) },
   {
     name: "contents",
     size: FULL,
@@ -152,11 +158,12 @@ export const SHOTS = [
       return { ...column, width: column.width - 1, height: last.y + last.height + 24 - column.y };
     },
   },
-  { name: "topic-window", size: PANE, open: topic },
+  { name: "topic-window", size: PANE, scale: 1.5, open: topic },
   // On a phone: from the title to the end of a paragraph, without the app's bars.
   {
     name: "topic-phone",
     size: PHONE,
+    scale: 1.4,
     open: topic,
     part: async (page) => {
       const { y } = await page.getByRole("link", { name: "Grammar" }).first().boundingBox();
@@ -242,7 +249,7 @@ async function toWebp(page, png) {
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     canvas.getContext("2d").drawImage(img, 0, 0);
-    return canvas.toDataURL("image/webp", 0.75);
+    return canvas.toDataURL("image/webp", 0.5);
   }, png.toString("base64"));
   return Buffer.from(url.split(",")[1], "base64");
 }
@@ -251,7 +258,7 @@ async function take(browser, base, shot, theme) {
   const phone = shot.size.width < 700;
   const context = await browser.newContext({
     viewport: shot.size,
-    deviceScaleFactor: 2,
+    deviceScaleFactor: shot.scale ?? 2,
     isMobile: phone,
     hasTouch: phone,
     // What the feedback sheet names as the device, and what Safari is.

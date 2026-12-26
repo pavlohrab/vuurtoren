@@ -115,7 +115,7 @@ export const phone = (h, label, safari = false, flight = false) =>
 const sizeOf = (file) => {
   const b = fs.readFileSync(new URL(`../${file}`, import.meta.url));
   if (b.toString("latin1", 12, 16) !== "VP8X") throw new Error("no size in " + file);
-  return `width="${(b.readUIntLE(24, 3) + 1) / 2}" height="${(b.readUIntLE(27, 3) + 1) / 2}"`;
+  return `width="${b.readUIntLE(24, 3) + 1}" height="${b.readUIntLE(27, 3) + 1}"`;
 };
 export const picture = (name, alt, small = []) =>
   ["light", "dark"]
@@ -123,7 +123,9 @@ export const picture = (name, alt, small = []) =>
       const file = (n) => `img/app/${n}-${t}.webp`;
       const none = t === "dark" ? `<source media="(scripting: none)" srcset="data:,">` : "";
       const less = small
-        .map(([n, w]) => `<source media="(max-width: ${w}px)" srcset="${file(n)}" ${sizeOf(file(n))}>`)
+        .map(
+          ([n, w]) => `<source media="(max-width: ${w}px)" srcset="${file(n)}" ${sizeOf(file(n))}>`,
+        )
         .join("");
       return `<picture class="v-pic" data-pic="${t}">${none}${less}<img src="${file(name)}" ${sizeOf(file(name))} alt="${alt}" loading="lazy" decoding="async"></picture>`;
     })
