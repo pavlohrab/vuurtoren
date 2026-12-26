@@ -111,7 +111,6 @@ describe("Grammar index", () => {
     [...document.querySelectorAll(".k-rowlink")].filter((r) =>
       within(r as HTMLElement).queryByText(/^Next for you/),
     );
-  const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
 
   it("marks the topic that a computer offers with Next, and no other", async () => {
     const [first] = inOrder();
