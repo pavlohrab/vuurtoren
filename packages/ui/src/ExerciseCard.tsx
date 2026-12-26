@@ -316,14 +316,15 @@ export function ExerciseCard({
   const [picked, setPicked] = useState<number[]>([]);
   const missed = !!feedback && !feedback.correct;
   /** The speaker pulses while the card says something. */
-  const [saying, setSaying] = useState(false);
+  const [sounding, setSounding] = useState<{ text: string; slow: boolean } | null>(null);
+  const saying = sounding !== null;
   const sayTimer = useRef<number | undefined>(undefined);
   const say = (text: string, rate?: number) => {
     if (!onSpeak) return;
     onSpeak(text, rate);
-    setSaying(true);
+    setSounding({ text, slow: rate !== undefined });
     window.clearTimeout(sayTimer.current);
-    sayTimer.current = window.setTimeout(() => setSaying(false), 1200);
+    sayTimer.current = window.setTimeout(() => setSounding(null), 1200);
   };
   useEffect(() => () => window.clearTimeout(sayTimer.current), []);
   const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -519,6 +520,7 @@ export function ExerciseCard({
     <button
       type="button"
       className="ex-say"
+      data-quiet={(two && sounding?.slow) || undefined}
       onClick={() => say(e.prompt.speak ?? e.answer)}
       aria-label="Play the sentence"
     >
@@ -703,6 +705,7 @@ export function ExerciseCard({
                 <button
                   type="button"
                   className="ex-say ex-say--slow"
+                  data-quiet={(two && sounding && !sounding.slow) || undefined}
                   onClick={() => say(e.prompt.speak ?? e.answer, 0.6)}
                   aria-label="Play it slowly"
                   title="Slowly"
@@ -789,6 +792,7 @@ export function ExerciseCard({
                   submit={submit}
                   onSpeak={onSpeak}
                   say={say}
+                  saying={sounding?.text}
                   motion={motion}
                   two={two}
                 />

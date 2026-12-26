@@ -488,6 +488,27 @@ describe("A lesson on a computer", () => {
       vi.restoreAllMocks();
     });
 
+    it("only the speaker of the word that sounds pulses", () => {
+      const e = {
+        ...word,
+        id: "r8",
+        kind: "word-choice",
+        prompt: { text: "the canal", speak: "de gracht" },
+        choices: ["de gracht", "de tuin", "het huis"],
+        answer: "de gracht",
+      } as unknown as Exercise;
+      render(<Lesson e={e} />);
+      const quiet = () =>
+        ["de gracht", "de tuin", "het huis"].filter((w) =>
+          screen.getByRole("button", { name: `Play ${w}` }).hasAttribute("data-quiet"),
+        );
+      expect(quiet()).toEqual([]);
+      fireEvent.click(screen.getByRole("button", { name: "Play de tuin" }));
+      expect(quiet()).toEqual(["de gracht", "het huis"]);
+      fireEvent.click(screen.getByRole("button", { name: "Play de gracht" }));
+      expect(quiet()).toEqual(["de tuin", "het huis"]);
+    });
+
     it("after de or het the speaker on the sheet says the word with its article", () => {
       const e = {
         ...word,

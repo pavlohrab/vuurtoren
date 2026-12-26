@@ -116,15 +116,25 @@ export function SpeakButton({
   onClick,
   label,
   word,
+  quiet = false,
 }: {
   onClick: () => void;
   label?: string;
+  /** Another speaker of the card is the one that sounds: this one does not pulse. */
+  quiet?: boolean;
   /** The Dutch word it says, which names it. */
   word?: string;
 }) {
   const name = usePlayName(word);
   return (
-    <button type="button" className="ex-say" onClick={onClick} aria-label={label} {...name.props}>
+    <button
+      type="button"
+      className="ex-say"
+      data-quiet={quiet || undefined}
+      onClick={onClick}
+      aria-label={label}
+      {...name.props}
+    >
       <Volume2 size={15} aria-hidden />
       {name.parts}
     </button>

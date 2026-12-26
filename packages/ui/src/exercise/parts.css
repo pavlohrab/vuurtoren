@@ -28,6 +28,8 @@
   /* The button's distance to the window's edge. It is the same under a short and a long result. */
   --lesson-under-button: calc((var(--lesson-band-h) - 48px) / 2 + var(--safe-bottom));
   --lesson-head-h: 118px;
+  /* A result with a reason or a sentence. */
+  --lesson-result-h: 154px;
   container: lesson / inline-size;
 }
 .k-lesson[data-parts] .k-lesson-room {
@@ -617,6 +619,19 @@
   border-color: var(--tower);
 }
 
+/* Choices have no band while they are asked, and the result takes its height over them. They keep
+   that room from the start, and every result has it, so the question and its line stay where they
+   are. */
+.k-lesson[data-parts] .ex-a:has(> .ex-choices) {
+  padding-bottom: 12px;
+}
+.k-lesson[data-parts]:not(:has(> .k-result)) .ex-a:has(> .ex-choices) {
+  padding-bottom: calc(12px + var(--lesson-result-h) + var(--safe-bottom));
+}
+.k-lesson[data-parts]:has(.ex-a > .ex-choices) > .k-result {
+  min-height: calc(var(--lesson-result-h) + var(--safe-bottom));
+}
+
 /* ---------- The band at the bottom ---------- */
 .k-lesson[data-parts] > :is(.k-lesson-pinned, .k-result) {
   display: flex;
@@ -795,6 +810,7 @@
   .k-lesson[data-parts] {
     --lesson-under: 290px;
     --lesson-band-h: 112px;
+    --lesson-result-h: 140px;
   }
 }
 @media (max-height: 660px) {
@@ -803,6 +819,7 @@
     --lesson-under: 252px;
     --lesson-band-h: 96px;
     --lesson-head-h: 92px;
+    --lesson-result-h: 122px;
   }
   .k-lesson[data-parts] .ex-q {
     padding-top: 8px;
