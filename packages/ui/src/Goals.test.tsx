@@ -44,6 +44,18 @@ describe("Goals", () => {
     expect(document.querySelector(".k-goals")).not.toHaveAttribute("aria-busy");
   });
 
+  it("without a link each bar is a meter that says its numbers once", () => {
+    render(<Goals as="stack" goals={[words, { ...grammar, have: 20 }]} fill={["Grammar"]} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    const meter = screen.getByRole("meter", { name: "Words for A2" });
+    expect(meter).toHaveAttribute("aria-valuetext", "1,202 of 1,600");
+    expect(meter).toHaveAttribute("aria-valuemax", "1600");
+    expect(screen.getByRole("meter", { name: "Grammar" })).toHaveAttribute("aria-valuenow", "17");
+    expect(screen.getByRole("meter", { name: "Grammar" })).toHaveAttribute("data-fill");
+    for (const line of document.querySelectorAll(".k-goal-head"))
+      expect(line).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("two goals with words in Anki", () => {
     render(<Goals goals={[grammar, reading]} link={link} />);
     expect(links()).toHaveLength(2);

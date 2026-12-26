@@ -228,9 +228,9 @@ export function TodayNotes({
   );
 }
 
-/** The parts of the page that move up when a note goes; on a computer some stand on the sheet. */
+/** The parts of the page that move up when a note goes; some stand on the sheet. */
 const PARTS =
-  ".td-cols > div > *, .td-cols > div:last-child, .k-psheet-next > *, .td-page > .td-goals";
+  ".td-cols > div > *, .td-cols > div:last-child, :is(.k-psheet-next, .k-psheet-phone-on) > *, .td-page > .td-goals";
 
 /**
  * A note that is closed fades where it was, and the page under it moves up, by transform and

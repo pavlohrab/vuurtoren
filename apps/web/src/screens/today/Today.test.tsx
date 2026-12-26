@@ -123,7 +123,10 @@ describe("the page", () => {
     await start();
     const [main, side, ...more] = document.querySelector(".td-cols")!.children;
     expect(more).toEqual([]);
-    expect(main).toContainElement(document.querySelector<HTMLElement>(".td-plate"));
+    // The lesson is over them, on the sheet with the title.
+    const sheet = document.querySelector<HTMLElement>(".k-psheet-phone")!;
+    expect(sheet).toContainElement(document.querySelector<HTMLElement>(".td-plate"));
+    expect(sheet.compareDocumentPosition(main!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(main).toContainElement(document.querySelector<HTMLElement>(".td-reading"));
     const optional = await screen.findByRole("region", { name: "Optional" });
     expect([...side!.children]).toEqual([optional]);

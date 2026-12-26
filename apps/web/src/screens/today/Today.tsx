@@ -109,11 +109,12 @@ export function Today() {
   const stands = !today.loading && notesKnown && today.first !== null;
   const late = useLateNotes(stands);
   const note = useOneNote(postcard, desk);
-  // On a computer no book stands under the line and then goes to the sheet, as with words in Anki,
-  // and none is pushed down by the postcard over it.
+  // No book stands under the line and then goes to the sheet, as with words in Anki. On a computer
+  // none is pushed down by the postcard over it.
   const bookWaits =
     today.first === null ||
-    (desk && ((!view && !unset && !today.failed && !known) || !postcard.known));
+    (!view && !unset && !today.failed && !known) ||
+    (desk && !postcard.known);
   useStartAhead(view, stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
@@ -157,8 +158,14 @@ export function Today() {
     Optional: () => <Optional view={view} known={!today.loading} desk={desk} />,
   };
   const lateNotes = <LateNotes late={late} />;
-  // On a computer the notes and the first card stand on the sheet, and the coast beside them.
-  const rest = desk ? sections.slice(2).filter((name) => name !== "Coast") : sections;
+  // The notes and the first card stand on the sheet. A computer has the coast beside them.
+  const rest = sections.slice(2).filter((name) => !desk || name !== "Coast");
+  const first = (
+    <>
+      {parts.TodayNotes()}
+      {parts[under!]()}
+    </>
+  );
   return (
     <div className="page td-page" data-look="0.5">
       <PageSheet
@@ -167,27 +174,18 @@ export function Today() {
         // A bar says the line is coming; when nothing can tell it any more, the line stays out.
         line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
         action={today.loading ? <WeekWait /> : <WeekMarks view={today.view} />}
-        next={
-          <>
-            {parts.TodayNotes()}
-            {parts[under!]()}
-          </>
-        }
+        next={first}
+        phone={first}
         aside={<CoastLink />}
       >
         {desk ? <TodayGoals /> : null}
         <WeatherNote weather={weather} />
         <div className="td-cols">
           <div>
-            {desk ? lateNotes : null}
+            {lateNotes}
             {desk ? <WeekCard note={note} /> : null}
             {rest.map((name) =>
-              name === "Optional" ? null : (
-                <Fragment key={name}>
-                  {parts[name]()}
-                  {name === under ? lateNotes : null}
-                </Fragment>
-              ),
+              name === "Optional" ? null : <Fragment key={name}>{parts[name]()}</Fragment>,
             )}
             {desk ? <LastUsed /> : null}
           </div>

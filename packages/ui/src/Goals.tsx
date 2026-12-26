@@ -32,8 +32,9 @@ export const goalTime = (times: GoalTimes | null | undefined, key: Goal["key"]):
   times ? about(times[TIME_OF[key]]) : null;
 
 /**
- * The goals of a level on a computer, three in a row or stacked, each a link to its page. With
- * words in Anki there are two. The row goes to one column when it is narrow for its text.
+ * The goals of a level, three in a row or stacked, each a link to its page. On a phone they are
+ * stacked and not links: then each bar is a meter that says its numbers. With words in Anki there
+ * are two. The row goes to one column when it is narrow for its text.
  */
 export function Goals({
   goals = [],
@@ -52,7 +53,7 @@ export function Goals({
   /** With it each goal says its estimated time. */
   times?: GoalTimes | null | undefined;
   /** The caller's link for a goal, without children: `<Link to="/grammar" />`. */
-  link: (goal: Goal) => LinkElement;
+  link?: (goal: Goal) => LinkElement;
   /** The numbers roll to a new value. */
   roll?: boolean;
   /** The goals, by key, whose bar draws itself full once. */
@@ -99,9 +100,9 @@ export function Goals({
           return (
             <li key={g.key}>
               {cloneElement(
-                link(g),
+                link?.(g) ?? <div />,
                 { className: "k-goal" },
-                <span className="k-goal-head">
+                <span className="k-goal-head" aria-hidden={link ? undefined : true}>
                   <span className="k-goal-name">{g.name}</span>{" "}
                   <span className="k-goal-n">
                     <b>
@@ -114,7 +115,16 @@ export function Goals({
                 " ",
                 <span
                   className="k-share k-goal-bar"
-                  aria-hidden="true"
+                  {...(link
+                    ? { "aria-hidden": true }
+                    : {
+                        role: "meter",
+                        "aria-label": g.name,
+                        "aria-valuemin": 0,
+                        "aria-valuemax": g.need,
+                        "aria-valuenow": Math.min(g.have, g.need),
+                        "aria-valuetext": `${formatNumber(g.have)} of ${formatNumber(g.need)}${g.unit}`,
+                      })}
                   data-fill={fill?.includes(g.key) || undefined}
                 >
                   <i style={{ width: `${part * 100}%` }} />

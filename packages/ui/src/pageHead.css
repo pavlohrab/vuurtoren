@@ -96,7 +96,7 @@
   font-size: calc(44px * var(--title-fit, 1));
 }
 /* On a page's sheet (pageSheet.css) the sheet's own line closes the head. */
-.k-psheet > .k-pagehead {
+:is(.k-psheet, .k-psheet-phone) > .k-pagehead {
   margin: 0;
   padding: 0;
   border: 0;

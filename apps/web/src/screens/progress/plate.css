@@ -1,14 +1,4 @@
 /* Progress: the plate and the words by skill, with the mock's numbers. */
-/* The plate's height, on the way to a level. */
-.pl-room {
-  height: 416px;
-}
-/* The lines under the goals wrap. */
-@media (max-width: 400px) {
-  .pl-room {
-    height: 435px;
-  }
-}
 .pl-none {
   visibility: hidden;
 }
@@ -29,40 +19,10 @@
   overflow-wrap: anywhere;
   hyphens: auto;
 }
-.pl-goals,
 .pl-ladder {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-.pl-goals {
-  display: grid;
-  /* By the size of the text: at 200% the numbers of three columns ran into each other. */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.2em), 1fr));
-  gap: 14px;
-  margin-top: 14px;
-}
-.pl-goals li {
-  display: flex;
-  flex-direction: column;
-  overflow-wrap: anywhere;
-}
-.pl-goals li > span:not(.pl-bar) {
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-.pl-goals b {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 24px;
-  font: 800 20px/1.2 var(--font-title);
-}
-.pl-goals li > span:nth-of-type(2) {
-  margin-bottom: 6px;
-}
-.pl-goals .pl-bar {
-  margin-top: auto;
 }
 .pl-bar {
   display: block;
@@ -77,32 +37,33 @@
   background: var(--known);
   transform-origin: left;
 }
-.pl-tick {
-  flex: none;
-  color: var(--known-ink);
+.pl .k-goals {
+  margin-top: 16px;
 }
-.pl[data-motion="on"] .pl-bar[data-fill] > i {
-  animation: pl-fill var(--dur-fill, 700ms) cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+/* On their way, each as high as what comes: the strip of the coast (RouteStrip), what is
+   left and the hint. The first is one line on a phone on its side, the hint two on a narrow one. */
+.pl-wait-strip {
+  min-height: 96px;
+  aspect-ratio: 340 / 96;
 }
-.pl[data-motion="on"] li:has([data-fill]) .pl-tick {
-  animation: pl-tick 200ms ease-out 620ms backwards;
+.pl-wait .pl-next {
+  min-height: 2lh;
 }
-@keyframes pl-fill {
-  from {
-    transform: scaleX(0.94);
+.pl-wait > .k-hint {
+  min-height: 1lh;
+}
+@media (max-width: 364px) {
+  .pl-wait > .k-hint {
+    min-height: 2lh;
   }
 }
-@keyframes pl-tick {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
+@media (min-width: 600px) {
+  .pl-wait .pl-next {
+    min-height: 1lh;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .pl .pl-bar > i,
-  .pl .pl-tick {
-    animation: none !important;
-  }
+.pl-wait .k-skeleton {
+  color: transparent;
 }
 .pl-next {
   margin: 14px 0 0;

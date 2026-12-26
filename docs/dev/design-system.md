@@ -194,7 +194,7 @@ The top bar does not repeat the h1: its title fades in only once the h1 has scro
 
 ### Page sheet (`PageSheet`)
 
-On a computer every page stands on a sheet: `--sheet` paper from the sidebar to the right edge, closed by a 2px `--tower` line, with the rest of the page under it. `PageSheet` in `@app/ui` takes the props of `PageHead` and five more. On a phone it gives exactly `PageHead` and the body after it.
+On a computer every page stands on a sheet: `--sheet` paper from the sidebar to the right edge, closed by a 2px `--tower` line, with the rest of the page under it. `PageSheet` in `@app/ui` takes the props of `PageHead` and six more. On a phone it gives exactly `PageHead` and the body after it, but for a page with `phone`.
 
 ```tsx
 <div className="page exam" data-look="0.5">
@@ -206,6 +206,7 @@ On a computer every page stands on a sheet: `--sheet` paper from the sidebar to 
 
 - It is a direct child of `.page`, which then gets the whole width without a class of its own. Everything under the line goes in `children` and is a direct child of `.page` too, so a change between the two layouts keeps what was typed.
 - `next` is the next thing to do, 20px under the head. `aside` is a picture that fills the right half of the sheet up to its edges and never makes it higher; in a page under 760px it stands under `next` at its own height. The phone draws neither, so a page that needs them there puts them in its body.
+- `phone` is what stands on a phone's sheet, under the title. With it the phone has a sheet too: `--sheet` paper from the top of the screen and from edge to edge, closed by the same line, with 28px to the body. `phone` alone is a sheet with only the head. Today has the day's first card on it and Progress the way to the next level. A `Plate` on it has no frame. Its class is `.k-psheet-phone`, so the rules of the computer's `.k-psheet` don't reach it. While it is at the top of the screen, the status bar and the browser's bar have its color (`sheetBars` in `apps/web/src/theme.ts`, colors in `data-sheet` of `index.html`).
 - `notice` is a `NoticeLine` about the page, right after the head in both layouts. On a computer it is on the sheet.
 - `titleAs="p"` is for the name of an area over a page with a title of its own, as Settings. That title is then the h1 and takes the focus.
 - `waiting` puts quiet bars in the place of `next`, as high as a name, one line of Dutch and a large button, so the line under the sheet stays where it is as the data comes. Beside an `aside` the line's bar is two lines high. A page whose `next` has another size passes its own bars, `waiting={pending && <… />}`.
@@ -259,7 +260,7 @@ A wide row on a computer is a `RowLink` with `cols`: at least 60px, the name in 
 
 ### Goals (`Goals`)
 
-The goals of a level on a computer: the name, the number with what is needed, and a 6px bar, each goal a link. `as="row"` puts them side by side with hairlines between, `as="stack"` one under the other. With `times` each says its estimated time. A full goal has a tick. Under 58em of its own width the number goes under the name, under 40em the row is one column. The page gives its side space in `--k-goals-side`, and in `--k-goals-end` when the right side has more. With `waiting` it draws quiet bars as high as the row; `waiting="note"` keeps room for the line under the bar too.
+The goals of a level: the name, the number with what is needed, and a 6px bar. On a computer each goal is a link. Without `link`, as on a phone's Progress, they are plain rows and each bar is a meter that says its numbers. `as="row"` puts them side by side with hairlines between, `as="stack"` one under the other. With `times` each says its estimated time. A full goal has a tick. Under 58em of its own width the number goes under the name, under 40em the row is one column. The page gives its side space in `--k-goals-side`, and in `--k-goals-end` when the right side has more. With `waiting` it draws quiet bars as high as the row; `waiting="note"` keeps room for the line under the bar too.
 
 ### A lesson on a computer (`LessonFrame` with `parts`)
 

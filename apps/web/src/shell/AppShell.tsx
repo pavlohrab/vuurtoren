@@ -45,7 +45,7 @@ import {
 import { useServices } from "../services/context.js";
 import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
-import { useTheme, type ThemeChoice } from "../theme.js";
+import { sheetBars, useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
@@ -184,6 +184,10 @@ export function AppShell() {
   const [contentsColumn, setContentsColumn] = useState(false);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
+  // Not watched in the reader, where each page turn changes the content.
+  const watchesSheet = phone && !inReader;
+  const pageOnSheet = usePhoneSheet(watchesSheet ? contentEl : null) && watchesSheet;
+  useEffect(() => sheetBars(pageOnSheet), [pageOnSheet]);
   useKeepPlace(contentEl, phone && !inReader);
   useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
@@ -517,7 +521,12 @@ export function AppShell() {
 
               {over === "closed" ? null : <div className="side-scrim" onClick={closeOver} />}
 
-              <div className="main" inert={covered} {...(bare ? { "data-bare": "" } : {})}>
+              <div
+                className="main"
+                inert={covered}
+                {...(bare ? { "data-bare": "" } : {})}
+                {...(pageOnSheet ? { "data-sheet": "" } : {})}
+              >
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
@@ -685,32 +694,64 @@ function useRoom(ref: RefObject<HTMLElement | null>, on: boolean) {
 function usePageTitleInView(contentEl: HTMLElement | null): boolean {
   const [inView, setInView] = useState(false);
   useEffect(() => {
-    if (!contentEl || typeof IntersectionObserver === "undefined") return;
-    let watched: Element | null = null;
-    const io = new IntersectionObserver(
-      (entries) => {
-        const last = entries.at(-1);
-        if (last) setInView(last.isIntersecting);
-      },
-      { root: contentEl },
-    );
-    const attach = () => {
-      const h = contentEl.querySelector(".page-title, .k-pagehead-title");
-      if (h === watched) return;
-      if (watched) io.unobserve(watched);
-      watched = h;
-      if (h) io.observe(h);
-      else setInView(false);
-    };
-    attach();
-    const mo = new MutationObserver(attach);
-    mo.observe(contentEl, { childList: true, subtree: true });
-    return () => {
-      mo.disconnect();
-      io.disconnect();
-    };
+    if (!contentEl) return;
+    return watchInPage(contentEl, ".page-title, .k-pagehead-title", (el, seen) => {
+      // A new title keeps what was known until it is looked at.
+      if (!el || seen !== undefined) setInView(seen === true);
+    });
   }, [contentEl]);
   return inView;
+}
+
+/**
+ * Whether a phone's page has its sheet at the top of the screen. It is the first thing on its
+ * page, so it is there until its end has scrolled away.
+ */
+function usePhoneSheet(contentEl: HTMLElement | null): boolean {
+  const [there, setThere] = useState(false);
+  useEffect(() => {
+    if (!contentEl) return;
+    // True from the moment the page is drawn, so the status bar has its color in the same frame.
+    return watchInPage(contentEl, ".k-psheet-phone", (el, seen) =>
+      setThere(!!el && seen !== false),
+    );
+  }, [contentEl]);
+  return there;
+}
+
+/**
+ * Follows the first `selector` in the content. `tell` hears of each new one, or that there is
+ * none, and then whether it is in view.
+ */
+function watchInPage(
+  contentEl: HTMLElement,
+  selector: string,
+  tell: (el: Element | null, seen?: boolean) => void,
+): (() => void) | undefined {
+  if (typeof IntersectionObserver === "undefined") return;
+  let watched: Element | null = null;
+  const io = new IntersectionObserver(
+    (entries) => {
+      const last = entries.at(-1);
+      if (last) tell(last.target, last.isIntersecting);
+    },
+    { root: contentEl },
+  );
+  const attach = () => {
+    const el = contentEl.querySelector(selector);
+    if (el === watched) return;
+    if (watched) io.unobserve(watched);
+    watched = el;
+    if (el) io.observe(el);
+    tell(el);
+  };
+  attach();
+  const mo = new MutationObserver(attach);
+  mo.observe(contentEl, { childList: true, subtree: true });
+  return () => {
+    mo.disconnect();
+    io.disconnect();
+  };
 }
 
 /**

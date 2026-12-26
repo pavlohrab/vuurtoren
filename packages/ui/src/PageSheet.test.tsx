@@ -72,6 +72,36 @@ describe("PageSheet on a phone", () => {
   });
 });
 
+describe("PageSheet on a phone with something on its sheet", () => {
+  const phone = () => document.querySelector(".k-psheet-phone");
+  it("has the head, the notice and that part on the sheet, and the body after it", () => {
+    render(
+      frame(
+        false,
+        <PageSheet {...head} notice={<p>No results</p>} next={<p>Set 2</p>} phone={<p>Lesson 1</p>}>
+          <p>Lezen</p>
+        </PageSheet>,
+      ),
+    );
+    for (const el of [h1(), screen.getByText("No results"), screen.getByText("Lesson 1")])
+      expect(phone()).toContainElement(el);
+    expect(screen.getAllByText("No results")).toHaveLength(1);
+    expect(screen.queryByText("Set 2")).toBeNull();
+    expect(phone()!.nextElementSibling).toBe(screen.getByText("Lezen"));
+    // The rules of the computer's sheet are not for this one.
+    expect(sheet()).toBeNull();
+  });
+  it("`true` is a sheet with the head alone", () => {
+    render(frame(false, <PageSheet title="Exam" phone />));
+    expect([...phone()!.children]).toEqual([document.querySelector(".k-pagehead")]);
+  });
+  it("a computer does not draw it", () => {
+    render(frame(true, <PageSheet title="Exam" phone={<p>Lesson 1</p>} />));
+    expect(phone()).toBeNull();
+    expect(screen.queryByText("Lesson 1")).toBeNull();
+  });
+});
+
 describe("PageSheet on a computer", () => {
   it("has the head, the next thing and the aside on the sheet, and the body after it", () => {
     render(
