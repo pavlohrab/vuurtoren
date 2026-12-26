@@ -2,7 +2,7 @@
  * One thing, one number: the screens that show the same count show the same value.
  */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { levelKnown } from "@app/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
@@ -12,6 +12,12 @@ import { minutesLeft } from "./textPages.js";
 import { minutesFor } from "./screens/reader/bookMath.js";
 import { loadLevels, loadStarterIndex } from "./screens/words/levelData.js";
 import { bandName } from "./screens/words/levels.js";
+
+/**
+ * Today's card of the text you read. Asked for again each time: a computer draws it anew when it
+ * moves onto the sheet, so an element from the time it was loading is gone.
+ */
+const readingCard = () => within(screen.getByRole("region", { name: "Continue reading" }));
 
 function open(url: string, services: AppServices) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
@@ -76,8 +82,9 @@ describe("today's cards", () => {
 
   it("with Anki, Today has nothing that opens a review of other cards", async () => {
     open("/", createMockServices({ latencyMs: 0, synced: true }));
-    const reading = await screen.findByRole("region", { name: "Continue reading" });
-    expect(await within(reading).findByRole("link", { name: /^(Continue|Start)/ })).toBeVisible();
+    await waitFor(() =>
+      expect(readingCard().getByRole("link", { name: /^(Continue|Start)/ })).toBeVisible(),
+    );
     expect(document.querySelector('a[href^="/review"]')).toBeNull();
   });
 });
@@ -132,8 +139,7 @@ describe("how far you are in a text", () => {
     localStorage.setItem("vuurtoren.library.view", "all");
     const s = createMockServices({ latencyMs: 0, synced: true });
     open("/", { ...s, listTexts: async () => [book] });
-    const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(await within(today).findByText(/17 minutes left/)).toBeVisible();
+    await waitFor(() => expect(readingCard().getByText(/17 minutes left/)).toBeVisible());
     expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
     cleanup();
     open("/library", { ...s, listTexts: async () => [book] });
