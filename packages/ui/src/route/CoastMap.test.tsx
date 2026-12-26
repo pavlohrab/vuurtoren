@@ -172,6 +172,7 @@ it("with glide the mark travels, and is there at once with reduced motion", asyn
     if (still) expect(at(container)).toBe(goal);
     else expect(container.querySelector(".cm-you-tag")).toBeNull();
     await vi.waitFor(() => expect(at(container)).toBe(goal), { timeout: 3000 });
-    expect(container.querySelector(".cm-you-tag")).not.toBeNull();
+    // Its name comes with the drawing after the last step.
+    await vi.waitFor(() => expect(container.querySelector(".cm-you-tag")).not.toBeNull());
   }
 });
