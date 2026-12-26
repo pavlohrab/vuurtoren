@@ -48,6 +48,7 @@ for (const path of ["/practice", "/library"])
 test("a page that comes back scrolled does not have the sheet's color for a frame", async ({
   page,
 }) => {
+  const frames = await watchFrames(page);
   await page.goto("/?demo&day=normal");
   await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
   const content = page.locator("#content");
@@ -56,10 +57,14 @@ test("a page that comes back scrolled does not have the sheet's color for a fram
   await page.locator(".nav-link", { hasText: "Library" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
   await expect(bar(page)).toHaveAttribute("content", SHEET);
+  await page.evaluate(() => {
+    (window as unknown as { frames_: string[] }).frames_.length = 0;
+  });
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeAttached();
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
   await expect(bar(page)).toHaveAttribute("content", PAGE);
+  expect((await frames()).filter((f) => new Set(f.split(" ")).size > 1)).toEqual([]);
 });
 
 test("a line of the app over the page has the sheet's paper, and no stripe is left", async ({

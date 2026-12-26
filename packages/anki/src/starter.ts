@@ -17,6 +17,7 @@ import {
   SECOND_ID_BASE,
   STARTER_ID_BASE,
   escapeHtml,
+  isMeaningKey,
   meaningKey,
   normalizeKey,
   splitMeaningKey,
@@ -213,8 +214,9 @@ export function withListedArticle<T extends { key?: string; article?: string }>(
   words: readonly StarterWord[],
   item: T,
 ): T {
+  if (!item.key || !item.article || !isMeaningKey(item.key)) return item;
   const articles = secondArticles(words);
-  if (!item.key || !item.article || !articles.has(item.key)) return item;
+  if (!articles.has(item.key)) return item;
   const article = articles.get(item.key);
   if (article === item.article) return item;
   const { article: _first, ...rest } = item;

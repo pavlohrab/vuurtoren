@@ -48,7 +48,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
       </div>
     );
   }
-  if (computer && course.isError)
+  if (course.isError)
     return (
       <div className="page page--list courses" data-look="0.5">
         <PageSheet
@@ -65,7 +65,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
         />
       </div>
     );
-  if (course.isError || !view) {
+  if (!view) {
     return (
       <div className="page page--list courses" data-look="0.5">
         <PageSheet

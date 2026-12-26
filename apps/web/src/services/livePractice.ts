@@ -1315,9 +1315,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         of,
         byKey: new Map(
           of.flatMap((w) => {
-            const [key, second] = starterKeys(w);
-            const nouns: [string, ListedNoun][] = w.pos === "noun" ? [[key!, w]] : [];
-            if (second && w.second?.article) nouns.push([second, w.second]);
+            const nouns: [string, ListedNoun][] = w.pos === "noun" ? [[starterKey(w), w]] : [];
+            if (w.second?.article) nouns.push([starterKeys(w)[1]!, w.second]);
             return nouns;
           }),
         ),
