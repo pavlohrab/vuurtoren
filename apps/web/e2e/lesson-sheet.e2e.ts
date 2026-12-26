@@ -6,7 +6,7 @@
  */
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { KINDS, quietVoice } from "./look/lesson.js";
-import { demoLesson } from "./motionStills.js";
+import { demoLesson, takesTaps } from "./motionStills.js";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -152,7 +152,9 @@ for (const [width, height, was] of [
     });
     await page.goto("/?demo");
     await page.goto("/lesson?demo&day=kinds");
-    await page.getByRole("button", { name: /^Got it/ }).click();
+    const got = page.getByRole("button", { name: /^Got it/ });
+    await takesTaps(page, got);
+    await got.click();
     await expect(page.locator(".practice-card .ex-ask")).toHaveText("Choose the meaning");
     await page.waitForTimeout(450);
     const room = page.locator(".k-lesson-scroll");

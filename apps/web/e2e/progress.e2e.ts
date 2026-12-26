@@ -94,8 +94,15 @@ for (const [name, phone] of [
         await expect(page.getByRole("heading", { name: gone, exact: true })).toHaveCount(0);
       await press(page, wayOf(page, plate));
       await opened(page, "Your route");
-      await expect(page.getByRole("link", { name: "Move my words" })).toBeVisible();
+      await expect(page.getByText("of 17 topics")).toBeVisible();
       await expect(page.getByText(/^Words for/)).toHaveCount(0);
+      const move = page.getByRole("link", { name: "Move my words" });
+      if (phone) return expect(move).toBeVisible();
+      // On a computer it stands on Progress and Today, and Your route does not say it again.
+      await expect(page.getByRole("link", { name: "Continue on Today" })).toBeVisible();
+      await expect(move).toHaveCount(0);
+      await press(page, page.locator("#content").getByRole("link", { name: "Progress" }));
+      await expect(move).toBeVisible();
     });
   });
 }

@@ -65,9 +65,22 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await expect(page.locator(".practice-move")).toHaveCount(1);
-  // The first card is just there; only a card after Continue slides in.
+  // The first card is just there; after Continue what stands on the sheet and under it slides in, and
+  // the sheet and its line stay.
   const card = page.locator(".practice-card .ex-card");
-  expect(await card.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  const slides = () =>
+    card.evaluate((el) => {
+      const name = (part: Element) => getComputedStyle(part).animationName;
+      const on = (side: string) => [
+        ...new Set([...el.querySelectorAll(`:scope > ${side} > :not(.ex-wire)`)].map(name)),
+      ];
+      return {
+        sheet: [name(el), name(el.querySelector(".ex-q")!)],
+        q: on(".ex-q"),
+        a: on(".ex-a"),
+      };
+    });
+  expect(await slides()).toEqual({ sheet: ["none", "none"], q: ["none"], a: ["none"] });
   // The demo's first exercise is "de gracht": choose the meaning, and "canal" is right.
   const choice = page.getByRole("button", { name: "1 the canal" });
   await takesTaps(page, choice);
@@ -91,5 +104,9 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   await cont.click();
   await expect(place).toHaveAttribute("aria-valuetext", /^2 of \d+$/);
   await expect(card).toHaveCount(1);
-  expect(await card.evaluate((el) => getComputedStyle(el).animationName)).toBe("practice-in");
+  expect(await slides()).toEqual({
+    sheet: ["none", "none"],
+    q: ["practice-in"],
+    a: ["practice-in"],
+  });
 });
