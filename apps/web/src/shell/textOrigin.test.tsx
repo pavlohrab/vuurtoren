@@ -24,6 +24,7 @@ describe("where a text was opened from", () => {
     ["/practice", "/practice", "Practice"],
     ["/progress", "/progress", "Progress"],
     ["/courses/c1/2", "/courses/c1/2", "Courses"],
+    ["/courses/c1/2?tab=words", "/courses/c1/2?tab=words", "Courses"],
     ["/grammar/word-order", "/grammar/word-order", "Grammar"],
     // A lesson that is over is not opened again.
     ["/lesson", "/", "Today"],
