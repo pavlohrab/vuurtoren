@@ -216,7 +216,8 @@ export interface LiveWordsDeps {
   /**
    * A word's English from its sentence's word pairs, offline: a bundled story's for any word,
    * the text's extras' joined pair for a separable verb ("geeft … op" → "give up"). Undefined
-   * otherwise; null when the pair is no meaning.
+   * otherwise; null when the pair is no meaning. With `ask` the server gives the joined pair of a
+   * text that has no extras yet.
    */
   pairAlign?: (
     text: {
@@ -227,6 +228,7 @@ export interface LiveWordsDeps {
     },
     tokens: AnalyzedToken[],
     i: number,
+    ask?: boolean,
   ) => Promise<AlignedMeaning | null | undefined>;
   /**
    * Native mode: the words of today's cards, the ones Due today counts (new ones too), with the
@@ -894,7 +896,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const storyEnglish = deps.storyLines
         ? (await deps.storyLines(v.text, v.tokens)).get(t.sent)
         : undefined;
-      const storyAligned = deps.pairAlign ? await deps.pairAlign(v.text, v.tokens, t.i) : undefined;
+      const storyAligned = await deps.pairAlign?.(v.text, v.tokens, t.i, true);
       // A separable verb: the verb alone ("gives") does not tell its meaning, only its pair.
       const separable = hasDetachedParticle(v.tokens, t);
       const here = contextGloss(t, v.tokens);
