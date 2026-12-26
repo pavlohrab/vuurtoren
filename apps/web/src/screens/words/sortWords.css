@@ -111,6 +111,11 @@
   min-height: 320px;
 }
 
+/* The card gets the room that the sheet takes under the title. */
+.page.sw > .k-psheet-phone {
+  margin-bottom: 14px;
+}
+
 /* A phone turned sideways: no line, the card in the middle and an answer on each side of it. */
 @media (orientation: landscape) and (max-height: 500px) {
   .sw {
