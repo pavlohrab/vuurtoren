@@ -145,6 +145,8 @@ export interface WordData {
   /** spaCy universal POS (NOUN, VERB, ADJ, ADV, …). */
   pos: string;
   article?: "de" | "het";
+  /** A noun that takes both, by the dictionary or the starter list. */
+  bothArticles?: true;
   /** English meanings, best first. */
   glosses: string[];
   /** wordfreq Zipf frequency (0 unknown). */
@@ -216,6 +218,11 @@ export interface Exercise {
   answer: string;
   /** Other accepted answers (typed exercises); in `cloze-typed`, the words of `meansTheSame`. */
   accept?: string[];
+  /**
+   * Write, for a noun or a name whose answer does not say which articles are right: both, or none
+   * when nobody knows. Any article counts then (`articles.ts`).
+   */
+  articles?: ("de" | "het")[];
   /** Short explanation shown after answering (e.g. "het: neuter nouns…", "zijn: verb of motion"). */
   explanation?: string;
   /** Match pairs: the Dutch words and their meanings. */
