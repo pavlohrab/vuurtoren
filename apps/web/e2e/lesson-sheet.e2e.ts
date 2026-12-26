@@ -125,8 +125,8 @@ for (const width of [412, 360, 320])
     await expect(page.locator(".k-lesson[data-parts], .ex-wire")).toHaveCount(0);
     const before = await measure(page);
     expect([before.sheet![0], before.sheet![2]]).toEqual([0, width]);
-    expect(before.word![3]).toBeLessThan(before.sheet![3]);
-    expect(before.answers![1]).toBeGreaterThan(before.sheet![3]);
+    expect(before.word![3]).toBeLessThan(before.sheet![3]!);
+    expect(before.answers![1]).toBeGreaterThan(before.sheet![3]!);
     expect(before.scrolls).toEqual([0, 0]);
     await choice.click();
     await expect(page.locator(".ex-continue")).toBeFocused();

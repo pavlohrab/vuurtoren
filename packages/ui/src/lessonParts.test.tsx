@@ -279,7 +279,7 @@ describe("A lesson on a computer", () => {
     render(
       <section className="ex-card">
         <Parts
-          two
+          parts="computer"
           ask="Task"
           question={<b className="a">de gracht</b>}
           answers={
