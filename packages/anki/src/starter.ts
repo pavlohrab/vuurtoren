@@ -16,6 +16,7 @@ import {
   type NativeNoteRevision,
   SECOND_ID_BASE,
   STARTER_ID_BASE,
+  type UnitWord,
   escapeHtml,
   isMeaningKey,
   meaningKey,
@@ -222,6 +223,17 @@ export function withListedArticle<T extends { key?: string; article?: string }>(
   const own = { ...item };
   delete own.article;
   if (article) own.article = article;
+  return own;
+}
+
+/** The same for a unit's word, whose lemma is the key when it came from a card. */
+export function unitWordWithListedArticle(words: readonly StarterWord[], word: UnitWord): UnitWord {
+  const { article } = word;
+  const right = withListedArticle(words, { key: word.lemma, ...(article ? { article } : {}) });
+  if (right.article === article) return word;
+  const own = { ...word };
+  delete own.article;
+  if (right.article) own.article = right.article;
   return own;
 }
 
