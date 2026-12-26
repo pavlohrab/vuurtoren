@@ -1426,7 +1426,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     animation: practice-pop var(--spring-pop-d) var(--spring-pop);
   }
   /* The speaker pulses while the Dutch is said (not the one in the panel). */
-  .practice-move .ex-card--saying .ex-say {
+  .practice-move .ex-card--saying .ex-say:not([data-quiet]) {
     animation: practice-pulse var(--dur-slow) var(--ease-in-out) 2;
   }
 }

@@ -68,7 +68,11 @@ it("a noun of the learner's own counts with its article", async () => {
   )!;
   expect(checkAnswer(letter, "het epistel").correct).toBe(true);
   expect(checkAnswer(letter, "epistel").correct).toBe(true);
-  expect(checkAnswer(letter, "brief")).toEqual({ correct: true });
+  // Its own article is known from the list, so the answer without it still counts, with a note.
+  expect(checkAnswer(letter, "brief")).toEqual({
+    correct: true,
+    note: "With its article: de brief",
+  });
 });
 
 it("a blank gives another try after the other word, also in a lesson of one kind", async () => {

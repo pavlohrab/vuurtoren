@@ -215,7 +215,8 @@
    right where Continue was, and the words and the ways on under the line. Review's end stands in
    the lesson's frame and has the same parts. */
 :is(.shell, .cs-over)[data-frame="computer"] {
-  .page.practice:has(.ld) {
+  .page.practice:has(.ld),
+  .page.exam[data-end] {
     container: ends / inline-size;
     display: block;
     max-width: none;

@@ -14,6 +14,8 @@ interface ChoicesProps {
   submit: (answer: string) => void;
   onSpeak: ExerciseCardProps["onSpeak"];
   say: (text: string, rate?: number) => void;
+  /** What the card says now. */
+  saying: string | undefined;
   motion: boolean;
   /** On a computer the answers stand beside each other under the question's line. */
   two?: boolean;
@@ -32,11 +34,14 @@ export function Choices({
   submit,
   onSpeak,
   say,
+  saying,
   motion,
   two = false,
 }: ChoicesProps) {
   const said = choiceWords(e);
   const speaks = e.kind === "word-choice" && !!onSpeak;
+  // The right word is also said by itself after the answer, with its article.
+  const sounds = choices.find((c) => c !== e.answer && c === saying) ?? e.answer;
   return (
     <div
       className={cn("ex-choices", mode === "gender" && "ex-choices--gender")}
@@ -86,7 +91,11 @@ export function Choices({
         return speaks ? (
           <div key={c} className="ex-choice-with-audio">
             {choice}
-            <SpeakButton onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)} word={c} />
+            <SpeakButton
+              onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)}
+              word={c}
+              quiet={two && saying !== undefined && c !== sounds}
+            />
           </div>
         ) : (
           choice
