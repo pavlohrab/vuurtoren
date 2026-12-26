@@ -540,11 +540,13 @@
 /* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). The
    reader lifts its text instead: its page keeps its height, or the lines would be cut again. */
 :root:not([data-book]) body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
-  padding-bottom: calc(min(401px, 50dvh) + 48px);
+  padding-bottom: calc(var(--card-peek) + 48px);
 }
-/* A lesson's frame ends at the card's peek, so the result stands above it. */
+/* A lesson's frame ends at the card's peek, so the result stands above it. The home bar is under
+   the card then, and the frame's own foot leaves it no room a second time. */
 body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
-  padding-bottom: min(401px, 50dvh);
+  --safe-bottom: 0px;
+  padding-bottom: var(--card-peek);
 }
 /* The larger word needs 8 px more over the card. They come from the room above the task, so × stays
    whole. */

@@ -54,6 +54,15 @@ describe("when the card closes", () => {
     expect(box.scrollTop).toBe(100);
   });
 
+  it.each([401, 449])("a word ends 48 px over a peek of %i px", async (peek) => {
+    vi.stubGlobal("innerHeight", 842);
+    const { box, target } = screen(PAGE);
+    document.querySelector<HTMLElement>(".k-sheet")!.style.setProperty("--sheet-peek", `${peek}px`);
+    revealAboveSheet(target);
+    await frame();
+    expect(box.scrollTop).toBe(100 + 700 - (842 - peek) + 48);
+  });
+
   it("another page in its place stays where it is", async () => {
     const { box, target } = screen(PAGE);
     revealAboveSheet(target);

@@ -24,8 +24,6 @@ export function usePhoneWindow(): boolean {
   );
 }
 
-/** The word card's peek, at most half the screen. */
-const CARD_PEEK = 401;
 const MARGIN = 24;
 /** How many frames the card's sheet is waited for. */
 const SHEET_WAIT = 30;
@@ -33,8 +31,7 @@ const SHEET_WAIT = 30;
 const LESSON_MARGIN = 10;
 
 /** The word card is open as a sheet. */
-const cardSheet = () =>
-  document.querySelector('.k-sheet[data-live="page"][data-state="open"]') !== null;
+const cardSheet = () => document.querySelector('.k-sheet[data-live="page"][data-state="open"]');
 
 const isSheet = () =>
   typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
@@ -42,11 +39,16 @@ const isSheet = () =>
 /**
  * Where the top of the sheet's peek comes to rest (the sheet may still be sliding), or null
  * without a sheet: on a computer the card is a column, also under 900 px. The peek is what the text
- * keeps clear of, and it has one height (WordCardSheet.tsx). Pulled up to full, the card covers the
+ * keeps clear of, and it has one height (--card-peek in packages/ui/src/styles.css). Pulled up to full, the card covers the
  * text, and the text stays where it is.
  */
-const sheetTop = (): number | null =>
-  cardSheet() ? window.innerHeight - Math.min(CARD_PEEK, window.innerHeight / 2) : null;
+function sheetTop(): number | null {
+  const sheet = cardSheet();
+  if (!sheet) return null;
+  const peek = parseFloat(getComputedStyle(sheet).getPropertyValue("--sheet-peek"));
+  // An old browser gives the text of a variable and not its length: half the screen then.
+  return window.innerHeight - (Number.isNaN(peek) ? window.innerHeight / 2 : peek);
+}
 
 /** Where the lesson or the page stood before the card moved it, and what was on it then. */
 let stood: { box: HTMLElement; kept: Element | null; top: number; text: number } | null = null;

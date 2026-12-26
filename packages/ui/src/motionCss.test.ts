@@ -353,6 +353,19 @@ describe("the sheet (R6)", () => {
   it("is part of the app's styles", () => {
     expect(css).toMatch(/@import "\.\/sheet\.css";/);
   });
+  it("the word card's low height stands in one place", () => {
+    const web = "../../apps/web/src";
+    const code = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, "");
+    // The same number is also a server's answer to a refused sign-in.
+    const at = [...CSS_FILES, ...TS_FILES, ...files(web, [".css", ".ts", ".tsx"])].filter((f) =>
+      code(f)
+        .split("\n")
+        .some((line) => /(?<![\w.])401(px)?\b(?!\.\d)/.test(line) && !line.includes("status")),
+    );
+    expect(at).toEqual(["src/styles.css"]);
+    // The phone's home bar comes under it, and takes nothing of the sentence and its English.
+    expect(css).toMatch(/--card-peek:\s*calc\(min\(401px, 50dvh\) \+ var\(--safe-bottom\)\);/);
+  });
   it("the sheet's look and size hold at large text and with the keyboard", () => {
     const sheet = rule(".k-sheet");
     expect(sheet).toMatch(/background:\s*var\(--sheet\)/);

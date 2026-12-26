@@ -305,7 +305,7 @@ export async function pullSheetUpAndDown(page: Page): Promise<SheetPull> {
       const style = getComputedStyle(text);
       w.__pull.lifts.push(parseFloat(style.getPropertyValue("--book-lift")) || 0);
       w.__pull.moved.push(style.transform === "none" ? 0 : -new DOMMatrix(style.transform).m42);
-      w.__pull.peeks.push(Math.min(401, window.innerHeight / 2) * Number(!!sheet));
+      w.__pull.peeks.push(parseFloat(getComputedStyle(sheet).getPropertyValue("--sheet-peek")));
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);

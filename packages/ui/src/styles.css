@@ -82,6 +82,9 @@
   --safe-right: max(env(safe-area-inset-right, 0px), var(--native-safe-right, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--native-safe-left, 0px));
+  /* The word card's low height, with the phone's home bar under it. What stands over the card
+     counts with this; a script reads the sheet's own --sheet-peek, in px. */
+  --card-peek: calc(min(401px, 50dvh) + var(--safe-bottom));
   /* Hairline: the low-contrast divider for sections, list rows and quiet edges. */
   --hairline: color-mix(in srgb, var(--ink) 9%, transparent);
 
