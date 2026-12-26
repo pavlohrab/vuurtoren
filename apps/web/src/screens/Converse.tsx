@@ -480,16 +480,15 @@ export function Converse() {
         <PageSheet
           title="Talk"
           next={<NextUp name="Talk in Dutch" state={needs} action={settings} />}
-        >
-          {computer ? null : (
+          phone={
             <EmptyState
               icon={<MessagesSquare size={20} />}
               title="Talk in Dutch"
               description={needs}
               action={settings}
             />
-          )}
-        </PageSheet>
+          }
+        />
       </div>
     );
   }

@@ -42,6 +42,11 @@ function open(path: string, more: Partial<AppServices> = {}) {
 }
 const fails = () => Promise.reject(new Error("no"));
 
+const noCourse: Partial<AppServices> = { courseList: async () => [] };
+const noProvider: Partial<AppServices> = {
+  aiStatus: async () => ({ configured: false, locked: false }),
+};
+
 const PAGES: [name: string, path: string, h1: string, more?: Partial<AppServices>][] = [
   ["an address that does not exist", "/nowhere", "Page not found"],
   ["the words of a text", "/read/t-utrecht/words", "Words from this text"],
@@ -56,6 +61,8 @@ const PAGES: [name: string, path: string, h1: string, more?: Partial<AppServices
   ["Add a course", "/courses/import", "Add a course"],
   ["the outline of a course", "/courses/demo-course/edit", "Edit outline"],
   ["the practice of a topic that is gone", "/grammar/none/practice", "Practice"],
+  ["Talk without a provider", "/talk", "Talk", noProvider],
+  ["Courses without a course", "/courses", "Courses Beta", noCourse],
   ["a lesson that could not be made", "/lesson", "Lesson", { startToday: fails }],
   [
     "nothing to practice for these words",
@@ -86,9 +93,20 @@ describe("every page on a computer stands on the sheet", () => {
     open(path, more);
     const title = await screen.findByRole("heading", { level: 1, name: h1 }, { timeout: 8000 });
     expect(document.querySelector(".k-psheet")).toBeNull();
-    // The reader, a lesson and Review have no sheet on a phone.
-    const none = /^\/(read\/[^/]+|lesson|.*\/practice)$/.test(path);
+    // The reader and a lesson have no sheet on a phone.
+    const none = /^\/(read\/[^/]+|lesson)$/.test(path);
     expect(title.closest(".k-psheet-phone") === null).toBe(none);
+  });
+
+  it.each([
+    ["Talk without a provider", "/talk", "link", "AI settings →", noProvider],
+    ["Courses without a course", "/courses", "link", "Add a course", noCourse],
+  ] as const)("a phone's one next step is on the sheet: %s", async (_n, path, role, name, more) => {
+    phone();
+    open(path, more);
+    const go = await screen.findByRole(role, { name }, { timeout: 8000 });
+    expect(go.closest(".k-psheet-phone-on")).not.toBeNull();
+    expect(screen.getAllByRole(role, { name })).toHaveLength(1);
   });
 
   it("a phone on its side keeps its own page in the reader", async () => {
