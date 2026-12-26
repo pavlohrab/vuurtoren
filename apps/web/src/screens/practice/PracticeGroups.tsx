@@ -169,9 +169,12 @@ export function PracticeGroups({
   // By the kind of screen, as the slips stand differently on it. Usual: three slips on a phone,
   // and two on a computer, where the first is on the sheet.
   const at = wide ? "computer" : "phone";
+  // Under 400 px two of a phone's cards take one more line.
+  const phoneWords = window.innerWidth < 400 ? 264 : 242;
   const [wordsRef, wordsHeight] = usePlace(
-    `words.${at}`,
-    wide ? 199 : 285,
+    // A phone has kept the height of its older, higher cards under "words.phone".
+    wide ? "words.computer" : "cards.phone",
+    wide ? 199 : phoneWords,
     !!slips && !error,
     !hasWords,
   );

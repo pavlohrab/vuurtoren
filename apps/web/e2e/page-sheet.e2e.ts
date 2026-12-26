@@ -66,6 +66,7 @@ for (const [width, height] of [
 ] as const)
   test.describe(`a phone's sheet, ${width} x ${height}`, () => {
     test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    // A page without a `body` can be shorter than the screen, so its sheet is not scrolled away.
     for (const [path, name, body] of [
       ["/", "Today", ".td-cols"],
       ["/progress", "Progress", ".progress-cols"],
@@ -74,8 +75,14 @@ for (const [width, height] of [
       ["/words", "Words", ".wp-mid"],
       ["/route", "Your route", ".route-stops"],
       ["/settings", "Settings", ".settings-nav"],
+      ["/words/sort", "Sort new words", null],
+      ["/exam/lezen", "Lezen", null],
+      ["/courses/demo-course", "Nederlands voor beginners", null],
+      ["/grammar/none/practice", "Practice", null],
     ] as const)
-      test(`${name}: from edge to edge, with the status bar in its color`, async ({ page }) => {
+      test(`${name} (${path}): from edge to edge, with the status bar in its color`, async ({
+        page,
+      }) => {
         // The height of Android's status bar, as the app gives it.
         await page.addInitScript(() =>
           addEventListener("DOMContentLoaded", () =>
@@ -85,7 +92,7 @@ for (const [width, height] of [
         await page.goto(`${path}?demo&day=normal`);
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
         await expect(page.locator(".k-psheet-phone .k-skeleton")).toHaveCount(0);
-        await expect(page.locator(body).first()).toBeVisible();
+        if (body) await expect(page.locator(body).first()).toBeVisible();
         const at = () =>
           page.evaluate((under) => {
             const main = document.querySelector(".content")!;
@@ -94,7 +101,9 @@ for (const [width, height] of [
             const head = sheet.querySelector(".k-pagehead")!.getBoundingClientRect();
             return {
               edges: [s!.left - c!.left, s!.right - c!.right, s!.top - c!.top],
-              besides: head.left - document.querySelector(under)!.getBoundingClientRect().left,
+              besides: under
+                ? head.left - document.querySelector(under)!.getBoundingClientRect().left
+                : 0,
               toTheSide: main.scrollWidth - main.clientWidth,
               paper: getComputedStyle(sheet).backgroundColor,
               bar: getComputedStyle(document.querySelector(".main")!, "::before").backgroundColor,
@@ -104,15 +113,20 @@ for (const [width, height] of [
         // On its side Words is a column at the left, and its paper is painted on to the edge.
         const column = path === "/words" && width === 800 ? -128 : 0;
         expect(first).toMatchObject({ edges: [0, column, 0], besides: 0, toTheSide: 0 });
-        const { y } = (await page.locator(".k-psheet-phone").boundingBox())!;
-        const paperAt = (x: number) =>
-          page.screenshot({ clip: { x, y: y + 2, width: 1, height: 8 }, animations: "disabled" });
-        expect((await paperAt(width - 1)).equals(await paperAt(0))).toBe(true);
+        const sheet = (await page.locator(".k-psheet-phone").boundingBox())!;
+        const paintAt = (x: number, y: number, height: number) =>
+          page.screenshot({ clip: { x, y, width: 1, height }, animations: "disabled" });
+        const sameAtBothEdges = async (y: number, height: number) =>
+          (await paintAt(width - 1, y, height)).equals(await paintAt(0, y, height));
+        expect(await sameAtBothEdges(sheet.y + 2, 8)).toBe(true);
+        // The line that closes the sheet goes on to the edge as the paper does.
+        if (column) expect(await sameAtBothEdges(sheet.y + sheet.height - 2, 2)).toBe(true);
         expect(first.bar).toBe(first.paper);
         await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
           "content",
           "#f7f2ea",
         );
+        if (!body) return;
         // With the sheet scrolled away the bar is the page's again.
         await page.locator("#content").evaluate((el) => el.scrollTo(0, el.scrollHeight));
         await expect.poll(async () => (await at()).bar).toBe("rgba(0, 0, 0, 0)");
@@ -121,22 +135,30 @@ for (const [width, height] of [
           "#ece5d9",
         );
       });
-    // These can be shorter than the screen, so their sheet does not scroll away.
-    for (const [path, name] of [
-      ["/words/sort", "Sort new words"],
-      ["/exam/lezen", "Lezen"],
-      ["/courses/demo-course", "Nederlands voor beginners"],
-    ] as const)
-      test(`${name}: from edge to edge`, async ({ page }) => {
-        await page.goto(`${path}?demo`);
-        await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-        const edges = await page.evaluate(() => {
-          const main = document.querySelector(".content")!;
-          const [s, c] = [document.querySelector(".k-psheet-phone")!, main].map((e) =>
-            e.getBoundingClientRect(),
-          );
-          return [s!.left - c!.left, s!.top - c!.top, main.scrollWidth - main.clientWidth];
-        });
-        expect(edges).toEqual([0, 0, 0]);
-      });
   });
+
+for (const width of [412, 360, 320])
+  for (const [path, button] of [
+    ["/courses/demo-course", ".cs-continue"],
+    ["/courses", ".cs-course-top a.k-btn"],
+  ] as const)
+    test(`${path} at ${width} px: a very long word in a unit's name stays on the screen`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${path}?demo`);
+      await expect(page.locator(button)).toBeVisible();
+      await page.evaluate((button) => {
+        const names = `${button} [dir=auto], .cs-meta [dir=auto], .cs-unit-name [dir=auto]`;
+        for (const el of document.querySelectorAll(names))
+          el.textContent = "Arbeidsongeschiktheidsverzekeringsmaatschappijen";
+      }, button);
+      const at = await page.locator(button).evaluate((el) => {
+        const main = document.querySelector(".content")!;
+        return {
+          toTheSide: main.scrollWidth - main.clientWidth,
+          past: Math.max(0, el.getBoundingClientRect().right - main.clientWidth),
+        };
+      });
+      expect(at).toEqual({ toTheSide: 0, past: 0 });
+    });

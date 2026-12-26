@@ -418,6 +418,7 @@
 }
 .cs-course-top p {
   margin: var(--s-1) 0 0;
+  overflow-wrap: anywhere;
 }
 /* They are 44 px high for a finger, most of it empty. */
 .k-psheet-phone .cs-links {
@@ -439,6 +440,7 @@
   min-height: 40px;
   margin-top: var(--s-4);
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 /* The sheet has its own room above it. */
 .courses .k-psheet-phone-on > .cs-continue {

@@ -126,7 +126,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   if (!topic) {
     return (
       <div className="page page--narrow practice">
-        <PageSheet title="Practice" line="This grammar topic was not found." phoneSheet={false}>
+        <PageSheet title="Practice" line="This grammar topic was not found.">
           <div className="ld-acts ld-acts-topic ld-acts--under-head">
             <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
               All grammar topics

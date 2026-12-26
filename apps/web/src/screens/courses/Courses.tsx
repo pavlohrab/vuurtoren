@@ -96,21 +96,26 @@ export function Courses() {
             next
           )
         }
-      >
-        {courses.isPending ? (
-          <Skeleton style={{ height: computer ? 240 : 90 }} />
-        ) : courses.isError ? null : empty ? (
-          <>
-            {computer ? null : (
+        phone={
+          empty ? (
+            <>
               <EmptyState
                 icon={<GraduationCap size={20} />}
                 title={none.title}
                 description={none.line}
                 action={add("k-btn--primary")}
               />
-            )}
-            {elsewhere}
-          </>
+              {elsewhere}
+            </>
+          ) : null
+        }
+      >
+        {courses.isPending ? (
+          <Skeleton style={{ height: computer ? 240 : 90 }} />
+        ) : courses.isError ? null : empty ? (
+          computer ? (
+            elsewhere
+          ) : null
         ) : (
           <>
             {elsewhere}

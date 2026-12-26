@@ -216,3 +216,27 @@ for (const [width, height, voice, day] of [
       }
     }
   });
+
+for (const width of [412, 360])
+  test(`a first visit keeps what is under the word cards in its place at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 915 });
+    // Where Grammar stands, frame by frame, from the placeholder to the cards.
+    await page.addInitScript(() => {
+      const tops = ((window as unknown as { tops: number[] }).tops = [] as number[]);
+      const look = () => {
+        const next = document.querySelectorAll(".pg-group")[1];
+        if (next) tops.push(Math.round(next.getBoundingClientRect().top));
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.goto("/practice?demo&day=normal");
+    await expect(page.locator(".pg-group .k-slips").first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
+    const tops = await page.evaluate(() => (window as unknown as { tops: number[] }).tops);
+    // The first and the last: at 360 px the cards are lower for the frames before the font.
+    expect(Math.abs(tops[0]! - tops.at(-1)!)).toBeLessThanOrEqual(2);
+  });
