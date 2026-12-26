@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
 const require = createRequire(new URL("../apps/web/package.json", import.meta.url));
-const { chromium } = require("@playwright/test");
+const { chromium, devices } = require("@playwright/test");
 
 export const OUT = fileURLToPath(new URL("img/app/", import.meta.url));
 export const THEMES = ["light", "dark"];
@@ -68,10 +68,18 @@ const lesson = async (page, go) => {
   await page.locator(".ex-continue").waitFor();
 };
 
+/** A card with its answer, held on its way to the right, for Good. */
 const review = async (page, go) => {
   await go("/review");
   await page.getByRole("button", { name: /Show answer/ }).click();
   await page.getByRole("button", { name: /^Good/ }).waitFor();
+  const card = await page.locator("[data-swipe-card]").first().boundingBox();
+  const x = card.x + card.width / 2;
+  const y = card.y + card.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y - 6, { steps: 8 });
+  return "held";
 };
 
 const heading = (path, name) => async (page, go) => {
@@ -83,7 +91,9 @@ export const SHOTS = [
   { name: "reader-full", size: FULL, open: koe },
   { name: "reader-window", size: WINDOW, open: koe },
   { name: "reader-narrow", size: NARROW, open: koe },
+  { name: "topic-full", size: FULL, open: topic },
   { name: "topic-window", size: WINDOW, open: topic },
+  { name: "lesson-full", size: FULL, open: lesson },
   { name: "lesson-window", size: WINDOW, open: lesson },
   { name: "phone-reader", size: PHONE, open: utrecht },
   {
@@ -94,17 +104,25 @@ export const SHOTS = [
   { name: "phone-review", size: PHONE, open: review },
   { name: "phone-lesson", size: PHONE, open: lesson },
   { name: "phone-library", size: PHONE, open: heading("/library", "Library") },
-  { name: "phone-devices", size: PHONE, open: heading("/settings?section=devices", /devices/i) },
   {
     name: "phone-feedback",
     size: PHONE,
     open: async (page, go) => {
       await go("/settings?section=app");
       await page.getByRole("button", { name: "Send feedback" }).click();
-      await page.getByRole("dialog").waitFor();
+      // The picture of the screen is taken after the sheet opens.
+      await page.getByRole("button", { name: "Draw on it" }).waitFor();
     },
   },
-  { name: "iphone-today", size: SAFARI, open: heading("/", "Today") },
+  {
+    name: "iphone-today",
+    size: SAFARI,
+    // Safari's line about the Home Screen would push Continue reading under the tabs.
+    open: async (page, go) => {
+      await heading("/", "Today")(page, go);
+      await page.getByRole("button", { name: "Not now" }).click();
+    },
+  },
 ];
 
 /** What a real browser has and a headless one lacks, and the same random numbers every run. */
@@ -153,7 +171,7 @@ async function toWebp(page, png) {
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     canvas.getContext("2d").drawImage(img, 0, 0);
-    return canvas.toDataURL("image/webp", 0.82);
+    return canvas.toDataURL("image/webp", 0.75);
   }, png.toString("base64"));
   return Buffer.from(url.split(",")[1], "base64");
 }
@@ -165,6 +183,8 @@ async function take(browser, base, shot, theme) {
     deviceScaleFactor: 2,
     isMobile: phone,
     hasTouch: phone,
+    // What the feedback sheet names as the device, and what Safari is.
+    ...(phone && { userAgent: devices[shot.size === SAFARI ? "iPhone 15" : "Pixel 7"].userAgent }),
     colorScheme: theme,
     reducedMotion: "reduce",
     locale: "en-US",
@@ -183,8 +203,8 @@ async function take(browser, base, shot, theme) {
     await page.addInitScript(steady);
     await page.goto(`${base}/?demo`);
     await page.getByRole("heading", { level: 1 }).first().waitFor();
-    await shot.open(page, (path) => page.goto(base + path));
-    await page.mouse.move(0, shot.size.height - 1);
+    const held = await shot.open(page, (path) => page.goto(base + path));
+    if (!held) await page.mouse.move(0, shot.size.height - 1);
     const png = await settled(page);
     if (errors.length) throw new Error(errors.join("\n"));
     return await toWebp(await context.newPage(), png);
@@ -220,7 +240,8 @@ export async function shoot(base, { out = OUT, names = [], themes = THEMES } = {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [base, ...names] = process.argv.slice(2);
-  if (!base) throw new Error("usage: node site/shoot-app.mjs <address of a running build> [name ...]");
+  if (!base)
+    throw new Error("usage: node site/shoot-app.mjs <address of a running build> [name ...]");
   for (const { file, bytes } of await shoot(base, { names }))
     console.log(`${file} ${Math.round(bytes / 1024)} KB`);
 }
