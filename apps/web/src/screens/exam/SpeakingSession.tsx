@@ -8,7 +8,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Mic, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type SpeakingPrompt, examBank, scoreRubric } from "@app/content";
-import { Button, Checkbox, Textarea } from "@app/ui";
+import { Button, Checkbox, PhoneSheet, Textarea } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { ExamFeedback } from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
@@ -124,7 +124,9 @@ export function SpeakingSession({
           {computer ? (
             <CheckHead label={label} />
           ) : (
-            <ScoreCard part="spreken" score={score} mode={mode} unit="checklist points" />
+            <PhoneSheet>
+              <ScoreCard part="spreken" score={score} mode={mode} unit="checklist points" />
+            </PhoneSheet>
           )}
           {prompts.map((p, n) => (
             <PromptReview

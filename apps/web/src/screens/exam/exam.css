@@ -590,6 +590,28 @@
 .exam-results > .ld-under > .exam-fold:first-of-type {
   border-top: 1px solid var(--hairline);
 }
+/* A phone's sheet closes right over the first fold, and its line is enough. */
+.exam-results > .k-psheet-phone + .ld-under > .exam-fold:first-child {
+  margin-top: -12px;
+  border-top: 0;
+}
+/* The score of Schrijven and Spreken stands on a phone's sheet, with the session's line over it, and
+   the answers under it. */
+.k-lesson[data-end] .exam-screen {
+  > .k-psheet-phone {
+    margin-bottom: 20px;
+    padding-top: 20px;
+  }
+  > :not(.k-psheet-phone) {
+    margin-inline: var(--lesson-start) var(--lesson-end);
+  }
+  .exam-score {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
 /* On a computer the result is an end like a lesson's: the themes at the left under the line, and
    the folds beside them. */
 [data-frame="computer"] .exam-results {

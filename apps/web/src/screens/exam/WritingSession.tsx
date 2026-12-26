@@ -10,7 +10,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { type WritingTask, countAnswerWords, examBank, scoreRubric } from "@app/content";
-import { Button, Checkbox, Dialog, Input, Textarea } from "@app/ui";
+import { Button, Checkbox, Dialog, Input, PhoneSheet, Textarea } from "@app/ui";
 import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { useServices } from "../../services/context.js";
@@ -246,13 +246,15 @@ export function WritingSession({
           <CheckHead label={label} timeUp={timeUp} />
         ) : (
           <>
-            <ScoreCard
-              part="schrijven"
-              score={score}
-              mode={mode}
-              unit="checklist points"
-              timeUp={timeUp}
-            />
+            <PhoneSheet>
+              <ScoreCard
+                part="schrijven"
+                score={score}
+                mode={mode}
+                unit="checklist points"
+                timeUp={timeUp}
+              />
+            </PhoneSheet>
             {timeUp ? <TimeUp /> : null}
           </>
         )}

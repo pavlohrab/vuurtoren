@@ -56,6 +56,7 @@ export function SessionFrame({
     <LessonFrame
       label={label}
       contentKey={screenKey}
+      end={!!checking}
       onLeave={() => onEsc?.()}
       top={
         <>
