@@ -13,6 +13,13 @@ function onShow(word: Element, view: Element): boolean {
     : at.left >= box.left - 1 && at.left < box.right;
 }
 
+/** A page is turning: the pages on show are not yet the ones the reader goes to. */
+function turning(view: Element): boolean {
+  const flow = view.querySelector(".book-flow");
+  return !!flow && (!!view.closest(".book")?.querySelector(".book-leaf") || moves(flow));
+}
+const moves = (el: Element) => (el.getAnimations?.() ?? []).length > 0;
+
 /**
  * The focus on the text itself, so ← → turn its pages or scroll it. No ring: the whole page is not
  * a control. Set from outside, as the book stays as it is.
@@ -33,7 +40,7 @@ export function focusText(text: HTMLElement): void {
 export function focusTappedWord(i: number): void {
   const word = document.querySelector<HTMLElement>(`.k-reader [data-i="${i}"]`);
   const view = word?.closest(VIEW);
-  if (word && view && !onShow(word, view))
+  if (word && view && (turning(view) || !onShow(word, view)))
     focusText(view.closest<HTMLElement>(".book, .scroll-flow")!);
   else word?.focus({ preventScroll: true });
 }

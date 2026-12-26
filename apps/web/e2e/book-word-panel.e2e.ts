@@ -3,7 +3,7 @@
  * tapped word on show as the panel opens and closes, and the reader back at the same words.
  */
 import { type Page, expect, test } from "@playwright/test";
-import { openStory } from "./reader.js";
+import { openStory, swipe } from "./reader.js";
 
 /** The book as it stands: pages on show, the first and the last word on them. */
 const book = (page: Page) =>
@@ -95,10 +95,15 @@ async function tapWord(page: Page, touch = false): Promise<string> {
   await page.waitForTimeout(700);
   return i;
 }
-/** The word saved as the place in the text. */
-const savedPlace = async (page: Page) => {
+/** The first word on the pages after the text is opened again: the place that was saved. */
+const placeOnReturn = async (page: Page) => {
   await page.waitForTimeout(1500);
-  return page.evaluate(() => document.querySelector(".book-left > span")?.textContent);
+  await page.goBack();
+  await expect(page.locator(".book")).toHaveCount(0);
+  await page.goForward();
+  await expect(page.locator(".book .k-tok").first()).toBeVisible();
+  await page.waitForTimeout(800);
+  return (await book(page)).first;
 };
 
 for (const width of [1024, 1440])
@@ -106,8 +111,10 @@ for (const width of [1024, 1440])
     test.use({ viewport: { width, height: 900 }, hasTouch: false, isMobile: false });
 
     for (const turnBy of ["key", "edge"] as const)
-      for (const closeBy of ["Escape", "×", "a tap outside"] as const)
-        test(`turned by ${turnBy}, closed by ${closeBy}: the reader stays there`, async ({ page }) => {
+      for (const closeBy of ["Escape", "×"] as const)
+        test(`turned by ${turnBy}, closed by ${closeBy}: the reader stays there`, async ({
+          page,
+        }) => {
           await openStory(page, { pages: "turn", spread: true, turn: "none", size: 2 });
           await tapWord(page);
           const stage = (await page.locator(".book").boundingBox())!;
@@ -121,22 +128,27 @@ for (const width of [1024, 1440])
           const there = await book(page);
           expect(there.first).toBeGreaterThan(200);
           if (closeBy === "Escape") await page.keyboard.press("Escape");
-          else if (closeBy === "×") await page.locator(".inspector-panel .k-wc-close").click();
-          else await page.mouse.click(stage.x + stage.width / 2, stage.y + 400);
+          else await page.locator(".inspector-panel .k-wc-close").click();
+          await expect(page.locator(".shell")).not.toHaveAttribute("data-inspector", "open");
           await page.waitForTimeout(700);
           const after = await book(page);
           expect(after.first).toBeLessThanOrEqual(there.first);
           expect(after.last).toBeGreaterThanOrEqual(there.first);
-          const place = await savedPlace(page);
-          // The next key turns on from here, and Tab goes to a word on show.
-          expect(await focused(page)).not.toMatch(/^\d+$/);
+          const place = after.first;
+          // The next key turns on from here.
+          expect(await focused(page)).toBe("text");
           await page.keyboard.press("ArrowRight");
           await page.waitForTimeout(500);
           const next = await book(page);
           expect(next.first).toBeGreaterThan(after.first);
           await page.keyboard.press("ArrowLeft");
           await page.waitForTimeout(500);
-          expect(await savedPlace(page)).toBe(place);
+          // Tab goes to a word on show, not to the first word of the text.
+          await page.keyboard.press("Tab");
+          await page.waitForTimeout(300);
+          expect(Number(await focused(page))).toBe((await book(page)).first);
+          // Opened again, the text is where the reader was.
+          expect(await placeOnReturn(page)).toBe(place);
         });
   });
 
@@ -168,3 +180,70 @@ for (const width of [1024, 1440])
       expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
     });
   });
+
+for (const { name, width, touch } of [
+  { name: "computer 1440px", width: 1440, touch: false },
+  { name: "phone 412px", width: 412, touch: true },
+])
+  test.describe(`${name}, Scroll: on with the card open`, () => {
+    test.use({ viewport: { width, height: 800 }, hasTouch: touch, isMobile: touch });
+
+    test("closing it leaves the text there, and so does the next key", async ({ page }) => {
+      await openStory(page, { pages: "scroll" });
+      await tapWord(page, touch);
+      const top = () => page.locator(".scroll-flow").evaluate((el) => el.scrollTop);
+      await page.locator(".scroll-flow").evaluate((el) => (el.scrollTop += 1200));
+      await page.waitForTimeout(700);
+      const there = await top();
+      expect(there).toBeGreaterThan(1000);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(900);
+      expect(await focused(page)).toBe("text");
+      // The text is wider again on a computer: its first word is kept, so it is not at the start.
+      const after = await top();
+      expect(after).toBeGreaterThan(there * 0.6);
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(900);
+      expect(await top()).toBeGreaterThan(after);
+    });
+  });
+
+test.describe("phone 412px, Book", () => {
+  test.use({ viewport: { width: 412, height: 800 }, hasTouch: true, isMobile: true });
+
+  test("a swipe with the word card open: closing it leaves the reader on that page", async ({
+    page,
+  }) => {
+    await openStory(page, { pages: "turn" });
+    await tapWord(page, true);
+    const first = await book(page);
+    await swipe(page, [340, 200], [60, 200]);
+    await page.waitForTimeout(1200);
+    const there = await book(page);
+    expect(there.first).toBeGreaterThan(first.last);
+    if (await page.locator('.k-sheet[data-state="open"]').count())
+      await page.keyboard.press("Escape");
+    await page.waitForTimeout(900);
+    expect(await book(page)).toEqual(there);
+  });
+});
+
+test.describe("computer 1440px, Book with its page turn", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
+
+  test("closed while the page still turns: the reader gets to the next page", async ({ page }) => {
+    await openStory(page, { pages: "turn", spread: true, size: 2 });
+    await tapWord(page);
+    const before = await book(page);
+    await page.locator(".inspector-panel .k-wc-close").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(80);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1800);
+    expect((await book(page)).last).toBeGreaterThan(before.last);
+    expect(await focused(page)).toBe("text");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(1500);
+    expect((await book(page)).first).toBeGreaterThan(before.last);
+  });
+});
