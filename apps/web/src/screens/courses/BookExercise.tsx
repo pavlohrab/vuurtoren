@@ -232,8 +232,11 @@ function Item({
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!fixing) return;
-    // After the menu has put the focus back on its button.
-    const at = setTimeout(() => field.current?.focus(), 50);
+    // After the menu has put the focus back on its button. Who is in the fix already stays there.
+    const at = setTimeout(() => {
+      const first = field.current;
+      if (!first?.parentElement?.contains(document.activeElement)) first?.focus();
+    }, 50);
     return () => clearTimeout(at);
   }, [fixing]);
   const openFix = (from: string) => {

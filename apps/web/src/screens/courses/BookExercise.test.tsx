@@ -370,6 +370,25 @@ describe.each([true, false])("an item (computer: %s)", (computer) => {
     expect(play).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the cursor in the blank that is being fixed", async () => {
+    const { user } = unit([exercise(1, "gapfill", [gap("Ik ____ op ____.", "sta|maandag")])], {
+      computer,
+    });
+    const fix = async () => {
+      await user.click(screen.getByRole("button", { name: "Menu of item 1" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));
+    };
+    const blank = (n: number) =>
+      screen.getByRole("textbox", { name: `Correct answer, blank ${n}` });
+    await fix();
+    await waitFor(() => expect(blank(1)).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await fix();
+    blank(2).focus();
+    await new Promise((done) => setTimeout(done, 90));
+    expect(blank(2)).toHaveFocus();
+  });
+
   it("shows the answers of several blanks without the stored line between them", async () => {
     const { rows, user, fields, reply, setBookAnswer } = unit(
       [exercise(1, "gapfill", [gap("Ik ____ op ____ om ____ uur.", "sta|maandag|zeven")])],
