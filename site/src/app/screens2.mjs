@@ -4,8 +4,6 @@ import fs from "fs";
 import { lighthouse } from "./art.mjs";
 import { slider as slider2 } from "./minutes.mjs";
 import { icon, arrow, chev, head, page, btn, link, row, sec, sw, tabs, set, field, fold, sheet, notice, bar, uid } from "./screens.mjs";
-// A slider: a 4 px track and a 20 px round knob.
-const slider = (f, w = "") => `<span class="slider"${w ? ` style="width:${w}"` : ""}><span class="bar"><i style="--f:${f}"></i></span><span class="slider-th" style="--f:${f}"></span></span>`;
 
 // The app's logo, from the file that scripts/icons/make.mjs writes for the app (packages/ui, Logo.tsx).
 const LOGO = (() => {
@@ -77,78 +75,9 @@ export const add = {
   failed: () => page(head("This text could not be added", { back: ["Library", "library"], line: "The server that prepares texts could not finish it." }), `<p>Press Try again. If it fails again, open <a class="inl" data-go="feedback" data-dir="sheet">Settings → This app → Send feedback</a> and add the technical details below.</p><div class="lc-act">${btn("Try again", "primary k-btn--lg", 'data-go="add-preparing" data-dir="back"')}<a class="k-link" data-go="library" data-dir="back">Remove “Een nieuwe brug in Utrecht”</a></div><div style="margin-top:14px">${fold("Technical details")}</div>`),
 };
 
-/* ---------- Grammar ---------- */
-// freq: the four frequent topics (personal pronouns, the present tense,
-// prepositions, adverbs) keep their status and show no seen count.
-export function grammar(freq = false) {
-  const r = (t, l, s) => row(t, l, { s, to: "grammar-topic" });
-  const lv = (t, l) => `<div class="glv"><h2 class="k-section-title">${t}</h2><p class="meta">${l}</p></div>`;
-  return page(head("Grammar"), `<div style="margin-bottom:14px">${tabs(["Learning path", "By topic"])}</div><div style="margin-bottom:12px">${field("Search topics", { ic: "search" })}</div>${btn(`${icon("dumbbell", 16)}Practice grammar`, "secondary", 'data-go="l-dehet" data-dir="lesson"')}
-  ${lv("A1", "First sentences: the present tense, the verb in second place, <i lang=\"nl\">de</i> and <i lang=\"nl\">het</i>, pronouns and numbers.")}<div class="rows">${r('<span class="nl" lang="nl">De</span> and <span class="nl" lang="nl">het</span>', "Seen 12 times", "Mastered")}${freq ? r("Personal pronouns", "", "Mastered") : ""}${r("The present tense", "", "Mastered")}${r("Word order in a main clause", "Seen 7 times", "Mastered")}</div>
-  ${lv("A2", "The past and the future, separable verbs, adjective endings and clauses with the verb at the end.")}<div class="rows">${r("Separable verbs", "Next for you", "69% right")}${r("Adjective endings (the -e rule)", "Seen 3 times", "55% right")}${r("The perfect tense", "Seen 3 times", "64% right")}${r("Subordinate clauses", "", "Not practiced yet")}${r("Prepositions of place", "", "Not practiced yet")}${freq ? r("Adverbs (how, when, where, how much)", "", "Not practiced yet") : ""}</div>`);
-}
-const gex = (nl, t) => `<li><p class="cr-q" lang="nl">${nl}</p><span class="meta"${t[0] === "@" ? "" : ' lang="nl"'}>${t.replace(/^@/, "")}</span></li>`;
-const gmis = (w, r, why) => `<li><p><s lang="nl">${w}</s> <span aria-hidden="true">→</span> <i lang="nl">${r}</i></p><span class="meta">${why}</span></li>`;
-const gsrc = (list) => `<p class="meta gt-src">Sources: ${list.map((x) => `<a class="inl">${x}</a>`).join('<span aria-hidden="true">, </span>')}</p>`;
-const gpager = (prev, next) => `<nav class="gt-pager" aria-label="Learning path">${prev ? `<a class="gt-pg" rel="prev" data-go="grammar-topic" data-dir="push"><span class="meta">${icon("arrow-left", 14)}Previous</span><b>${prev}</b></a>` : "<span></span>"}${next ? `<a class="gt-pg gt-pg--next" rel="next" data-go="grammar-topic" data-dir="push"><span class="meta">Next${icon("arrow-right", 14)}</span><b>${next}</b></a>` : ""}</nav>`;
-const gtatoeba = (list) => sec("More examples", `<ul class="gx">${list.map(([nl, en]) => gex(nl, "@" + en)).join("")}</ul><p class="meta gt-credit">Sentences from <a class="inl">Tatoeba</a> (CC BY 2.0 FR).</p>`);
-const topicPage = (T, slot, { story = true } = {}) => page(head(T.title, { back: ["Grammar", "grammar"], line: T.line }), `<div class="prose gt-prose"><p class="gt-sum">${T.summary}</p>${T.prose}
-  <h2 class="k-section-title">Pattern</h2><div class="pattern" lang="nl">${T.pattern}</div>
-  ${slot === null ? "" : `<div class="gt-slot">${slot}</div>`}</div>
-  ${sec("Examples", `<ul class="gx">${T.examples.map(([nl, en]) => gex(nl, "@" + en)).join("")}</ul>`)}
-  ${T.yours ? sec("Examples from your reading", `<ul class="gx">${T.yours.map(([a, b]) => gex(a, b)).join("")}</ul>`) : ""}
-  ${T.more ? gtatoeba(T.more) : ""}
-  ${sec("Common mistakes", `<ul class="gx">${T.mistakes.map((m) => gmis(...m)).join("")}</ul>`)}
-  ${sec("Related topics", `<div class="rows">${T.related.map(([t, l, to]) => row(t, l, { to: to || "grammar-topic" })).join("")}</div>`)}
-  ${story ? `<p style="margin-top:18px !important">${link("Write a story", 'data-go="add-ai" data-dir="push"')}</p>` : ""}
-  ${gsrc(T.sources)}${gpager(T.prev, T.next)}`);
-const TOPICS = {
-  dehet: { title: '<span class="nl" lang="nl">De</span> and <span class="nl" lang="nl">het</span>', line: "<b class='lv'>A1</b> Nouns &amp; articles, Mastered",
-    summary: "Every noun is a de-word or a het-word. All plurals and most nouns take <i lang=\"nl\">de</i>, all diminutives take <i lang=\"nl\">het</i>, and <i lang=\"nl\">een</i> is the same for both.",
-    prose: `<p>Dutch has two words for “the”: <i lang="nl">de</i> and <i lang="nl">het</i>. Most nouns take <i lang="nl">de</i>. You learn the article with the noun. Small things ending in <i lang="nl">‑je</i> always take <i lang="nl">het</i>: <i lang="nl">het huisje</i>.</p>`,
-    pattern: "<p><b>de</b> man, <b>de</b> vrouw, <b>de</b> stad</p><p><b>het</b> huis, <b>het</b> kind, <b>het</b> boek</p>",
-    yours: [["In <b>het</b> dorp is maar één bakker.", "De laatste bakker"], ["Ze neemt een boek mee, want <b>de</b> reis duurt lang.", "Een dag in Utrecht"], ["Vandaag staat zij vroeg op omdat <b>de</b> trein om acht uur vertrekt.", "Een dag in Utrecht"]],
-    examples: [["<b>De</b> tafel is groot en <b>het</b> raam is klein.", "The table is big and the window is small."], ["<b>De</b> kinderen spelen buiten.", "The children are playing outside."], ["<b>Het</b> meisje leest <b>een</b> boek.", "The girl is reading a book."]],
-    more: [["<b>Het</b> water is koud.", "The water is cold."], ["<b>De</b> hond slaapt in de keuken.", "The dog is sleeping in the kitchen."]],
-    mistakes: [["de meisje", "het meisje", 'A word ending in ‑je takes <i lang="nl">het</i>.'], ["het stad", "de stad", 'Most nouns take <i lang="nl">de</i>.']],
-    related: [["Diminutives (-je, -tje, -pje, -etje)", "A2"], ['<span class="nl" lang="nl">Deze</span>, <span class="nl" lang="nl">dit</span>, <span class="nl" lang="nl">die</span> and <span class="nl" lang="nl">dat</span>', "<b class='lv'>A1</b> Mastered"], ["Adjective endings (the -e rule)", "<b class='lv'>A2</b> 55% right"], ["Plural nouns (-en and -s)", "<b class='lv'>A1</b> Mastered"], ["Building words (compounds, -heid, -ing, -er, on-…)", "B1"]],
-    sources: ["e-ANS 3.3.2", "Donaldson 2008 (2nd ed.) §5.1–5.2 pp. 25–31", "Donaldson 2008 (2nd ed.) §7.1 pp. 34–43", "Shetter &amp; Ham 2007 (9th ed.) §4.1–4.2 pp. 28–29"], prev: "The present tense", next: "Plural nouns" },
-  comparing: { title: "Comparing (groter, grootst)", line: "<b class='lv'>A2</b> Adjectives &amp; adverbs, Not practiced yet",
-    summary: "Add -er for “more” (<i lang=\"nl\">groter dan</i>) and -st for “most” (<i lang=\"nl\">het grootst</i>). A few common words are irregular.",
-    prose: `<p>Dutch compares with endings, also for long words: <b>-er</b> for “more” and <b>-st</b> for “most”. Words ending in <i lang="nl">-r</i> add <b>-der</b>: <i lang="nl">duur → duurder</i>.</p>`,
-    pattern: "<p>goedkop<b>er</b> dan</p><p>de goedkoop<b>ste</b> fiets</p><p>Deze is het goedkoop<b>st</b>.</p>",
-    yours: [["De nieuwe brug is <b>langer</b> dan de oude.", "Een nieuwe brug in Utrecht"]],
-    examples: [["Mijn broer is twee jaar <b>ouder</b> dan ik.", "My brother is two years older than me."], ["Dat was de <b>leukste</b> dag van de vakantie.", "That was the nicest day of the holiday."], ["Ik drink <b>liever</b> thee dan koffie.", "I prefer tea to coffee."]],
-    more: [["Deze kamer is <b>groter</b> dan de mijne.", "This room is bigger than mine."], ["Hij is de <b>oudste</b> van de klas.", "He is the oldest in the class."]],
-    mistakes: [["duurer", "duurder", "After r, add -der."], ["groter als", "groter dan", 'Use <i lang="nl">dan</i> after a comparative.']],
-    related: [["Adjective endings (the -e rule)", "<b class='lv'>A2</b> 55% right"], ["Adverbs (how, when, where, how much)", "<b class='lv'>B1</b> Not practiced yet", "gt-ai"], ["Spelling rules (one vowel or two)", "A1", "gt-none"]],
-    sources: ["e-ANS 6.2.4", "Taaladvies (meest)", "Donaldson 2008 (2nd ed.) §9.2–9.3 pp. 111–116", "Donaldson 2008 (2nd ed.) §10.1 pp. 133–137", "Shetter &amp; Ham 2007 (9th ed.) §7.4–7.5 pp. 52–55"], prev: "Adjective endings (the -e rule)", next: "Diminutives (-je, -tje, -pje, -etje)" },
-  adverbs: { title: "Adverbs (how, when, where, how much)", line: "<b class='lv'>B1</b> Adjectives &amp; adverbs, Not practiced yet",
-    summary: "Most adjectives work as adverbs without any ending. Small words of degree, time and place (<i lang=\"nl\">heel, al, nog, pas, hier, daar</i>) are worth learning one by one.",
-    prose: `<p>An adverb tells you how, when, where or how much. English often adds “-ly”. Dutch does not: the adjective is used as it is. <i lang="nl">Hij is snel. Hij rijdt snel.</i></p>`,
-    pattern: "<p>Ze zingt <b>mooi</b>.</p><p>Ik lees <b>graag</b>.</p><p>Ik wacht <b>al</b> een uur.</p>",
-    examples: [["Ik woon hier <b>al</b> vijf jaar.", "I have been living here for five years."], ["De winkel gaat <b>pas</b> om tien uur open.", "The shop doesn't open until ten."], ["Ik kook <b>graag</b> voor vrienden.", "I like cooking for friends."]],
-    more: [["Ze spreekt <b>heel</b> goed Nederlands.", "She speaks Dutch very well."], ["Ik ben <b>nog nooit</b> in Parijs geweest.", "I have never been to Paris."]],
-    mistakes: [["Hij rijdt snellijk.", "Hij rijdt snel.", "Dutch adds no ending for “-ly”."], ["Ik woon hier sinds vijf jaar.", "Ik woon hier al vijf jaar.", 'For “for … now”, use <i lang="nl">al</i> and the present.']],
-    related: [["Comparing (groter, grootst)", "<b class='lv'>A2</b> Not practiced yet", "gt-ready"], ["Time, manner, place", "A2"], ["Little words that add tone (even, maar, toch, wel, eens…)", "B1"], ['<span class="nl" lang="nl">erop</span>, <span class="nl" lang="nl">daarmee</span>, <span class="nl" lang="nl">waarover</span> (er/daar/hier/waar + preposition)', "B1"]],
-    sources: ["e-ANS 8.3", "Donaldson 2008 (2nd ed.) §10.2–10.3 pp. 137–155", "Shetter &amp; Ham 2007 (9th ed.) §7.3 p. 52"], prev: "Easily confused verbs (kennen/weten, wonen/leven…)", next: "Little words that add tone (even, maar, toch, wel, eens…)" },
-  spelling: { title: "Spelling rules (one vowel or two)", line: "<b class='lv'>A1</b> Spelling &amp; word building",
-    summary: "Whether a long vowel is written with one letter or two depends on the syllable, and this explains many changes in verbs, plurals and adjectives.",
-    prose: `<p>A long vowel needs two letters in a closed syllable (<i lang="nl">groot</i>) and one in an open syllable (<i lang="nl">gro-te</i>). A short vowel stays in a closed syllable, so the consonant doubles: <i lang="nl">bed → bed-den</i>.</p>`,
-    pattern: "<p><b>aa ee oo uu</b>: maan, been, boom, muur</p><p><b>a e o u</b>: ma-nen, be-nen, bo-men, mu-ren</p><p>bed → bed<b>d</b>en, kat → kat<b>t</b>en</p>",
-    examples: [["Ik heb twee <b>grote</b> tassen.", "I have two big bags."], ["In de tuin staan drie <b>bomen</b>.", "There are three trees in the garden."], ["De <b>katten</b> slapen op het bed.", "The cats are sleeping on the bed."]],
-    mistakes: [["grootte tassen", "grote tassen", "In an open syllable one letter is enough."], ["de katen", "de katten", "A short vowel keeps its syllable closed."]],
-    related: [["Plural nouns (-en and -s)", "<b class='lv'>A1</b> Mastered"], ["The present tense", "<b class='lv'>A1</b> Mastered"], ["Adjective endings (the -e rule)", "<b class='lv'>A2</b> 55% right"], ["Comparing (groter, grootst)", "<b class='lv'>A2</b> Not practiced yet", "gt-ready"]],
-    sources: ["Woordenlijst Leidraad", "Donaldson 2008 (2nd ed.) §7.2.2.1 pp. 47–48", "Donaldson 2008 (2nd ed.) §9.1.3 pp. 109–110", "Shetter &amp; Ham 2007 (9th ed.) §2.1–2.2 pp. 15–20"], prev: "", next: "Subject pronouns (ik, jij, je, u…)" },
-};
-export function grammarTopic() {
-  return topicPage(TOPICS.dehet, btn("Practice", "primary", 'data-go="l-dehet" data-dir="lesson"'));
-}
-
 /* ---------- Courses ---------- */
 const beta = `<span class="beta-tag">BETA</span>`;
 
-const sel = (v) => `<span class="field field--val tw-sel" style="width:auto"><span>${v}</span>${icon("chevron-down", 16)}</span>`;
 // A fold drawn open, so the mock shows what it holds.
 const openFold = (t, meta, body) => `<button type="button" class="fold" data-fold aria-expanded="true">${icon("chevron-right", 16)}${t}${meta ? ` <span class="meta">${meta}</span>` : ""}</button><div class="folded" data-open><div>${body}</div></div>`;
 // A typed field: a real input, so a password manager fills it and
@@ -218,8 +147,6 @@ export function settingsDevices(state = "on") {
 export function settingsPair(next = "settings-devices-paired", back = ["Your devices", "settings-devices-new"]) {
   return page(head("Connect with a pairing code", { back, line: "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser)." }), `<div class="form st-form" style="margin-top:0">${inp("This device's name", { val: "Pixel 8", hint: "Your other devices show this name." })}</div>${btn("Scan the code", "primary", `data-go="${next}" data-dir="push"`)}<div style="margin-top:16px">${openFold("Connect manually", "", `<form class="form st-form" onsubmit="return false">${inp("Link or server address", { val: "https://sync.example.nl" })}<div class="st-with">${tabs(["A pairing code", "Username and password"], 0).replace('role="tablist"', 'role="radiogroup" aria-label="Connect with"').replace(/role="tab" aria-selected="(true|false)"/g, 'role="radio" aria-checked="$1"')}</div>${inp("Pairing code", { val: "K7QMX-3RTHB", hint: "Type the pairing code shown with the QR code. It works once, for 10 minutes." })}</form>${btn("Connect", "secondary", `data-go="${next}" data-dir="push"`)}`)}</div>`);
 }
-// Send feedback: the picture of the screen can be left out.
-export const feedbackSheet = (under, out = false) => under + sheet(`<button type="button" class="grab grab--b" data-close aria-label="Close"></button>@@T<button type="button" class="fb-close" data-close aria-label="Close">${icon("x", 18)}</button><p class="meta" style="margin:4px 0 12px !important">Write what happened, or record it. Your message and a picture of this screen go to Pavlo.</p>${field("What happened?", { tall: true })}<div class="form fb-name">${field("", { label: "Your name (optional)" })}</div><div class="fb-shot">${out ? `<span class="meta">The screen is left out.</span><a class="k-link k-link--sm">Add the screen</a>` : `<span class="fb-thumb" role="img" aria-label="A picture of this screen"></span><a class="k-link k-link--sm">Leave the screen out</a>`}</div>${out ? "" : `<a class="fb-draw">Draw on it</a>`}<p class="fb-facts"><span>0.5.0</span><span>Android 15, Pixel 8</span><span>Today</span></p><div class="ld-acts" style="margin:14px 0 0"><a class="k-btn k-btn--secondary k-btn--lg">${icon("mic", 18)}Record</a><a class="k-btn k-btn--primary k-btn--lg" data-go="settings" data-dir="unsheet">Send</a></div>`, "", { title: "Send feedback" });
 
 /* ---------- The first visit: one question per screen ---------- */
 // the mark and BETA open every step, as Welcome.tsx at origin/main,

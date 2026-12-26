@@ -1,5 +1,6 @@
 // About: who makes it and why, the code, the route, and a letter to write.
 import { GH, btn, link, header, footer, main, band, cloth, roadmap } from "./parts.mjs";
+import { coast } from "./coast.mjs";
 import { tower } from "./scene.mjs";
 import { why, support } from "./home.mjs";
 
@@ -7,14 +8,15 @@ import { why, support } from "./home.mjs";
 const close = `<svg class="v-ab-sc" viewBox="0 0 1440 700" preserveAspectRatio="xMinYMin slice" aria-hidden="true" focusable="false"><defs><linearGradient id="ab-b" x1="0" x2="1"><stop offset="0" style="stop-color:var(--beam-c);stop-opacity:.85"/><stop offset="1" style="stop-color:var(--beam-c);stop-opacity:.12"/></linearGradient></defs><path class="v-ab-beam" fill="url(#ab-b)" d="M330 236L1440 -60V560L330 330Z"/><g transform="translate(-206 -80) scale(2.7)">${tower({ cut: true })}</g></svg>`;
 // Hidden from bots: about.js puts the address together when you press it.
 const mail = `<a href="#contact-h" data-mail>pavlo [at] vuurtoren.app</a>`;
-const hero = `<section class="v-ab">${close}<div class="v-in"><div class="v-ab-t"><h1>Hi, I'm Pavlo.</h1><p class="v-lead">I'm learning Dutch, and I'm making Vuurtoren on my own along the way. It's free and open source. It's still in beta, so some things will change, and your feedback helps me make it better.</p><ul class="v-ways"><li><span>Email</span>${mail}</li><li><span>Code</span><a href="${GH}">The code on GitHub</a></li><li><span>Problems</span><span class="v-ways-l"><a href="${GH}/issues">Issues</a> <small>You need a GitHub account for this.</small></span></li></ul><div class="v-act">${btn("Write to me", "#contact-h", "p")}</div></div></div></section>`;
+const hero = `<section class="v-ab v-top">${close}<div class="v-in"><div class="v-ab-t"><h1>Hi, I'm Pavlo.</h1><p class="v-lead">I'm learning Dutch, and I'm making Vuurtoren on my own along the way. It's free and open source. It's still in beta, so some things will change, and your feedback helps me make it better.</p><ul class="v-rows v-ways"><li><span>Email</span>${mail}</li><li><span>Code</span><a href="${GH}">The code on GitHub</a></li><li><span>Problems</span><span class="v-ways-l"><a href="${GH}/issues">Issues</a> <small>You need a GitHub account for this.</small></span></li></ul><div class="v-act">${btn("Write to me", "#contact-h", "p")}</div></div></div></section>`;
 
 const whyA = why
   .replace('id="why" aria-labelledby="why-h"', 'id="why-a" aria-labelledby="whya-h"')
   .replace('id="why-h"', 'id="whya-h"')
   .replace('id="name"', "")
   .replace('id="name-h"', "")
-  .replace("v-sec v-sec--end", "v-sec");
+  .replace("v-sec v-sec--end", "v-sec v-coast-s")
+  .replace(/<\/div><\/section>$/, `</div>${coast}</section>`);
 const open = band(
   "open",
   `<div class="v-split"><h2 id="open-h">Open source, and free to use.</h2><div><p class="v-lead">The code has the MIT license, so anyone can read and change it. The common words and the stories have the <span class="v-nw">CC BY-SA 4.0</span> license, so anyone can share and change them under the same license.</p>${link("Read the license of the words and stories", GH + "/blob/main/content/LICENSE")}</div></div>`,
@@ -31,7 +33,6 @@ let k = 0;
 const big = () =>
   `<svg class="v-rt-t" viewBox="0 0 320 576" style="--k:${[1, 0.74, 0.62, 0.5, 0.41, 0.34, 0.28][k]}">${tower({ cut: !k++ })}</svg>`;
 const route = roadmap
-  .replace(/<svg class="v-coast".*?<\/svg>/s, "")
   .replace('<div class="v-route">', `<div class="v-route"><div class="v-rt-bg">${sea}</div>`)
   .replace(/(<svg viewBox="0 0 40 72">.*?<\/svg>)/gs, (m) => m + big());
 const contact = cloth(
