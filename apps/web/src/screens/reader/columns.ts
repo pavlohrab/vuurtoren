@@ -46,7 +46,7 @@ export function readerColumns(p: {
 }
 
 /** The fold between a spread's two pages and the margin at its sides on a computer (BookPages). */
-const SPREAD = { fold: 72, margin: 32 } as const;
+export const SPREAD = { fold: 72, margin: 32 } as const;
 /** Beside the word card a spread's page holds at least this many ems of text. */
 const LINE_BESIDE_CARD = 16;
 

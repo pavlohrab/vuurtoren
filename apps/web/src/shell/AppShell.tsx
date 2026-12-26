@@ -721,18 +721,32 @@ function usePhoneSheet(contentEl: HTMLElement | null): boolean {
   useLayoutEffect(() => {
     if (!contentEl) return;
     let mounted = false;
-    const stop = watchInPage(contentEl, ".k-psheet-phone", (el, seen) => {
-      if (seen !== undefined) return setThere(seen);
-      // Measured before it is painted, so the status bar has its color in the same frame, and a
-      // page that comes back scrolled does not have it.
-      const look = () =>
-        setThere(!!el && el.getBoundingClientRect().bottom > contentEl.getBoundingClientRect().top);
+    let sheet: Element | null = null;
+    let last: boolean | undefined;
+    // Measured before it is painted, so the status bar has its color in the same frame, and a
+    // page that comes back scrolled does not have it.
+    const look = () => {
+      const now =
+        !!sheet && sheet.getBoundingClientRect().bottom > contentEl.getBoundingClientRect().top;
+      if (now === last) return;
+      last = now;
       // A later page is found after React has drawn it, where only flushSync is in time.
-      if (mounted) flushSync(look);
-      else look();
+      if (mounted) flushSync(() => setThere(now));
+      else setThere(now);
+    };
+    const stop = watchInPage(contentEl, ".k-psheet-phone", (el, seen) => {
+      sheet = el;
+      if (seen === undefined) return look();
+      last = seen;
+      setThere(seen);
     });
+    // The observer tells it a frame late: a page gets its place back after its sheet is there.
+    contentEl.addEventListener("scroll", look, { passive: true });
     mounted = true;
-    return stop;
+    return () => {
+      contentEl.removeEventListener("scroll", look);
+      stop?.();
+    };
   }, [contentEl]);
   return there;
 }

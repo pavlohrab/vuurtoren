@@ -281,37 +281,35 @@ export function Summary({
   return (
     <Arriving meet={false} className="ld ld--sheet" data-look="0.5">
       <Ways
+        // The result and the way back on the first screen; the words below.
         top={
-          <>
-            {/* The result and the way back on the first screen; the words below. */}
-            <div className="ld-top">
-              <header className="done-head">
-                {total > 0 ? <DoneRing correct={correct} total={total} /> : null}
-                <div className="done-head-text">
-                  <h1 className="page-title done-title" tabIndex={-1} ref={headRef}>
-                    Lesson done
-                  </h1>
-                  {/* The ring is a picture: the result in words for screen readers. */}
-                  {total > 0 ? (
-                    <p className="k-sr">
-                      {correct} of {total} correct.
-                    </p>
-                  ) : null}
-                  {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
-                  {result ? <p className="done-sub">{result}</p> : null}
-                </div>
-              </header>
-              {answered.length > 0 && ms !== undefined ? (
-                <p className="ld-small">{minutes} min</p>
-              ) : null}
-              {skipped > 0 ? (
-                <p className="ld-small">
-                  {skipped} listening {skipped === 1 ? "exercise was" : "exercises were"} skipped,
-                  because this device has no Dutch voice.
-                </p>
-              ) : null}
-            </div>
-          </>
+          <div className="ld-top">
+            <header className="done-head">
+              {total > 0 ? <DoneRing correct={correct} total={total} /> : null}
+              <div className="done-head-text">
+                <h1 className="page-title done-title" tabIndex={-1} ref={headRef}>
+                  Lesson done
+                </h1>
+                {/* The ring is a picture: the result in words for screen readers. */}
+                {total > 0 ? (
+                  <p className="k-sr">
+                    {correct} of {total} correct.
+                  </p>
+                ) : null}
+                {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
+                {result ? <p className="done-sub">{result}</p> : null}
+              </div>
+            </header>
+            {answered.length > 0 && ms !== undefined ? (
+              <p className="ld-small">{minutes} min</p>
+            ) : null}
+            {skipped > 0 ? (
+              <p className="ld-small">
+                {skipped} listening {skipped === 1 ? "exercise was" : "exercises were"} skipped,
+                because this device has no Dutch voice.
+              </p>
+            ) : null}
+          </div>
         }
         back={back}
         onAgain={onAgain}

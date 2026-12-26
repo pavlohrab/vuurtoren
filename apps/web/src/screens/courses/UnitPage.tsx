@@ -390,7 +390,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
           title="Courses"
           back={
             <UpLink to="/courses/$courseId" params={{ courseId }}>
-              <ArrowLeft size={16} aria-hidden /> Courses
+              <ArrowLeft size={16} aria-hidden /> Back to the course
             </UpLink>
           }
           notice={
