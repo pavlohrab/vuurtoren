@@ -14,6 +14,7 @@ export function useWordOnPage({
   book,
   selected,
   cardOpen,
+  contentsOpen,
   at,
   screen,
   bookRef,
@@ -23,6 +24,7 @@ export function useWordOnPage({
   book: boolean;
   selected: number | null;
   cardOpen: boolean;
+  contentsOpen: boolean;
   at: FlowAnchor | null;
   /** Book's screen on show, and how many there are. */
   screen: { screen: number; screens: number };
@@ -55,10 +57,13 @@ export function useWordOnPage({
     if (landed.current !== null) word.at = landed.current;
   });
 
-  const was = useRef(cardOpen);
+  const was = useRef({ cardOpen, contentsOpen });
   useEffect(() => {
-    if (was.current === cardOpen) return;
-    was.current = cardOpen;
+    const card = was.current.cardOpen !== cardOpen;
+    if (!card && was.current.contentsOpen === contentsOpen) return;
+    was.current = { cardOpen, contentsOpen };
+    // Contents keeps the book's first word, unless the book already went to the tapped word's page.
+    if (!card && landed.current === null) return;
     // The book cuts its pages in the frame after its width changed. The next one has them.
     let left = 3;
     let frame = requestAnimationFrame(function next() {
@@ -66,7 +71,7 @@ export function useWordOnPage({
       else show();
     });
     return () => cancelAnimationFrame(frame);
-  }, [cardOpen, show]);
+  }, [cardOpen, contentsOpen, show]);
 
   /** The book reports a screen: true when it is the one a move made here went to. */
   return (anchor: FlowAnchor | null): boolean => {

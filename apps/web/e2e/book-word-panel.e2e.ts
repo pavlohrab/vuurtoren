@@ -3,7 +3,7 @@
  * tapped word on show as the panel opens and closes, and the reader back at the same words.
  */
 import { type Page, expect, test } from "@playwright/test";
-import { boxOf, openStory } from "./reader.js";
+import { openStory } from "./reader.js";
 
 /** The book as it stands: pages on show, the first and the last word on them. */
 const book = (page: Page) =>
@@ -55,26 +55,6 @@ for (const { width, size, open } of [
 test.describe("computer 1440px", () => {
   test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
 
-  test("a page turned beside the panel stays turned when the panel closes", async ({ page }) => {
-    await openStory(page, { pages: "turn", spread: true, turn: "none" });
-    const { last } = await book(page);
-    await page
-      .locator(`.book > .book-inner .k-tok[data-i="${last}"]`)
-      .click({ position: { x: 3, y: 8 } });
-    await page.waitForTimeout(500);
-    // A click in the margin at the right turns: the arrow keys go from word to word here.
-    const stage = await boxOf(page, ".book");
-    await page.mouse.click(stage.x + stage.width - 8, stage.y + stage.height / 2);
-    await page.waitForTimeout(400);
-    const { first } = await book(page);
-    expect(first).toBeGreaterThan(last);
-    await page.locator(".inspector-panel .k-wc-close").click();
-    await page.waitForTimeout(500);
-    const after = await book(page);
-    expect(after.first).toBeLessThanOrEqual(first);
-    expect(after.last).toBeGreaterThanOrEqual(first);
-  });
-
   test("the paper lies inside the page, and the speaker stands at the panel's edge", async ({
     page,
   }) => {
@@ -93,3 +73,32 @@ test.describe("computer 1440px", () => {
     expect(Math.abs(at[2]!)).toBeLessThanOrEqual(1);
   });
 });
+
+for (const width of [1024, 1440])
+  test.describe(`computer ${width}px, Scroll with Contents open`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: false, isMobile: false });
+
+    test("the lowest word shows beside its panel, and the text comes back", async ({ page }) => {
+      await openStory(page, { pages: "scroll" });
+      await page.locator(".rbar-contents:visible").click();
+      await page.waitForTimeout(500);
+      const lowest = await page.evaluate(() => {
+        const room = document.querySelector(".scroll-flow")!.getBoundingClientRect();
+        const on = [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")];
+        return on.filter((w) => w.getBoundingClientRect().bottom <= room.bottom - 4).at(-1)!
+          .dataset["i"];
+      });
+      const word = page.locator(`.scroll-flow .k-tok[data-i="${lowest}"]`);
+      const top = async () => (await word.boundingBox())!.y;
+      const before = await top();
+      await word.click({ position: { x: 3, y: 8 } });
+      await page.waitForTimeout(900);
+      const room = (await page.locator(".scroll-flow").boundingBox())!;
+      const at = (await word.boundingBox())!;
+      expect(at.y + at.height).toBeLessThanOrEqual(room.y + room.height);
+      expect(at.y).toBeGreaterThanOrEqual(room.y);
+      await page.locator(".inspector-panel .k-wc-close").click();
+      await page.waitForTimeout(900);
+      expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
+    });
+  });

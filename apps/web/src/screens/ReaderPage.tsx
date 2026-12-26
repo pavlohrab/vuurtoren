@@ -444,6 +444,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     book,
     selected,
     cardOpen: inspectorOpen,
+    contentsOpen,
     at,
     screen: bookAt,
     bookRef,
