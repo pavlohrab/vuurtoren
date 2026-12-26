@@ -9,6 +9,7 @@ import { ArrowLeft, ChevronRight, MessagesSquare, SendHorizontal } from "lucide-
 import {
   type ComponentProps,
   type RefObject,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -42,7 +43,6 @@ import { sentenceWith } from "../sentence.js";
 import { useNoMenus } from "../shell/pages.js";
 import { usePageHeader } from "../shell/ShellContext.js";
 import { hasMouse } from "../shell/isComputer.js";
-import { onScreenKeyboard } from "../platform/screenKeyboard.js";
 import { savedPlace, useAIWaits } from "./useAIWaits.js";
 import { readLastText } from "../lastText.js";
 import { pickContinue } from "../textPages.js";
@@ -65,7 +65,7 @@ const BAKERY: TalkStart = {
   topic: "at the bakery",
   words: [],
 };
-/** What the baker says first. On a computer it stands on the page before the talk starts. */
+/** What the baker says first. On a computer it is on the page before the talk starts too. */
 const BAKERY_OPENING = "Goedemorgen! Wat mag het zijn?";
 /** Beginnings of an answer to the baker. */
 const BAKERY_STARTS = ["Ik wil graag …", "Mag ik … ?", "Wat kost … ?"];
@@ -220,17 +220,18 @@ export function knownShare(messages: readonly ChatMessageView[]): number | null 
 const AT_END = 24;
 
 /**
- * Keeps the end of the talk in sight on a computer, where the talk scrolls by itself. It follows
+ * Keeps the end of the talk in sight. On a computer the talk scrolls by itself, and on a phone the
+ * page does, under the message field. It follows
  * only while the learner is at the end. Their own message brings them there. An answer that is higher
  * than the list is shown from its start.
  */
 function useFollowEnd({
-  on,
+  computer,
   talkId,
   count,
   pending,
 }: {
-  on: boolean;
+  computer: boolean;
   talkId: string | undefined;
   count: number;
   pending: string | null;
@@ -242,23 +243,30 @@ function useFollowEnd({
   useLayoutEffect(() => {
     atEnd.current = true;
     shown.current = 0;
-  }, [talkId, on]);
+  }, [talkId, computer]);
+  const scroller = useCallback(
+    () => (computer ? list.current : (list.current?.closest("main") ?? null)),
+    [computer],
+  );
   useLayoutEffect(() => {
-    const el = list.current;
-    if (!on || !el) return;
+    const el = scroller();
+    if (!el) return;
     if (pending !== null) atEnd.current = true;
     if (atEnd.current) el.scrollTop = el.scrollHeight;
     if (pending !== null || count === shown.current) return;
     shown.current = count;
-    const answer = el.querySelector<HTMLElement>(".cv-msg--last");
-    if (!atEnd.current || !answer || answer.offsetHeight <= el.clientHeight) return;
+    const answer = [...el.querySelectorAll<HTMLElement>(".cv-msg")].at(-1);
+    const field = computer ? 0 : (el.querySelector<HTMLElement>(".cv-compose")?.offsetHeight ?? 0);
+    if (!atEnd.current || !answer || answer.matches(".cv-msg--user")) return;
+    if (answer.offsetHeight <= el.clientHeight - field) return;
     el.scrollTop += answer.getBoundingClientRect().top - el.getBoundingClientRect().top;
     atEnd.current = false;
-  }, [on, talkId, count, pending]);
-  // The field grows with its text and the word card takes width: the end stays in sight.
+  }, [computer, scroller, talkId, count, pending]);
+  // The field grows with its text, the word card takes width and a phone's keyboard takes half the
+  // window: the end stays in sight.
   useEffect(() => {
-    const el = list.current;
-    if (!on || !el) return;
+    const el = scroller();
+    if (!el) return;
     const moved = () => {
       atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
     };
@@ -271,7 +279,7 @@ function useFollowEnd({
       el.removeEventListener("scroll", moved);
       sized.disconnect();
     };
-  }, [on, talkId]);
+  }, [scroller, talkId]);
   return list;
 }
 
@@ -325,7 +333,6 @@ export function Converse() {
   const error = conv ? failed[conv.id] : undefined;
   const setDraft = (id: string, text: string) => setDrafts((d) => ({ ...d, [id]: text }));
   const [added, setAdded] = useState<Set<string>>(new Set());
-  const endRef = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   /** How many times all new words were added. */
@@ -348,13 +355,10 @@ export function Converse() {
   usePageHeader(conv ? topicTitle(conv.topic) : "Talk");
 
   useEffect(() => rememberPart({ kind: "talk" }), []);
-  useEffect(() => {
-    if (!computer) endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [conv?.messages.length, pending, computer]);
   // A talk opens ready to type in. Without a mouse the focus would bring up the screen's keyboard.
   const talkId = conv?.id;
   const listRef = useFollowEnd({
-    on: computer,
+    computer,
     talkId,
     count: conv?.messages.length ?? 0,
     pending,
@@ -362,11 +366,6 @@ export function Converse() {
   useEffect(() => {
     if (talkId && hasMouse()) field.current?.focus({ preventScroll: true });
   }, [talkId]);
-  // The phone's keyboard takes half the window: the newest message stays in sight.
-  useEffect(() => {
-    if (computer) return;
-    return onScreenKeyboard(() => endRef.current?.scrollIntoView?.({ block: "end" }));
-  }, [computer]);
 
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const [starting, setStarting] = useState<string | null>(null);
@@ -537,8 +536,7 @@ export function Converse() {
       start.mutate({
         topic: s.topic,
         targetWords: s.words,
-        // The computer shows the first line before the talk, so the talk starts with it.
-        ...(computer && s === BAKERY ? { opening: BAKERY_OPENING } : {}),
+        ...(s === BAKERY ? { opening: BAKERY_OPENING } : {}),
       });
     };
     const own = (
@@ -893,9 +891,6 @@ export function Converse() {
           </p>
         ) : null}
       </form>
-      {/* After the field, which lies over the foot of the window: scrolled to here, the newest
-          message stands above it. */}
-      <div ref={endRef} />
     </div>
   );
 }

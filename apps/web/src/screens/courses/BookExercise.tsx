@@ -255,11 +255,7 @@ function Item({
     try {
       await services.setBookAnswer(courseId, unitN, exercise.number, index, fix.join("|"));
     } catch {
-      setFixError(
-        generated
-          ? "The answer could not be saved, because an exercise made with AI can't be changed. Press Cancel to go back."
-          : "The answer could not be saved. Press Save to try again.",
-      );
+      setFixError("The answer could not be saved. Press Save to try again.");
       return;
     }
     closeFix();
@@ -466,10 +462,15 @@ function Item({
           </span>
         ) : verdict ? (
           <span className="cs-hint">
-            <span aria-hidden={told || undefined}>{says}</span>{" "}
-            <button type="button" className="link-button" onClick={() => openFix(answer)}>
-              Use mine as the answer
-            </button>
+            <span aria-hidden={told || undefined}>{says}</span>
+            {generated ? null : (
+              <>
+                {" "}
+                <button type="button" className="link-button" onClick={() => openFix(answer)}>
+                  Use mine as the answer
+                </button>
+              </>
+            )}
           </span>
         ) : null}
       </Part>
@@ -478,17 +479,20 @@ function Item({
         {told ? <span key={toldAt}>{`Answer ${index + 1}: ${says}`}</span> : null}
       </span>
       {lastWord.at < 0 && !computer ? <SourceNote item={item} /> : null}
-      <MenuButton
-        className="cs-item-menu"
-        label={`Menu of item ${index + 1}`}
-        items={[
-          {
-            label: "Fix answer…",
-            icon: <Pencil size={16} aria-hidden />,
-            onSelect: () => openFix(item.answer ?? ""),
-          },
-        ]}
-      />
+      {/* Only the answers of a book can be changed. */}
+      {generated ? null : (
+        <MenuButton
+          className="cs-item-menu"
+          label={`Menu of item ${index + 1}`}
+          items={[
+            {
+              label: "Fix answer…",
+              icon: <Pencil size={16} aria-hidden />,
+              onSelect: () => openFix(item.answer ?? ""),
+            },
+          ]}
+        />
+      )}
       {fixing ? (
         <span className="row cs-fix">
           {fix.map((value, i) => (

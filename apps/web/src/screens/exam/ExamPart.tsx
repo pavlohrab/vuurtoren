@@ -409,7 +409,7 @@ function PartPage({
                       </span>{" "}
                       <span className="k-row-hint">
                         {attempts.data ? (
-                          setState(mine, n, computer && isStarted(part, n))
+                          setState(mine, n, isStarted(part, n))
                         ) : (
                           <Skeleton style={{ height: 14 }} />
                         )}

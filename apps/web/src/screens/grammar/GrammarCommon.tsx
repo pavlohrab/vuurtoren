@@ -28,15 +28,6 @@ export const LEVEL_LINE: Record<CefrLevel, string> = {
   C2: "",
 };
 
-/** Ids of the topics whose practice was finished (synced across devices). */
-export function usePractisedTopics() {
-  const services = useServices();
-  return useQuery({
-    queryKey: ["grammar", "practised"],
-    queryFn: () => services.practisedTopics(),
-  });
-}
-
 export { practiceOffer };
 
 /** True for a topic found in nearly every sentence: it shows no "Seen N times". */

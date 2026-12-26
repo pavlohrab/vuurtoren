@@ -1,4 +1,4 @@
-/** What Grammar offers next, on its sheet on a computer. */
+/** What Grammar offers next: on its sheet on a computer, in the list on a phone. */
 import { CEFR_LEVELS, type GrammarTopic, curriculum, grammarTopic } from "@app/content";
 import type { StopLevel, TopicScore } from "@app/core";
 import { NextUp, Skeleton } from "@app/ui";
@@ -58,13 +58,13 @@ export interface NextTopic {
 
 /**
  * The topic on the sheet; undefined while it is looked for, at most `WAIT_MS`. After that it stays
- * as it is until the page opens again, so the button never changes under the pointer. `on` is false on a phone, which has no
- * sheet. `settled` once the scores were read or can't be.
+ * as it is until the page opens again, so the button never changes under the pointer. `settled`
+ * once the scores were read or can't be.
  */
-export function useNextTopic(on: boolean, scores: Scores, settled: boolean): NextTopic | undefined {
+export function useNextTopic(scores: Scores, settled: boolean): NextTopic | undefined {
   const services = useServices();
   const client = useQueryClient();
-  const route = useRoute(on);
+  const route = useRoute();
   const stop = route.data?.current.stop;
   const slips = useQuery({
     queryKey: ["slips", "topics"],
@@ -73,19 +73,18 @@ export function useNextTopic(on: boolean, scores: Scores, settled: boolean): Nex
       signal.throwIfAborted();
       return (await services.slips("practice")).topics.map((t) => t.id);
     },
-    enabled: on,
     refetchOnMount: "always",
     staleTime: 0,
   });
   // After a lesson the old answer is not shown first.
-  const known = on && settled && !route.isPending && (slips.isError || slips.isFetchedAfterMount);
+  const known = settled && !route.isPending && (slips.isError || slips.isFetchedAfterMount);
   const named = slips.data;
   const best = useMemo(
-    () => (on ? nextTopics(named ?? [], curriculum(), scores, stop).slice(0, ASKED) : []),
-    [on, named, scores, stop],
+    () => nextTopics(named ?? [], curriculum(), scores, stop).slice(0, ASKED),
+    [named, scores, stop],
   );
   const ready = useFirstReady(known ? best : undefined);
-  const waiting = on && (!known || ready.isPending);
+  const waiting = !known || ready.isPending;
   const [late, setLate] = useState(false);
   const [kept, setKept] = useState<GrammarTopic>();
   useEffect(() => {
@@ -94,7 +93,7 @@ export function useNextTopic(on: boolean, scores: Scores, settled: boolean): Nex
     return () => clearTimeout(timer);
   }, [waiting]);
   if (late && !kept && best[0]) setKept(best[0]);
-  if (!kept && (!on || waiting)) return undefined;
+  if (!kept && waiting) return undefined;
   const found = !kept && ready.data ? grammarTopic(ready.data) : undefined;
   const topic = kept ?? found ?? best[0];
   if (!topic) return undefined;

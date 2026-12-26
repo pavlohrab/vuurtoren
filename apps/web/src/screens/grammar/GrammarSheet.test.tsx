@@ -220,6 +220,16 @@ describe("the sheet of Grammar", () => {
   });
 });
 
+describe("the next topic on a phone", () => {
+  it("is the one that a computer has on its sheet, in its row", async () => {
+    layout("phone");
+    open();
+    const row = (await screen.findByText(/^Next for you/)).closest(".k-rowlink")!;
+    expect(row).toHaveTextContent("Separable verbs");
+    expect(screen.queryByRole("link", { name: "Practice this topic" })).toBeNull();
+  });
+});
+
 describe("which topic comes next", () => {
   const ids = (t: { id: string }[]) => t.map((x) => x.id);
   const path = curriculum();

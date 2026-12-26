@@ -155,6 +155,25 @@ describe("a part", () => {
     }
   });
 
+  it.each(["phone", "computer"] as const)(
+    "a mock exam left halfway says Started, %s",
+    async (kind) => {
+      layout(kind);
+      onTestFinished(() => void vi.unstubAllGlobals());
+      const services = createMockServices({ latencyMs: 0 });
+      const open = (path: string) =>
+        render(
+          <App services={services} history={createMemoryHistory({ initialEntries: [path] })} />,
+        );
+      open("/exam/knm?mode=exam&set=%221%22");
+      await userEvent.click((await screen.findAllByRole("radio"))[0]!);
+      cleanup();
+      open("/exam/knm");
+      expect(await screen.findByText("Started")).toBeVisible();
+      expect(screen.getAllByText("Not started")).toHaveLength(examSets("knm").length - 1);
+    },
+  );
+
   it("says on each set and on the list how it went", async () => {
     const services = createMockServices({ latencyMs: 0 });
     await done(services, "set:1", "practice");

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { wordsToBuild } from "../../services/progressData.js";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WordRungRow } from "@app/core";
+import { NEW_TEXTS } from "../../texts050.js";
 import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "../today/testKit.js";
 import { ProgressPlate } from "./ProgressPlate.js";
@@ -94,14 +96,18 @@ describe("the plate of Progress", () => {
     expect(line).not.toHaveClass("pl-none");
   });
 
-  it("says nothing when the route fails", async () => {
+  it("says that the route failed, and Try again brings the goals", async () => {
     const services = demo({ day: "normal" });
+    let fails = true;
     const { container } = renderSection(<ProgressPlate />, {
       ...services,
-      route: async () => Promise.reject(new Error("no")),
+      route: async () => (fails ? Promise.reject(new Error("no")) : services.route()),
     });
-    await waitFor(() => expect(container.querySelector(".pl-none")).not.toBeNull());
-    expect(screen.queryByRole("heading")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent(NEW_TEXTS.goalsFailed);
+    expect(container.querySelector(".pl-wait")).toBeNull();
+    fails = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "On your way to A2" })).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
