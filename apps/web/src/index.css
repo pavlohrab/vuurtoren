@@ -552,6 +552,15 @@
 body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
   padding-bottom: min(401px, 50dvh);
 }
+/* The larger word needs 8 px more over the card. They come from the room above the task, so × stays
+   whole. */
+@media (max-width: 699px) and (min-height: 560px) {
+  body:has(> .k-sheet[data-live="page"][data-state="open"])
+    .k-lesson[data-sheet]:has(.practice-card)
+    .k-lesson-head {
+    min-height: calc(212px + var(--safe-top));
+  }
+}
 /* No menus: a lesson and Review have the page alone. */
 .shell[data-menus="off"],
 .shell[data-menus="off"][data-sidebar="collapsed"] {

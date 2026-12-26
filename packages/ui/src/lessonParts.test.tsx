@@ -577,6 +577,21 @@ describe("A lesson on a computer", () => {
     }
   });
 
+  it("on a phone a sentence of more than 70 letters is marked long, as a long phrase is", () => {
+    const marked = (e: Exercise, text: string) => {
+      const { unmount } = render(
+        <Lesson e={{ ...e, prompt: { ...e.prompt, text } } as Exercise} computer={false} />,
+      );
+      const long = card().querySelector(".ex-prompt")!.hasAttribute("data-long");
+      unmount();
+      return long;
+    };
+    for (const e of [word, gap]) {
+      expect(marked(e, "a".repeat(70))).toBe(false);
+      expect(marked(e, "a".repeat(71))).toBe(true);
+    }
+  });
+
   it("in a frame without parts nothing stands around the question", () => {
     for (const e of [word, gap, typed, tiles, pairs, meet, own, say]) {
       const { unmount } = render(<Lesson e={e} parts={false} />);

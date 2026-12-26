@@ -441,7 +441,11 @@ for (const { width, height, large } of [
     test("56 px or more, 10 px between, and none is cut", async ({ page }) => {
       await movement(page, false);
       await threeKinds(page);
-      await page.locator(".ex-prompt").evaluate((el, long) => (el.textContent = long), LONG);
+      await page.locator(".ex-prompt").evaluate((el, long) => {
+        el.textContent = long;
+        // As the card marks a sentence of this length (lessonParts.test.tsx).
+        el.setAttribute("data-long", "true");
+      }, LONG);
       if (large) await doubleText(page);
       const choices = await page.locator(".ex-choice").all();
       const boxes = await Promise.all(choices.map(async (c) => (await c.boundingBox())!));
