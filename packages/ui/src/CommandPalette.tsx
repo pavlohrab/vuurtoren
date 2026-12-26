@@ -1,4 +1,4 @@
-import { Command } from "cmdk";
+import { Command, defaultFilter } from "cmdk";
 import * as RDialog from "@radix-ui/react-dialog";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
@@ -42,7 +42,10 @@ function score(label: string, keywords: string[], search: string): number {
   for (let at = name.indexOf(typed); at > 0; at = name.indexOf(typed, at + 1))
     if (/[^\p{L}\p{N}]/u.test(name[at - 1]!)) return 3;
   if (name.includes(typed)) return 2;
-  return keywords.some((k) => plain(k).includes(typed)) ? 1 : 0;
+  if (keywords.some((k) => plain(k).includes(typed))) return 1;
+  // Last, a label with a letter left out or typed wrong ("setings"), and no far-off guesses.
+  const close = typed.length > 2 ? defaultFilter(name, typed) : 0;
+  return close > 0.1 ? close / 2 : 0;
 }
 
 /** Command palette (cmdk) shown in a modal. Selecting an entry runs it and closes the palette. */

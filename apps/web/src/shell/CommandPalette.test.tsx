@@ -113,6 +113,21 @@ describe("command menu", () => {
       }
   });
 
+  it("finds a page and a text with a letter left out", async () => {
+    const { user } = setup();
+    const dialog = await openPalette(user);
+    await within(dialog).findByRole("option", { name: "Het weer" });
+    const input = within(dialog).getByRole("combobox");
+    for (const [typed, want] of [
+      ["setings", "Settings"],
+      ["het wer", "Het weer"],
+    ]) {
+      await user.clear(input);
+      await user.type(input, typed!);
+      await waitFor(() => expect(selected(dialog)).toBe(want));
+    }
+  });
+
   it("finds texts and words with capitals, and texts with accents", async () => {
     const { user, services } = setup();
     const [word] = await services.words({ limit: 1 });
