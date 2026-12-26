@@ -27,9 +27,7 @@ describe("without a server", () => {
     const { list, kit } = await alone();
     const names = await kit.practice.wordNames(list.map(starterKey));
     expect(list.filter(single).length).toBeGreaterThan(100);
-    expect(names).toEqual(
-      list.map((w) => (single(w) ? `${w.article} ${starterKey(w)}` : starterKey(w))),
-    );
+    expect(names).toEqual(list.map((w) => (single(w) ? `${w.article} ${w.word}` : w.word)));
   });
 
   it("the first lesson shows a new noun with its article", async () => {
