@@ -237,7 +237,10 @@ describe("the sheet", () => {
     expect(card()).toHaveAccessibleName("wonen");
     expect(card()).not.toHaveAttribute("aria-modal");
     expect(inert(button("huis"))).toBe(false);
-    expect(card().style.getPropertyValue("--sheet-peek")).toBe("min(401px, 50dvh)");
+    // The phone's home bar comes under it, and takes nothing of the sentence and its English.
+    expect(card().style.getPropertyValue("--sheet-peek")).toBe(
+      "calc(min(401px, 50dvh) + var(--safe-bottom))",
+    );
     expect(card().style.getPropertyValue("--sheet-full")).toBe("calc(100dvh - 44px)");
   });
   it("Word details opens the card all the way", async () => {
