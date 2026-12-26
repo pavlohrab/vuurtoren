@@ -10,6 +10,7 @@ import { ComputerFrameContext } from "@app/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
+import { createMockAI } from "../services/mockAI.js";
 import type { AppServices } from "../services/types.js";
 import { RouteError } from "./CrashScreens.js";
 import { LonePage } from "./LonePage.js";
@@ -43,9 +44,9 @@ function open(path: string, more: Partial<AppServices> = {}) {
 const fails = () => Promise.reject(new Error("no"));
 
 const noCourse: Partial<AppServices> = { courseList: async () => [] };
-const noProvider: Partial<AppServices> = {
-  aiStatus: async () => ({ configured: false, locked: false }),
-};
+const noProvider: Partial<AppServices> = createMockAI(() => Promise.resolve(), {
+  configured: false,
+});
 
 const PAGES: [name: string, path: string, h1: string, more?: Partial<AppServices>][] = [
   ["an address that does not exist", "/nowhere", "Page not found"],
