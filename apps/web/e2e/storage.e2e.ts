@@ -8,6 +8,7 @@ import { prepare } from "./dbWorker.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding, passIntro } from "./onboarding.js";
+import { addText as pasteText } from "./reader.js";
 
 // Several tests start the app three times or more, and onboarding alone takes 30 s on a busy
 // computer.
@@ -31,9 +32,7 @@ async function withOneText(page: Page): Promise<void> {
 /** Add a text, and go back to Library. */
 async function addText(page: Page, title: string): Promise<void> {
   await page.goto("/import");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
-  await page.getByRole("button", { name: "Add text" }).click();
+  await pasteText(page, SAMPLE_TEXT, title);
   await expect(page).toHaveURL(/\/read\//);
   await page.goto("/library");
 }

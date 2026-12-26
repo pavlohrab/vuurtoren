@@ -6,9 +6,9 @@ import type { FlowAnchor } from "./flowAnchor.js";
 import { phoneWide } from "./useBars.js";
 
 /**
- * Book on a computer: the word card takes a part of the text's width, so the pages are cut again
- * as it opens and closes. The book keeps its first word, and the tapped word can then be on another
- * page. This shows the word's page. The reader did not move, so the place stays what it was.
+ * Book on a computer: the word card takes a part of the text's width, and so does Contents beside
+ * it, so the pages are cut again as they open and close. The book keeps its first word, and the
+ * tapped word can then be on another page. This shows the word's page. The reader did not move, so the place stays what it was.
  */
 export function useWordOnPage({
   book,
@@ -62,8 +62,8 @@ export function useWordOnPage({
     const card = was.current.cardOpen !== cardOpen;
     if (!card && was.current.contentsOpen === contentsOpen) return;
     was.current = { cardOpen, contentsOpen };
-    // Contents keeps the book's first word, unless the book already went to the tapped word's page.
-    if (!card && landed.current === null) return;
+    // With no card open, Contents keeps the book's first word.
+    if (!card && !cardOpen) return;
     // The book cuts its pages in the frame after its width changed. The next one has them.
     let left = 3;
     let frame = requestAnimationFrame(function next() {

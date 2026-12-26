@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { go, title } from "./dayWalk.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { answerQuestions, passIntro } from "./onboarding.js";
+import { addText } from "./reader.js";
 
 const MORE = ["Grammar", "Exam", "Courses", "Settings"];
 const SECTIONS = ["Cards and new words", "Reading", "Your devices", "AI settings", "Data"];
@@ -31,9 +32,7 @@ for (const [width, height] of [
       await page.locator("#content a[href^='/import']:visible").first().click();
       await expect(title(page, "Add text")).toBeVisible();
       if (width < 700) await page.getByRole("tab", { name: "Paste" }).click();
-      await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
-      await page.getByLabel("Title (optional)").fill("Op de markt");
-      await page.getByRole("button", { name: "Add text" }).click();
+      await addText(page, SAMPLE_TEXT, "Op de markt");
       await expect(page).toHaveURL(/\/read\//);
       await expect(page.locator(".k-reader .k-tok", { hasText: /^buurvrouw$/ })).toBeVisible();
       await page.goto("/library");
