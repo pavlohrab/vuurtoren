@@ -127,6 +127,7 @@ import {
   score as lessonScore,
   unknownOthers,
   withArticle,
+  withoutArticle,
 } from "@app/core";
 import { lessonCandidate, lessonSignals, toEloAnswers } from "./lessonSignals.js";
 import { createPracticeTuning } from "./practiceTuning.js";
@@ -1354,6 +1355,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
       };
     return wordsInList.byKey;
   }
+  const secondsOf = new WeakMap<readonly StarterWord[], ReadonlyMap<string, string[]>>();
+  /** The key of each word's second meaning in the list, by the word's own key. */
+  function secondKeys(list: readonly StarterWord[]): ReadonlyMap<string, string[]> {
+    let keys = secondsOf.get(list);
+    if (!keys) {
+      keys = new Map(
+        list.flatMap((w) => (w.second ? [[starterKey(w), [starterKeys(w)[1]!]]] : [])),
+      );
+      secondsOf.set(list, keys);
+    }
+    return keys;
+  }
   /** Another word that is written the same ("arm", poor) has another meaning on its card. */
   const isListed = (w: Listed, info: WordInfo | null) =>
     !info?.gloss || info.gloss === w.gloss || (!!info.article && info.article === w.article);
@@ -1417,7 +1430,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       // list or else by the card alone, or the first English when it has no card.
       const english = info?.gloss ?? said.glosses[0];
       const itsSort =
-        inList && (meaning || english === inList.gloss)
+        inList &&
+        (meaning || (!!english && withoutArticle(english) === withoutArticle(inList.gloss)))
           ? inList.pos
           : meaning
             ? undefined
@@ -1441,7 +1455,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         spelled: inList?.word ?? lemma,
         pos,
         // The meaning that says which sort it is comes first.
-        glosses: moves && english ? [...new Set([english, ...glosses])] : glosses,
+        glosses: moves && english ? [...new Set([withoutArticle(english), ...glosses])] : glosses,
         ...articlesOf(pos, itsArticle),
         o,
       };
@@ -1531,6 +1545,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const keys = new Set(entries.map((e) => e.key));
     const occ = here?.occ ?? (await occurrences(keys, learner, texts, short, onCards));
+    // The list's second meaning has its own sentences, also before it has a card.
+    const secondOf = secondKeys((await deps.starter?.words()) ?? []);
     // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
@@ -1538,7 +1554,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (sense) meanings.set(lemma, [...(meanings.get(lemma) ?? []), k]);
     }
     const siblings = (key: string, lemma: string) =>
-      (meanings.get(lemma) ?? []).filter((k) => k !== key);
+      [...new Set([...(meanings.get(lemma) ?? []), ...(secondOf.get(lemma) ?? [])])].filter(
+        (k) => k !== key,
+      );
 
     const look = here ? englishHere : limit ? lookWithin(limit) : undefined;
     const ask = async <T extends object>(request: () => Promise<T>): Promise<T> => {
