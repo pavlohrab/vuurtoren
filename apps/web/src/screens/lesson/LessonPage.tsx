@@ -278,7 +278,9 @@ function Lesson({ which }: { which: Which }) {
     );
   if (phase.name === "failed")
     return (
-      <div className="page page--list practice">
+      // On a computer the sheet lays the page out, as it does the other states. The lesson's own
+      // column would add its gap beside the sheet's.
+      <div className={computer ? "page page--list" : "page page--list practice"}>
         <PageSheet
           title="Lesson"
           // A lesson has no menus: this is the way out.
@@ -402,7 +404,7 @@ function EscBack({ back }: { back: BackTo }) {
       if (e.key !== "Escape" || e.repeat || shortcutBlocked(e)) return;
       e.preventDefault();
       const link = computer
-        ? document.querySelector<HTMLElement>(".page.practice .k-pagehead-back > a")
+        ? document.querySelector<HTMLElement>(".page .k-pagehead-back > a")
         : way.current?.querySelector("a");
       link?.click();
     };

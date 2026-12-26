@@ -182,6 +182,8 @@ describe("the way out of a lesson that could not be made", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     open("/lesson", { startToday: fails });
     expect((await link()).parentElement).toHaveClass("k-pagehead-back");
+    // The lesson's column has a gap, which on the sheet's grid pushes the error box off the title.
+    expect(document.querySelector(".page")).not.toHaveClass("practice");
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByText("The lesson could not be prepared.")).toBeNull());
   });
