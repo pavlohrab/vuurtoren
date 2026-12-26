@@ -140,12 +140,21 @@ async function learn(page, go) {
     await page.locator("[data-act=learn]").click();
     await page.getByText(new RegExp(`^Marked to learn next: ${LEMMA[w] ?? w}$`)).waitFor();
   }
+  // The day's new cards, these three among them. The app takes no second press in the same moment, and the clock stands
+  // still, so it moves on by hand.
   await go("/review");
-  for (const _ of LEARNING) {
-    await page.getByRole("button", { name: /Show answer/ }).click();
-    await page.getByRole("button", { name: /^Good/ }).click();
-    await page.waitForTimeout(500);
+  let now = TODAY.getTime() - 60 * 60_000;
+  const press = async (name) => {
+    await page.clock.setFixedTime((now += 3000));
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name }).click();
+  };
+  for (let left = 10; left; left--) {
+    await page.getByText(new RegExp(`\\b${left} cards? to go`)).first().waitFor();
+    await press(/Show answer/);
+    await press(/^Good/);
   }
+  await page.clock.setFixedTime(TODAY);
 }
 
 /** The first start: no Anki, A2, and the most common words to learn. Ends in Today. */
