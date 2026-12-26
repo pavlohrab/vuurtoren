@@ -363,7 +363,9 @@ async function threeKinds(page: Page): Promise<void> {
 for (const { width, height, touch, top } of [
   { width: 412, height: 915, touch: true, top: 228 },
   { width: 360, height: 780, touch: true, top: 228 },
-  { width: 320, height: 640, touch: true, top: 228 },
+  // A low phone needs a part of that room for the result.
+  { width: 320, height: 640, touch: true, top: 188 },
+  { width: 320, height: 568, touch: true, top: 164 },
   { width: 1440, height: 900, touch: false, top: 311 },
   { width: 1280, height: 800, touch: false, top: 237 },
   { width: 1024, height: 768, touch: false, top: 213 },
