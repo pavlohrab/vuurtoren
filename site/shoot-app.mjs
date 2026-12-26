@@ -98,7 +98,7 @@ async function server(route) {
 }
 
 // The words of the text that this person learns, and the ones that are still new. The others are known.
-const LEARNING = ["fiets", "park"];
+const LEARNING = ["fiets"];
 const NEW = ["helpen", "vallen", "gesprek", "moeilijk", "springen", "dragen", "station", "kleren"];
 
 /** In Words: the words of the first two chapters are known but for those, and some are reviewed. */
@@ -110,19 +110,22 @@ async function know(page, go) {
   for (const w of [...LEARNING, ...NEW]) words.delete(w);
   await go("/words");
   await page.locator(".wl-row").first().waitFor();
-  await page.evaluate(async (list) => {
-    const words = new Set(list);
-    for (let seen = 0, last = ""; seen < 90; seen++) {
-      const rows = [...document.querySelectorAll(".wl-row")];
-      for (const row of rows)
-        if (words.delete(row.dataset.key.split("|")[0]))
-          row.querySelector("[role=checkbox], input[type=checkbox]").click();
-      if (rows.at(-1).dataset.key === last) break;
-      last = rows.at(-1).dataset.key;
-      rows.at(-1).scrollIntoView({ block: "start" });
-      await new Promise((done) => setTimeout(done, 50));
-    }
-  }, [...words]);
+  await page.evaluate(
+    async (list) => {
+      const words = new Set(list);
+      for (let seen = 0, last = ""; seen < 90; seen++) {
+        const rows = [...document.querySelectorAll(".wl-row")];
+        for (const row of rows)
+          if (words.delete(row.dataset.key.split("|")[0]))
+            row.querySelector("[role=checkbox], input[type=checkbox]").click();
+        if (rows.at(-1).dataset.key === last) break;
+        last = rows.at(-1).dataset.key;
+        rows.at(-1).scrollIntoView({ block: "start" });
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    },
+    [...words],
+  );
   await page.getByRole("button", { name: "I know them" }).click();
   await page.getByText(/^\d+ words known$/).waitFor({ timeout: 60_000 });
 }
@@ -145,7 +148,11 @@ async function learn(page, go) {
   };
   const show = page.getByRole("button", { name: /Show answer/ });
   await show.waitFor();
-  const more = () => show.waitFor({ timeout: 4000 }).then(() => true, () => false);
+  const more = () =>
+    show.waitFor({ timeout: 4000 }).then(
+      () => true,
+      () => false,
+    );
   while (await more()) {
     await press(/Show answer/);
     await press(/^Good/);
@@ -160,7 +167,10 @@ async function start(page) {
   await press(/^No$/);
   // A phone asks about your other devices next.
   const later = page.getByRole("button", { name: "Not now" });
-  await later.or(page.getByRole("button", { name: /^I can read short texts/ })).first().waitFor();
+  await later
+    .or(page.getByRole("button", { name: /^I can read short texts/ }))
+    .first()
+    .waitFor();
   if (await later.isVisible()) await later.press("Enter");
   await press(/^I can read short texts/);
   await press("Continue");
