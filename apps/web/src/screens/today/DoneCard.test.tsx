@@ -51,10 +51,11 @@ async function answer(n: number, from = 0) {
     );
   }
 }
+/** The end of a lesson takes no tap in its first moment. */
+const endRested = () => act(() => new Promise((done) => setTimeout(done, 450)));
 const backToToday = async () => {
   const back = await link("Back to Today");
-  // The end of a lesson takes no tap in its first moment.
-  await act(() => new Promise((done) => setTimeout(done, 450)));
+  await endRested();
   await userEvent.click(back);
 };
 
@@ -286,9 +287,9 @@ describe("the way through a finished day", () => {
   it("the end of a due lesson has the next ones, until none is left", async () => {
     renderApp("/lesson?due=1&from=today", demo({ day: "done" }));
     await answer(10);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Practice 3 more words that are due" }),
-    );
+    const more = await screen.findByRole("button", { name: "Practice 3 more words that are due" });
+    await endRested();
+    await userEvent.click(more);
     await answer(3);
     expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeVisible();
     await act(() => new Promise((done) => setTimeout(done, 50)));
