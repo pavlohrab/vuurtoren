@@ -1,7 +1,4 @@
 // The drawings, each drawn once: the lighthouse, the day's beam, the route strip, the coast map
-// and the stamp. All strokes and fills are the app's tokens, so light and dark follow the theme.
-let uid = 0;
-const id = (p) => `${p}${++uid}`;
 
 /* ---------- The lighthouse (40 x 72) ---------- */
 // lit: the lantern burns. tone: "ink" (default) or "faint" (a stop not reached yet).
@@ -29,72 +26,6 @@ export function lighthouseG({ lit = false, tone = "ink" } = {}) {
 }
 export function lighthouse({ lit = false, tone = "ink", w = 40, cls = "" } = {}) {
   return `<svg class="m-lh ${cls}" width="${w}" height="${(w * 72) / 40}" viewBox="0 0 40 72" aria-hidden="true">${lighthouseG({ lit, tone })}</svg>`;
-}
-
-/* ---------- The day's beam ---------- */
-// lessons: [{n, step}] item counts per lesson in order; done: items answered today.
-// Fluid: the track runs from x 50 to the right edge of the card's content box at any width. Each
-// lesson is a flex segment as long as its items (3 px between lessons, 7 px where a step ends); a
-// step's number sits under its first segment. The cone starts at the lantern (glass edge x 24,
-// lantern centre y 23, half-height 2.2) and ends where the last done fill ends; its end
-// half-height grows with the day from 4 to 8 px, so it stays clear of the step numbers.
-// The cone's end is a calc() of the same flex numbers, so it lands on the fill's end at any width.
-// A segment weighs its items, at least 3, so a 1- or 2-item lesson still reads (about 12 px on a phone).
-export function beam({ lessons, done, lit }) {
-  const wt = (l) => Math.max(3, l.n);
-  const total = lessons.reduce((s, l) => s + wt(l), 0);
-  const gapOf = (i) => (!i ? 0 : lessons[i].step !== lessons[i - 1].step ? 7 : 3);
-  const G = lessons.reduce((s, _, i) => s + gapOf(i), 0);
-  let acc = 0, accW = 0, gBefore = 0, endG = 0, endItems = 0, segs = "";
-  lessons.forEach((l, i) => {
-    gBefore += gapOf(i);
-    const f = Math.max(0, Math.min(1, (done - acc) / l.n));
-    const label = !i || l.step !== lessons[i - 1].step ? `<b class="bm-step">${l.step}</b>` : "";
-    segs += `<span class="bm-seg" style="flex:${wt(l)} 1 0;margin-left:${gapOf(i)}px"><i class="bm-fill" style="--f:${+f.toFixed(4)}"></i>${label}</span>`;
-    if (f > 0) { endG = gBefore; endItems = accW + wt(l) * f; }
-    acc += l.n; accW += wt(l);
-  });
-  const on = lit ?? done > 0;
-  const frac = endItems / total;
-  const half = 4 + 4 * frac;
-  const cone = on && done > 0
-    ? `<i class="bm-cone" style="top:${(23 - half).toFixed(1)}px;height:${(2 * half).toFixed(1)}px;width:calc(${26 + endG}px + (100% - ${50 + G}px) * ${frac.toFixed(4)})"></i>`
-    : "";
-  return `<div class="m-beam" aria-hidden="true">${cone}<svg class="bm-lh" width="40" height="72" viewBox="0 0 40 72">${lighthouseG({ lit: on })}</svg><span class="bm-track">${segs}</span></div>`;
-}
-
-/* ---------- The route, folded: four lighthouses on the shore ---------- */
-// stops: [{lv, state: "lit"|"next"|"later"}]; f: how far along to the next stop (0..1).
-export function routeStrip({ stops, width = 340, f = 0 }) {
-  const H = 96, shore = 62;
-  const xs = stops.map((_, i) => 28 + (i * (width - 56)) / (stops.length - 1));
-  let waves = "";
-  for (let r = 0; r < 4; r++) {
-    const y = 14 + r * 9;
-    let d = `M0 ${y}`;
-    for (let x = 0; x < width; x += 16) d += ` q4 -2.4 8 0 t8 0`;
-    waves += `<path class="rs-wave" style="opacity:${0.55 - r * 0.1}" d="${d}"/>`;
-  }
-  const sd = `M0 ${shore}C${width * 0.2} ${shore - 4} ${width * 0.35} ${shore + 3} ${width * 0.5} ${shore}S${width * 0.8} ${shore - 3} ${width} ${shore + 1}`;
-  const land = `<path class="rs-land" d="${sd}V${H}H0Z"/><path class="rs-shore" d="${sd}"/>`;
-  const cur = stops.findIndex((s) => s.state === "next");
-  const reachX = cur > 0 ? xs[cur - 1] + (xs[cur] - xs[cur - 1]) * f : cur === 0 ? 6 + (xs[0] - 6) * f : xs[xs.length - 1];
-  let towers = "";
-  stops.forEach((s, i) => {
-    const w = 22, h = (w * 72) / 40;
-    const x = xs[i] - w / 2, y = shore + 3 - h;
-    const beamG = s.state === "lit" ? `<path class="rs-beam" d="M${xs[i] + 2} ${y + 8.5}L${xs[i] + 26} ${y}V${y + 17}Z"/><path class="rs-beam" d="M${xs[i] - 2} ${y + 8.5}L${xs[i] - 22} ${y + 1.5}V${y + 15.5}Z"/>` : "";
-    towers += `${beamG}<g transform="translate(${x} ${y}) scale(${w / 40})">${lighthouseG({ lit: s.state === "lit", tone: s.state === "later" ? "faint" : "ink" })}</g>`;
-    towers += `<text class="rs-lv ${s.state === "next" ? "rs-lv--next" : s.state === "later" ? "rs-lv--later" : ""}" x="${xs[i]}" y="${H - 6}" text-anchor="middle">${s.lv}</text>`;
-  });
-  const ty = shore + 12;
-  return `<svg class="m-strip" width="${width}" height="${H}" viewBox="0 0 ${width} ${H}" aria-hidden="true">
-  ${waves}${land}
-  <path class="rs-track" d="M6 ${ty}H${width - 6}"/>
-  <path class="rs-done" d="M6 ${ty}H${reachX.toFixed(1)}"/>
-  <circle class="rs-you" cx="${reachX.toFixed(1)}" cy="${ty}" r="3.6"/>
-  ${towers}
-</svg>`;
 }
 
 /* ---------- The coast map ---------- */

@@ -1123,6 +1123,30 @@
     display: block;
   }
 }
+/* The three captions stand under each other beside that picture, as high as it is. */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .v-caps {
+    position: relative;
+    grid-auto-flow: row;
+    grid-auto-rows: 1fr;
+    min-height: 520px;
+    padding-right: 390px;
+  }
+  .v-caps > li {
+    padding-inline: 0;
+    border-left: 0;
+  }
+  .v-caps > li + li {
+    border-top: 1px solid var(--line-strong);
+  }
+  .v-toc {
+    position: absolute;
+    top: 24px;
+    right: 0;
+    width: 342px;
+    margin-top: 0;
+  }
+}
 @media (max-width: 600px) {
   .v-dt-t .v-lead {
     font-size: 17px;

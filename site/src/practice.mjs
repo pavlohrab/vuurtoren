@@ -1,7 +1,7 @@
 // The Practice part of Desktop and Phone: the app's own exercises, as a computer or a phone shows them.
 import * as A from "./app/screens.mjs";
-import { desk, still } from "./app/screens2.mjs";
-import { fill, inert, order, phone } from "./parts.mjs";
+import { desk } from "./app/screens2.mjs";
+import { fill, inert, order, phonePicture } from "./parts.mjs";
 import { mark } from "./facts.mjs";
 
 const need = (h, pairs) =>
@@ -63,17 +63,10 @@ const stage = (n) =>
 export const path = `<div class="v-path"><div class="v-met"><p class="v-met-t" lang="nl">${STORY_T}</p><p class="v-met-s" lang="nl">${met(STORY_S)}</p></div>
 <ol class="v-path-l">${[choose(), build, type].map((h, i) => `<li>${stage(i + 1)}${h}</li>`).join("")}</ol></div>`;
 
-/* Phone: "Say this sentence", with the button to speak. The word is "gracht" from Een dag in Utrecht, the text on the first
-   phone of the page. The picture right after the answer, with where you met the word, is in reviews/how/v2. */
-const SAY = ["Het huis staat aan de gracht.", "The house is on the canal."];
-const say = () =>
-  need(A.KINDS.say[1](), [
-    ["Mag ik een afspraak maken?", SAY[0]],
-    ["May I make an appointment?", SAY[1]],
-  ]);
-export const lesson = phone(
-  still(say(), { bare: true }),
-  `A lesson on a phone: 8 exercises are answered and two are left. Say this sentence: ${SAY[0]} ${SAY[1]} Hold to speak, or skip.`,
+/* Phone: "Say this sentence", with the button to speak. */
+export const lesson = phonePicture(
+  "phone-say",
+  "A lesson on a phone. Say this sentence: De trein komt zo. The train is coming soon. Hold to speak, or skip.",
 );
 export const move = order(
   "We are moving house next month.",

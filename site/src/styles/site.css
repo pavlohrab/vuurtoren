@@ -2108,6 +2108,10 @@ main > .v-top:last-child {
   width: 412px;
   height: 842px;
 }
+/* A picture of the app is as wide as the screen. */
+.v-ph-pic {
+  overflow: hidden;
+}
 .v-ph-home {
   position: absolute;
   z-index: 9;
@@ -2194,17 +2198,8 @@ main > .v-top:last-child {
   height: auto;
   background: var(--bg);
 }
-/* 384 px is the width of many Android phones. */
 .v-dv-p {
-  --z: calc(var(--u) * 0.6);
-}
-.v-dv-p .v-ph {
-  --w: 384;
-  --h: 822;
-}
-.v-dv-p .v-ph-s > .app {
-  width: 384px;
-  height: 784px;
+  --z: calc(var(--u) * 0.56);
 }
 .v-dev > a {
   display: grid;

@@ -4,7 +4,7 @@ import { icon as appIcon, cov } from "./app/screens.mjs";
 import { desk, still } from "./app/screens2.mjs";
 import { lighthouseG } from "./app/art.mjs";
 import { ICONS } from "./app/icon.mjs";
-import { person, TODAY, DAY, STORY, NEWS, STARTS, NEWS_URL } from "./facts.mjs";
+import { TODAY, DAY, STORY, NEWS, STARTS, NEWS_URL } from "./facts.mjs";
 // Icons the app mock does not use are drawn here, on the same 24 px grid and 1.5 px line (Lucide).
 const MORE = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
@@ -93,9 +93,9 @@ export const deck = (
   )
   .join("")}</div></div></div>`;
 
-// A still of the app that nothing on the page can reach, with the facts of the site's one person.
+// A still of the app that nothing on the page can reach.
 export const inert = (h) =>
-  person(h)
+  h
     .replace(/ id="[^"]*"/g, "")
     .replace(/ (for|aria-(labelledby|controls|describedby))="[^"]*"/g, "")
     .replace(/<a [^>]*>/g, (a) => a.replace("<a", "<span").replace(/ href="[^"]*"/, ""))
@@ -106,8 +106,13 @@ export const inert = (h) =>
 const BARS =
   '<path d="M1 9.500h2.600v3.500H1zM5 7h2.600v6H5zM9 4.300h2.600v8.700H9zM13 1.500h2.600v11.500H13z"/>';
 const FLIGHT = `<svg aria-hidden="true" class="v-ph-fl" width="20" height="20" viewBox="0 0 24 24"><path d="M10.5 9V4.2a1.5 1.5 0 0 1 3 0V9l8 5v2l-8-2.4v4.6l2.3 1.7V21.300L12 20.200l-3.800 1.100v-1.400l2.300-1.700v-4.600L2.500 16v-2z"/></svg>`;
-export const phone = (h, label, safari = false, flight = false) =>
-  `<div class="v-ph${safari ? " v-ph--saf" : ""}" role="img" aria-label="${label}"><div class="v-ph-s"><div class="v-ph-bar"><span>9:41</span>${flight ? FLIGHT : ""}<svg aria-hidden="true" width="52" height="14" viewBox="0 0 52 14">${safari ? BARS : '<path d="M1 13L14 1V13Z"/>'}<rect x="22" y="2" width="26" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="24.5" y="4.5" width="17" height="6" rx="1"/><path d="M49.5 5.5h1.5v4h-1.5z"/></svg></div>${inert(h)}${safari ? `<div class="v-saf"><span class="v-saf-a">app.vuurtoren.app</span><span class="v-saf-i">${icon("chevron-left", 26)}${icon("share", 26, "v-saf-s")}${icon("book-open", 26)}</span></div>` : ""}<i class="v-ph-home"></i></div></div>`;
+export const phone = (h, label) => shell(inert(h), label);
+// The same phone with a still picture of the app: name is a phone's picture of site/shoot-app.mjs. The frame has the
+// label, so the picture itself says nothing.
+export const phonePicture = (name, label, { safari = false, flight = false } = {}) =>
+  shell(`<div class="v-ph-pic">${picture(name, "")}</div>`, label, safari, flight);
+const shell = (inside, label, safari, flight) =>
+  `<div class="v-ph${safari ? " v-ph--saf" : ""}" role="img" aria-label="${label}"><div class="v-ph-s"><div class="v-ph-bar"><span>9:41</span>${flight ? FLIGHT : ""}<svg aria-hidden="true" width="52" height="14" viewBox="0 0 52 14">${safari ? BARS : '<path d="M1 13L14 1V13Z"/>'}<rect x="22" y="2" width="26" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="24.5" y="4.5" width="17" height="6" rx="1"/><path d="M49.5 5.5h1.5v4h-1.5z"/></svg></div>${inside}${safari ? `<div class="v-saf"><span class="v-saf-a">app.vuurtoren.app</span><span class="v-saf-i">${icon("chevron-left", 26)}${icon("share", 26, "v-saf-s")}${icon("book-open", 26)}</span></div>` : ""}<i class="v-ph-home"></i></div></div>`;
 
 // A still picture of the app, light and dark (site/shoot-app.mjs). Only the one of the page's theme loads: the other
 // has no box, and a lazy picture without a box doesn't load. Without scripts the page is light, and there the dark one
