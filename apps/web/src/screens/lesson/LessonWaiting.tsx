@@ -2,15 +2,17 @@
  * A lesson that is being made: its own empty frame, so that only the exercise is still to come.
  * It says that it prepares when that takes longer than a moment.
  */
-import { useEffect, useState } from "react";
-import { LessonFrame, LessonLine } from "@app/ui";
+import { useContext, useEffect, useState } from "react";
+import { ComputerFrameContext, LessonFrame, LessonLine } from "@app/ui";
 import { useNoMenus } from "../../shell/pages.js";
+import { useSheetBars } from "../../theme.js";
 
 /** Under this a lesson comes without a word about it (ms). */
 const LONG = 400;
 
 export function LessonWaiting({ title, onLeave }: { title: string; onLeave: () => void }) {
   useNoMenus();
+  useSheetBars(!useContext(ComputerFrameContext));
   const [long, setLong] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLong(true), LONG);

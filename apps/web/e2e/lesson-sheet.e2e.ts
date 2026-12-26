@@ -136,6 +136,34 @@ for (const width of [412, 360, 320])
     expect(after.scrolls).toEqual([0, 0]);
   });
 
+/** How far the page moved for a result before a phone had the sheet (0.5.1), in the demo's lesson. */
+for (const [width, height, was] of [
+  [360, 640, 63],
+  [320, 568, 135],
+] as const)
+  test(`a low phone moves no more for a result than without the sheet (${width} x ${height})`, async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: "reduce",
+    });
+    await page.goto("/?demo");
+    await page.goto("/lesson?demo&day=kinds");
+    await page.getByRole("button", { name: /^Got it/ }).click();
+    await expect(page.locator(".practice-card .ex-ask")).toHaveText("Choose the meaning");
+    await page.waitForTimeout(450);
+    const room = page.locator(".k-lesson-scroll");
+    expect(await room.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    await page.getByRole("button", { name: /bridge/ }).click();
+    await expect(page.locator(".ex-continue")).toBeFocused();
+    await page.waitForTimeout(300);
+    expect(await room.evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(was);
+    await page.close();
+  });
+
 /** The lesson of short and very long words (`?day=long`), at its `at`th exercise. */
 async function longLesson(page: Page, at: number): Promise<void> {
   await page.goto("/?demo");

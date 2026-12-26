@@ -86,8 +86,8 @@ describe("every page on a computer stands on the sheet", () => {
     open(path, more);
     const title = await screen.findByRole("heading", { level: 1, name: h1 }, { timeout: 8000 });
     expect(document.querySelector(".k-psheet")).toBeNull();
-    // The reader, a lesson and Review have no sheet on a phone.
-    const none = /^\/(read\/[^/]+|lesson|.*\/practice)$/.test(path);
+    // The reader has no sheet on a phone.
+    const none = /^\/read\/[^/]+$/.test(path);
     expect(title.closest(".k-psheet-phone") === null).toBe(none);
   });
 

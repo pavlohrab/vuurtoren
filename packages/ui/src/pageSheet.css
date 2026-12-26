@@ -1,10 +1,28 @@
 /* The sheet a page stands on (PageSheet.tsx). apps/web/src/index.css gives the page its frame: the
    sheet from edge to edge, the body under it and, on a computer, `@container page`. */
-.k-psheet-phone {
-  flex: none;
-  align-self: stretch;
+/* Every sheet: its paper and the line that closes it. A lesson's question stands on one too
+   (exercise/parts.css), and so does a lesson that is being made (lessonFrame.css). */
+.k-psheet,
+.k-psheet-phone,
+.k-lesson .ex-q,
+.k-lesson:is([data-sheet], [data-parts])
+  .k-lesson-body:not(:has(.ex-q, .k-psheet-phone, [data-swipe-card="xy"])),
+.k-lesson[data-parts] .k-lesson-body > div:has(> [data-swipe-card="xy"])::before {
   border-bottom: 2px solid var(--tower);
   background: var(--sheet);
+}
+.k-psheet-off {
+  display: contents;
+}
+/* It goes over its page's own space, to the page's top and both edges. The page says how much that
+   is: `--psheet-top` and `--psheet-side`. */
+.k-psheet-phone {
+  --psheet-top: 28px;
+  --psheet-side: 16px;
+  flex: none;
+  align-self: stretch;
+  margin: calc(-1 * var(--psheet-top)) calc(-1 * var(--psheet-side)) 28px;
+  padding: var(--psheet-top) var(--psheet-side) 20px;
   /* On a phone on its side the page is a column at the left. The paper and its line go on to the
      screen's edge, which gives nothing to scroll to. */
   border-image: linear-gradient(0deg, var(--tower) 2px, var(--sheet) 2px) 0 fill / 0 / 0 100vw 0 0;
@@ -34,8 +52,6 @@
   box-sizing: border-box;
   margin-bottom: 28px;
   padding: 24px max(var(--page-pad), 100cqi - 1440px - var(--page-pad)) 32px var(--page-pad);
-  border-bottom: 2px solid var(--tower);
-  background: var(--sheet);
 }
 /* Over look050.css, which takes every notice's margin away. */
 :root [data-look="0.5"] .k-psheet > .k-notice.k-noteline {

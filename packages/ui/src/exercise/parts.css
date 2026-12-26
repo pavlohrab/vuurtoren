@@ -2,11 +2,8 @@
    a line under it, the answers under the line and the button at the lower right. Parts.tsx gives
    an exercise its two parts. */
 
-/* The sheet with the question and its line are the same on a phone, at the end of this file. */
-.k-lesson .ex-q {
-  border-bottom: 2px solid var(--tower);
-  background: var(--sheet);
-}
+/* The paper and its line are in pageSheet.css, with those of every sheet. A phone's part is at the
+   end of this file. */
 
 /* Pairs that began on a computer, in a window that is a phone's now: the two rows are one list each,
    and the words need no numbers. */
@@ -53,8 +50,6 @@
   flex: 0 0 auto;
   min-height: calc(100dvh - var(--lesson-under) - var(--lesson-head-h));
   padding: 24px var(--lesson-side) 32px;
-  border-bottom: 2px solid var(--tower);
-  background: var(--sheet);
 }
 :root .k-lesson[data-parts] .practice-card {
   flex-direction: column;
@@ -88,8 +83,6 @@
 .k-lesson[data-parts] .k-lesson-body > div:has(> [data-swipe-card="xy"])::before {
   content: "";
   grid-area: 1 / 1;
-  border-bottom: 2px solid var(--tower);
-  background: var(--sheet);
 }
 .k-lesson[data-parts] .k-lesson-body [data-swipe-card="xy"] {
   grid-area: 1 / 1 / 3 / 2;

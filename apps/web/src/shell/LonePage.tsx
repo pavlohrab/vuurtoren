@@ -2,10 +2,10 @@
  * The page of an error or a start that needs the person: the page head, what happened, and what
  * to do. These show before the app has its data, so it needs no services and no query.
  */
-import { type ReactNode, useContext, useEffect } from "react";
+import { type ReactNode, useContext } from "react";
 import { ComputerFrameContext, PageSheet } from "@app/ui";
 import { currentDevice } from "../platform/index.js";
-import { sheetBars } from "../theme.js";
+import { useSheetBars } from "../theme.js";
 import { PageFrame, useOnSheet } from "./PageFrame.js";
 import "./lonePage.css";
 
@@ -24,11 +24,7 @@ export function LonePage({
   // A phone on its side in the reader has a computer's frame, and its page there has no sheet.
   const phoneSheet = !useContext(ComputerFrameContext) || alone;
   // The shell does this for the pages in it.
-  useEffect(() => {
-    if (!alone || sheet) return;
-    sheetBars(true);
-    return () => sheetBars(false);
-  }, [alone, sheet]);
+  useSheetBars(alone && !sheet);
   return (
     <Page
       className="page page--list lone"

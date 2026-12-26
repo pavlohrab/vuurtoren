@@ -5,6 +5,7 @@ import {
   Button,
   ComputerFrameContext,
   Count,
+  PhoneSheet,
   RESULT_RESTS,
   RowLink,
   shortcutBlocked,
@@ -104,31 +105,34 @@ export function TopicSummary({
     </div>
   );
   return (
-    <Arriving meet={false} className="ld" data-look="0.5">
-      <div className="ld-top">
-        <h1 className="page-title" tabIndex={-1} ref={head}>
-          Practice done
-        </h1>
-        <p className="ld-topic">{topic.title}</p>
-        <div className="ld-nums">
-          {number(done, 0, "exercises done")}
-          {number(right, 80, "right")}
+    <Arriving meet={false} className="ld ld--sheet" data-look="0.5">
+      <PhoneSheet>
+        <div className="ld-top">
+          <h1 className="page-title" tabIndex={-1} ref={head}>
+            Practice done
+          </h1>
+          <p className="ld-topic">{topic.title}</p>
+          <div className="ld-nums">
+            {number(done, 0, "exercises done")}
+            {number(right, 80, "right")}
+          </div>
+          {state.unchecked > 0 && right === done ? (
+            <p>
+              You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}
+              .
+            </p>
+          ) : null}
+          {state.skipped > 0 ? (
+            <p className="ld-small">
+              {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
+              skipped, because this device has no Dutch voice.
+            </p>
+          ) : null}
         </div>
-        {state.unchecked > 0 && right === done ? (
-          <p>
-            You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}.
-          </p>
-        ) : null}
-        {state.skipped > 0 ? (
-          <p className="ld-small">
-            {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
-            skipped, because this device has no Dutch voice.
-          </p>
-        ) : null}
-      </div>
-      <div className="ld-acts ld-acts-topic" ref={acts}>
-        {stacked ? [back, again] : [again, back]}
-      </div>
+        <div className="ld-acts ld-acts-topic" ref={acts}>
+          {stacked ? [back, again] : [again, back]}
+        </div>
+      </PhoneSheet>
       {computer ? (
         <div className="ld-under">
           <ul className="k-list">

@@ -1032,13 +1032,15 @@ test.describe("phone landscape 844x390", () => {
 
 test.describe("computer width", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
-  test("Your devices: one line stands above Set up sync, the head's", async ({ page }) => {
+  test("Your devices: one line stands above Set up sync, the sheet's", async ({ page }) => {
     await page.goto("/settings?section=devices&demo");
     const h = page.locator("#sync-h");
     await expect(h).toBeVisible();
     expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
-    const head = page.locator(".settings-panel .k-pagehead");
-    expect(await head.evaluate((el) => getComputedStyle(el).borderBottomWidth)).not.toBe("0px");
+    const line = (of: string) =>
+      page.locator(of).evaluate((el) => getComputedStyle(el).borderBottomWidth);
+    expect(await line(".k-psheet")).not.toBe("0px");
+    expect(await line(".settings-panel .k-pagehead")).toBe("0px");
   });
 });
 

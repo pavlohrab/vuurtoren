@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { holdsLine } from "@app/core";
-import { Count, RESULT_RESTS, RowLink, shortcutBlocked } from "@app/ui";
+import { Count, PhoneSheet, RESULT_RESTS, RowLink, shortcutBlocked } from "@app/ui";
 import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
@@ -195,83 +195,86 @@ export function DaySummary({
   );
 
   return (
-    <Arriving meet={false} className="ld" data-look="0.5">
-      <div className="ld-top">
-        <h1 className="page-title" tabIndex={-1} ref={headRef}>
-          Lesson {index} of {of} is done
-        </h1>
-        {countedNow && next ? (
-          <p className="ld-count">Today counts, even if you stop here.</p>
-        ) : waited && !counted && !expectsLast ? (
-          <p className="ld-count ld-room" aria-hidden>
-            Today counts, even if you stop here.
-          </p>
-        ) : null}
-        <div className="ld-nums">
-          {number(
-            words,
-            0,
-            lesson.lesson.step === "grammar" ? "exercises done" : "words practiced",
-          )}
-          {number(right, 80, "right the first time")}
+    <Arriving meet={false} className="ld ld--sheet" data-look="0.5">
+      <PhoneSheet>
+        <div className="ld-top">
+          <h1 className="page-title" tabIndex={-1} ref={headRef}>
+            Lesson {index} of {of} is done
+          </h1>
+          {countedNow && next ? (
+            <p className="ld-count">Today counts, even if you stop here.</p>
+          ) : waited && !counted && !expectsLast ? (
+            <p className="ld-count ld-room" aria-hidden>
+              Today counts, even if you stop here.
+            </p>
+          ) : null}
+          <div className="ld-nums">
+            {number(
+              words,
+              0,
+              lesson.lesson.step === "grammar" ? "exercises done" : "words practiced",
+            )}
+            {number(right, 80, "right the first time")}
+          </div>
+          {line ? (
+            <p>{line}</p>
+          ) : room ? (
+            <p className="ld-room" aria-hidden>
+              {room}
+            </p>
+          ) : null}
+          {state.unchecked > 0 && right === words ? (
+            <p>
+              You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}
+              .
+            </p>
+          ) : null}
+          {tomorrowSays ? (
+            <p className="ld-small">{tomorrowSays}</p>
+          ) : waited && expectsLast && firstWeek ? (
+            <p className="ld-small ld-room" aria-hidden>
+              Tomorrow: 8 words come back.
+            </p>
+          ) : null}
+          {state.skipped > 0 ? (
+            <p className="ld-small">
+              {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
+              skipped, because this device has no Dutch voice.
+            </p>
+          ) : null}
         </div>
-        {line ? (
-          <p>{line}</p>
-        ) : room ? (
-          <p className="ld-room" aria-hidden>
-            {room}
-          </p>
-        ) : null}
-        {state.unchecked > 0 && right === words ? (
-          <p>
-            You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}.
-          </p>
-        ) : null}
-        {tomorrowSays ? (
-          <p className="ld-small">{tomorrowSays}</p>
-        ) : waited && expectsLast && firstWeek ? (
-          <p className="ld-small ld-room" aria-hidden>
-            Tomorrow: 8 words come back.
-          </p>
-        ) : null}
-        {state.skipped > 0 ? (
-          <p className="ld-small">
-            {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
-            skipped, because this device has no Dutch voice.
-          </p>
-        ) : null}
-      </div>
-      <div className="ld-acts" ref={actions}>
-        {/* One element in every state, so that it stays where it is. */}
-        <UpLink to="/" className={button(!!settled && !next && !reading)}>
-          {next ? "Stop here" : "Back to Today"} {settled && !next && !reading ? enter : null}
-        </UpLink>
-        {next ? (
-          <Link
-            to="/lesson"
-            search={{}}
-            replace
-            className={button(true)}
-            onClick={(e) => {
-              e.preventDefault();
-              onNext();
-            }}
-          >
-            Next lesson {enter}
-          </Link>
-        ) : reading ? (
-          <Link
-            to="/read/$textId"
-            params={{ textId: reading.text.id }}
-            replace
-            className={button(true)}
-          >
-            {reading.started ? "Continue reading" : "Start reading"} {enter}
-          </Link>
-        ) : waited ? (
-          <span className="ld-place" aria-hidden />
-        ) : null}
-      </div>
+        <div className="ld-acts" ref={actions}>
+          {/* One element in every state, so that it stays where it is. */}
+          <UpLink to="/" className={button(!!settled && !next && !reading)}>
+            {next ? "Stop here" : "Back to Today"} {settled && !next && !reading ? enter : null}
+          </UpLink>
+          {next ? (
+            <Link
+              to="/lesson"
+              search={{}}
+              replace
+              className={button(true)}
+              onClick={(e) => {
+                e.preventDefault();
+                onNext();
+              }}
+            >
+              Next lesson {enter}
+            </Link>
+          ) : reading ? (
+            <Link
+              to="/read/$textId"
+              params={{ textId: reading.text.id }}
+              replace
+              className={button(true)}
+            >
+              {reading.started ? "Continue reading" : "Start reading"} {enter}
+            </Link>
+          ) : waited ? (
+            <span className="ld-place" aria-hidden />
+          ) : null}
+        </div>
+      </PhoneSheet>
       {hadWords || weak || talks || firstWeek ? (
         <div className="ld-under">
           <ul className="k-list">

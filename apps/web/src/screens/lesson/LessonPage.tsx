@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useContext, useEffect, useRef, useState } from "react";
 import { type Exercise, UNGRADED } from "@app/core";
-import { Button, ComputerFrameContext, PageSheet, shortcutBlocked } from "@app/ui";
+import { Button, ComputerFrameContext, PageSheet, PhoneSheet, shortcutBlocked } from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
@@ -269,32 +269,38 @@ function Lesson({ which }: { which: Which }) {
     show(await read(), counts);
   };
 
-  if (phase.name === "ending") return <div className="page page--list practice" aria-busy />;
+  if (phase.name === "ending")
+    return (
+      <div className="page page--list practice" aria-busy>
+        {/* A phone goes from the lesson's sheet to the end's with no page without one between. */}
+        {computer ? null : <PhoneSheet className="ld-ending" />}
+      </div>
+    );
   if (phase.name === "loading")
     return (
       <div className="page page--list practice">
         <LessonWaiting title="Lesson" onLeave={() => void leave()} />
       </div>
     );
-  if (phase.name === "failed")
+  if (phase.name === "failed") {
+    const failure = (
+      <ErrorNotice error={phase.error} title="The lesson could not be prepared." onRetry={make} />
+    );
     return (
       // On a computer the sheet lays the page out, as it does the other states. The lesson's own
       // column would add its gap beside the sheet's.
       <div className={computer ? "page page--list" : "page page--list practice"}>
         <PageSheet
-          phoneSheet={false}
           title="Lesson"
           // A lesson has no menus: this is the way out.
           back={<EscBack back={backFor(from) ?? { to: "/", label: "Back to Today" }} />}
+          phone={failure}
         >
-          <ErrorNotice
-            error={phase.error}
-            title="The lesson could not be prepared."
-            onRetry={make}
-          />
+          {computer ? failure : null}
         </PageSheet>
       </div>
     );
+  }
   return (
     <div className="page page--list practice">
       {phase.name === "session" ? (

@@ -29,6 +29,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -708,36 +709,25 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
 
 /**
  * Whether a phone's page has its sheet at the top of the screen. It is the first thing on its
- * page, so it is there until its end has scrolled away, and not under a line of the app (a notice,
- * the demo's), which stands between the sheet and the status bar.
+ * page, so it is there until its end has scrolled away.
  */
 function usePhoneSheet(contentEl: HTMLElement | null): boolean {
   const [there, setThere] = useState(false);
   useLayoutEffect(() => {
     if (!contentEl) return;
-    let sheet: Element | null = null;
-    const look = () => {
-      if (!sheet) return setThere(false);
-      const top = contentEl.getBoundingClientRect().top;
-      const main = contentEl.closest(".main");
-      const room = main
-        ? main.getBoundingClientRect().top + parseFloat(getComputedStyle(main).paddingTop || "0")
-        : top;
-      setThere(top <= room + 1 && sheet.getBoundingClientRect().bottom > top);
-    };
-    // Measured as the page is drawn, so the status bar has its color in the same frame, also on a
-    // page that comes back scrolled.
-    const stop = watchInPage(contentEl, ".k-psheet-phone", (el) => {
-      sheet = el;
-      look();
+    let mounted = false;
+    const stop = watchInPage(contentEl, ".k-psheet-phone", (el, seen) => {
+      if (seen !== undefined) return setThere(seen);
+      // Measured before it is painted, so the status bar has its color in the same frame, and a
+      // page that comes back scrolled does not have it.
+      const look = () =>
+        setThere(!!el && el.getBoundingClientRect().bottom > contentEl.getBoundingClientRect().top);
+      // A later page is found after React has drawn it, where only flushSync is in time.
+      if (mounted) flushSync(look);
+      else look();
     });
-    // The page is lower while a line of the app is over it.
-    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
-    size?.observe(contentEl);
-    return () => {
-      size?.disconnect();
-      stop?.();
-    };
+    mounted = true;
+    return stop;
   }, [contentEl]);
   return there;
 }

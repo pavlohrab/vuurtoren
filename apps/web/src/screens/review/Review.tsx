@@ -57,6 +57,7 @@ import { useFeel, useSoundUnlock } from "../../practice/feel.js";
 import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
 import { reviewCounts } from "./reviewCounts.js";
+import { useSheetBars } from "../../theme.js";
 import { EmptyReview, ReviewEnd, reviewHome } from "./ReviewEnd.js";
 import "./review.css";
 
@@ -658,6 +659,15 @@ export function Review() {
     (!error || !!error.undo);
   // A failed undo with no card: the page stays, and says it.
   const undoFailed = error?.undo ? { text: error.text, onRetry: () => takeBack() } : undefined;
+  /** No card, and nothing is loading or has failed: the end after the last card. */
+  const atEnd =
+    !card &&
+    !queue.isPending &&
+    !queue.isError &&
+    !busy &&
+    !(queue.isFetching && left > 0) &&
+    !(error && !error.undo);
+  useSheetBars(!useContext(ComputerFrameContext) && atEnd);
   const empty = ended && answerCount === 0 && waiting === 0;
   useFocusMode(!empty);
   useMenus(empty);
@@ -709,6 +719,7 @@ export function Review() {
       place="center"
       parts
       held={!!card && shown}
+      end={atEnd}
       contentKey={cardKey}
       swipe={swipe.handlers}
       onLeave={leave}

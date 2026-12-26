@@ -5,6 +5,7 @@ import {
   Fragment,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -14,6 +15,7 @@ import {
 import type { Exercise } from "@app/core";
 import { grammarTopic } from "@app/content";
 import {
+  ComputerFrameContext,
   ExerciseCard,
   GESTURE,
   LessonFrame,
@@ -52,6 +54,7 @@ import {
 } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { useSheetBars } from "../../theme.js";
 import { aboutWord } from "./aboutWord.js";
 import { UncheckedPanel, UnsavedPanel } from "./NotTaken.js";
 
@@ -165,6 +168,7 @@ export function Session({
     marked,
   } = state;
   useNoMenus();
+  useSheetBars(!useContext(ComputerFrameContext));
   // Another device's changes wait until the session ends.
   useHoldFreshness();
   const cardRef = useRef<HTMLDivElement>(null);
