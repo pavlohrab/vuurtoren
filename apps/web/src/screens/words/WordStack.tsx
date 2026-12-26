@@ -61,6 +61,8 @@ import { hasMouse } from "../../shell/isComputer.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { isField, OVER } from "./useCardBeside.js";
+import { BarMenu } from "./BarMenu.js";
+import { WordLevels } from "./WordLevels.js";
 import { bandName, currentLevel, levelOf } from "./levels.js";
 import {
   type SavedAnswer,
@@ -587,7 +589,8 @@ export function WordStack({
     { id: "reading", label: "Met while reading" },
     { id: "learning", label: "Learning" },
     { id: "new", label: "New" },
-    ...(index.data?.levels ?? []).map((l) => ({
+    // A computer has the levels in the menu Levels.
+    ...((desk ? undefined : index.data?.levels) ?? []).map((l) => ({
       id: `level:${l.level}` as Pile,
       label: bandName(index.data, l.level),
     })),
@@ -596,6 +599,7 @@ export function WordStack({
   // The chosen chip in view: a level chip sits past the phone's right edge.
   const chipsRef = useRef<HTMLDivElement>(null);
   const chipCount = chips.length;
+  const level0 = choice.startsWith("level:") ? choice.slice("level:".length) : undefined;
   useEffect(() => {
     const row = chipsRef.current;
     const chip = row?.querySelector<HTMLElement>('[aria-checked="true"]');
@@ -615,6 +619,11 @@ export function WordStack({
   // The end of new words to sort; the other sets are only empty.
   const done = stack.isSuccess && !top && /^(stop|level):/.test(choice);
 
+  const take = (pile: Pile) => {
+    setEnter(false);
+    setChoice(pile);
+    onChoose(pile);
+  };
   const chipRow = (
     <div
       ref={chipsRef}
@@ -629,11 +638,7 @@ export function WordStack({
           role="radio"
           aria-checked={(picked ?? opened) === c.id}
           className="k-fchip"
-          onClick={() => {
-            setEnter(false);
-            setChoice(c.id);
-            onChoose(c.id);
-          }}
+          onClick={() => take(c.id)}
         >
           {c.label}
         </button>
@@ -800,7 +805,27 @@ export function WordStack({
         }
         next={
           <section className="sws" aria-label="Your words, one at a time">
-            {chipRow}
+            <div className="sws-sets">
+              {chipRow}
+              <BarMenu
+                label="Levels"
+                shown={level0 ? bandName(index.data, Number(level0)) : undefined}
+                on={level0 !== undefined}
+              >
+                {(close) => (
+                  <WordLevels
+                    as="column"
+                    bandsOnly
+                    native={native}
+                    params={{ level: level0 }}
+                    setSearch={({ level }) => {
+                      close();
+                      if (level) take(`level:${level}` as Pile);
+                    }}
+                  />
+                )}
+              </BarMenu>
+            </div>
             <div className="sws-stage">
               {stack.isPending && !goal.isError ? (
                 <div className="word-stack-wait">

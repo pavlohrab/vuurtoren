@@ -263,3 +263,16 @@
     scrollbar-width: thin;
   }
 }
+/* The four sets, and the menu with the parts of the levels beside them. */
+.sws-sets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.sws-sets > .word-stack-chips {
+  min-width: 0;
+}
+.sws-sets .wb-menu b {
+  font-weight: 600;
+}

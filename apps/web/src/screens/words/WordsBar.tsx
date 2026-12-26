@@ -2,9 +2,8 @@
  * On a computer: the row of filters over the list, with the menus Levels and From texts, the search
  * and the "…". Under it one line says what is shown, or how many saved words wait.
  */
-import { ChevronDown } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import { Popover } from "@app/ui";
+import { useRef } from "react";
+import { BarMenu as Menu } from "./BarMenu.js";
 import { useHasTexts, WordLevels, WordTexts } from "./WordLevels.js";
 import { useViewCounts } from "./useWordRows.js";
 import { WordChips, WordSearch } from "./WordFilters.js";
@@ -107,32 +106,3 @@ const closing = (p: WordsPageProps, close: () => void): WordsPageProps => ({
     p.setSearch(patch);
   },
 });
-
-function Menu({
-  label,
-  on,
-  children,
-}: {
-  label: string;
-  /** Something of it narrows the list. */
-  on: boolean;
-  children: (close: () => void) => ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      label={label}
-      className="wb-pop"
-      trigger={
-        <button type="button" className="wb-menu" data-on={on ? "" : undefined}>
-          {label}
-          <ChevronDown size={14} aria-hidden />
-        </button>
-      }
-    >
-      {children(() => setOpen(false))}
-    </Popover>
-  );
-}
