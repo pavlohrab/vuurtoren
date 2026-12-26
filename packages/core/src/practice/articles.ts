@@ -3,7 +3,7 @@
  *
  * | The word that is asked                       | Counts in Write                                 |
  * | -------------------------------------------- | ----------------------------------------------- |
- * | a noun with a known article                  | alone, with it, with the other one or with "een" |
+ * | a noun or a name with a known article        | alone, with it, with the other one or with "een" |
  * | a noun with both (de/het soort)              | the same, and both articles are right           |
  * | a noun without a known article, or a name    | alone or with any article                       |
  * | "een paar" (a few)                           | "een paar" and "paar"                           |
@@ -18,10 +18,12 @@ type Named = Pick<WordData, "key" | "lemma" | "pos" | "article" | "bothArticles"
 const A_FEW = meaningKey("paar", "a few, a couple, some");
 export const isAFew = (w: Pick<WordData, "key">): boolean => w.key === A_FEW;
 
-/** The word as it is named: a noun with its article, when it is known. */
+const isNounOrName = (w: Pick<WordData, "pos">) => w.pos === "NOUN" || w.pos === "PROPN";
+
+/** The word as it is named: a noun or a name (de Maas) with its article, when it is known. */
 export function withArticle(w: Named): string {
   if (isAFew(w)) return `een ${w.lemma}`;
-  return w.pos === "NOUN" && w.article ? `${w.article} ${w.lemma}` : w.lemma;
+  return isNounOrName(w) && w.article ? `${w.article} ${w.lemma}` : w.lemma;
 }
 
 /**
@@ -71,7 +73,7 @@ export const NOT_ASKED: ReadonlySet<string> = new Set([
  * all: both, or an empty list when nobody knows. Undefined for every other word.
  */
 export function rightArticles(w: Named): ("de" | "het")[] | undefined {
-  if (isAFew(w) || (w.pos !== "NOUN" && w.pos !== "PROPN")) return undefined;
+  if (isAFew(w) || !isNounOrName(w)) return undefined;
   if (w.bothArticles || BOTH_ARTICLES.has(w.key.toLowerCase())) return ["de", "het"];
-  return w.pos === "NOUN" && w.article ? undefined : [];
+  return w.article ? undefined : [];
 }

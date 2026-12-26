@@ -48,7 +48,7 @@ const shownParts = (gloss: string): string[] =>
 const oneSpace = (s: string) => s.trim().replace(/\s+/g, " ");
 const withoutBrackets = (s: string) => oneSpace(s.replace(/\([^)]*\)/g, " "));
 
-const nameOf = (word: string) => lc(word).replace(/^(de|het)\s+/, "");
+const nameOf = (word: string) => lc(word).replace(/^(de|het|een)\s+/, "");
 
 /** Sorts that count for no other one: "back" is "de rug" or "terug", and the learner knows which. */
 const APART = new Set(["NOUN", "PROPN", "VERB"]);

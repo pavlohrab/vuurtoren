@@ -227,7 +227,7 @@ const clozeTyped: Generator = (word, _pool, rng) => {
     prompt,
     answer,
     ...(others.length
-      ? { accept: others.map((x) => x.word.replace(/^(de|het)\s+(?=\S)/i, "")) }
+      ? { accept: others.map((x) => x.word.replace(/^(de|het|een)\s+(?=\S)/i, "")) }
       : {}),
   });
 };
