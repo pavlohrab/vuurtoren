@@ -5,8 +5,8 @@ import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { Lit } from "../Lit.js";
-import { Parts } from "./Parts.js";
-import { SpeakButton, useFoot } from "./shared.js";
+import { type LessonParts, Parts } from "./Parts.js";
+import { lettersStyle, SpeakButton, useFoot } from "./shared.js";
 import { Wire } from "./Wire.js";
 
 interface MeetProps {
@@ -20,7 +20,7 @@ interface MeetProps {
   onKnown: ExerciseCardProps["onKnown"];
   onContinue: () => void;
   onFoot: ExerciseCardProps["onFoot"];
-  two: boolean;
+  parts: LessonParts | null;
 }
 
 /** Where the word stands in its sentence, with its article when that stands before it. */
@@ -44,8 +44,9 @@ export function Meet({
   onKnown,
   onContinue,
   onFoot,
-  two,
+  parts,
 }: MeetProps) {
+  const two = parts === "computer";
   const foot = useFoot(
     onFoot,
     <MeetFoot known={known} checking={checking} onKnown={onKnown} onContinue={onContinue} />,
@@ -53,7 +54,7 @@ export function Meet({
   const word = (
     <p className="ex-prompt-row">
       {onSpeak ? <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} /> : null}
-      <span className="ex-meet-word ex-dutch" lang="nl">
+      <span className="ex-meet-word ex-dutch" lang="nl" style={lettersStyle(e.prompt.text)}>
         {two ? <mark className="k-lit">{e.prompt.text}</mark> : e.prompt.text}
       </span>
     </p>
@@ -76,13 +77,13 @@ export function Meet({
       ref={cardRef}
     >
       <Parts
-        two={two}
+        parts={parts}
         ask={<h2 className="ex-ask">{e.instruction}</h2>}
-        question={two ? <div className="ex-meet">{word}</div> : undefined}
+        question={parts ? <div className="ex-meet">{word}</div> : undefined}
         answers={
           <>
             <div className="ex-meet">
-              {two ? null : word}
+              {parts ? null : word}
               {meaning}
             </div>
             {two && e.prompt.hint ? (

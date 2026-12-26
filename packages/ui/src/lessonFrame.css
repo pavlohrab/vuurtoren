@@ -78,6 +78,30 @@
 .k-lesson[data-place="center"] .k-lesson-body {
   justify-content: center;
 }
+/* A phone's lesson (`data-sheet`): the frame's top is one sheet with the question under it, from edge
+   to edge, and the line closes it (exercise/parts.css). The column's room is in what stands in it. */
+.k-lesson[data-sheet] {
+  --lesson-start: max(var(--lesson-side-l), (100% - 608px) / 2);
+  --lesson-end: max(var(--lesson-side-r), (100% - 608px) / 2);
+}
+.k-lesson[data-sheet] .k-lesson-column.k-lesson-column {
+  max-width: none;
+  padding: 0;
+}
+.k-lesson[data-sheet] .k-lesson-head {
+  min-height: calc(228px + var(--safe-top));
+  padding: calc(var(--lesson-top) + var(--safe-top)) var(--lesson-end) 24px var(--lesson-start);
+  background: var(--sheet);
+}
+/* A lesson that is being made. The line stands where a word's line will. */
+.k-lesson[data-sheet] .k-lesson-body:not(:has(.ex-q)) {
+  box-sizing: border-box;
+  flex: none;
+  min-height: 106px;
+  padding: 0 var(--lesson-end) 24px var(--lesson-start);
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
 /* The answer is in: LessonFrame.tsx sets the card's top. */
 .k-lesson[data-held] .k-lesson-body {
   justify-content: flex-start;
@@ -379,7 +403,7 @@ kbd.k-key {
 }
 /* A phone on its side has no room to keep above the task. */
 @media (max-height: 559px) and (pointer: coarse) {
-  .k-lesson-head {
+  .k-lesson .k-lesson-head.k-lesson-head {
     min-height: 0;
   }
 }
@@ -399,6 +423,13 @@ kbd.k-key {
         margin-top: calc(-8px - var(--safe-top));
         padding-block: calc(8px + var(--safe-top)) 8px;
         background: var(--bg);
+      }
+      &[data-sheet] .k-lesson-head {
+        /* 12 px of the room over × scroll away. */
+        top: -12px;
+        margin-top: 0;
+        padding-top: calc(var(--lesson-top) + var(--safe-top));
+        background: var(--sheet);
       }
       /* A field or a word reached by key is scrolled to under it. */
       .k-lesson-scroll {
@@ -423,6 +454,19 @@ kbd.k-key {
     }
     .k-lesson-counts {
       margin-bottom: 24px;
+    }
+    /* What the head holds has the sheet and its room itself. */
+    &[data-sheet] .k-lesson-head > * {
+      margin: 0;
+      padding-inline: var(--lesson-start) var(--lesson-end);
+      background: var(--sheet);
+    }
+    &[data-sheet] .k-lesson-line {
+      top: calc(-1 * var(--lesson-top));
+      padding-top: calc(var(--lesson-top) + var(--safe-top));
+    }
+    &[data-sheet] .k-lesson-counts {
+      padding-bottom: 24px;
     }
     .k-lesson-scroll {
       scroll-padding-top: calc(52px + var(--safe-top));

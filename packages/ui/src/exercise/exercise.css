@@ -376,7 +376,7 @@
 .ex-help {
   align-self: flex-start;
 }
-:root .k-lesson .ex-card > .ex-help {
+:root .k-lesson :is(.ex-card, .ex-a) > .ex-help {
   margin-top: -6px;
   margin-bottom: 6px;
 }

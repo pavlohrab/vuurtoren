@@ -7,7 +7,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { LessonPartsContext } from "./exercise/Parts.js";
+import { type LessonParts, LessonPartsContext } from "./exercise/Parts.js";
 import { ComputerFrameContext } from "./mode.js";
 import { SayResult } from "./sayResult.js";
 import type { SwipeCard } from "./useSwipeCard.js";
@@ -39,10 +39,9 @@ export interface LessonFrameProps {
    */
   held?: boolean;
   /**
-   * On a computer the question stands large on a sheet, and the answers and the button under its
-   * line. For a frame that holds an ExerciseCard or Review's card, or is about to. With
-   * `place="center"` the card stays at one height and the sheet grows with a long one. A phone does
-   * not change.
+   * The question stands large on a sheet, and the answers under its line. For a frame that holds an
+   * ExerciseCard or Review's card, or is about to. With `place="center"` the card stays at one
+   * height on a computer and the sheet grows with a long one, and a phone has no sheet.
    */
   parts?: boolean;
   /** Review's `useSwipeCard(…).handlers`: a swipe can start anywhere on the frame. */
@@ -87,8 +86,11 @@ export function LessonFrame(p: LessonFrameProps) {
       write("");
     };
   }, []);
-  const parts = useContext(ComputerFrameContext) && !!p.parts;
+  const computer = useContext(ComputerFrameContext);
   const centered = p.place === "center";
+  const parts = computer && !!p.parts;
+  const phoneSheet = !computer && !!p.parts && !centered;
+  const layout: LessonParts | null = parts ? "computer" : phoneSheet ? "phone" : null;
   const held = centered && !!p.held;
   const scroll = useRef<HTMLDivElement>(null);
   const middle = useRef<HTMLDivElement>(null);
@@ -129,6 +131,7 @@ export function LessonFrame(p: LessonFrameProps) {
       data-place={p.place ?? "task"}
       data-held={held ? "" : undefined}
       data-parts={parts ? "" : undefined}
+      data-sheet={phoneSheet ? "" : undefined}
       {...p.swipe}
     >
       <div className="k-lesson-scroll" ref={scroll}>
@@ -136,7 +139,7 @@ export function LessonFrame(p: LessonFrameProps) {
           <div className="k-lesson-column">
             <div className="k-lesson-head">{p.top}</div>
             <div className="k-lesson-body">
-              <LessonPartsContext value={parts}>
+              <LessonPartsContext value={layout}>
                 {centered ? <div ref={middle}>{p.children}</div> : p.children}
               </LessonPartsContext>
             </div>

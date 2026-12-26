@@ -27,7 +27,13 @@ import { Meet } from "./exercise/Meet.js";
 import { Parts, useParts } from "./exercise/Parts.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
+import {
+  lettersStyle,
+  type Mode,
+  ResultPlace,
+  shortcutBlocked,
+  SpeakButton,
+} from "./exercise/shared.js";
 import { Built, Pool, useTiles } from "./exercise/Tiles.js";
 import { Wire } from "./exercise/Wire.js";
 import { WordText } from "./WordText.js";
@@ -139,6 +145,7 @@ const TRY_ANOTHER = "That word can mean the same. Try another one.";
 
 /** From here on a sentence stands smaller on the sheet, so that it takes three lines at most. */
 const LONG_SENTENCE = 110;
+const LONG_ON_PHONE = 70;
 
 /** The same for a sentence that is typed whole. */
 const LONG_TYPED = 80;
@@ -214,6 +221,7 @@ function PromptText({
     <p
       className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
       data-long={long || undefined}
+      style={word ? lettersStyle(text) : undefined}
       lang={dutch ? "nl" : undefined}
     >
       {article && place ? (
@@ -297,7 +305,8 @@ export function ExerciseCard({
   onFoot,
 }: ExerciseCardProps) {
   const mode = exerciseMode(e);
-  const two = useParts();
+  const parts = useParts();
+  const two = parts === "computer";
   const answered = feedback !== null;
   const [text, setText] = useState("");
   const [hints, setHints] = useState(0);
@@ -629,7 +638,7 @@ export function ExerciseCard({
         onKnown={onKnown}
         onContinue={onContinue}
         onFoot={onFoot}
-        two={two}
+        parts={parts}
       />
     );
   if (mode === "pairs")
@@ -641,7 +650,7 @@ export function ExerciseCard({
       >
         <Pairs
           ask={<h2 className="ex-ask">{e.instruction}</h2>}
-          two={two}
+          parts={parts}
           pairs={e.pairs ?? []}
           onDone={onContinue}
           onSay={sayDutch ? onSpeak : undefined}
@@ -660,7 +669,7 @@ export function ExerciseCard({
       ref={cardRef}
     >
       <Parts
-        two={two}
+        parts={parts}
         ask={
           <>
             {again ? <p className="ex-back ex-again">↻ Missed earlier</p> : null}
@@ -735,7 +744,10 @@ export function ExerciseCard({
                     ) : undefined
                   }
                   word={
-                    e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "word-choice"
+                    e.kind === "meaning-choice" ||
+                    e.kind === "gender" ||
+                    e.kind === "word-choice" ||
+                    (parts === "phone" && e.kind === "use")
                   }
                   choices={e.choices}
                   words={
@@ -752,7 +764,7 @@ export function ExerciseCard({
                   }
                   lit={two && e.kind === "meaning-choice" ? { s: said } : undefined}
                   place={two ? { said: answered ? e.answer : undefined, s: said } : undefined}
-                  long={two && e.prompt.text.length > LONG_SENTENCE}
+                  long={!!parts && e.prompt.text.length > (two ? LONG_SENTENCE : LONG_ON_PHONE)}
                   filled={
                     mode === "choice" && feedback && submitted
                       ? { word: submitted, right: feedback.correct }

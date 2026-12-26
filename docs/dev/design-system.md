@@ -264,7 +264,9 @@ The goals of a level: the name, the number with what is needed, and a 6px bar. O
 
 ### A lesson on a computer (`LessonFrame` with `parts`)
 
-`LessonFrame` with `parts` puts the question on a `--sheet` from edge to edge, a 2px `--tower` line under it, the answers under the line and a band of 132px with the button at the lower right. The column is 1200px wide. A word is 60px, a sentence 44px (32px from 110 letters), the task 18px. `ExerciseCard` gives its two parts through `Parts` (`exercise/Parts.tsx`): `ask` and `question` go on the sheet, `answers` under the line. On a phone, and in a frame without `parts`, they follow each other with nothing around them.
+`LessonFrame` with `parts` puts the question on a `--sheet` from edge to edge, a 2px `--tower` line under it, the answers under the line and a band of 132px with the button at the lower right. The column is 1200px wide. A word is 60px, a sentence 44px (32px from 110 letters), the task 18px. `ExerciseCard` gives its two parts through `Parts` (`exercise/Parts.tsx`): `ask` and `question` go on the sheet, `answers` under the line. A phone has the same two parts in its own layout. In a frame without `parts` they follow each other with nothing around them.
+
+On a phone the frame has `data-sheet`. The sheet reaches from the top of the screen to the line, and the task stays 228px under the top. A word is 36px and gets smaller, down to 24px, when it doesn't fit beside its speaker. A sentence is 24px (20px from 71 letters). The English under a sentence and a hint are on the sheet, and the answers, the field and the tiles are under the line. The line stands at one height under a word and under a short sentence. The main button and the result panel are the phone's own. The end of a lesson and Review have no sheet on a phone. The rules are at the end of `exercise/parts.css` and in `lessonFrame.css`.
 
 The button is 42px over the window's edge under every result, so a longer result grows up. The free place under the answers goes first, then the empty part of the sheet. In a window under 660px high these measures are smaller (`exercise/parts.css`).
 

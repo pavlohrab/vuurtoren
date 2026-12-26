@@ -196,7 +196,8 @@ export function GeneratedSession({
     <div className="cs-over" data-frame={panel ? "computer" : "phone"}>
       <LessonFrame
         label={label}
-        parts
+        // On a phone the end is a page without the lesson's sheet.
+        parts={panel || !ended}
         contentKey={ended ? "end" : current.id}
         onLeave={leave}
         top={
