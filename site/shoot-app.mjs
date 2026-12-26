@@ -77,7 +77,7 @@ const prefs = (page, p) =>
   page.evaluate((v) => localStorage.setItem("vuurtoren-reader-prefs", v), JSON.stringify(p));
 
 /* The reader is the real app and not the demo: the demo has no dictionary, so a word card there is half empty.
-   The app starts as for a new person at A2, and the answers of its language server come from a file, one for each
+   The app starts as for a new person at A2, and the answers of its language server come from a file (its sources: server/nlp/DATA_LICENSES.md), one for each
    question. RECORD=http://localhost:8000 (a running server/nlp) asks the server what the file lacks and adds it. Take the
    file away first to ask everything again. */
 const ANSWERS = new URL("shoot-app-answers.json.gz", import.meta.url);
@@ -96,13 +96,59 @@ async function server(route) {
     kept[key] = { status: res.status, body: json ? await res.json() : null };
   }
   const answer = kept[key];
-  if (!answer) throw new Error(`no kept answer, run it with RECORD: ${key.slice(0, 200)}`);
+  if (!answer) console.warn(`no kept answer, run it with RECORD: ${key.slice(0, 200)}`);
   // A recording: the pictures have no sound.
-  if (!answer.body) return route.abort();
+  if (!answer?.body) return route.abort();
   return route.fulfill({ status: answer.status, json: answer.body });
 }
 
-/** The first start: no Anki, A2, and the most common words are known. Ends in Today. */
+// The words of the text that this person learns, and the ones that are still new. The others are known.
+const LEARNING = ["fiets", "park", "help"];
+const LEMMA = { help: "helpen" };
+const NEW = ["vallen", "gesprek", "moeilijk", "springen", "dragen", "station", "kleren"];
+
+/** In Words: the words of the first two chapters are known but for those, and some are reviewed. */
+async function know(page, go) {
+  const text = Object.keys(kept).find((k) => k.startsWith("POST /analyze"));
+  const { tokens } = kept[text].body.results?.[0] ?? kept[text].body[0] ?? kept[text].body;
+  const end = tokens.findLastIndex((t) => t.text === "Yusuf");
+  const words = new Set(tokens.slice(0, end).map((t) => t.lemma?.toLowerCase()));
+  for (const w of [...LEARNING, ...NEW]) words.delete(LEMMA[w] ?? w);
+  await go("/words");
+  await page.locator(".wl-row").first().waitFor();
+  await page.evaluate(async (list) => {
+    const words = new Set(list);
+    for (let seen = 0, last = ""; seen < 90; seen++) {
+      const rows = [...document.querySelectorAll(".wl-row")];
+      for (const row of rows)
+        if (words.delete(row.dataset.key.split("|")[0]))
+          row.querySelector("[role=checkbox], input[type=checkbox]").click();
+      if (rows.at(-1).dataset.key === last) break;
+      last = rows.at(-1).dataset.key;
+      rows.at(-1).scrollIntoView({ block: "start" });
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  }, [...words]);
+  await page.getByRole("button", { name: "I know them" }).click();
+  await page.getByText(/^\d+ words known$/).waitFor({ timeout: 60_000 });
+}
+
+/** Marks the words to learn, on their cards, and reviews each once in Review. */
+async function learn(page, go) {
+  for (const w of LEARNING) {
+    await tok(page, w).click();
+    await page.locator("[data-act=learn]").click();
+    await page.getByText(new RegExp(`^Marked to learn next: ${LEMMA[w] ?? w}$`)).waitFor();
+  }
+  await go("/review");
+  for (const _ of LEARNING) {
+    await page.getByRole("button", { name: /Show answer/ }).click();
+    await page.getByRole("button", { name: /^Good/ }).click();
+    await page.waitForTimeout(500);
+  }
+}
+
+/** The first start: no Anki, A2, and the most common words to learn. Ends in Today. */
 async function start(page) {
   await page.getByRole("button", { name: "Skip the story" }).click({ timeout: 40_000 });
   const press = (name) => page.getByRole("button", { name }).press("Enter");
@@ -127,7 +173,14 @@ const book =
     await page.locator(".k-reader .k-tok").first().waitFor();
     // The first text of a new person opens with a tour.
     await page.getByRole("button", { name: "Skip the tour" }).click();
+    const reader = page.url();
+    await know(page, go);
+    await go(reader.replace(/^https?:\/\/[^/]+/, ""));
+    await learn(page, go);
+    await page.goto(reader);
+    await page.locator(".k-reader .k-tok").first().waitFor();
     await page.waitForTimeout(800);
+    await page.getByRole("button", { name: "Dismiss" }).click();
     if (at) {
       await page.locator(".rbar-contents:visible").click();
       const list = page.getByRole("complementary", { name: "Contents" });
@@ -184,12 +237,11 @@ export const SHOTS = [
   {
     name: "reader-full",
     size: FULL,
-    scale: 1.5,
     real: true,
     open: book("gesprek", { chapter: "De verkeerde trein" }),
   },
-  { name: "reader-window", size: WINDOW, scale: 1.2, real: true, open: book("valt") },
-  { name: "reader-narrow", size: NARROW, scale: 1.5, real: true, open: book("help", { size: 4 }) },
+  { name: "reader-window", size: WINDOW, real: true, open: book("valt") },
+  { name: "reader-narrow", size: NARROW, real: true, open: book("help", { size: 4 }) },
   {
     name: "contents",
     size: FULL,
@@ -202,12 +254,11 @@ export const SHOTS = [
       return { ...column, width: column.width - 1, height: last.y + last.height + 24 - column.y };
     },
   },
-  { name: "topic-window", size: PANE, scale: 1.5, open: topic },
+  { name: "topic-window", size: PANE, open: topic },
   // On a phone: from the title to the end of a paragraph, without the app's bars.
   {
     name: "topic-phone",
     size: PHONE,
-    scale: 1.4,
     open: topic,
     part: async (page) => {
       const { y } = await page.getByRole("link", { name: "Grammar" }).first().boundingBox();
@@ -298,16 +349,15 @@ async function toWebp(page, png) {
   return Buffer.from(url.split(",")[1], "base64");
 }
 
-async function take(browser, base, shot, theme) {
+async function take(browser, base, shot, themes) {
   const phone = shot.size.width < 700;
   const context = await browser.newContext({
     viewport: shot.size,
-    deviceScaleFactor: shot.scale ?? 2,
+    deviceScaleFactor: 2,
     isMobile: phone,
     hasTouch: phone,
     // What the feedback sheet names as the device, and what Safari is.
     ...(phone && { userAgent: devices[shot.size === SAFARI ? "iPhone 15" : "Pixel 7"].userAgent }),
-    colorScheme: theme,
     reducedMotion: "reduce",
     locale: "en-US",
     timezoneId: "Europe/Amsterdam",
@@ -333,9 +383,17 @@ async function take(browser, base, shot, theme) {
     }
     const held = await shot.open(page, (path) => page.goto(base + path));
     if (!held) await page.mouse.move(0, shot.size.height - 1);
-    const png = await settled(page, await shot.part?.(page));
+    const maker = await context.newPage();
+    const out = [];
+    for (const colorScheme of themes) {
+      // The app follows the system.
+      await page.emulateMedia({ colorScheme });
+      await page.bringToFront();
+      const png = await settled(page, await shot.part?.(page));
+      out.push(await toWebp(maker, png));
+    }
     if (errors.length) throw new Error(errors.join("\n"));
-    return await toWebp(await context.newPage(), png);
+    return out;
   } finally {
     await context.close();
   }
@@ -350,15 +408,15 @@ export async function shoot(base, { out = OUT, names = [], themes = THEMES } = {
   const done = [];
   try {
     for (const shot of SHOTS.filter((s) => !names.length || names.includes(s.name)))
-      for (const theme of themes) {
-        const file = `${shot.name}-${theme}.webp`;
-        try {
-          const data = await take(browser, base.replace(/\/$/, ""), shot, theme);
+      try {
+        const taken = await take(browser, base.replace(/\/$/, ""), shot, themes);
+        for (const [i, data] of taken.entries()) {
+          const file = `${shot.name}-${themes[i]}.webp`;
           await writeFile(out + file, data);
           done.push({ file, bytes: data.length });
-        } catch (e) {
-          throw new Error(`${file}: ${e.message}`, { cause: e });
         }
+      } catch (e) {
+        throw new Error(`${shot.name}: ${e.message}`, { cause: e });
       }
   } finally {
     await browser.close();
