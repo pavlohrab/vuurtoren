@@ -1,7 +1,7 @@
 import { pct, plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Sparkles } from "lucide-react";
 import { grammarTopic } from "@app/content";
 import { splitMeaningKey } from "@app/core";
 import { type ReactNode, useContext, useEffect, useState } from "react";
@@ -234,8 +234,11 @@ function GrammarTab({ unit, topics }: { unit: UnitView; topics: UnitGrammarTopic
         <p className="cs-note">No grammar topics were found in this unit&rsquo;s texts.</p>
       )}
       {unit.grammar.length > 0 ? (
-        <details className="cs-booknotes" open={unit.unit.kind === "grammar"}>
-          <summary className="k-press">Grammar notes from your book</summary>
+        <details className="k-disclosure cs-booknotes" open={unit.unit.kind === "grammar"}>
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            Grammar notes from your book
+          </summary>
           {unit.grammar.map((g) => (
             <section key={g.title}>
               <h3>{g.title}</h3>

@@ -3,7 +3,7 @@ import type { GrammarTopic } from "@app/content";
 import { MASTERY_MIN, MASTERY_SHARE, MASTERY_WINDOW, type TopicScore } from "@app/core";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
-import { PracticeNotReady, practiceOffer, topicLine } from "./GrammarCommon.js";
+import { PracticeNotReady, practiceOffer, topicLine, ONLY_TO_READ } from "./GrammarCommon.js";
 import { TopicLine, TopicMeter, sheetExample } from "./topicExample.js";
 
 type Scores = Record<string, TopicScore> | undefined;
@@ -69,7 +69,7 @@ function Score({ topic, scores }: { topic: GrammarTopic; scores: Scores }) {
     return (
       <div className="topic-score topic-score--read">
         <p>
-          <b>Only to read</b>
+          <b>{ONLY_TO_READ}</b>
         </p>
       </div>
     );

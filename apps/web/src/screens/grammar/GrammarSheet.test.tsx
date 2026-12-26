@@ -87,7 +87,7 @@ describe("the sheet of Grammar", () => {
       "/grammar/separable-verbs/practice",
     );
     expect(document.querySelectorAll(".k-psheet .k-btn--primary")).toHaveLength(1);
-    expect(await s.findByRole("link", { name: /^Practice grammar / })).toBeVisible();
+    expect(await s.findByRole("link", { name: "Practice grammar" })).toBeVisible();
   });
 
   it("offers to read about the topic when none has its exercises", async () => {
@@ -113,15 +113,12 @@ describe("the sheet of Grammar", () => {
     expect(document.querySelector(".grammar-said")).toHaveTextContent(/^\d+ topics?$/);
   });
 
-  it("says on Practice grammar which topic it opens", async () => {
+  it("has only its words on Practice grammar, and opens the topic seen most", async () => {
     const { services } = open();
     const [most] = topicsToPractise(curriculum(), await services.grammarOverview());
     expect(most!.id).not.toBe("separable-verbs");
-    const go = await (
-      await sheet()
-    ).findByRole("link", { name: "Practice grammar The verb bracket" });
+    const go = await (await sheet()).findByRole("link", { name: "Practice grammar" });
     expect(go).toHaveAttribute("href", `/grammar/${most!.id}/practice`);
-    expect(within(go).getByText("The verb bracket")).toBeVisible();
     expect(go).toHaveAttribute("title", most!.title);
   });
 
@@ -318,8 +315,10 @@ describe("the levels under the sheet", () => {
     expect(within(done).getByText("Mastered")).toBeVisible();
     expect(done.querySelector(".k-share")).toBeNull();
     expect(within(await row("inversion")).getByText("Not practiced yet")).toBeVisible();
-    // No exercises, so no state.
-    expect((await row("time-manner-place")).querySelector(".k-row-end")).toHaveTextContent(/^$/);
+    // No exercises: the words of its own page.
+    expect((await row("time-manner-place")).querySelector(".k-row-end")).toHaveTextContent(
+      /^Only to read$/,
+    );
   });
 
   it("say on the first day that a text shows which topics it uses", async () => {
