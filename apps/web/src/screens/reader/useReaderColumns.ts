@@ -1,10 +1,22 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useShell } from "../../shell/ShellContext.js";
+import { bookAside } from "./columns.js";
 import { phoneWide } from "./useBars.js";
 
-/** Contents open or closed, as a column beside the word card. `shown` is false on the finish page. */
-export function useReaderColumns(shown: boolean) {
-  const { inspectorOpen, setInspectorOpen, contentsWidth, setContentsColumn, bothFit } = useShell();
+/**
+ * Contents open or closed, as a column beside the word card. `shown` is false on the finish page,
+ * `fontPx` is the text's size.
+ */
+export function useReaderColumns(shown: boolean, fontPx: number) {
+  const {
+    inspectorOpen,
+    setInspectorOpen,
+    contentsWidth,
+    setContentsColumn,
+    cardWidth,
+    readerRoom,
+    bothFit,
+  } = useShell();
   const [contentsOpen, setContentsOpen] = useState(false);
   // On a phone Contents is a sheet and takes no width.
   const column = shown && contentsOpen && !phoneWide();
@@ -26,7 +38,15 @@ export function useReaderColumns(shown: boolean) {
   return {
     contentsOpen,
     setContentsOpen,
-    aside: column ? contentsWidth : 0,
+    /** What Book counts as its own width beside it (BookPages, `aside`). */
+    aside: phoneWide()
+      ? 0
+      : bookAside({
+          page: readerRoom,
+          contents: column ? contentsWidth : 0,
+          card: cardWidth,
+          fontPx,
+        }),
     /** The word card opens: with no room for both, Contents closes. */
     openCard: () => {
       if (!inspectorOpen) first.current = contentsOpen ? "contents" : "card";

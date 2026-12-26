@@ -1,14 +1,12 @@
-/* What opens over the page on a computer has the color of a sheet, with the word panel and Contents:
-   the modes, Aa, the "…" menu with Show grammar, a grammar mark, the bars over a selection and a
-   highlight, and Simplify. The bars wear the reading theme, whose --sheet and --surface-2
-   stand on the element itself. Hover shades are mixed into the sheet: in dark
-   --surface-2 is almost the sheet's own color. */
+/* What opens over the page on a computer has the color of a sheet, with the word panel and Contents.
+   Menus and popovers have it from menu.css (@app/ui), and here Simplify gets the same. Hover shades
+   are mixed into the sheet: in dark --surface-2 is almost the sheet's own color. */
 @media (min-width: 700px) and (min-height: 560px), (min-width: 700px) and (pointer: fine) {
-  .k-popover:is(.mode-pop, .aa-pop, .rmenu, .gmark-pop, .sel-bar),
   .simplify-over {
     --surface-2: color-mix(in srgb, var(--ink) 8%, var(--sheet));
-    border-color: var(--line-strong);
+    border: 2px solid var(--tower);
     background: var(--sheet);
+    box-shadow: none;
   }
   .contents-panel {
     --surface-2: color-mix(in srgb, var(--ink) 8%, var(--sheet));

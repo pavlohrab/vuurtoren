@@ -279,7 +279,7 @@ export function AppShell() {
   const bothFit = roomForBoth(room.page);
   const columnsWith = (card: boolean) =>
     readerColumns({ ...room, contents: contentsColumn, card, cardWidth: inspectorSize.width });
-  const contentsWidth = columnsWith(showInspector).contents;
+  const { contents: contentsWidth, card: openCardWidth } = columnsWith(showInspector);
   // The card's own width also while it slides out.
   const { card: cardWidth, cardMax } = columnsWith(true);
   const cardSize = {
@@ -305,6 +305,8 @@ export function AppShell() {
       setInspectorOpen,
       contentsWidth,
       setContentsColumn,
+      cardWidth: openCardWidth,
+      readerRoom: room.page,
       bothFit,
     }),
     [
@@ -317,6 +319,8 @@ export function AppShell() {
       inspectorEl,
       inspectorOpen,
       contentsWidth,
+      openCardWidth,
+      room.page,
       bothFit,
     ],
   );

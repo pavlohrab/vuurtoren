@@ -529,12 +529,6 @@
   .inspector-panel > * {
     min-width: calc(var(--inspector-w) - 2px);
   }
-  /* The deck picker opens over the panel. It is here because pages without the reader use it too. */
-  .k-popover.k-add-anki-menu {
-    --surface-2: color-mix(in srgb, var(--ink) 8%, var(--sheet));
-    border-color: var(--line-strong);
-    background: var(--sheet);
-  }
   .inspector-scroll,
   .inspector-panel .k-wc--region .k-card-foot {
     background: var(--sheet);

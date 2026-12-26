@@ -134,6 +134,19 @@ function revealInLesson(lesson: HTMLElement, band: HTMLElement | null, target: E
   if (by) lesson.scrollBy({ top: by, behavior: scrollBehavior() });
 }
 
+/**
+ * Scroll on a computer: the word card is a column and the lines are cut again, so a word low in the
+ * text can end up under the foot of `room`. How far (px) to lift the text so it shows again.
+ */
+export function liftIntoRoom(target: Element | null, room: Element | null): number {
+  if (!target || !room) return 0;
+  const current = liftedBy(target.closest(".scroll-lift"));
+  const word = target.getBoundingClientRect();
+  const box = room.getBoundingClientRect();
+  const under = word.bottom + current - box.bottom;
+  return under <= 0 ? 0 : Math.round(Math.min(under + MARGIN, word.top + current - box.top));
+}
+
 /** How far (px) `el` is lifted at this moment; it may be moving. */
 export function liftedBy(el: Element | null): number {
   const transform = el ? getComputedStyle(el).transform : "";
