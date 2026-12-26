@@ -27,7 +27,7 @@ const WINDOW = { width: 1085, height: 678 };
 // Narrower than 900 px, or lower than 560, the card is a sheet over the page.
 const NARROW = { width: 900, height: 563 };
 // Ends after a paragraph, so that the picture cuts no line.
-const PANE = { width: 780, height: 656 };
+const PANE = { width: 780, height: 736 };
 const PHONE = { width: 412, height: 842 };
 const SAFARI = { width: 412, height: 744 };
 
@@ -149,7 +149,7 @@ export const SHOTS = [
     part: async (page) => {
       const column = await page.locator(".contents-panel").boundingBox();
       const last = await page.locator(".contents-row").last().boundingBox();
-      return { ...column, height: last.y + last.height + 24 - column.y };
+      return { ...column, width: column.width - 1, height: last.y + last.height + 24 - column.y };
     },
   },
   { name: "topic-window", size: PANE, open: topic },
