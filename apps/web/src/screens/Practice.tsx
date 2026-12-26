@@ -34,7 +34,7 @@ import { useTodayView } from "./today/useTodayView.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { LESSON_SIZE, type Skill } from "@app/core";
 import { cameBackToLesson, clearLesson, rememberLessonEntry } from "./practiceReturn.js";
 import { dutchVoiceAvailable, noVoiceNow, useDutchVoice, voiceNow } from "../practice/speech.js";
@@ -111,6 +111,7 @@ function PracticeSession({
   const client = useQueryClient();
   const navigate = useNavigate();
   const inspector = useWordInspector("reading");
+  const computer = useContext(ComputerFrameContext);
   // The first tap or key here wakes the sounds, so the first right answer is heard.
   useSoundUnlock();
 
@@ -315,7 +316,7 @@ function PracticeSession({
           focusKey={focusKey}
         />
       ) : (
-        <div className="practice-done">
+        <Ending bare={computer && phase.empty}>
           <Summary
             inspector={inspector}
             answered={phase.answered}
@@ -347,7 +348,7 @@ function PracticeSession({
                   }
                 : {})}
           />
-        </div>
+        </Ending>
       )}
       {inspector.portal}
     </div>
@@ -642,4 +643,12 @@ function StartView({
       day={!anki && !unknown}
     />
   );
+}
+
+/**
+ * The column of a lesson's end. An empty end on a computer stands on the page's sheet, which has to
+ * be the page's own first child, so it has no column.
+ */
+function Ending({ bare, children }: { bare: boolean; children: ReactNode }) {
+  return bare ? children : <div className="practice-done">{children}</div>;
 }

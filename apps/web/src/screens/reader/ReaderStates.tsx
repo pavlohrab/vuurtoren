@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { SegmentPlan } from "@app/core";
+import { ArrowLeft } from "lucide-react";
 import { Button, NoticeLine, PageSheet, type ReaderMode, Skeleton } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import type { ReadingView } from "../../services/types.js";
@@ -69,7 +70,20 @@ function PlainText({
   const page = (
     <PageSheet
       title={<span lang={text.lang}>{text.title}</span>}
-      back={<Back className="reader-state-back" />}
+      back={
+        sheet ? (
+          // As at the end of a text.
+          <TextUpLink className="reader-state-back">
+            {(place) => (
+              <>
+                <ArrowLeft size={16} aria-hidden /> {place}
+              </>
+            )}
+          </TextUpLink>
+        ) : (
+          <Back className="reader-state-back" />
+        )
+      }
       notice={
         <NoticeLine
           {...(asking && !retried

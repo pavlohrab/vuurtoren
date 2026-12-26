@@ -1,6 +1,9 @@
-import { type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { ComputerFrameContext } from "@app/ui";
 import { useIsComputer } from "./isComputer.js";
+
+/** True for a screen in the shell's `<main>`, where `AppShell` sets it. */
+export const InShellContext = createContext(false);
 
 /**
  * Whether a page stands on the sheet where the shell's frame does not say it: in the reader, whose

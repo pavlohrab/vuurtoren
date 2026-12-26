@@ -1,12 +1,25 @@
 /** No page keeps a look of its own on a computer: each stands on the sheet, with its h1 on it. */
-import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ComputerFrameContext } from "@app/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices } from "../services/types.js";
+import { RouteError } from "./CrashScreens.js";
 import { LonePage } from "./LonePage.js";
+
+/** A screen of the app that fails to draw. */
+vi.mock("../screens/progress/Progress.js", () => ({
+  Progress: () => {
+    throw new Error("l is not a function");
+  },
+}));
 
 const real = window.matchMedia;
 afterEach(() => {
@@ -44,6 +57,12 @@ const PAGES: [name: string, path: string, h1: string, more?: Partial<AppServices
   ["the outline of a course", "/courses/demo-course/edit", "Edit outline"],
   ["the practice of a topic that is gone", "/grammar/none/practice", "Practice"],
   ["a lesson that could not be made", "/lesson", "Lesson", { startToday: fails }],
+  [
+    "nothing to practice for these words",
+    "/practice?words=gracht&start=1",
+    "Nothing to practice for these words",
+    { startPractice: async () => [] },
+  ],
 ];
 
 describe("every page on a computer stands on the sheet", () => {
@@ -101,5 +120,94 @@ describe("a page with nothing of the app around it", () => {
       <ComputerFrameContext.Provider value={true}>{page(false)}</ComputerFrameContext.Provider>,
     );
     await waitFor(() => expect(sheet()).not.toBeNull());
+  });
+});
+
+describe("a screen that fails to draw", () => {
+  /** The app's root itself fails, as a crash of its sidebar does. */
+  const crashed = () => (
+    <RouterProvider
+      router={createRouter({
+        routeTree: createRootRoute({
+          component: () => {
+            throw new Error("l is not a function");
+          },
+        }),
+        defaultErrorComponent: RouteError,
+        history: createMemoryHistory({ initialEntries: ["/"] }),
+      })}
+    />
+  );
+  const title = () => screen.findByRole("heading", { level: 1, name: "Something went wrong" });
+
+  it("with no shell around it has its own sheet and main", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(crashed());
+    await title();
+    expect(document.querySelector(".lone > .k-psheet")).not.toBeNull();
+    expect(screen.getByRole("main")).toHaveAttribute("data-frame", "computer");
+  });
+
+  it("on a phone with no shell stays as it was", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    phone();
+    render(crashed());
+    await title();
+    expect(document.querySelector(".k-psheet")).toBeNull();
+    expect(screen.queryByRole("main")).toBeNull();
+  });
+
+  it("inside the app keeps the app's main", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    open("/progress");
+    await waitFor(
+      () =>
+        expect(
+          screen
+            .getByRole("heading", { level: 1, name: "Something went wrong" })
+            .closest(".page > .k-psheet"),
+        ).not.toBeNull(),
+      { timeout: 8000 },
+    );
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(document.querySelector("main.lone")).toBeNull();
+  });
+});
+
+describe("the way out of a lesson that could not be made", () => {
+  const link = () => screen.findByRole("link", { name: "Back to Today" }, { timeout: 8000 });
+
+  it("is the back link of the head itself on a computer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    open("/lesson", { startToday: fails });
+    expect((await link()).parentElement).toHaveClass("k-pagehead-back");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText("The lesson could not be prepared.")).toBeNull());
+  });
+});
+
+describe("a text without word help", () => {
+  const plain = async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const view = await services.getReading("t-utrecht");
+    open("/read/t-utrecht", {
+      getReading: async () => ({ ...view!, analysisPending: true, plans: [] }),
+    });
+    await screen.findByText(/word help/i, { selector: "span, p" }, { timeout: 8000 });
+    return document.querySelector(".reader-state-back")!;
+  };
+
+  it("has the arrow of the end of a text on a computer", async () => {
+    const back = await plain();
+    expect(back).toHaveTextContent(/^Library$/);
+    expect(back.querySelector("svg")).not.toBeNull();
+  });
+
+  it("keeps its words on a phone", async () => {
+    phone();
+    const back = await plain();
+    expect(back).toHaveTextContent("Back to Library");
+    expect(back.querySelector("svg")).toBeNull();
   });
 });

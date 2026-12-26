@@ -394,16 +394,22 @@ const dayCounts = async (services: AppServices): Promise<boolean> =>
 
 /** The way out of a lesson that could not be prepared, by Esc too. */
 function EscBack({ back }: { back: BackTo }) {
+  // A computer's head styles a link that is its own child, so the link stands there unwrapped.
+  const computer = useContext(ComputerFrameContext);
   const way = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.repeat || shortcutBlocked(e)) return;
       e.preventDefault();
-      way.current?.querySelector("a")?.click();
+      const link = computer
+        ? document.querySelector<HTMLElement>(".page.practice .k-pagehead-back > a")
+        : way.current?.querySelector("a");
+      link?.click();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [computer]);
+  if (computer) return <BackLink back={back} quiet />;
   return (
     <span ref={way} style={{ display: "contents" }}>
       <BackLink back={back} quiet />

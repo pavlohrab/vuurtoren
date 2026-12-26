@@ -67,6 +67,7 @@ import { useBackClose } from "./backStack.js";
 import { useIsComputer, useNarrow } from "./isComputer.js";
 import { useKeepPlace } from "./keepPlace.js";
 import { useOpenAtTop } from "./openAtTop.js";
+import { InShellContext } from "./PageFrame.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
@@ -623,9 +624,11 @@ export function AppShell() {
                 )}
                 <div className="main-body" ref={bodyRef}>
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
-                    <ComputerFrameContext.Provider value={!phone}>
-                      <Outlet />
-                    </ComputerFrameContext.Provider>
+                    <InShellContext.Provider value={true}>
+                      <ComputerFrameContext.Provider value={!phone}>
+                        <Outlet />
+                      </ComputerFrameContext.Provider>
+                    </InShellContext.Provider>
                   </main>
                   {/* A computer: the word card's column beside the page. Closed it takes no space. */}
                   <aside
