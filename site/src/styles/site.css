@@ -2138,7 +2138,6 @@ main > .v-top:last-child {
 }
 .v-lap {
   --lw: 1085;
-  --lh: 678;
   --s: calc(var(--u) * 0.782);
   --o: calc(24px * var(--u));
   width: calc(var(--lw) * var(--s) * 1px + 20px);
@@ -2180,32 +2179,20 @@ main > .v-top:last-child {
 :root[data-theme="dark"] .v-base::before {
   background: #453c33;
 }
-.x-scr {
-  zoom: var(--s);
-  width: calc(var(--lw) * 1px);
-  height: calc(var(--lh) * 1px);
-  overflow: hidden;
-}
-.x-scr--s {
+/* A picture of the app, one for the light theme and one for the dark one. */
+.v-pic[data-pic="dark"],
+:root[data-theme="dark"] .v-pic[data-pic="light"] {
   display: none;
 }
-.x-scr * {
-  scrollbar-width: none !important;
+.v-pic,
+:root[data-theme="dark"] .v-pic[data-pic="dark"] {
+  display: block;
 }
-.x-scr .wc-pane[inert] {
-  display: none;
-}
-.x-scr .rx-pg :is(p, h3) {
-  font-size: 21px !important;
-  line-height: 1.6 !important;
-}
-/* Close stands at the end of the tabs, as in the word panel of the app. */
-.x-scr .wc-x {
-  top: 0;
-  right: -10px;
-}
-.x-scr .wc--side .wc-tabs {
-  --wc-x: 34px;
+.v-pic img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg);
 }
 /* 384 px is the width of many Android phones. */
 .v-dv-p {
@@ -2263,35 +2250,12 @@ main > .v-top:last-child {
     width: auto;
   }
   .v-lap {
-    --lw: 780;
-    --lh: 498;
-    --s: tan(atan2(var(--c) - 28px, 780px));
     --o: 8px;
     width: auto;
   }
   .v-lid {
     border-width: 6px 6px 8px;
     border-radius: 10px 10px 0 0;
-  }
-  .x-scr--l {
-    display: none;
-  }
-  .x-scr--s {
-    display: block;
-  }
-  /* The card ends under its first meaning: the next line would be cut by the foot. */
-  .x-scr--s .wc-senses :is(.wc-gl1 + .wc-m, .wc-ex, .wc-ex + p) {
-    display: none;
-  }
-  .x-scr--s .side-foot {
-    display: none;
-  }
-  .x-scr--s .side-link {
-    flex: none;
-    min-height: 0;
-    height: 28px;
-    padding-block: 0;
-    margin-block: 0;
   }
   .v-dv-p {
     align-self: center;

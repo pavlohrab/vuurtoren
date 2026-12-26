@@ -109,12 +109,32 @@ const FLIGHT = `<svg aria-hidden="true" class="v-ph-fl" width="20" height="20" v
 export const phone = (h, label, safari = false, flight = false) =>
   `<div class="v-ph${safari ? " v-ph--saf" : ""}" role="img" aria-label="${label}"><div class="v-ph-s"><div class="v-ph-bar"><span>9:41</span>${flight ? FLIGHT : ""}<svg aria-hidden="true" width="52" height="14" viewBox="0 0 52 14">${safari ? BARS : '<path d="M1 13L14 1V13Z"/>'}<rect x="22" y="2" width="26" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="24.5" y="4.5" width="17" height="6" rx="1"/><path d="M49.5 5.5h1.5v4h-1.5z"/></svg></div>${inert(h)}${safari ? `<div class="v-saf"><span class="v-saf-a">app.vuurtoren.app</span><span class="v-saf-i">${icon("chevron-left", 26)}${icon("share", 26, "v-saf-s")}${icon("book-open", 26)}</span></div>` : ""}<i class="v-ph-home"></i></div></div>`;
 
-// The laptop: the app's screen on a computer, and its narrower window for a phone's width.
-// at: the lit row of the sidebar. xl: the app's full window, 1440 x 900, with the names in the sidebar.
-const win = (h, w, hh, k, at = "library", o = {}) =>
-  `<div class="x-scr x-scr--${k}">${inert(desk(at, h, { badge: String(TODAY.left), w, h: hh, icons: true, ...o }))}</div>`;
-export const laptop = (big, small, label, { at, xl = false } = {}) =>
-  `<div class="v-lap${xl ? " v-lap--xl" : ""}" role="img" aria-label="${label}"><div class="v-lid">${xl ? win(big, 1440, 900, "l", at, { icons: false }) : win(big, 1085, 678, "l", at)}${win(small, 780, 498, "s", at)}</div><div class="v-base"></div></div>`;
+// A still picture of the app, light and dark (site/shoot-app.mjs). Only the one of the page's theme loads: the other
+// has no box, and a lazy picture without a box doesn't load. Without scripts the page is light, and there the dark one
+// is empty. small: the pictures for narrower screens, [name, up to this width], the narrowest first.
+const sizeOf = (file) => {
+  const b = fs.readFileSync(new URL(`../${file}`, import.meta.url));
+  if (b.toString("latin1", 12, 16) !== "VP8X") throw new Error("no size in " + file);
+  return `width="${b.readUIntLE(24, 3) + 1}" height="${b.readUIntLE(27, 3) + 1}"`;
+};
+export const picture = (name, alt, small = []) =>
+  ["light", "dark"]
+    .map((t) => {
+      const file = (n) => `img/app/${n}-${t}.webp`;
+      const none = t === "dark" ? `<source media="(scripting: none)" srcset="data:,">` : "";
+      const less = small
+        .map(
+          ([n, w]) => `<source media="(max-width: ${w}px)" srcset="${file(n)}" ${sizeOf(file(n))}>`,
+        )
+        .join("");
+      return `<picture class="v-pic" data-pic="${t}">${none}${less}<img src="${file(name)}" ${sizeOf(file(name))} alt="${alt}" loading="lazy" decoding="async"></picture>`;
+    })
+    .join("");
+
+// The laptop: the app's window on a computer, and a narrower one for a phone's width.
+// xl: the full window, 1440 x 900, with the names in the sidebar.
+export const laptop = (alt, { xl = false } = {}) =>
+  `<div class="v-lap${xl ? " v-lap--xl" : ""}"><div class="v-lid">${picture(xl ? "reader-full" : "reader-window", alt, [["reader-narrow", 800], ...(xl ? [["reader-window", 1100]] : [])])}</div><div class="v-base"></div></div>`;
 // A part of a phone screen without the phone, as a sheet: as wide as its column and as high as what it shows.
 // cls names the crop; pages.css says what it leaves out.
 export const crop = (h, label, cls = "") =>

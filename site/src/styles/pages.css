@@ -1087,20 +1087,11 @@
 }
 .v-dt-l .v-lap--xl {
   --lw: 1440;
-  --lh: 900;
   --s: calc(var(--u) * 0.786);
   margin-inline: auto;
 }
 .v-dt-l .v-base {
   box-shadow: 0 20px 30px -8px rgb(60 42 20 / 0.45);
-}
-.v-lap--xl .x-scr--s .rx-pg p {
-  font-size: 19px !important;
-  line-height: 1.55 !important;
-}
-.v-lap--xl .x-scr--l .rx-pg :is(p, h3) {
-  font-size: revert-layer !important;
-  line-height: revert-layer !important;
 }
 .v-caps {
   margin-block: clamp(32px, 4vw, 48px);
@@ -1120,39 +1111,17 @@
     padding-top: 24px;
   }
 }
-@media (max-width: 800px) {
-  .v-dt-l .v-lap--xl {
-    --lw: 780;
-    --lh: 498;
-    --s: tan(atan2(var(--c) - 28px, 780px));
-  }
-}
-/* The contents of the text, where the laptop shows the app's narrower window. */
-.v .v-crop--toc {
-  --zc: 1;
+/* The contents of the text, where the laptop shows a narrower window of the app. */
+.v-toc {
   display: none;
   margin-top: 18px;
   max-width: 440px;
+  border: 1.5px solid var(--tower);
 }
-@media (max-width: 800px) {
-  .v .v-crop--toc {
+@media (max-width: 1100px) {
+  .v-toc {
     display: block;
   }
-}
-.v .v-crop--toc :is(.rd, .rx-col) {
-  display: block;
-  height: auto;
-  padding: 0;
-  border: 0;
-}
-.v-crop--toc .rx-ptop {
-  display: none;
-}
-.v-crop--toc .rx-crow:last-child {
-  border-bottom: 0;
-}
-.v-crop--toc .rx-ct {
-  flex: 1;
 }
 @media (max-width: 600px) {
   .v-dt-t .v-lead {
@@ -2304,37 +2273,15 @@ html:has(#how:not([hidden])) {
     margin-top: 28px !important;
   }
 }
-.v-crop--gr {
-  display: none;
-}
-.v-crop--gr :is(.page > .gt-prose, .gt-prose > ul) ~ * {
-  display: none !important;
-}
-.v .v-crop--gr .page {
-  padding: 16px;
+/* A window of the app, without a device around it. */
+.v-shot-w {
+  border: 1.5px solid var(--tower);
+  box-shadow: var(--shadow-pop);
 }
 @media (max-width: 600px) {
-  .v-shot .v-pane {
-    display: none;
-  }
-  .v-crop--gr {
-    display: block;
-  }
   .v-tk tbody tr:last-child {
     padding-bottom: 0;
   }
-}
-/* The window ends after a paragraph, so that no width cuts a line. */
-.v-shot .v-pane :is(.page > .gt-prose, .gt-prose > ul + p) ~ * {
-  visibility: hidden;
-}
-.v-shot .gt-prose ul {
-  margin: 10px 0;
-  padding-left: 20px;
-  list-style: none;
-}
-.v-shot .gt-prose li {
-  margin-top: 4px;
 }
 /* A text: the sentence of the first screen, smaller, then what the two other tools make of it. */
 .v-tk {
