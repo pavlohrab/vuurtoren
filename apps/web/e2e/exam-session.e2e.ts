@@ -127,6 +127,12 @@ test("the result: its title has the focus, the folds open by keyboard, and a rel
       };
     });
   expect(await columns()).toEqual({ beside: true, past: [0, 0] });
+  // As the browser's own text size, and as a phone's.
+  const root = (size: string) =>
+    page.evaluate((to) => (document.documentElement.style.fontSize = to), size);
+  await root("200%");
+  expect(await columns()).toEqual({ beside: false, past: [0, 0] });
+  await root("");
   await twice();
   expect(await columns()).toEqual({ beside: false, past: [0, 0] });
   for (const name of ["Your answers", "Words to learn"]) {

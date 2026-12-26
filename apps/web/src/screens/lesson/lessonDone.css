@@ -44,7 +44,7 @@
   border-left: 1px solid var(--line-strong);
 }
 /* Large text on a phone: a number does not fit in half the width. */
-@container ld-nums (width < 15em) {
+@container ld-nums (width < 15em) or (width < 15rem) {
   .ld-nums > div {
     grid-column: 1 / -1;
   }
