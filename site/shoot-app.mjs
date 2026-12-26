@@ -288,17 +288,6 @@ const say = async (page, go) => {
   await task("Say this sentence");
 };
 
-/** The first exercise of the day's lesson, the meaning of "de gracht", answered right. */
-const lesson = async (page, go) => {
-  await go("/lesson");
-  const answer = page.getByRole("button", { name: /the canal/ });
-  await answer.waitFor();
-  // The choices take no press while they arrive.
-  await page.waitForTimeout(800);
-  await answer.click();
-  await page.locator(".ex-continue").waitFor();
-};
-
 /** A card with its answer, held on its way to the right, for Good. */
 const review = async (page, go) => {
   await go("/review");
@@ -351,8 +340,6 @@ export const SHOTS = [
       return { x: 0, y: y - 16, width: PHONE.width, height: third.y + third.height + 28 - y };
     },
   },
-  { name: "lesson-full", size: FULL, open: lesson },
-  { name: "lesson-window", size: WINDOW, open: lesson },
   { name: "phone-reader", size: PHONE, real: true, open: utrecht },
   {
     name: "phone-story",
@@ -360,7 +347,6 @@ export const SHOTS = [
     open: story("De laatste bakker", "A2"),
   },
   { name: "phone-review", size: PHONE, open: review },
-  { name: "phone-lesson", size: PHONE, open: lesson },
   { name: "phone-say", size: PHONE, open: say },
   { name: "phone-letter", size: PHONE, real: true, open: letter },
   { name: "phone-library", size: PHONE, open: heading("/library", "Library") },
