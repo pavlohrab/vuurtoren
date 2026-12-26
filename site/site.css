@@ -1030,6 +1030,8 @@ main > .v-top:last-child{border-bottom: 0;}
 .v-wall small{display: block; margin-top: 6px; font: 700 13px/1.4 var(--font-ui);}
 .v-wall-p{--z: var(--pz); position: absolute; inset: 0; display: flex; justify-content: center; overflow: hidden; pointer-events: none; padding-top: 1px;}
 .v-wall-p .v-ph{box-shadow: none;}
+.v-wall-p{container-type: size;}
+.v-wall-p img{mask-image: linear-gradient( #000 calc((100cqh - 84px) / var(--z)), transparent calc((100cqh - 36px) / var(--z)) );}
 .v-ph-fl{margin-left: auto; margin-right: 8px;}
 .v-wall + .v-off{margin-top: 40px;}
 @media (min-width: 1000px) and (max-width: 1100px){.v-wall ul{gap: 18px 16px;}.v-wall .cov--art .cov-t{font-size: 15px; padding: 0 6px 12px 12px;}}
