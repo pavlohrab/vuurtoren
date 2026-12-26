@@ -132,6 +132,10 @@
   width: 9rem;
   font-family: var(--font-reading);
 }
+/* The words around a blank, so that a long one in the blank stays within the line. */
+.cs-item > [lang="nl"] {
+  min-width: 0;
+}
 /* Controls inside a (serif) exercise line use the UI font. */
 .cs-item .k-btn,
 .cs-item .link-button,

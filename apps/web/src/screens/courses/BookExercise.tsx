@@ -1,5 +1,4 @@
 import {
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   useCallback,
@@ -21,6 +20,7 @@ import {
   Textarea,
   Tooltip,
   cn,
+  fitBlank,
 } from "@app/ui";
 import { buzz, play as playSound, useHere, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
@@ -427,7 +427,8 @@ function Item({
               {i < blanks.length - 1 ? (
                 <input
                   className="k-input ex-input ex-blank-field ex-dutch"
-                  style={{ "--typed": `${(values[i] ?? "").length}ch` } as CSSProperties}
+                  // As wide as the letters in it. A new function each time, so it is asked again.
+                  ref={(field) => fitBlank(field)}
                   data-s={mark}
                   aria-label={`Answer ${index + 1}${count > 1 ? `, blank ${i + 1}` : ""}`}
                   value={values[i] ?? ""}
