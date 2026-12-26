@@ -72,10 +72,8 @@ for (const [width, height] of [
       ["/library", "Library", ".lib-own"],
       ["/practice", "Practice", ".practice-main"],
       ["/words", "Words", ".wp-mid"],
-      ["/words/sort", "Sort new words", ".word-stack-top"],
       ["/route", "Your route", ".route-stops"],
-      ["/exam/lezen", "Lezen", ".exam-cols"],
-      ["/courses/demo-course", "Nederlands voor beginners", ".cs-units"],
+      ["/exam/lezen", "Lezen", ".exam-section"],
       ["/settings", "Settings", ".settings-nav"],
     ] as const)
       test(`${name}: from edge to edge, with the status bar in its color`, async ({ page }) => {
@@ -103,7 +101,13 @@ for (const [width, height] of [
             };
           }, body);
         const first = await at();
-        expect(first).toMatchObject({ edges: [0, 0, 0], besides: 0, toTheSide: 0 });
+        // On its side Words is a column at the left, and its paper is painted on to the edge.
+        const column = path === "/words" && width === 800 ? -128 : 0;
+        expect(first).toMatchObject({ edges: [0, column, 0], besides: 0, toTheSide: 0 });
+        const { y } = (await page.locator(".k-psheet-phone").boundingBox())!;
+        const paperAt = (x: number) =>
+          page.screenshot({ clip: { x, y: y + 2, width: 1, height: 8 }, animations: "disabled" });
+        expect((await paperAt(width - 1)).equals(await paperAt(0))).toBe(true);
         expect(first.bar).toBe(first.paper);
         await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
           "content",
@@ -116,5 +120,22 @@ for (const [width, height] of [
           "content",
           "#ece5d9",
         );
+      });
+    // These can be shorter than the screen, so their sheet does not scroll away.
+    for (const [path, name] of [
+      ["/words/sort", "Sort new words"],
+      ["/courses/demo-course", "Nederlands voor beginners"],
+    ] as const)
+      test(`${name}: from edge to edge`, async ({ page }) => {
+        await page.goto(`${path}?demo`);
+        await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+        const edges = await page.evaluate(() => {
+          const main = document.querySelector(".content")!;
+          const [s, c] = [document.querySelector(".k-psheet-phone")!, main].map((e) =>
+            e.getBoundingClientRect(),
+          );
+          return [s!.left - c!.left, s!.top - c!.top, main.scrollWidth - main.clientWidth];
+        });
+        expect(edges).toEqual([0, 0, 0]);
       });
   });
