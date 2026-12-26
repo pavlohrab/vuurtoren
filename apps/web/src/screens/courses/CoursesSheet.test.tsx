@@ -63,7 +63,9 @@ function withStatus(status: object): Partial<AppServices> {
     ...s,
     course: async (id) => {
       const v = await s.course(id);
-      return v && { ...v, units: v.units.map((r) => ({ ...r, status: { ...r.status, ...status } })) };
+      return (
+        v && { ...v, units: v.units.map((r) => ({ ...r, status: { ...r.status, ...status } })) }
+      );
     },
     unit: async (c, n) => {
       const u = await s.unit(c, n);

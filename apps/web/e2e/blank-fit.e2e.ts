@@ -76,8 +76,7 @@ for (const [width, height] of [
         await fits(field, "typed");
         await field.fill("maandag");
         const S = process.env["SHOTS"];
-        if (S)
-          await page.screenshot({ path: `${S}/${name}-${width}${large ? "-200" : ""}.png` });
+        if (S) await page.screenshot({ path: `${S}/${name}-${width}${large ? "-200" : ""}.png` });
         // After the check the same field shows what was typed.
         if (name === "a lesson") {
           await fits(field, "a longer wrong answer", ["maandagmorgen"]);
