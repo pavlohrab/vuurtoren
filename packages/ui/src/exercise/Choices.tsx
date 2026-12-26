@@ -94,7 +94,7 @@ export function Choices({
             <SpeakButton
               onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)}
               word={c}
-              quiet={two && saying !== undefined && c !== sounds}
+              quiet={saying !== undefined && c !== sounds}
             />
           </div>
         ) : (

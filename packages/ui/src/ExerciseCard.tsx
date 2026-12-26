@@ -520,7 +520,7 @@ export function ExerciseCard({
     <button
       type="button"
       className="ex-say"
-      data-quiet={(two && sounding?.slow) || undefined}
+      data-quiet={sounding?.slow || undefined}
       onClick={() => say(e.prompt.speak ?? e.answer)}
       aria-label="Play the sentence"
     >
@@ -705,7 +705,7 @@ export function ExerciseCard({
                 <button
                   type="button"
                   className="ex-say ex-say--slow"
-                  data-quiet={(two && sounding && !sounding.slow) || undefined}
+                  data-quiet={(sounding && !sounding.slow) || undefined}
                   onClick={() => say(e.prompt.speak ?? e.answer, 0.6)}
                   aria-label="Play it slowly"
                   title="Slowly"

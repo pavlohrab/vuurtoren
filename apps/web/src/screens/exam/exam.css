@@ -270,7 +270,7 @@
   color: var(--ink-muted);
 }
 .exam-option[data-chosen] .exam-letter,
-[data-frame="computer"] .exam-option.ex-choice--right .exam-letter {
+.exam-option.ex-choice--right .exam-letter {
   color: var(--ink);
 }
 @media (forced-colors: active) {
