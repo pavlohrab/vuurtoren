@@ -241,7 +241,7 @@ describe("Fast answers, while the last ones are still being saved", () => {
     key(3);
     await run.slow.next();
     await run.slow.next();
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
     expect((await stored(run)).filter((a) => a.word === missed)).toHaveLength(2);
   }, 60_000);
 
@@ -473,12 +473,12 @@ describe("What is said when a save fails or takes long", () => {
       await front();
       key(3);
     }
-    await screen.findByRole("heading", { name: "Done for today" });
+    await screen.findByRole("heading", { name: "Your review is done" });
     run.slow.undoFails = true;
     const last = word(run.answered.at(-1)!);
     fireEvent.click(await screen.findByRole("button", { name: /Undo/ }));
     expect(await screen.findByText(/^The answer could not be taken back\./)).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Your review is done" })).toBeVisible();
     expect(screen.queryByText("The review could not be saved.")).toBeNull();
     run.slow.undoFails = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

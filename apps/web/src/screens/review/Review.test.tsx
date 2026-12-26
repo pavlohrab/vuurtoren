@@ -134,7 +134,7 @@ describe("Review", () => {
     await user.keyboard(" ");
     await user.keyboard("1");
     expect(await screen.findByText("Checking for more cards…")).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Done for today" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your review is done" })).toBeNull();
     finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
     expect(await screen.findByText("1 answered, 8 cards to go")).toBeVisible();
   });
@@ -316,7 +316,7 @@ describe("Review", () => {
     await screen.findByText("de fiets");
     await user.keyboard(" ");
     await user.keyboard("3");
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Continue with new words" }));
     await waitFor(() => expect(document.querySelector(".review-card")).not.toBeNull());
     expect(document.querySelector(".review-card")).not.toHaveAttribute("data-enter");
