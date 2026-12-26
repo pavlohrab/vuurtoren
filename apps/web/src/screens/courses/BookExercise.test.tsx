@@ -409,22 +409,30 @@ describe.each([true, false])("an item (computer: %s)", (computer) => {
     expect(setBookAnswer).toHaveBeenCalledWith("c", 1, 1, 0, "sta|maandag|acht");
   });
 
-  it.each([
-    [false, "The answer could not be saved. Press Save to try again."],
-    [
-      true,
-      "The answer could not be saved, because an exercise made with AI can't be changed. Press Cancel to go back.",
-    ],
-  ])("says that a fixed answer was not saved (made with AI: %s)", async (generated, text) => {
+  it("an exercise made with AI has no way to change its answer", async () => {
+    const { rows, user, fields, reply } = unit(
+      [exercise(1, "gapfill", [gap("De ____.", "fiets")])],
+      { computer, generated: true },
+    );
+    await user.type(fields()[0]!, "auto");
+    await user.click(screen.getByRole("button", { name: "Check answers" }));
+    await reply({ correct: null });
+    expect(said(rows()[0]!)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use mine as the answer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Menu of item/ })).toBeNull();
+  });
+
+  it("says that a fixed answer was not saved", async () => {
     const { user } = unit([exercise(1, "gapfill", [gap("De ____.", "fiets")])], {
       computer,
-      generated,
       fails: true,
     });
     await user.click(screen.getByRole("button", { name: "Menu of item 1" }));
     await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The answer could not be saved. Press Save to try again.",
+    );
     expect(screen.getByRole("textbox", { name: "Correct answer" })).toHaveValue("fiets");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("alert")).toBeNull();

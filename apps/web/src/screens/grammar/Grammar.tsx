@@ -28,7 +28,6 @@ import {
   PracticeWait,
   practiceOffer,
   useGrammarOverview,
-  usePractisedTopics,
 } from "./GrammarCommon.js";
 import { usePlace } from "../practice/usePlace.js";
 import { GrammarNext, GrammarNextWait, useNextTopic } from "./GrammarNext.js";
@@ -142,16 +141,9 @@ export function Grammar() {
     .map((s) => ({ ...s, topics: s.topics.filter((t) => matchTopic(t, query)) }))
     .filter((s) => s.topics.length > 0);
   const total = shown.reduce((n, s) => n + s.topics.length, 0);
-  // On a phone, where the learner is on the path: the first topic ready for practice that they have not finished.
-  const practisedIds = usePractisedTopics().data;
-  const nextCandidates = useMemo(() => {
-    if (!practisedIds || computer) return undefined;
-    const done = new Set(practisedIds);
-    return curriculum().filter((t) => practiceOffer(t, false) === "practise" && !done.has(t.id));
-  }, [practisedIds, computer]);
-  const nextId = useFirstReady(nextCandidates).data ?? undefined;
-  // A computer has it on the sheet: the first topic that has its exercises (`nextTopics`).
-  const next = useNextTopic(computer, scores, !scoresRead.isPending);
+  // The first topic that has its exercises (`nextTopics`): on a computer's sheet, and on a phone in
+  // its row.
+  const next = useNextTopic(scores, !scoresRead.isPending);
   // 0 before the first visit: then the bars have the usual height.
   const [place, height] = usePlace("grammar", 0, !!next);
   // "Practise grammar": the best topic that is ready, once the hit counts are known.
@@ -285,7 +277,7 @@ export function Grammar() {
                       overview={o}
                       state={topicState(t, scores)}
                       level={view === "topic"}
-                      next={view === "path" && t.id === nextId}
+                      next={!computer && view === "path" && t.id === next?.topic.id}
                       wide={computer ? { score: scores?.[t.id] } : null}
                       onLeave={leave}
                     />

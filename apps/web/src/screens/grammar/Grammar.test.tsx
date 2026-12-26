@@ -4,7 +4,7 @@ import { act, cleanup, configure, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { curriculum, grammarTopic, grammarTopics } from "@app/content";
-import type { Exercise } from "@app/core";
+import type { Exercise, TopicScore } from "@app/core";
 import { RESULT_RESTS } from "@app/ui";
 import { App } from "../../App.js";
 import { MOCK_EXERCISES } from "../../services/mockPractice.js";
@@ -12,6 +12,7 @@ import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
 import { AICheckError, ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
+import { nextTopics } from "./GrammarNext.js";
 import { layout } from "../../shell/testLayout.js";
 import { resultRested } from "../lesson/testResult.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
@@ -65,6 +66,23 @@ describe("a grammar topic", () => {
   });
 });
 
+/** What Practice names, for the choice of the next topic. */
+const named =
+  (...ids: string[]): AppServices["slips"] =>
+  async () => ({
+    met: null,
+    mistakes: null,
+    more: null,
+    topics: ids.map((id) => ({ id, title: id, percent: 70, state: "progress" as const })),
+  });
+/** The topics that may come next for a learner on the way to A2 who has practiced none. */
+const inOrder = () => nextTopics([], curriculum(), {}, "A2");
+const unpractised = (s: AppServices): AppServices => ({
+  ...s,
+  slips: named(),
+  grammarScores: async () => ({}),
+});
+
 describe("a row's line", () => {
   // The list as a phone has it. GrammarSheet.test.tsx has a computer's.
   beforeEach(() => layout("phone"));
@@ -77,9 +95,10 @@ describe("a row's line", () => {
   });
 
   it("says Next for you, seen so many times", async () => {
-    setup("/grammar");
-    const both = await screen.findByText(/^Next for you, /);
-    expect(both).toHaveTextContent(/^Next for you, seen \d+ times?$/);
+    setup("/grammar", (s) => ({ ...s, slips: named("separable-verbs") }));
+    expect(await screen.findByText(/^Next for you, /)).toHaveTextContent(
+      "Next for you, seen 4 times",
+    );
   });
 });
 
@@ -92,35 +111,43 @@ describe("Grammar index", () => {
     [...document.querySelectorAll(".k-rowlink")].filter((r) =>
       within(r as HTMLElement).queryByText(/^Next for you/),
     );
-  const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
 
-  it("marks the first topic with exercises that is not yet practised with Next, and no other", async () => {
-    const [first] = practisable();
-    // The path starts with topics that have no exercises: Next skips them.
-    expect(curriculum()[0]).not.toBe(first);
-    setup("/grammar", allReady);
+  it("marks the topic that a computer offers with Next, and no other", async () => {
+    const [first] = inOrder();
+    setup("/grammar", (s) => allReady(unpractised(s)));
     await waitFor(() => expect(nextRows()).toHaveLength(1));
     expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(first!.title);
   });
 
-  it("moves Next past a topic once its practice is finished, on any device", async () => {
-    const [first, second] = practisable();
-    const base = createMockServices({ latencyMs: 0 });
-    await base.markTopicPractised(first!.id);
-    const history = createMemoryHistory({ initialEntries: ["/grammar"] });
-    render(<App services={allReady(base)} history={history} />);
+  it("moves Next past a topic once it is mastered", async () => {
+    const [first, second] = inOrder();
+    const mastered: TopicScore = {
+      state: "mastered",
+      answers: 20,
+      window: 20,
+      right: 18,
+      percent: 90,
+      lastAt: 1,
+      refreshDue: false,
+      refreshOn: null,
+      inProgressSince: null,
+    };
+    setup("/grammar", (s) => ({
+      ...allReady(unpractised(s)),
+      grammarScores: async () => ({ [first!.id]: mastered }),
+    }));
     await waitFor(() => expect(nextRows()).toHaveLength(1));
     expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
   });
 
-  it("moves Next on after a topic's practice is answered", async () => {
-    const [first, second] = practisable();
+  it("keeps Next at a topic after one answer: it is not mastered yet", async () => {
+    const [first] = inOrder();
     const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
     const base = createMockServices({ latencyMs: 0 });
     const history = createMemoryHistory({ initialEntries: [`/grammar/${first!.id}/practice`] });
     render(
       <App
-        services={{ ...allReady(base), startTopicPractice: async () => [gender] }}
+        services={{ ...allReady(base), slips: named(), startTopicPractice: async () => [gender] }}
         history={history}
       />,
     );
@@ -132,7 +159,7 @@ describe("Grammar index", () => {
     expect(await base.practisedTopics()).toEqual([first!.id]);
     history.push("/grammar");
     await waitFor(() => expect(nextRows()).toHaveLength(1));
-    expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
+    expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(first!.title);
   });
 
   it("groups topics by level with hit counts from Your texts", async () => {
@@ -976,10 +1003,9 @@ describe("Practice shows only with 5 items", () => {
   it("the index checks up to 4 topics at a time and still picks by position", async () => {
     let open = 0;
     let most = 0;
-    const [, , , , fifth] = practisable();
+    const [, , , , fifth] = inOrder();
     setup("/grammar", (s) => ({
-      ...s,
-      practisedTopics: async () => [],
+      ...unpractised(s),
       topicPracticeReady: async (o) => {
         open++;
         most = Math.max(most, open);
@@ -995,9 +1021,9 @@ describe("Practice shows only with 5 items", () => {
   });
 
   it("the path's Next skips a topic that is not ready", async () => {
-    const [first, second] = practisable();
+    const [first, second] = inOrder();
     setup("/grammar", (s) => ({
-      ...s,
+      ...unpractised(s),
       topicPracticeReady: async (o) => o.topicId !== first!.id,
     }));
     await waitFor(() => expect(nextTitle()).toBe(second!.title));

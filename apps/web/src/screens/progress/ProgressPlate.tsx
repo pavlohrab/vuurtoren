@@ -38,19 +38,23 @@ export function ProgressPlate() {
   const q = useRoute();
   const roll = useRoll(q.isFetchedAfterMount);
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
-  if (desk)
-    return q.isError ? (
-      <DeskFailed error={q.error} onRetry={() => retryToHeading(q.refetch)} />
-    ) : (
-      <DeskWait />
+  if (q.isError)
+    return (
+      // A computer keeps the room of the goals beside the map.
+      <div className={desk ? "pl-desk" : "pl"} data-look="0.5">
+        <ErrorNotice
+          title={NEW_TEXTS.goalsFailed}
+          error={q.error}
+          onRetry={() => retryToHeading(q.refetch)}
+        />
+      </div>
     );
-  // Failed, it says nothing and its room stays.
-  return <PhoneWait failed={q.isError} />;
+  return desk ? <DeskWait /> : <PhoneWait />;
 }
 
 /** The plate on its way: its own rows with bars for the texts, so nothing moves when it comes. */
-const PhoneWait = ({ failed }: { failed: boolean }) => (
-  <div className={failed ? "pl pl-wait pl-none" : "pl pl-wait"} data-look="0.5" aria-hidden="true">
+const PhoneWait = () => (
+  <div className="pl pl-wait" data-look="0.5" aria-hidden="true">
     <div className="pl-head">
       <p className="pl-title">
         <span className="k-skeleton">On your way to A2</span>
@@ -66,13 +70,6 @@ const PhoneWait = ({ failed }: { failed: boolean }) => (
     </div>
     <span className="k-link k-link--sm pl-build pl-none">Practice building A1 words</span>
     <p className="k-hint" />
-  </div>
-);
-
-/** In the room of the goals, with the box that a page has for a failed load. */
-const DeskFailed = ({ error, onRetry }: { error: unknown; onRetry: () => void }) => (
-  <div className="pl-desk" data-look="0.5">
-    <ErrorNotice title={NEW_TEXTS.goalsFailed} error={error} onRetry={onRetry} />
   </div>
 );
 

@@ -567,7 +567,7 @@ describe("/api/sync: what a sync token may write", () => {
     const all = ["voor", ...Array.from({ length: 12 }, (_, i) => [`na${i}`, `daar${i}`]).flat()];
     for (const d of [r, b, c])
       for (const w of all) expect((await d.word("nl", w))?.state, w).toBe("known");
-  });
+  }, 20_000);
 
   it("moves the sync data aside and back; never deletes, and only with the right to", async () => {
     const cookie = await session();

@@ -873,7 +873,7 @@ export function ImportScreen() {
   const pdfLine =
     !ocr && !serverAway && kind === "pdf" ? (
       <p className="k-hint" role="note" style={{ margin: 0 }}>
-        The server that prepares texts can't read scanned pages. A PDF with text in it works.
+        Vuurtoren can't read scanned pages here. Use a PDF with text in it.
       </p>
     ) : null;
   const scanFailed = scanError ? (
