@@ -334,8 +334,17 @@ for (const [width, height] of [
     await scrollTo(page, 50_000);
     const start = (await inWindow(page)).rows;
     await page.locator(`[data-key="${start.at(-3)!.key}"] .wl-open`).click();
-    await page.getByRole("button", { name: "I know it", exact: true }).click();
+    const know = page.getByRole("button", { name: "I know it", exact: true });
+    if (width < 760) await know.click();
+    else {
+      // With the mouse, as a person does while the card still slides in. `click()` first scrolls the
+      // button into view, and on a card that moves that scrolls the list away.
+      await expect(know).toBeEnabled();
+      const at = (await know.boundingBox())!;
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    }
     await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    if (width >= 760) expect((await inWindow(page)).rows).toEqual(start);
     if (width < 760) {
       await page.keyboard.press("Escape");
       await expect(page).not.toHaveURL(/word=/);
@@ -531,9 +540,17 @@ test("Sort new words: Words' number is the number of cards, one fewer per swipe"
   await expect(count).toContainText(`${n.toLocaleString("en")} words to go`);
 });
 
-test("sideways at 915 x 412 the card and both buttons are in view", async ({ page }) => {
-  await page.setViewportSize({ width: 915, height: 412 });
+test("a phone sideways at 915 x 412: the card and both buttons are in view", async ({
+  browser,
+}) => {
+  // With a mouse this window is a computer's, and Sort has another page there.
+  const page = await browser.newPage({
+    viewport: { width: 915, height: 412 },
+    hasTouch: true,
+    isMobile: true,
+  });
   await page.goto("/words/sort?demo&day=normal");
+  await expect(page.locator(".shell")).toHaveAttribute("data-frame", "phone");
   const card = await sortCard(page);
   const at = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!;
   const c = await at(card);
@@ -546,6 +563,7 @@ test("sideways at 915 x 412 the card and both buttons are in view", async ({ pag
   expect(keep.x + keep.width).toBeLessThanOrEqual(c.x);
   expect(know.x).toBeGreaterThanOrEqual(c.x + c.width);
   await expect(page.getByText(/Say which words you know/)).toBeHidden();
+  await page.close();
 });
 
 test("Sort new words at 360 px and 200% text: nothing reaches past the page", async ({ page }) => {
