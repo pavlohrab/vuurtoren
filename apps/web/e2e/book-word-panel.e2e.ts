@@ -52,6 +52,54 @@ for (const { width, size, open } of [
     });
   });
 
+for (const width of [1024, 1440, 1720])
+  test.describe(`computer ${width}px, Book: Contents opened after the card`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: false, isMobile: false });
+
+    test("each word tapped on the pages stays on show, and the book comes back", async ({
+      page,
+    }) => {
+      await openStory(page, { pages: "turn", spread: true, turn: "none", size: 2 });
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(400);
+      const before = await book(page);
+      const contents = page.locator(".rbar-contents:visible");
+      for (const share of [0.4, 0.7, 1]) {
+        const i = Math.round(before.first + (before.last - before.first) * share);
+        // The number may be a full stop's: the word before it. A word broken over two lines is
+        // tapped on its first one.
+        const near = await page.evaluate((n) => {
+          const word = [
+            ...document.querySelectorAll<HTMLElement>(".book > .book-inner .k-tok[data-i]"),
+          ].filter((w) => Number(w.dataset["i"]) <= n);
+          const r = word.at(-1)!.getClientRects()[0]!;
+          return { i: Number(word.at(-1)!.dataset["i"]), x: r.left + 3, y: r.top + 8 };
+        }, i);
+        await page.mouse.click(near.x, near.y);
+        await page.waitForTimeout(500);
+        await contents.click();
+        await page.waitForTimeout(600);
+        const both = await book(page);
+        expect(both.first, `${share}: both`).toBeLessThanOrEqual(near.i);
+        expect(both.last, `${share}: both`).toBeGreaterThanOrEqual(near.i);
+        await contents.click();
+        await page.waitForTimeout(600);
+        await page.locator(".inspector-panel .k-wc-close").click();
+        await page.waitForTimeout(600);
+        expect(await book(page), `${share}: as before`).toEqual(before);
+        // With the card closed Contents keeps the first word, also after a tap.
+        await contents.click();
+        await page.waitForTimeout(600);
+        const alone = await book(page);
+        expect(alone.first, `${share}: Contents alone`).toBeLessThanOrEqual(before.first);
+        expect(alone.last, `${share}: Contents alone`).toBeGreaterThanOrEqual(before.first);
+        await contents.click();
+        await page.waitForTimeout(600);
+        expect(await book(page), `${share}: Contents closed`).toEqual(before);
+      }
+    });
+  });
+
 test.describe("computer 1440px", () => {
   test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
 
