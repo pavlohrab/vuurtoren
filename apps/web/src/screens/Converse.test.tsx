@@ -366,8 +366,34 @@ describe("Talk in the new look", () => {
     await waitFor(() => expect(sent).toHaveBeenCalledWith(expect.any(String), "Ik ben\nblij"));
   });
 
+  it("a long answer shows its start", async () => {
+    const { user } = await talking();
+    const page = document.querySelector("main")!;
+    Object.defineProperties(page, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 560 },
+    });
+    // The page is 560 px high, and 100 px of it are under the message field.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(".cv-compose") ? 100 : 500;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, this === page ? 100 : 20, 400, 500);
+    });
+    const field = screen.getByLabelText("Your message");
+    await user.type(field, "Ja{Enter}");
+    await bubble("Wat leuk. Waar drink je koffie?");
+    await waitFor(() => expect(page.scrollTop).toBe(920));
+  });
+
   it("has a way back to the starts and adds all new words with one link", async () => {
-    const { ai, user } = await talking();
+    const { ai, user } = setup("/talk");
+    await user.click(await screen.findByRole("button", { name: /Talk with your new words/ }));
+    await bubble("Hoi! Drink je graag koffie?");
     await user.click(screen.getByRole("button", { name: "Add the new words" }));
     await waitFor(() => expect(ai.added).toEqual([MOCK_NEW_WORD]));
     expect(screen.queryByRole("button", { name: "Add the new words" })).toBeNull();
@@ -411,30 +437,6 @@ describe.each([
           : screen.getByRole("button", { name: "Save to my texts" }),
       ).toHaveFocus(),
     );
-  });
-
-  it("a long answer shows its start, and the talk stays where the learner reads", async () => {
-    const { user } = await talking();
-    const page = document.querySelector("main")!;
-    Object.defineProperties(page, {
-      scrollHeight: { configurable: true, value: 1000 },
-      clientHeight: { configurable: true, value: 560 },
-    });
-    // The page is 560 px high, and 100 px of it are under the message field.
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.matches(".cv-compose") ? 100 : 500;
-    });
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: Element,
-    ) {
-      return new DOMRect(0, this === page ? 100 : 20, 400, 500);
-    });
-    const field = screen.getByLabelText("Your message");
-    await user.type(field, "Ja{Enter}");
-    await bubble("Wat leuk. Waar drink je koffie?");
-    await waitFor(() => expect(page.scrollTop).toBe(920));
   });
 
   it("goes to Read it now after Save to my texts", async () => {
