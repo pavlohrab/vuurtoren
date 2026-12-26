@@ -22,7 +22,12 @@ function stems(form: string): string[] {
       const stem = x.replace(new RegExp(`${end}$`, "u"), "");
       return stem.length < 2
         ? []
-        : [stem.replace(/z$/, "s").replace(/v$/, "f").replace(/(\p{L})\1/gu, "$1")];
+        : [
+            stem
+              .replace(/z$/, "s")
+              .replace(/v$/, "f")
+              .replace(/(\p{L})\1/gu, "$1"),
+          ];
     }),
   );
 }
