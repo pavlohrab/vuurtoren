@@ -75,6 +75,21 @@ it("a noun of the learner's own counts with its article", async () => {
   });
 });
 
+it("a card with the list's English and an article has the list's article", async () => {
+  const EVENING = [{ rank: 1, word: "avond", article: "de", pos: "noun", gloss: "evening" }];
+  const added = cards([{ key: "avond", id: 900, position: 1 }]);
+  if (added.type !== "NativeNotesAdded") throw new Error("no notes");
+  const kit = await todaySetup({
+    starter: LETTER,
+    events: [...usedApp(), { ...added, notes: [{ ...added.notes[0]!, gloss: "the evening" }] }],
+    practice: {
+      ...bare(["avond", ...LETTER.map((w) => w.word)]),
+      starter: { words: async () => EVENING, stop: async () => "A2" },
+    },
+  });
+  expect(await kit.practice.wordNames(["avond"])).toEqual(["de avond"]);
+});
+
 it("a blank gives another try after the other word, also in a lesson of one kind", async () => {
   const EACH = [
     { rank: 1, word: "elk", pos: "determiner", gloss: "each" },

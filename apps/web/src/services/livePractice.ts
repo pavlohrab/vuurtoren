@@ -2248,6 +2248,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const sorts = new Map(starters.map((s) => [nameIn(s.word), s.pos]));
     const sortIn = (lemma: string, known?: string) =>
       known && known !== "X" ? known : sorts.get(normalizeKey(lemma));
+    // The list's sort is the word's own: "stuk" as broken is not a noun as "het stuk" is.
+    const sortOf = (w: WordData) =>
+      isMeaningKey(w.key) ? (w.pos === "X" ? undefined : w.pos) : sortIn(w.lemma, w.pos);
     const meansIn = new Map(starters.map((s) => [nameIn(s.word), s.glosses]));
     // Apart, with its own article: "stuk" is broken, "het stuk" is not.
     const meanings = list.flatMap((w) => {
@@ -2293,7 +2296,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ]);
     words.forEach((w, i) => {
       const shown = askedEnglish(w);
-      const same = shown ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, shown) : [];
+      const same = shown ? others({ word: w.lemma, pos: sortOf(w) }, shown) : [];
       const alsoMeans = meansIn.get(normalizeKey(w.lemma));
       if (same.length > 0 || alsoMeans)
         words[i] = {

@@ -70,7 +70,7 @@ const foundBy = (word: string, glosses: readonly string[]): string[] => {
 };
 
 /** Sorts that count for no other one: "back" is "de rug" or "terug", and the learner knows which. */
-const APART = new Set(["NOUN", "PROPN", "VERB"]);
+const APART = new Set(["NOUN", "VERB"]);
 
 /**
  * For a word and its shown English (`askedEnglish`), the other words whose own English says all of it: "the" is

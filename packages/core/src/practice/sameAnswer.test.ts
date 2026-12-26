@@ -36,6 +36,30 @@ describe("the other words that a meaning is right for", () => {
   });
 });
 
+describe("the English as a question shows it", () => {
+  const find = sameAnswers([
+    { word: "vragen", pos: "VERB", glosses: ["to ask"] },
+    { word: "stellen", pos: "VERB", glosses: ["to put", "to ask (een vraag stellen)"] },
+    { word: "aansluiten", pos: "VERB", glosses: ["to join"] },
+    { word: "de leraar", pos: "NOUN", glosses: ["a teacher"] },
+    { word: "de kerst", pos: "NOUN", glosses: ["Christmas"] },
+    { word: "weinig", pos: "DET", glosses: ["few, little"] },
+  ]);
+  const right = (word: string, pos: string, shown: string) =>
+    find({ word, pos }, shown).map((x) => x.word);
+
+  it("counts only the words that fit the pattern", () => {
+    expect(right("stellen", "VERB", "to ask (een vraag …)")).toEqual([]);
+    expect(right("voegen", "VERB", "to join (zich … bij)")).toEqual(["aansluiten"]);
+  });
+
+  it("finds a word by its English without the article, and a name beside a noun", () => {
+    expect(right("docent", "NOUN", "teacher")).toEqual(["de leraar"]);
+    expect(right("Kerstmis", "PROPN", "Christmas")).toEqual(["de kerst"]);
+    expect(right("paar", "NOUN", "a few (een …)")).toEqual([]);
+  });
+});
+
 describe("the sorts in Write", () => {
   const words = [
     { word: "kunnen", pos: "VERB", glosses: ["can"] },
