@@ -101,6 +101,11 @@
   padding: 0;
   border: 0;
 }
+/* On a phone, what stands right under the title on the sheet, outside its own part. */
+.k-psheet-phone > .k-pagehead + :not(.k-psheet-phone-on) {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
 /* Today on a computer: without the line under the title its room is in the lesson's card. */
 .td-page > .k-psheet:not(:has(.k-pagehead-line)) > .k-psheet-next {
   min-height: 306px;

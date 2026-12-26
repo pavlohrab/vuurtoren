@@ -12,8 +12,7 @@
 .k-psheet-phone-on {
   margin-top: 20px;
 }
-/* A line about the page. The sheet has the room under it. */
-.k-psheet-phone > .k-pagehead + :not(.k-psheet-phone-on),
+/* A line about the page (the one right under the title: pageHead.css). The sheet has the room under it. */
 :root [data-look="0.5"] .k-psheet-phone > .k-notice.k-noteline {
   margin-top: 16px;
   margin-bottom: 0;
