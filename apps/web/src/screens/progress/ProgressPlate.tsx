@@ -5,7 +5,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useContext, useEffect, useId, useState } from "react";
-import { ComputerFrameContext, Goals, NoticeLine, Plate, RouteStrip, Skeleton } from "@app/ui";
+import { ComputerFrameContext, Goals, Plate, RouteStrip, Skeleton } from "@app/ui";
 import { useFeel } from "../../practice/feel.js";
 import { writeLocal } from "../../storage/local.js";
 import { wordsToBuild } from "../../services/progressData.js";

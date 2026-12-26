@@ -283,7 +283,11 @@ function Lesson({ which }: { which: Which }) {
     return (
       // On a computer the sheet lays the page out, as it does the other states. The lesson's own
       // column would add its gap beside the sheet's.
-      <div className={computer ? "page page--list" : "page page--list practice"}>
+      <div
+        className={computer ? "page page--list" : "page page--list practice"}
+        // The notice has the look that it has on the other pages.
+        data-look={computer ? "0.5" : undefined}
+      >
         <PageSheet
           phoneSheet={false}
           title="Lesson"
