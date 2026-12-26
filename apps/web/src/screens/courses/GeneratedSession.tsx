@@ -232,7 +232,6 @@ export function GeneratedSession({
         {ended ? (
           <div className="ld cs-end">
             <div className="ld-top">
-              {" "}
               <h1 className="page-title" tabIndex={-1} ref={head}>
                 Practice done
               </h1>
@@ -250,7 +249,7 @@ export function GeneratedSession({
                   <span>right</span>
                 </div>
               </div>
-            </div>{" "}
+            </div>
             <div className="ld-acts">
               <Button variant="primary" size="lg" onClick={leave}>
                 Continue

@@ -132,3 +132,22 @@ it("a phone has no map, and the arrows stay the page's", async () => {
   await user.keyboard("{ArrowRight}");
   expect(h1).toHaveFocus();
 });
+
+it("Try a lesson brings the button that goes on into a low window", async () => {
+  const shown: Element[] = [];
+  const real = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    shown.push(this);
+  };
+  try {
+    localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "practise" }));
+    const user = open();
+    await title("Try a lesson");
+    await waitFor(() => expect(document.querySelector(".ob-practice .ex-choice")).not.toBeNull());
+    await user.click(document.querySelector(".ob-practice .ex-choice")!);
+    const go = await screen.findByRole("button", { name: /^Continue/ });
+    expect(shown.at(-1)).toBe(go);
+  } finally {
+    Element.prototype.scrollIntoView = real;
+  }
+});

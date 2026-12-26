@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ComputerFrameContext } from "@app/ui";
+import { ComputerFrameContext, RESULT_RESTS } from "@app/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ServicesProvider } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
@@ -13,6 +13,11 @@ vi.mock("../../practice/feel.js", async (load) => ({
   ...(await load<typeof import("../../practice/feel.js")>()),
   play: vi.fn(),
   buzz: vi.fn(),
+}));
+
+vi.mock("@app/ui", async (original) => ({
+  ...(await original<typeof import("@app/ui")>()),
+  ExerciseCard: () => null,
 }));
 
 afterEach(() => {
@@ -183,5 +188,299 @@ describe("a page of the book by the keyboard, on a computer", () => {
     await user.keyboard("fiets{Enter}");
     expect(checkBookItem).toHaveBeenCalledTimes(1);
     expect(field("Answer 1")).toHaveFocus();
+  });
+});
+
+type Item = BookExerciseView["items"][number];
+const gap = (prompt: string, answer?: string, more: Partial<Item> = {}) =>
+  ({ prompt, answer, answerSource: "book", confidence: 1, ...more }) as Item;
+const exercise = (number: number, type: string, items: Item[], more = {}) =>
+  ({
+    ...{ number, type, page: 3, instruction: "", answers: [], items },
+    ...more,
+  }) as unknown as BookExerciseView;
+
+/** A unit's page with these exercises; each check waits for its `reply`. */
+function unit(
+  exercises: BookExerciseView[],
+  { computer = true, generated = false, fails = false } = {},
+) {
+  const waiting: ((r: BookCheckResult) => void)[] = [];
+  const checkBookItem = vi.fn(() => new Promise<BookCheckResult>((r) => waiting.push(r)));
+  const setBookAnswer = vi.fn(async () => {
+    if (fails) throw new Error("SQLITE_BUSY");
+  });
+  const services = { ...createMockServices({ latencyMs: 0 }), checkBookItem, setBookAnswer };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ServicesProvider services={services as never}>
+        <ComputerFrameContext.Provider value={computer}>
+          {exercises.map((e) => (
+            <BookExercise
+              key={e.number}
+              courseId="c"
+              unitN={1}
+              exercise={e}
+              onChanged={() => {}}
+              generated={generated}
+            />
+          ))}
+        </ComputerFrameContext.Provider>
+      </ServicesProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    user: userEvent.setup(),
+    checkBookItem,
+    setBookAnswer,
+    fields: () => screen.getAllByRole<HTMLInputElement>("textbox"),
+    rows: () => [...document.querySelectorAll<HTMLElement>(".cs-item")],
+    /** What a screen reader is told about the items. */
+    told: () =>
+      [...document.querySelectorAll(".cs-item [role=status]")].map((e) => e.textContent ?? ""),
+    reply: (r: BookCheckResult, at = 0) => act(async () => waiting.splice(at, 1)[0]!(r)),
+  };
+}
+const said = (row: HTMLElement) =>
+  row.querySelector(".cs-ok, .cs-bad, .cs-hint:not(.ex-built *)")?.textContent;
+
+describe("Enter on a computer", () => {
+  it("goes over items and exercises without a field", async () => {
+    const { user, fields } = unit([
+      exercise(1, "gapfill", [
+        gap("De ____ is rood.", "fiets"),
+        gap("Geen gat."),
+        gap("Ook niet."),
+      ]),
+      exercise(2, "unknown", [], { raw: "Lees de tekst." }),
+      exercise(3, "matching", [], { raw: "a b" }),
+      exercise(4, "gapfill", [gap("Het is ____.", "laat")]),
+    ]);
+    fields()[0]!.focus();
+    await user.keyboard("fiets{Enter}laat");
+    expect(fields().map((f) => f.value)).toEqual(["fiets", "laat"]);
+  });
+
+  it("leaves a checked answer as it is at the end of the page", async () => {
+    const { user, fields, checkBookItem } = unit([
+      exercise(1, "gapfill", [gap("De ____ is rood.", "fiets")]),
+      exercise(2, "unknown", [], { raw: "Lees de tekst." }),
+    ]);
+    fields()[0]!.focus();
+    await user.keyboard("fiets{Enter}laat{Enter}");
+    expect(fields()[0]).toHaveValue("fiets");
+    expect(checkBookItem).toHaveBeenCalledTimes(1);
+    // The next Tab goes on from there.
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Menu of item 1" })).toHaveFocus();
+  });
+
+  it("goes over answers that were checked before", async () => {
+    const { user, fields } = unit([
+      exercise(
+        1,
+        "gapfill",
+        [gap("Ik ____ ____.", "ga|weg"), gap("Jij ____.", "komt"), gap("Wij ____.", "gaan")],
+        { answers: [{ answer: "ga|wegg", correct: false }, { answer: "komt", correct: true }, {}] },
+      ),
+    ]);
+    fields()[0]!.focus();
+    await user.keyboard("{Enter}gaan");
+    expect(fields().map((f) => f.value)).toEqual(["ga", "wegg", "komt", "gaan"]);
+  });
+
+  it("places one word with a held press", async () => {
+    unit([
+      exercise(1, "sentence-building", [gap("", "Anne woont", { chunks: ["woont", "Anne"] })]),
+    ]);
+    const tile = screen.getByRole("button", { name: "Anne" });
+    // fireEvent says false when the press was stopped, so it becomes no click.
+    expect(fireEvent.keyDown(tile, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(tile, { key: "Enter", repeat: true })).toBe(false);
+  });
+
+  it("writes no lines in the notes with the press that went there", async () => {
+    const { fields } = unit([
+      exercise(1, "gapfill", [gap("De ____ is rood.", "fiets")]),
+      exercise(2, "open-task", []),
+    ]);
+    fields()[0]!.focus();
+    fireEvent.change(fields()[0]!, { target: { value: "fiets" } });
+    fireEvent.keyDown(fields()[0]!, { key: "Enter" });
+    const notes = screen.getByRole("textbox", { name: "Your notes" });
+    expect(notes).toHaveFocus();
+    expect(fireEvent.keyDown(notes, { key: "Enter", repeat: true })).toBe(false);
+    fireEvent.keyUp(notes, { key: "Enter" });
+    expect(fireEvent.keyDown(notes, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(notes, { key: "Enter", repeat: true })).toBe(true);
+  });
+});
+
+describe.each([true, false])("an item (computer: %s)", (computer) => {
+  it("does not call an answer wrong that was never judged", () => {
+    const { rows } = unit(
+      [
+        exercise(
+          1,
+          "gapfill",
+          [gap("Zonder ____."), gap("Met ____.", "mij"), gap("Dit ____.", "is")],
+          {
+            answers: ["antwoord", "mij", "was"].map((answer) => ({ answer, correct: false })),
+          },
+        ),
+      ],
+      { computer },
+    );
+    expect(said(rows()[0]!)).toContain("No answer to compare with.");
+    // Its own answer became the answer to compare with.
+    expect(said(rows()[1]!)).toBe("Correct");
+    expect(said(rows()[2]!)).toBe("Not quite");
+  });
+
+  it("shows the sentence that was built before", async () => {
+    const chunks = ["in", "in Utrecht", "Anne", "woont", "Anne"];
+    const { rows, user, checkBookItem } = unit(
+      [
+        exercise(1, "sentence-building", [gap("", "Anne woont in Utrecht", { chunks })], {
+          answers: [{ answer: "Anne woont in Utrecht", correct: true }],
+        }),
+      ],
+      { computer },
+    );
+    expect(rows()[0]!.querySelector(".ex-built")).toHaveTextContent(/^Anne woont in Utrecht$/);
+    expect(said(rows()[0]!)).toBe("Correct");
+    expect(screen.getByRole("button", { name: "in Utrecht" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "in" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(rows()[0]!.querySelector(".ex-built")).toHaveTextContent(/^Anne woont$/);
+    expect(checkBookItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps the newest result when an older reply comes later", async () => {
+    const { rows, fields, reply } = unit([exercise(1, "gapfill", [gap("Anne ____.", "woont")])], {
+      computer,
+    });
+    for (const value of ["woon", "woont"]) {
+      fireEvent.change(fields()[0]!, { target: { value } });
+      fireEvent.keyDown(fields()[0]!, { key: "Enter" });
+    }
+    await reply({ correct: true }, 1);
+    await reply({ correct: false, expected: "woont" });
+    expect(said(rows()[0]!)).toBe("Correct");
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the answers of several blanks without the stored line between them", async () => {
+    const { rows, user, fields, reply, setBookAnswer } = unit(
+      [exercise(1, "gapfill", [gap("Ik ____ op ____ om ____ uur.", "sta|maandag|zeven")])],
+      { computer },
+    );
+    fireEvent.change(fields()[0]!, { target: { value: "ga" } });
+    await user.click(screen.getByRole("button", { name: "Check answers" }));
+    await reply({ correct: false, expected: "sta|maandag|zeven" });
+    expect(said(rows()[0]!)).toBe("Not quite. Expected: sta, maandag, zeven");
+    await user.click(screen.getByRole("button", { name: "Menu of item 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));
+    const last = screen.getByRole("textbox", { name: "Correct answer, blank 3" });
+    expect(last).toHaveValue("zeven");
+    await user.clear(last);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.type(last, "acht");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(setBookAnswer).toHaveBeenCalledWith("c", 1, 1, 0, "sta|maandag|acht");
+  });
+
+  it.each([
+    [false, "The answer could not be saved. Press Save to try again."],
+    [
+      true,
+      "The answer could not be saved, because an exercise made with AI can't be changed. Press Cancel to go back.",
+    ],
+  ])("says that a fixed answer was not saved (made with AI: %s)", async (generated, text) => {
+    const { user } = unit([exercise(1, "gapfill", [gap("De ____.", "fiets")])], {
+      computer,
+      generated,
+      fails: true,
+    });
+    await user.click(screen.getByRole("button", { name: "Menu of item 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(screen.getByRole("textbox", { name: "Correct answer" })).toHaveValue("fiets");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tells a screen reader the item and its result, once per check", async () => {
+    const { told, fields, reply } = unit(
+      [
+        exercise(1, "gapfill", [gap("De ____.", "fiets"), gap("Een ____.", "boot")], {
+          answers: [{ answer: "boot", correct: false }, {}],
+        }),
+      ],
+      { computer },
+    );
+    // The place is there before its text, and says nothing by itself.
+    expect(told()).toEqual(["", ""]);
+    const place = document.querySelector(".cs-item [role=status]")!;
+    let before: Node | null = null;
+    for (let i = 0; i < 2; i++) {
+      fireEvent.keyDown(fields()[0]!, { key: "Enter" });
+      expect(told()).toEqual(["", ""]);
+      await reply({ correct: false, expected: "fiets" });
+      expect(told()).toEqual(["Answer 1: Not quite. Expected: fiets", ""]);
+      expect(document.querySelector(".cs-item [role=status]")).toBe(place);
+      expect(place.firstChild).not.toBe(before);
+      before = place.firstChild;
+    }
+  });
+});
+
+it("starts no new practice with a second Enter at the end of one", async () => {
+  const moreLikeThis = vi.fn(async () => [{ id: "e1" }]);
+  const services = {
+    ...createMockServices({ latencyMs: 0 }),
+    moreLikeThis,
+    answerExercise: async () => ({ correct: true }),
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ServicesProvider services={services as never}>
+        <ComputerFrameContext.Provider value={true}>
+          <BookExercise courseId="c" unitN={1} exercise={EXERCISE} onChanged={() => {}} />
+        </ComputerFrameContext.Provider>
+      </ServicesProvider>
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "More practice like this" }));
+  await user.click(await screen.findByRole("button", { name: "End" }));
+  const more = screen.getByRole("button", { name: "More practice like this" });
+  await waitFor(() => expect(more).toHaveFocus());
+  await user.keyboard("{Enter}");
+  expect(moreLikeThis).toHaveBeenCalledTimes(1);
+  await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+  // A press that is meant for it starts one; its repeats do nothing.
+  expect(fireEvent.keyDown(more, { key: "Enter", repeat: true })).toBe(false);
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(moreLikeThis).toHaveBeenCalledTimes(2));
+});
+
+describe("a slow check", () => {
+  it.each([
+    [true, "Checking…"],
+    [false, undefined],
+  ])("says so on a computer (%s)", async (computer, text) => {
+    const { rows, fields, reply } = unit([exercise(1, "gapfill", [gap("De ____.", "fiets")])], {
+      computer,
+    });
+    fireEvent.change(fields()[0]!, { target: { value: "fiets" } });
+    fireEvent.keyDown(fields()[0]!, { key: "Enter" });
+    // A quick one shows no text that flashes by.
+    expect(said(rows()[0]!)).toBeUndefined();
+    await act(() => new Promise((r) => setTimeout(r, 450)));
+    expect(said(rows()[0]!)).toBe(text);
+    await reply({ correct: true });
+    expect(said(rows()[0]!)).toBe("Correct");
   });
 });

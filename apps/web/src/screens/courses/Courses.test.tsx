@@ -240,7 +240,7 @@ describe("Courses", () => {
     await user.type(within(ex).getByLabelText("Answer 2"), "kom");
     await user.click(within(ex).getByRole("button", { name: "Check answers" }));
     expect(await within(ex).findByText("Correct")).toBeInTheDocument();
-    expect(within(ex).getByText(/Not quite\. Expected: komen/)).toBeInTheDocument();
+    expect(within(ex).getByText(/^Not quite\. Expected: komen/)).toBeInTheDocument();
     // One sound for the whole check.
     expect(vi.mocked(play).mock.calls).toEqual([["wrong"]]);
 
