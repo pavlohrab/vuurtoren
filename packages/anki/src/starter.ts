@@ -219,8 +219,10 @@ export function withListedArticle<T extends { key?: string; article?: string }>(
   if (!articles.has(item.key)) return item;
   const article = articles.get(item.key);
   if (article === item.article) return item;
-  const { article: _first, ...rest } = item;
-  return { ...rest, ...(article ? { article } : {}) } as T;
+  const own = { ...item };
+  delete own.article;
+  if (article) own.article = article;
+  return own;
 }
 
 /** The same for a note, with the word it shows and its recording. The stored note stays. */
