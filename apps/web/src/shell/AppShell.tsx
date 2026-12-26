@@ -29,6 +29,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -45,7 +46,7 @@ import {
 import { useServices } from "../services/context.js";
 import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
-import { sheetBars, useTheme, type ThemeChoice } from "../theme.js";
+import { useSheetBars, useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
@@ -188,7 +189,7 @@ export function AppShell() {
   // Not watched in the reader, where each page turn changes the content.
   const watchesSheet = phone && !inReader;
   const pageOnSheet = usePhoneSheet(watchesSheet ? contentEl : null) && watchesSheet;
-  useEffect(() => sheetBars(pageOnSheet), [pageOnSheet]);
+  useSheetBars(pageOnSheet);
   useKeepPlace(contentEl, phone && !inReader);
   useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
@@ -712,12 +713,21 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
  */
 function usePhoneSheet(contentEl: HTMLElement | null): boolean {
   const [there, setThere] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!contentEl) return;
-    // True from the moment the page is drawn, so the status bar has its color in the same frame.
-    return watchInPage(contentEl, ".k-psheet-phone", (el, seen) =>
-      setThere(!!el && seen !== false),
-    );
+    let mounted = false;
+    const stop = watchInPage(contentEl, ".k-psheet-phone", (el, seen) => {
+      if (seen !== undefined) return setThere(seen);
+      // Measured before it is painted, so the status bar has its color in the same frame, and a
+      // page that comes back scrolled does not have it.
+      const look = () =>
+        setThere(!!el && el.getBoundingClientRect().bottom > contentEl.getBoundingClientRect().top);
+      // A later page is found after React has drawn it, where only flushSync is in time.
+      if (mounted) flushSync(look);
+      else look();
+    });
+    mounted = true;
+    return stop;
   }, [contentEl]);
   return there;
 }

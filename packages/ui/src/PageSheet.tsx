@@ -14,8 +14,7 @@ export interface PageSheetProps extends PageHeadProps {
   /** What stands on a phone's sheet, under the title. Without it the sheet has the head alone. */
   phone?: ReactNode;
   /**
-   * False where a phone has no sheet: the reader, and the pages of a lesson and Review. They get
-   * exactly `PageHead`.
+   * False where a phone has no sheet, as in the reader. It gets exactly `PageHead`.
    */
   phoneSheet?: boolean;
   /**
@@ -30,6 +29,17 @@ export interface PageSheetProps extends PageHeadProps {
   waiting?: ReactNode;
   /** The page under the sheet's line. */
   children?: ReactNode;
+}
+
+/**
+ * A phone's sheet with no head of its own, for the end of a lesson. On a computer the page draws
+ * its sheet itself, and this is not there for its layout.
+ */
+export function PhoneSheet({ className, children }: { className?: string; children?: ReactNode }) {
+  const computer = useContext(ComputerFrameContext);
+  // One element in both, so that a window that changes its frame plays nothing again.
+  const look = computer ? "k-psheet-off" : "k-psheet-phone";
+  return <div className={className ? `${look} ${className}` : look}>{children}</div>;
 }
 
 /**
@@ -70,11 +80,11 @@ export function PageSheet({
           {aside ? <div className="k-psheet-aside">{aside}</div> : null}
         </div>
       ) : phoneSheet ? (
-        <div className="k-psheet-phone">
+        <PhoneSheet>
           {title}
           {notice}
           {phone ? <div className="k-psheet-phone-on">{phone}</div> : null}
-        </div>
+        </PhoneSheet>
       ) : (
         title
       )}

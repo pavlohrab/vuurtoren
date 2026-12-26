@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { ComputerFrameContext } from "./mode.js";
 import { PageHead } from "./PageHead.js";
-import { PageSheet } from "./PageSheet.js";
+import { PageSheet, PhoneSheet } from "./PageSheet.js";
 
 const frame = (computer: boolean, page: ReactNode): ReactElement => (
   <ComputerFrameContext.Provider value={computer}>
@@ -99,6 +99,17 @@ describe("PageSheet on a phone", () => {
     render(frame(true, <PageSheet title="Exam" phone={<p>Lesson 1</p>} />));
     expect(phone()).toBeNull();
     expect(screen.queryByText("Lesson 1")).toBeNull();
+  });
+});
+
+describe("PhoneSheet", () => {
+  it("is the same element in both frames, and a sheet on a phone only", () => {
+    const { rerender } = render(frame(false, <PhoneSheet>Lesson done</PhoneSheet>));
+    const el = screen.getByText("Lesson done");
+    expect(el).toHaveClass("k-psheet-phone");
+    rerender(frame(true, <PhoneSheet>Lesson done</PhoneSheet>));
+    expect(screen.getByText("Lesson done")).toBe(el);
+    expect(el).not.toHaveClass("k-psheet-phone");
   });
 });
 

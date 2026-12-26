@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { coverBars, initTheme, sheetBars, useDark, useTheme } from "./theme.js";
+import { coverBars, initTheme, useDark, useSheetBars, useTheme } from "./theme.js";
 
 const LIGHT = "#ece5d9";
 const DARK = "#151210";
@@ -52,22 +52,33 @@ describe("over a page's sheet", () => {
     initTheme();
   });
   afterEach(() => {
-    sheetBars(false);
     coverBars(null);
   });
   const bars = () => metas().map((m) => m.content);
 
   it("the bar has the sheet's color, and the page's again after it", () => {
     const [light, dark] = token("sheet");
-    sheetBars(true);
+    const { unmount } = renderHook(() => useSheetBars(true));
     expect(bars()).toEqual([light, dark]);
-    sheetBars(false);
+    unmount();
     expect(bars()).toEqual(token("bg").slice(0, 2));
+  });
+
+  it("keeps the sheet's color while one of two sheets is there", () => {
+    const [light, dark] = token("sheet");
+    const page = renderHook(({ on }) => useSheetBars(on), { initialProps: { on: true } });
+    const lesson = renderHook(() => useSheetBars(true));
+    page.rerender({ on: false });
+    expect(bars()).toEqual([light, dark]);
+    lesson.unmount();
+    expect(bars()).toEqual(token("bg").slice(0, 2));
+    page.rerender({ on: true });
+    expect(bars()).toEqual([light, dark]);
   });
 
   it("goes with the app's own theme, and gives way to a page with a tone of its own", () => {
     const [, dark] = token("sheet");
-    sheetBars(true);
+    renderHook(() => useSheetBars(true));
     const { result } = renderHook(() => useTheme());
     act(() => result.current[1]("dark"));
     expect(bars()).toEqual([dark, dark]);

@@ -558,7 +558,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   body:has(> .k-sheet[data-live="page"][data-state="open"])
     .k-lesson[data-sheet]:has(.practice-card)
     .k-lesson-head {
-    min-height: calc(212px + var(--safe-top));
+    min-height: calc(var(--lesson-room) - 16px + var(--safe-top));
   }
 }
 /* No menus: a lesson and Review have the page alone. */
@@ -771,17 +771,16 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   .page {
     padding: 28px 16px 40px;
   }
-  /* The page's sheet goes over the page's own space, to its top and both edges. */
-  .page .k-psheet-phone {
-    margin: -28px -16px 28px;
-    padding: 28px 16px 20px;
-  }
   /* The status bar lies on the page's sheet, until the sheet has scrolled away. */
   .main[data-sheet]::before {
     content: "";
     position: absolute;
     inset: 0 0 auto;
     height: var(--safe-top);
+    background: var(--sheet);
+  }
+  /* A line of the app between them has the same paper, or it would be a stripe. */
+  .main[data-sheet] > .shell-notices {
     background: var(--sheet);
   }
   /* The top bar takes no room: the page has its own heading. It floats over
@@ -1427,7 +1426,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     animation: practice-pop var(--spring-pop-d) var(--spring-pop);
   }
   /* The speaker pulses while the Dutch is said (not the one in the panel). */
-  .practice-move .ex-card--saying .ex-say {
+  .practice-move .ex-card--saying .ex-say:not([data-quiet]) {
     animation: practice-pulse var(--dur-slow) var(--ease-in-out) 2;
   }
 }

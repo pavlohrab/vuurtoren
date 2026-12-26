@@ -1295,7 +1295,28 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const wordOf = (key: string, occ: ReadonlyMap<string, Occurrence>) =>
     occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
 
-  /** Words with their lemma, part of speech, meanings and article: from the texts, then the dictionary. */
+  /** The nouns of the starter list by key. */
+  let nounsInList: { of: readonly StarterWord[]; byKey: Map<string, StarterWord> } | undefined;
+  async function listedNouns(): Promise<ReadonlyMap<string, StarterWord>> {
+    const of = (await deps.starter?.words()) ?? [];
+    if (nounsInList?.of !== of)
+      nounsInList = {
+        of,
+        byKey: new Map(of.flatMap((w) => (w.pos === "noun" ? [[starterKey(w), w] as const] : []))),
+      };
+    return nounsInList.byKey;
+  }
+  /** Another word that is written the same ("arm", poor) has another meaning on its card. */
+  const isListed = (w: StarterWord, info: WordInfo | null) =>
+    !info?.gloss ||
+    info.gloss === w.gloss ||
+    info.gloss === w.second?.gloss ||
+    (!!info.article && info.article === w.article);
+
+  /**
+   * Words with their lemma, part of speech, meanings and article: from the texts, then the
+   * dictionary, then the starter list, which knows its nouns when there is no server.
+   */
   async function describeWords(
     entries: readonly { key: string; info: WordInfo | null }[],
     occ: ReadonlyMap<string, Occurrence>,
@@ -1303,14 +1324,27 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ) {
     // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
     // with the meaning's own English first (the card's gloss).
-    const dict = await look([...new Set(entries.map((e) => wordOf(e.key, occ)))]);
+    const [dict, listed] = await Promise.all([
+      look([...new Set(entries.map((e) => wordOf(e.key, occ)))]),
+      listedNouns(),
+    ]);
     return entries.map(({ key, info }) => {
       const o = occ.get(key);
       const lemma = wordOf(key, occ);
       const dictEntries = dict[lemma];
-      const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? "X";
+      const inList = listed.get(normalizeKey(lemma));
+      const noun = inList && isListed(inList, info) ? inList : undefined;
+      const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? (noun ? "NOUN" : "X");
       const { glosses, article } = deps.composeGlosses(info, dictEntries, pos);
-      return { key, info, lemma, pos, glosses, article, o };
+      return {
+        key,
+        info,
+        lemma,
+        pos,
+        glosses,
+        article: article ?? (pos === "NOUN" ? noun?.article : undefined),
+        o,
+      };
     });
   }
 
@@ -1666,7 +1700,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       async (lemmas) => (await deps.dictionaryHere?.(lemmas))?.found ?? {},
     );
     return described.map(({ lemma, pos, article }) =>
-      article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
+      pos === "NOUN" && (article === "de" || article === "het") ? `${article} ${lemma}` : lemma,
     );
   }
 

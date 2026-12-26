@@ -92,11 +92,18 @@ describe("every page on a computer stands on the sheet", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     phone();
     open(path, more);
-    const title = await screen.findByRole("heading", { level: 1, name: h1 }, { timeout: 8000 });
+    // The reader has no sheet on a phone.
+    const none = /^\/read\/[^/]+$/.test(path);
+    // As above: a lesson that is being made has the same name before it fails.
+    await waitFor(
+      () => {
+        const title = screen.getByRole("heading", { level: 1, name: h1 });
+        expect(title).not.toHaveClass("k-sr");
+        expect(title.closest(".k-psheet-phone") === null).toBe(none);
+      },
+      { timeout: 8000 },
+    );
     expect(document.querySelector(".k-psheet")).toBeNull();
-    // The reader and a lesson have no sheet on a phone.
-    const none = /^\/(read\/[^/]+|lesson)$/.test(path);
-    expect(title.closest(".k-psheet-phone") === null).toBe(none);
   });
 
   it.each([

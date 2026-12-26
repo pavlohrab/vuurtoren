@@ -193,6 +193,34 @@
     min-height: 48px;
   }
 }
+/* A phone has the end's title and its main button on the sheet, which is so high that they stand in
+   the middle of the screen, where the last card stood. */
+.k-lesson[data-end] .review-end {
+  padding: 0 0 40px;
+  gap: 0;
+}
+.review-end > .k-psheet-phone {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  min-height: calc(64dvh - 100px - var(--safe-top));
+  width: 100%;
+}
+.review-end > .k-psheet-phone > .ld-top {
+  display: grid;
+  gap: var(--s-3);
+  margin-bottom: 12px;
+}
+.review-end > .k-psheet-phone ~ .review-end-actions {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0;
+  padding-inline: var(--lesson-start) var(--lesson-end);
+}
+.review-none .k-psheet-phone .review-none-line {
+  margin-bottom: 16px;
+}
 /* A phone on its side: the buttons of the empty page are as wide as their words. */
 @media (orientation: landscape) and (max-height: 559px) {
   .review-none :is(.review-end-actions, .review-end-more) > a {
