@@ -1,8 +1,8 @@
 /**
  * The sheet a page stands on (PageSheet), measured on Exam in the real shell: it goes from the
  * sidebar to the right edge at every width, its content and the body have one left and one right
- * edge, and nothing scrolls to the side, also with the word panel open. A phone has a sheet on Today
- * and Progress only.
+ * edge, and nothing scrolls to the side, also with the word panel open. A phone has a sheet of
+ * its own on every page but the reader, a lesson and Review.
  */
 import { type Page, expect, test } from "@playwright/test";
 
@@ -52,10 +52,10 @@ for (const width of [700, 760, 1024, 1440, 2560])
     });
 
 for (const width of [412, 360])
-  test(`no sheet on a phone of ${width} px`, async ({ page }) => {
+  test(`the phone's own sheet at ${width} px`, async ({ page }) => {
     await openExam(page, width, 800);
     await expect(page.locator(".k-psheet")).toHaveCount(0);
-    await expect(page.locator(".page.exam > .k-pagehead")).toBeVisible();
+    await expect(page.locator(".page.exam > .k-psheet-phone > .k-pagehead")).toBeVisible();
   });
 
 for (const [width, height] of [
@@ -69,6 +69,11 @@ for (const [width, height] of [
     for (const [path, name, body] of [
       ["/", "Today", ".td-cols"],
       ["/progress", "Progress", ".progress-cols"],
+      ["/library", "Library", ".lib-own"],
+      ["/practice", "Practice", ".practice-main"],
+      ["/words", "Words", ".wp-mid"],
+      ["/route", "Your route", ".route-stops"],
+      ["/settings", "Settings", ".settings-nav"],
     ] as const)
       test(`${name}: from edge to edge, with the status bar in its color`, async ({ page }) => {
         // The height of Android's status bar, as the app gives it.
@@ -80,6 +85,7 @@ for (const [width, height] of [
         await page.goto(`${path}?demo&day=normal`);
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
         await expect(page.locator(".k-psheet-phone .k-skeleton")).toHaveCount(0);
+        await expect(page.locator(body).first()).toBeVisible();
         const at = () =>
           page.evaluate((under) => {
             const main = document.querySelector(".content")!;
@@ -95,7 +101,13 @@ for (const [width, height] of [
             };
           }, body);
         const first = await at();
-        expect(first).toMatchObject({ edges: [0, 0, 0], besides: 0, toTheSide: 0 });
+        // On its side Words is a column at the left, and its paper is painted on to the edge.
+        const column = path === "/words" && width === 800 ? -128 : 0;
+        expect(first).toMatchObject({ edges: [0, column, 0], besides: 0, toTheSide: 0 });
+        const { y } = (await page.locator(".k-psheet-phone").boundingBox())!;
+        const paperAt = (x: number) =>
+          page.screenshot({ clip: { x, y: y + 2, width: 1, height: 8 }, animations: "disabled" });
+        expect((await paperAt(width - 1)).equals(await paperAt(0))).toBe(true);
         expect(first.bar).toBe(first.paper);
         await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
           "content",
@@ -108,5 +120,23 @@ for (const [width, height] of [
           "content",
           "#ece5d9",
         );
+      });
+    // These can be shorter than the screen, so their sheet does not scroll away.
+    for (const [path, name] of [
+      ["/words/sort", "Sort new words"],
+      ["/exam/lezen", "Lezen"],
+      ["/courses/demo-course", "Nederlands voor beginners"],
+    ] as const)
+      test(`${name}: from edge to edge`, async ({ page }) => {
+        await page.goto(`${path}?demo`);
+        await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+        const edges = await page.evaluate(() => {
+          const main = document.querySelector(".content")!;
+          const [s, c] = [document.querySelector(".k-psheet-phone")!, main].map((e) =>
+            e.getBoundingClientRect(),
+          );
+          return [s!.left - c!.left, s!.top - c!.top, main.scrollWidth - main.clientWidth];
+        });
+        expect(edges).toEqual([0, 0, 0]);
       });
   });

@@ -287,7 +287,7 @@ describe("the page's edge", () => {
   it.each([
     // On a phone its sheet has the whole width too, and what is under it a column of 704 - 2 x 16.
     ["progress", "Progress", ".k-psheet-phone ~ .progress-cols", 672],
-    ["route", "RoutePage", ".route", 704],
+    ["route", "RoutePage", ".route-stops", 672],
   ])("%s has the whole width on a computer, from the page's sheet", (name, page, column, wide) => {
     const sheet = of(indexCss, ".page:has(> .k-psheet)")[0]!.body;
     expect(sheet).toMatch(/max-width:\s*none/);

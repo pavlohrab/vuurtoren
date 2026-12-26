@@ -91,6 +91,10 @@
 .exam-twice {
   margin: var(--s-2) 0 0;
 }
+/* The sheet has its own room under it. */
+.k-psheet-phone ~ .exam-cols > :first-child > .exam-section:first-child {
+  margin-top: 0;
+}
 .exam-set {
   flex-wrap: wrap;
   min-height: 60px;

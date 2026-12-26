@@ -358,24 +358,22 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   if (unit.isPending) {
     return (
       <div className="page page--list courses" data-look="0.5">
-        {computer ? (
-          // Its title comes with the unit. The sheet has its height before that.
-          <PageSheet
-            key="wait"
-            title={<Skeleton style={{ height: "1em", width: "min(420px, 80%)" }} />}
-            focusOnOpen={false}
-            back={
-              <UpLink to="/courses/$courseId" params={{ courseId }}>
-                <ArrowLeft size={16} aria-hidden /> Courses
-              </UpLink>
-            }
-            waiting={<NextWaits height={height} />}
-          >
-            <Skeleton style={{ height: 240 }} />
-          </PageSheet>
-        ) : (
-          <Skeleton style={{ height: 120 }} />
-        )}
+        {/* Its title comes with the unit. The sheet has its height before that. */}
+        <PageSheet
+          key="wait"
+          title={<Skeleton style={{ height: "1em", width: "min(420px, 80%)" }} />}
+          focusOnOpen={false}
+          line={computer ? undefined : <>&nbsp;</>}
+          phone={<Skeleton style={{ height: 80 }} />}
+          back={
+            <UpLink to="/courses/$courseId" params={{ courseId }}>
+              <ArrowLeft size={16} aria-hidden /> Courses
+            </UpLink>
+          }
+          waiting={<NextWaits height={height} />}
+        >
+          <Skeleton style={{ height: computer ? 240 : 120 }} />
+        </PageSheet>
       </div>
     );
   }
@@ -499,13 +497,13 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
             {links}
           </div>
         }
-      >
-        {computer ? null : (
+        phone={
           <>
             {go}
             {links}
           </>
-        )}
+        }
+      >
         {adding ? (
           <AddWordsDialog courseId={courseId} scope={n} open={adding} onOpenChange={setAdding} />
         ) : null}

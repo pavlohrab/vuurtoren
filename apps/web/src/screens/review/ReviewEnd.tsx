@@ -164,6 +164,7 @@ export function EmptyReview({
   return (
     <div className="page review-none" data-look="0.5">
       <PageSheet
+        phoneSheet={false}
         title="Review"
         back={
           <UpLink to={home.to}>

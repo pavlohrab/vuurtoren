@@ -397,7 +397,7 @@
 .page--narrow {
   --page-w: var(--w-list);
 }
-/* A page on a sheet (PageSheet, computer only) has the whole width. The sheet reaches both edges and
+/* A page on a computer's sheet (PageSheet) has the whole width. The sheet reaches both edges and
    the rest stands on the page's side space, at most 1440px wide. It is a grid, so a page needs no
    box of its own around its body. A page asks for columns by its own width: `@container page`. */
 .page:has(> .k-psheet) {
@@ -772,7 +772,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     padding: 28px 16px 40px;
   }
   /* The page's sheet goes over the page's own space, to its top and both edges. */
-  .page > .k-psheet-phone {
+  .page .k-psheet-phone {
     margin: -28px -16px 28px;
     padding: 28px 16px 20px;
   }
@@ -1191,8 +1191,12 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice-about {
   margin: 0;
 }
-.practice > * {
+.practice > :not(.k-psheet-phone) {
   max-width: 100%;
+}
+/* Its own gap is a part of the room under the sheet. */
+.practice > .k-psheet-phone {
+  margin-bottom: 12px;
 }
 /* The end of a lesson: the ring and its count. */
 .done-ring {

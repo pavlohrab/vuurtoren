@@ -4,7 +4,7 @@ import { type LinkElement, Opener } from "./Opener.js";
 
 interface SlipContent {
   title: ReactNode;
-  /** The slip's number, on its own line under the title. */
+  /** The slip's number, under the title, and on a phone at its right. */
   big?: string;
   /** Dutch words. */
   words?: string[];

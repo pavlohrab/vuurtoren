@@ -224,7 +224,7 @@ export function Summary({
         ? "Nothing to practice yet. Read a text and start learning a few words."
         : "Nothing to practice yet. Open Settings → Cards and new words and press Sync from Anki, or read a text and start learning a few words.");
     return (
-      <PageSheet title={emptyTitle} line={lede}>
+      <PageSheet title={emptyTitle} line={lede} phoneSheet={false}>
         {actions ?? (back ? <BackLink back={back} /> : <Button onClick={onAgain}>Back</Button>)}
       </PageSheet>
     );

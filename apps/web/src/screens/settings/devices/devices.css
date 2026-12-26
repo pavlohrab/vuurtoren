@@ -37,8 +37,12 @@
 /* The head's rule is the line above it. */
 .dev-page > .k-noteline:first-child,
 .dev-own-page > .k-noteline {
-  margin-top: -20px;
+  margin-top: -28px;
   border-top: 0;
+}
+/* It opens with its sheet whole, from the top of the screen. */
+.shell[data-frame="phone"] .dev-own-page {
+  scroll-margin-top: 28px;
 }
 .dev-page p,
 .dev-own-page form p {

@@ -126,7 +126,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   if (!topic) {
     return (
       <div className="page page--narrow practice">
-        <PageSheet title="Practice" line="This grammar topic was not found.">
+        <PageSheet title="Practice" line="This grammar topic was not found." phoneSheet={false}>
           <div className="ld-acts ld-acts-topic ld-acts--under-head">
             <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
               All grammar topics
@@ -162,7 +162,11 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       {phase.name === "loading" ? (
         <LessonWaiting title={`Practice: ${topic.title}`} onLeave={() => void leave()} />
       ) : phase.name === "start" ? (
-        <PageSheet title={`Practice: ${topic.title}`} line="The lesson could not be prepared.">
+        <PageSheet
+          title={`Practice: ${topic.title}`}
+          line="The lesson could not be prepared."
+          phoneSheet={false}
+        >
           <p className="error-text" role="alert">
             {error}
           </p>

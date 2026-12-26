@@ -10,10 +10,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Checkbox, Input, PageHead, SectionHead, Spinner, useToast } from "@app/ui";
+import {
+  Button,
+  Checkbox,
+  Input,
+  PageHead,
+  PageSheet,
+  SectionHead,
+  Spinner,
+  useToast,
+} from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import { useBackClose } from "../../../shell/backStack.js";
+import { useIsComputer } from "../../../shell/isComputer.js";
 import { makePassphrase } from "../../../sync/passphrase.js";
 import { CopyBlock } from "../shared.js";
 
@@ -94,9 +104,11 @@ export function OwnPage({
     if (!hidden && wasHidden.current) page.current?.querySelector("h1")?.focus();
     wasHidden.current = hidden;
   }, [hidden]);
+  // On a computer it stands beside the list, under the sheet of Settings.
+  const Head = useIsComputer(false) ? PageHead : PageSheet;
   return (
     <div className="dev-own-page" ref={page} hidden={hidden}>
-      <PageHead
+      <Head
         title={title}
         line={line}
         back={

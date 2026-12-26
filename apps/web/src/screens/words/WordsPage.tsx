@@ -171,6 +171,7 @@ export function WordsPage() {
         line={known && !native ? (keptHere.data ? ON_THE_COMPUTER : IN_ANKI) : undefined}
         action={desk && !anki ? <HeadWork read={known} /> : undefined}
         notice={<Stopped stopped={stopped} />}
+        phone={anki ? null : <Work read={known} />}
       >
         {desk ? <WordsBar {...menu} name={name} read={read} waiting={known && native} /> : null}
         <WordsColumns>
@@ -185,7 +186,6 @@ export function WordsPage() {
               </>
             ) : (
               <>
-                <div className="wp-top">{anki ? null : <Work read={known} />}</div>
                 <Middle labelled>
                   <WordFilters {...parts} />
                   <CheckLevel {...parts} />
@@ -232,7 +232,6 @@ function Stopped({ stopped }: { stopped: Stop }) {
 /** The page of a person without words: one sentence and one button. */
 function NoWords({ stopped }: { stopped: Stop }) {
   const cards = useCardsSearch();
-  const desk = useContext(ComputerFrameContext);
   const start = (
     <>
       <p className="wp-lone">{EMPTY}</p>
@@ -243,9 +242,7 @@ function NoWords({ stopped }: { stopped: Stop }) {
   );
   return (
     <div className="page wp wp-none" data-look="0.5">
-      <PageSheet title="Words" notice={<Stopped stopped={stopped} />} next={start}>
-        {desk ? null : start}
-      </PageSheet>
+      <PageSheet title="Words" notice={<Stopped stopped={stopped} />} next={start} phone={start} />
     </div>
   );
 }

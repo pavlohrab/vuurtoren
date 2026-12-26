@@ -462,13 +462,11 @@ export function Converse() {
   ) : null;
 
   if (!status.data) {
-    return computer ? (
+    return (
       <div className="page page--list talk" data-look="0.5">
-        <PageSheet title="Talk" line={ABOUT} waiting />
-      </div>
-    ) : (
-      <div className="page page--list talk" data-look="0.5">
-        <Skeleton style={{ height: 160 }} />
+        <PageSheet title="Talk" line={ABOUT} waiting>
+          {computer ? null : <Skeleton style={{ height: 160 }} />}
+        </PageSheet>
       </div>
     );
   }

@@ -199,8 +199,8 @@ for (const size of SIZES) {
       await page.goto("/settings?section=devices&demo");
       await expect(page.locator("#sync-h")).toBeVisible();
       const m = await page.evaluate(() => {
-        const head = document.querySelector(".k-pagehead")!.getBoundingClientRect();
-        const stack = document.querySelector(".k-pagehead + *")!;
+        const head = document.querySelector(".k-psheet-phone")!.getBoundingClientRect();
+        const stack = document.querySelector(".k-psheet-phone + *")!;
         const first = stack.querySelector("details, #sync-h")!.getBoundingClientRect();
         return {
           section: stack.getBoundingClientRect().top - head.bottom,
