@@ -535,6 +535,9 @@ describe("Topic exercises", () => {
       }
       await screen.findByText("schuur");
       await userEvent.keyboard("d");
+      await screen.findByTestId("not-checked");
+      // The panel takes presses 400 ms after it came.
+      await act(() => new Promise<void>((r) => setTimeout(r, 450)));
       await userEvent.click(await screen.findByRole("button", { name: /^(Continue|Finish)/ }));
       await screen.findByRole("heading", { level: 1, name: "Practice done" });
       expect(screen.getByText(line)).toBeVisible();
