@@ -114,8 +114,11 @@ export function DegradedSection({ onLeave }: { onLeave: () => void }) {
   );
 }
 
-/** The shared degraded signal: a quiet top-bar button with a details popover. */
-export function DegradedIndicator() {
+/**
+ * The shared degraded signal: a quiet button with a details popover. Where the line has no room, as
+ * in the sidebar, it says the popover's name, and a screen reader still hears the line.
+ */
+export function DegradedIndicator({ short = false }: { short?: boolean }) {
   const entries = useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries);
   const [open, setOpen] = useState(false);
   const first = entries[0];
@@ -136,7 +139,7 @@ export function DegradedIndicator() {
           aria-label={`${label} Show details.`}
         >
           <CloudOff size={14} />
-          <span className="topbar-degraded-text">{label}</span>
+          <span className="topbar-degraded-text">{short ? "Limited features" : label}</span>
         </Button>
       }
     >

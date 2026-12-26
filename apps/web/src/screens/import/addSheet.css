@@ -270,6 +270,14 @@
     padding-block: 12px;
   }
 }
+/* A very low window, as at 200% zoom: a button that stays in view would cover what has the focus,
+   so both come after what stands over them. */
+@media (max-height: 600px) {
+  .ax-foot,
+  .ax-story .story-write {
+    position: static;
+  }
+}
 .ax-sheet:has(> .ax-main > textarea:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

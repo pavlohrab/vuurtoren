@@ -189,11 +189,12 @@ describe("what a stop says", () => {
     expect(li.queryByText(/about/)).toBeNull();
   });
 
-  it("with words in Anki there are two goals and the way to move the words", async () => {
+  it("with words in Anki there are two goals, and nothing about moving or an estimate alone", async () => {
     open(await view({ words: null, times: null }));
     expect(screen.queryByText(/^Words for/)).toBeNull();
     const li = within(await stop(/^A2/));
-    expect(li.getByRole("link", { name: "Move my words" })).toBeVisible();
+    expect(li.queryByRole("link", { name: "Move my words" })).toBeNull();
+    expect(screen.queryByText("This is an estimate.")).toBeNull();
     expect(li.getByRole("link", { name: "Continue on Today" })).toBeVisible();
     expect(within(await stop(/^B1/)).getByText("Grammar")).toBeInTheDocument();
     expect(screen.queryByText(/^Words for/)).toBeNull();
