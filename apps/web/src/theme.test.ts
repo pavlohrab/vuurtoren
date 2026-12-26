@@ -48,7 +48,7 @@ describe("over a page's sheet", () => {
 
   beforeEach(() => {
     localStorage.clear();
-    document.head.innerHTML = html.match(/<meta name="theme-color"[^>]*>/g)!.join("");
+    document.head.innerHTML = html.match(/<meta\s+name="theme-color"[^>]*>/g)!.join("");
     initTheme();
   });
   afterEach(() => {

@@ -285,9 +285,10 @@ describe("the page's edge", () => {
     expect(phone.map((r) => r.at)).toEqual([[]]);
   });
   it.each([
-    ["progress", "Progress"],
-    ["route", "RoutePage"],
-  ])("%s has the whole width on a computer, from the page's sheet", (name, page) => {
+    // On a phone its sheet has the whole width too, and what is under it a column of 704 - 2 x 16.
+    ["progress", "Progress", ".k-psheet-phone ~ .progress-cols", 672],
+    ["route", "RoutePage", ".route", 704],
+  ])("%s has the whole width on a computer, from the page's sheet", (name, page, column, wide) => {
     const sheet = of(indexCss, ".page:has(> .k-psheet)")[0]!.body;
     expect(sheet).toMatch(/max-width:\s*none/);
     expect(sheet).toMatch(/minmax\(0, 1440px\)/);
@@ -298,7 +299,9 @@ describe("the page's edge", () => {
     const own = cssRules(read(`src/screens/${name}/${name}.css`)).filter((r) =>
       /max-width/.test(r.body),
     );
-    expect(own.find((r) => r.selector === `.${name}`)!.body).toMatch(/max-width:\s*704px/);
+    expect(own.find((r) => r.selector.split(/,\s*/).includes(column))!.body).toMatch(
+      new RegExp(`max-width:\\s*${wide}px`),
+    );
     for (const r of own) expect(r.selector).not.toMatch(new RegExp(`\\S\\.${name}(?![\\w-])`));
   });
   it("comes from one place", () => {

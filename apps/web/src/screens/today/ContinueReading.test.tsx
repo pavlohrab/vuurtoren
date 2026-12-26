@@ -23,7 +23,11 @@ function setup(patch: Partial<AppServices> = {}, opts: { native?: boolean } = {}
 }
 
 // On a computer it stands on the sheet with words in Anki (TodayComputer.test.tsx).
-beforeEach(() => layout("phone"));
+beforeEach(() => {
+  layout("phone");
+  // The last visit found the words in Anki, so the book stands on the sheet from the first moment.
+  localStorage.setItem("vuurtoren.today.none", "1");
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();

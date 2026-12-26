@@ -109,11 +109,12 @@ export function Today() {
   const stands = !today.loading && notesKnown && today.first !== null;
   const late = useLateNotes(stands);
   const note = useOneNote(postcard, desk);
-  // On a computer no book stands under the line and then goes to the sheet, as with words in Anki,
-  // and none is pushed down by the postcard over it.
+  // No book stands under the line and then goes to the sheet, as with words in Anki. On a computer
+  // none is pushed down by the postcard over it.
   const bookWaits =
     today.first === null ||
-    (desk && ((!view && !unset && !today.failed && !known) || !postcard.known));
+    (!view && !unset && !today.failed && !known) ||
+    (desk && !postcard.known);
   useStartAhead(view, stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
