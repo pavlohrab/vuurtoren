@@ -10,8 +10,40 @@ const map = coastMap({
   width: W,
   states: STOPS.map(() => ({ state: "later" })),
   labels: "short",
+  // Further west than the app's frame, so the frame's edge stays outside this wider drawing.
+  west: 2,
 }).svg;
-const ground = map.slice(map.indexOf('<path class="cm-ring"'), map.indexOf("<text"));
+// The rings and the land draw the same outlines, so each outline is written once and used again.
+const outlines = [];
+const ground = map
+  .slice(map.indexOf('<path class="cm-ring"'), map.indexOf("<text"))
+  .replace(/<path ([^>]*?) d="([^"]{200,})"\/>/g, (_, attrs, d) => {
+    let i = outlines.indexOf(d);
+    if (i < 0) i = outlines.push(d) - 1;
+    return `<use href="#v-map-p${i}" ${attrs}/>`;
+  });
+// The same points, written as steps from the one before: much shorter, and nothing moves.
+const short = (n) => String(n / 10).replace(/^(-?)0\./, "$1.");
+const steps = (d) =>
+  d.replace(/M[^MZ]+/g, (run) => {
+    const [first, ...rest] = run
+      .slice(1)
+      .split("L")
+      .map((p) => p.split(" ").map((v) => Math.round(v * 10)));
+    let [px, py] = first;
+    let out = `M${short(px)} ${short(py)}`;
+    let sep = "l";
+    for (const [x, y] of rest) {
+      if (x === px && y === py) continue;
+      for (const v of [short(x - px), short(y - py)]) {
+        out += (v[0] === "-" && sep === " " ? "" : sep) + v;
+        sep = " ";
+      }
+      [px, py] = [x, y];
+    }
+    return out;
+  });
+const paths = outlines.map((d, i) => `<path id="v-map-p${i}" d="${steps(d)}"/>`).join("");
 const lane = map.match(/class="cm-lane"[^>]* d="([^"]+)"/)[1];
 const TOWER = 30 / 40;
 const water = [
@@ -40,4 +72,4 @@ const stops = STOPS.map((s, i) => {
   return `${beam}<g transform="translate(${r1(x - 20 * TOWER)} ${r1(y - 71.5 * TOWER + 2)}) scale(${TOWER})">${lighthouseG({ lit: true })}</g><text class="co-n" text-anchor="end"><tspan class="co-lv" x="${tx}" y="${r1(ly - 32)}">${s.lv}</tspan><tspan class="co-pl" lang="nl" x="${tx}" y="${r1(ly - 17)}">${s.name}</tspan></text>`;
 }).join("");
 
-export const coast = `<svg class="v-map" viewBox="-76 -46 488 496" preserveAspectRatio="xMinYMin slice" aria-hidden="true" focusable="false"><defs><linearGradient id="v-map-f" gradientUnits="userSpaceOnUse" x1="-76" x2="10" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="v-map-m" maskUnits="userSpaceOnUse" x="-76" y="-200" width="900" height="900"><rect x="-76" y="-200" width="900" height="900" fill="url(#v-map-f)"/></mask></defs><g mask="url(#v-map-m)">${ground}</g>${water}<path class="cm-lane" d="${lane}"/>${stops}</svg>`;
+export const coast = `<svg class="v-map" viewBox="-76 -46 488 496" preserveAspectRatio="xMinYMin slice" aria-hidden="true" focusable="false"><defs><linearGradient id="v-map-f" gradientUnits="userSpaceOnUse" x1="-76" x2="10" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="v-map-m" maskUnits="userSpaceOnUse" x="-76" y="-200" width="900" height="900"><rect x="-76" y="-200" width="900" height="900" fill="url(#v-map-f)"/></mask>${paths}</defs><g mask="url(#v-map-m)">${ground}</g>${water}<path class="cm-lane" d="${lane}"/>${stops}</svg>`;
