@@ -28,6 +28,8 @@ async function openSettings(page: Page, phone: boolean, section: string | null):
 export const SCREENS: Screen[] = [
   {
     id: "words",
+    // All words are on the page: longer than the tallest still.
+    grow: false,
     open: async (page, phone) => {
       await nav(page, phone, "Words");
       await h1(page, "Words");
@@ -35,6 +37,7 @@ export const SCREENS: Screen[] = [
   },
   {
     id: "words-all",
+    grow: false,
     open: async (page) => {
       // An address of 0.4.
       await page.goto("/words/all?layout=list");
