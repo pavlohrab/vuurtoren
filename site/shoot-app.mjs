@@ -385,7 +385,9 @@ function steady() {
   document.addEventListener("DOMContentLoaded", () => {
     const style = document.createElement("style");
     style.textContent =
-      ".shell-notice--demo, .shell-notices:not(:has(> :not(.shell-notice--demo))) { display: none !important }";
+      ".shell-notice--demo, .shell-notices:not(:has(> :not(.shell-notice--demo))) { display: none !important }" +
+      // On a computer the reader's tools fade after 3 seconds without the mouse, so a slow run would take them faded.
+      ".rbar :is(.rbar-known, .rbar-modes, .rbar-mode, .rbar-tools) { opacity: 1 !important }";
     document.head.append(style);
   });
 }
