@@ -4,6 +4,7 @@
  * the end, one step easier (`comeBack`). FSRS decides when, Elo decides how hard.
  * Deterministic for a given rng.
  */
+import { withArticle } from "./articles.js";
 import { generate, meaningAmongAll, metIn, withoutMetSentence } from "./generate.js";
 import { replay, type EloAnswer, type GripStart } from "./elo.js";
 import {
@@ -371,7 +372,7 @@ function meetCard(word: WordData): Exercise | null {
   const meaning = word.glosses[0];
   if (!meaning) return null;
   const s = word.sentences.find((x) => x.translation) ?? word.sentences[0];
-  const shown = word.article ? `${word.article} ${word.lemma}` : word.lemma;
+  const shown = withArticle(word);
   return {
     id: `meet-${word.key}`,
     kind: "meet",
@@ -404,7 +405,7 @@ export function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null
   for (const w of words)
     if (w.glosses[0] && fit.length < 5 && !fit.some((x) => samePair(x, w))) fit.push(w);
   const pairs = fit.map((w) => ({
-    nl: w.article ? `${w.article} ${w.lemma}` : w.lemma,
+    nl: withArticle(w),
     en: w.glosses[0]!,
   }));
   if (pairs.length < 3) return null;

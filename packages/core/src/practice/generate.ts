@@ -2,7 +2,8 @@
  * Exercise generators. Each returns an Exercise or null when the word lacks the data the
  * kind needs. Pure: all randomness comes from the injected rng.
  */
-import { isMeaningKey, meaningKey } from "../meaning.js";
+import { isMeaningKey } from "../meaning.js";
+import { NOT_ASKED, isAFew, rightArticles, withArticle } from "./articles.js";
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
 import { countsInWrite, triesAgain } from "./inBlank.js";
@@ -31,12 +32,14 @@ function base(
   rest: Omit<Exercise, "id" | "kind" | "skill" | "key">,
 ): Exercise {
   const id = `${kind}:${word.key}:${Math.floor(rng() * 36 ** 6).toString(36)}`;
-  const named = word.pos === "NOUN" && word.article ? { named: withArticle(word) } : {};
-  return { id, kind, skill: SKILL_OF[kind], key: word.key, ...named, ...rest };
+  const named = withArticle(word);
+  return {
+    ...{ id, kind, skill: SKILL_OF[kind], key: word.key },
+    ...(named === word.lemma ? {} : { named }),
+    ...rest,
+  };
 }
 
-const withArticle = (w: WordData) =>
-  w.pos === "NOUN" && w.article ? `${w.article} ${w.lemma}` : w.lemma;
 const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const lowerFirst = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
 
@@ -229,25 +232,21 @@ const clozeTyped: Generator = (word, _pool, rng) => {
   });
 };
 
-/** "een paar" (a few) is said with "een" and never with "het", which the dictionary gives it. */
-const A_FEW = meaningKey("paar", "a few, a couple, some");
-
 /**
  * write: the English meaning → type the Dutch word; a noun with its article. Another word that the
- * English is right for counts too, because nothing here says which one is meant. A noun whose
- * article is not known here, or that takes both, counts with either.
+ * English is right for counts too, because nothing here says which one is meant. Which articles
+ * count, and with which note, is in `articles.ts`.
  */
 const write: Generator = (word, _pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
   const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x)).map((x) => x.word);
-  if (word.pos === "NOUN" && !word.article) others.push(`de ${word.lemma}`, `het ${word.lemma}`);
-  const aFew = word.key === A_FEW ? `een ${word.lemma}` : undefined;
+  const articles = rightArticles(word);
   return base("write", word, rng, {
     instruction: "Write it in Dutch",
     prompt: { text: gloss },
-    answer: aFew ?? withArticle(word),
-    ...(aFew ? { named: aFew } : {}),
+    answer: withArticle(word),
+    ...(articles ? { articles } : {}),
     ...(others.length ? { accept: others } : {}),
   });
 };
@@ -322,41 +321,6 @@ function genderExplanation(word: WordData): string {
   return `${article} ${lemma}: the gender has to be learned with the word. ${plural}`;
 }
 
-/**
- * Nouns "de or het?" is not asked for. blog, figuur, tablet, omslag, soort, commentaar, icoon (the
- * sign on a screen), weblog (as blog), schilderij, eigendom, personage and label take both
- * articles: nl.wiktionary gives blog m/n, figuur and tablet m/f/n, omslag m/n, schilderij n/f,
- * eigendom and label m/n and personage f/n. They were not checked in the Woordenlijst, whose service
- * gave no gender. pony (fringe) and sloop (pillowcase) take both by the English Wiktionary. opzet is
- * "de" for a design and "het" for an intention, by the English Wiktionary alone. The others have a
- * plural only.
- */
-export const NOT_ASKED: ReadonlySet<string> = new Set([
-  "blog",
-  "opzet",
-  "figuur",
-  "tablet",
-  "omslag",
-  "icoon",
-  "weblog",
-  "soort",
-  "commentaar",
-  "schilderij",
-  "eigendom",
-  "personage",
-  "label",
-  "pony",
-  "sloop",
-  "data",
-  "financiën",
-  "hersenen",
-  "inkomsten",
-  "kleren",
-  "manschappen",
-  "middeleeuwen",
-  "strijdkrachten",
-]);
-
 /** Nouns with one article for each of two meanings: the question says which meaning it asks. */
 const TWO_GENDERS: ReadonlySet<string> = new Set([
   "blik",
@@ -371,7 +335,7 @@ const TWO_GENDERS: ReadonlySet<string> = new Set([
 /** gender: de or het? */
 const gender: Generator = (word, _pool, rng) => {
   if (word.pos !== "NOUN" || !word.article) return null;
-  if (NOT_ASKED.has(word.lemma.toLowerCase()) || word.key === A_FEW) return null;
+  if (NOT_ASKED.has(word.lemma.toLowerCase()) || isAFew(word)) return null;
   const says = isMeaningKey(word.key) || TWO_GENDERS.has(word.lemma.toLowerCase());
   const hint = says ? word.glosses[0] : undefined;
   return base("gender", word, rng, {
