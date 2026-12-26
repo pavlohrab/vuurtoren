@@ -735,13 +735,14 @@ describe("Practice session", () => {
     expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
   });
 
-  it("reveals letters of a typed answer with ? and undoes scramble pieces with Backspace", async () => {
+  it("reveals letters of a typed answer with the hint button and undoes scramble pieces with Backspace", async () => {
     const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!;
     const scramble = MOCK_EXERCISES.find((e) => e.kind === "scramble")!;
     const { user } = setup([typed, scramble]);
     await begin(user);
     const input = await screen.findByLabelText("The missing word");
-    await user.type(input, "?");
+    arrived();
+    await user.click(screen.getByRole("button", { name: "Show a hint" }));
     expect(input).toHaveValue("");
     expect(screen.getByText("b…")).toBeInTheDocument();
     await user.type(input, "brug{Enter}");
@@ -1055,11 +1056,12 @@ describe("Practice session", () => {
     const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!; // answer "brug"
     const { user } = setup([typed]);
     await begin(user);
-    const input = await screen.findByLabelText("The missing word");
-    await user.type(input, "???");
+    await screen.findByLabelText("The missing word");
+    arrived();
+    for (let i = 0; i < 3; i++)
+      await user.click(screen.getByRole("button", { name: "Show a hint" }));
     expect(screen.getByText("bru…")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show the answer" })).toBeInTheDocument();
-    await user.type(input, "?");
+    await user.click(screen.getByRole("button", { name: "Show the answer" }));
     await screen.findByTestId("result");
     expect(document.querySelector(".k-result-title")).toHaveTextContent(
       /^Not quite\. The answer is brug\.$/,
