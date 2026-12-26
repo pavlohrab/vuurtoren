@@ -248,7 +248,7 @@
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-.exam-option:has(input:disabled) {
+.exam-option:has(input[aria-disabled="true"]) {
   cursor: default;
 }
 .exam-option input {
@@ -858,7 +858,7 @@
     font-size: 17px;
     border-width: 1px;
   }
-  .exam-option:not(:has(input:disabled)) {
+  .exam-option:not(:has(input[aria-disabled="true"])) {
     cursor: pointer;
   }
   .exam-option[data-chosen]:not(.ex-choice--right, .ex-choice--wrong) {

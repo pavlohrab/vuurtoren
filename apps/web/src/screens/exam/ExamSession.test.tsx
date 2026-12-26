@@ -509,6 +509,55 @@ describe("a page with a result", () => {
 });
 
 describe("practice", () => {
+  it("an arrow only moves between the options, and one answer is given", async () => {
+    const { user } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByText(`Text 1 of ${lezen.length}`);
+    const group = screen.getAllByRole("radiogroup")[0]!;
+    const radios = within(group).getAllByRole<HTMLInputElement>("radio");
+    const none = () => radios.every((r) => !r.checked);
+    radios[0]!.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(radios[1]).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(radios[2 % radios.length]).toHaveFocus();
+    await user.keyboard("{ArrowUp}{ArrowLeft}");
+    expect(radios[0]).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(radios.at(-1)).toHaveFocus();
+    expect(none()).toBe(true);
+
+    await user.keyboard("{Enter}");
+    const chosen = radios.at(-1)!;
+    expect(chosen).toBeChecked();
+    expect(chosen).toHaveFocus();
+    for (const r of radios) {
+      expect(r).not.toBeDisabled();
+      expect(r).toHaveAttribute("aria-disabled", "true");
+    }
+    // The names say which is right and which was wrong.
+    const q = lezen[0]!.questions[0]!;
+    expect(option(q.options[q.answer]!)).toHaveAccessibleName(/right answer$/);
+    if (!chosen.closest("label")!.textContent.includes(q.options[q.answer]!))
+      expect(chosen).toHaveAccessibleName(/wrong answer$/);
+
+    await user.keyboard("{ArrowDown}");
+    expect(radios[0]).toHaveFocus();
+    await user.keyboard(" {Enter}");
+    await user.click(radios[0]!);
+    expect(chosen).toBeChecked();
+    expect(radios[0]).not.toBeChecked();
+  });
+
+  it("Space answers too", async () => {
+    const { user } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByText(`Text 1 of ${lezen.length}`);
+    const first = screen.getAllByRole("radio")[0]!;
+    first.focus();
+    await user.keyboard(" ");
+    expect(first).toBeChecked();
+    expect(first).toHaveFocus();
+  });
+
   it.each(["practice", "exam"])(
     "the sounds of a lesson in practice, none in a mock (%s)",
     async (mode) => {

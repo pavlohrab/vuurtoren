@@ -4,7 +4,7 @@
  */
 import { useBlocker } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   type ListeningFragment,
   type McGroup,
@@ -380,6 +380,7 @@ function Round({
               order={optionOrder(q, seed)}
               chosen={answers[q.id]}
               reveal={!exam && answers[q.id] !== undefined}
+              practice={!exam}
               computer={computer}
               onChoose={(opt) => {
                 if (!exam && now.current.answers[q.id] !== undefined) return;
@@ -469,6 +470,7 @@ function QuestionBlock({
   order,
   chosen,
   reveal,
+  practice,
   computer,
   onChoose,
 }: {
@@ -477,6 +479,8 @@ function QuestionBlock({
   order: number[];
   chosen: number | undefined;
   reveal: boolean;
+  /** An answer is final at once. */
+  practice: boolean;
   computer: boolean;
   onChoose: (option: number) => void;
 }) {
@@ -493,7 +497,12 @@ function QuestionBlock({
       <legend className="exam-q-text" lang="nl">
         {n}. {question.q}
       </legend>
-      <div className="ex-choices" role="radiogroup" aria-label={question.q}>
+      <div
+        className="ex-choices"
+        role="radiogroup"
+        aria-label={question.q}
+        onKeyDown={practice ? walkOptions : undefined}
+      >
         {order.map((opt, k) => (
           <label
             key={opt}
@@ -509,14 +518,18 @@ function QuestionBlock({
               name={name}
               checked={chosen === opt}
               onChange={() => onChoose(opt)}
-              disabled={reveal}
+              // Not `disabled`: the focus stays where the answer was given.
+              aria-disabled={reveal || undefined}
             />
             <span className="exam-letter" aria-hidden>
               {"ABCD"[k]}
             </span>
             <span lang="nl">{question.options[opt]}</span>
-            {computer && reveal && (opt === question.answer || opt === chosen) ? (
-              <Mark right={opt === question.answer} />
+            {reveal && (opt === question.answer || opt === chosen) ? (
+              <>
+                <span className="k-sr">, {opt === question.answer ? "right" : "wrong"} answer</span>
+                {computer ? <Mark right={opt === question.answer} /> : null}
+              </>
             ) : null}
           </label>
         ))}
@@ -528,6 +541,23 @@ function QuestionBlock({
       ) : null}
     </fieldset>
   );
+}
+
+const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+
+/**
+ * A radio group answers on an arrow key, and an answer in practice is final. Here the arrows only
+ * move between the options, and Space, Enter or a click answers.
+ */
+function walkOptions(e: KeyboardEvent<HTMLDivElement>) {
+  const radios = [...e.currentTarget.querySelectorAll("input")];
+  const at = radios.indexOf(e.target as HTMLInputElement);
+  if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const step = STEPS[e.key];
+  if (step === undefined && e.key !== "Enter") return;
+  e.preventDefault();
+  if (step === undefined) radios[at]!.click();
+  else radios[(at + step + radios.length) % radios.length]!.focus();
 }
 
 /** Plays a fragment with the Dutch voice; exam mode allows `limit` plays. */

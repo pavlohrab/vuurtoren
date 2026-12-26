@@ -88,6 +88,12 @@ export function SessionFrame({
         tabIndex={-1}
         role="group"
         aria-label={place}
+        // The browser scrolls a field reached by key only as far as its caret, which leaves a
+        // tall one under the buttons of a computer.
+        onKeyUp={(e) => {
+          if (computer && e.key === "Tab" && (e.target as Element).matches("input, textarea"))
+            (e.target as Element).scrollIntoView({ block: "nearest" });
+        }}
       >
         {children}
       </div>

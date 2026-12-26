@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "../App.js";
@@ -85,5 +85,54 @@ describe("command menu", () => {
     await openPalette(user);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(again).toHaveFocus());
+  });
+
+  const selected = (dialog: HTMLElement) =>
+    within(dialog).queryByRole("option", { selected: true })?.textContent;
+
+  it("Enter takes the page whose name, or its first three letters, was typed", async () => {
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const history = createMemoryHistory({ initialEntries: ["/grammar"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    const dialog = await openPalette(user);
+    await within(dialog).findByRole("option", { name: "Het weer" });
+    const input = within(dialog).getByRole("combobox");
+    const names = within(within(dialog).getByRole("group", { name: "Go to" }))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(names).toEqual(expect.arrayContaining(["Exam", "Practice", "Settings", "Words"]));
+    for (const name of names)
+      for (const typed of [name.toLowerCase(), name.slice(0, 3).toLowerCase(), "sett"]) {
+        await user.clear(input);
+        await user.type(input, typed);
+        const want = typed === "sett" ? "Settings" : name;
+        // The words come a little after the letters, and must not take the place of the page.
+        await act(() => new Promise((r) => setTimeout(r, 200)));
+        expect([typed, selected(dialog)]).toEqual([typed, want]);
+      }
+  });
+
+  it("finds texts and words with capitals, and texts with accents", async () => {
+    const { user, services } = setup();
+    const [word] = await services.words({ limit: 1 });
+    const dialog = await openPalette(user);
+    const input = within(dialog).getByRole("combobox");
+    await within(dialog).findByRole("option", { name: "Het weer" });
+    for (const typed of ["HET WEER", "wéer", "WEE"]) {
+      await user.clear(input);
+      await user.type(input, typed);
+      await waitFor(() => expect([typed, selected(dialog)]).toEqual([typed, "Het weer"]));
+    }
+    await user.clear(input);
+    await user.type(input, word!.key.toUpperCase());
+    expect(
+      await within(dialog).findByRole("option", {
+        name: new RegExp(`(^|\\s)${word!.key}(,|$)`),
+      }),
+    ).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "xqzv");
+    expect(await within(dialog).findByText("Nothing matches.")).toBeInTheDocument();
   });
 });

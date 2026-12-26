@@ -74,9 +74,11 @@ choose a PDF or a photo. From a web page Vuurtoren takes only the article. Your 
 An Android phone can add texts when it is connected to your computer or your own server. An iPhone
 can't. See [On your phone](../phones.md#your-own-texts-on-the-phone).
 
-If you add your own [AI key](../ai.md), you can also choose **AI** in **Add text** to get a new
-story at your level about a topic you choose. With **Settings → Reading → English from AI** on, the
-texts you add from then on get their English from your AI provider.
+If you add your own [AI key](../ai.md), you can also get a new story at your level about a topic
+you choose. In **Add text**, press **Write a text with AI** on a computer, or open the **AI** tab on
+a phone. With **Settings →
+Reading → English from AI** on, the texts you add from then on get their English from your AI
+provider.
 
 ## Scan pages with an Android phone
 
