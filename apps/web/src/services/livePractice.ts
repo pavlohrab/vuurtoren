@@ -1323,6 +1323,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
       };
     return nounsInList.byKey;
   }
+  const secondsOf = new WeakMap<readonly StarterWord[], ReadonlySet<string>>();
+  /** The keys of the list's second meanings. */
+  function listedSeconds(list: readonly StarterWord[]): ReadonlySet<string> {
+    let keys = secondsOf.get(list);
+    if (!keys) {
+      keys = new Set(list.flatMap((w) => (w.second ? [starterKeys(w)[1]!] : [])));
+      secondsOf.set(list, keys);
+    }
+    return keys;
+  }
   /** Another word that is written the same ("arm", poor) has another meaning on its card. */
   const isListed = (w: ListedNoun, info: WordInfo | null) =>
     !info?.gloss || info.gloss === w.gloss || (!!info.article && info.article === w.article);
@@ -1353,13 +1363,21 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const meaning = isMeaningKey(key);
       const inList = listed.get(meaning ? key : normalizeKey(lemma));
       const noun = inList && (meaning || isListed(inList, info)) ? inList : undefined;
-      const pos =
+      const found =
         UPOS[entryOfMeaning(key, dictEntries)?.pos ?? ""] ??
         (meaning && noun ? "NOUN" : undefined) ??
         o?.pos ??
+        (noun ? "NOUN" : undefined) ??
         UPOS[dictEntries?.[0]?.pos ?? ""] ??
-        (noun ? "NOUN" : "X");
-      const { glosses, article } = deps.composeGlosses(info, dictEntries, pos, key);
+        "X";
+      const said = deps.composeGlosses(info, dictEntries, found, key);
+      // The English on the card is the noun's ("way, road"), though a text has the word as another
+      // sort ("weg", away): it is asked as the noun, with its article.
+      const asNoun = !meaning && found !== "NOUN" && !!noun && said.glosses[0] === noun.gloss;
+      // A second meaning that the list gives no article is no noun, whatever the word is in a text.
+      const noNoun = meaning && found === "NOUN" && !noun && listedSeconds(list).has(key);
+      const pos = asNoun ? "NOUN" : noNoun ? "X" : found;
+      const { glosses, article } = asNoun ? deps.composeGlosses(info, dictEntries, pos, key) : said;
       return {
         key,
         info,

@@ -2,7 +2,7 @@
  * Exercise generators. Each returns an Exercise or null when the word lacks the data the
  * kind needs. Pure: all randomness comes from the injected rng.
  */
-import { isMeaningKey } from "../meaning.js";
+import { isMeaningKey, meaningKey } from "../meaning.js";
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
 import { countsInWrite, triesAgain } from "./inBlank.js";
@@ -229,19 +229,26 @@ const clozeTyped: Generator = (word, _pool, rng) => {
   });
 };
 
+/** "een paar" (a few) is said with "een" and never with "het", which the dictionary gives it. */
+const A_FEW = meaningKey("paar", "a few, a couple, some");
+
 /**
  * write: the English meaning → type the Dutch word; a noun with its article. Another word that the
- * English is right for counts too, because nothing here says which one is meant.
+ * English is right for counts too, because nothing here says which one is meant. A noun whose
+ * article is not known here, or that takes both, counts with either.
  */
 const write: Generator = (word, _pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
-  const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x));
+  const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x)).map((x) => x.word);
+  if (word.pos === "NOUN" && !word.article) others.push(`de ${word.lemma}`, `het ${word.lemma}`);
+  const aFew = word.key === A_FEW ? `een ${word.lemma}` : undefined;
   return base("write", word, rng, {
     instruction: "Write it in Dutch",
     prompt: { text: gloss },
-    answer: withArticle(word),
-    ...(others.length ? { accept: others.map((x) => x.word) } : {}),
+    answer: aFew ?? withArticle(word),
+    ...(aFew ? { named: aFew } : {}),
+    ...(others.length ? { accept: others } : {}),
   });
 };
 
@@ -320,8 +327,9 @@ function genderExplanation(word: WordData): string {
  * sign on a screen), weblog (as blog), schilderij, eigendom, personage and label take both
  * articles: nl.wiktionary gives blog m/n, figuur and tablet m/f/n, omslag m/n, schilderij n/f,
  * eigendom and label m/n and personage f/n. They were not checked in the Woordenlijst, whose service
- * gave no gender. opzet is "de" for a design and "het" for an intention, by the English Wiktionary
- * alone. The others have a plural only.
+ * gave no gender. pony (fringe) and sloop (pillowcase) take both by the English Wiktionary. opzet is
+ * "de" for a design and "het" for an intention, by the English Wiktionary alone. The others have a
+ * plural only.
  */
 export const NOT_ASKED: ReadonlySet<string> = new Set([
   "blog",
@@ -337,6 +345,8 @@ export const NOT_ASKED: ReadonlySet<string> = new Set([
   "eigendom",
   "personage",
   "label",
+  "pony",
+  "sloop",
   "data",
   "financiën",
   "hersenen",
@@ -361,7 +371,7 @@ const TWO_GENDERS: ReadonlySet<string> = new Set([
 /** gender: de or het? */
 const gender: Generator = (word, _pool, rng) => {
   if (word.pos !== "NOUN" || !word.article) return null;
-  if (NOT_ASKED.has(word.lemma.toLowerCase())) return null;
+  if (NOT_ASKED.has(word.lemma.toLowerCase()) || word.key === A_FEW) return null;
   const says = isMeaningKey(word.key) || TWO_GENDERS.has(word.lemma.toLowerCase());
   const hint = says ? word.glosses[0] : undefined;
   return base("gender", word, rng, {
