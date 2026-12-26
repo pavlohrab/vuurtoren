@@ -561,7 +561,7 @@ for (const phone of [true, false])
         if (phone) {
           // The buttons take a press 300 ms after a card has come (the arming rule).
           await page.waitForTimeout(350);
-          await press(page, n === 2 ? /^Keep learning/ : /^I know it/);
+          await press(page, n === 2 ? /^Learn it/ : /^I know it/);
         } else await page.keyboard.press(n === 2 ? "ArrowLeft" : "ArrowRight");
         await expect(word).not.toHaveText(met.at(-1)!);
         await expect.poll(left).toBe(start - n);

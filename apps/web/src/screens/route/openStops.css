@@ -159,7 +159,7 @@
   border-bottom: 1px solid var(--line-strong);
 }
 
-/* A computer in a low window: less space, so Continue on Today is in view as the page opens. */
+/* A computer in a low window: less space, so Open Today is in view as the page opens. */
 @media (max-height: 760px) {
   .route > .k-psheet > .k-psheet-next {
     margin-top: 12px;

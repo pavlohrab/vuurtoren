@@ -107,7 +107,7 @@ describe("Review's ends", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/"));
   });
 
-  it("on a phone the end is still headed Done for today", async () => {
+  it("on a phone the end is headed Your review is done", async () => {
     vi.stubGlobal("matchMedia", (media: string) => ({
       matches: media === PHONE,
       media,
@@ -116,7 +116,7 @@ describe("Review's ends", () => {
     }));
     const { user } = review(await cardsThen(1));
     await answerAll(user, 1);
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
   });
 
   it("a window that changes its frame leaves the focus where it is", async () => {

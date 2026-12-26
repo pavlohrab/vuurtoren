@@ -500,7 +500,7 @@ test("Add text in a low window: nothing covers the button that has the focus", a
   await page.setViewportSize({ width: 720, height: 450 });
   await page.goto("/import?demo");
   const button = page.getByRole("button", { name: "Choose a file" });
-  await page.getByRole("textbox", { name: "Dutch text or a web address" }).focus();
+  await page.getByRole("textbox", { name: "Dutch text or a link" }).focus();
   await page.keyboard.press("Tab");
   await expect(button).toBeFocused();
   await expect

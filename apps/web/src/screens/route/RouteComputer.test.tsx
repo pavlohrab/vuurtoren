@@ -149,8 +149,8 @@ describe("what a stop says", () => {
       "/library",
     );
     expect(li.getByText(/^At your pace so far, you reach the A2 goals/)).toBeVisible();
-    expect(li.getByRole("link", { name: "Continue on Today" })).toHaveAttribute("href", "/");
-    expect(screen.getAllByRole("link", { name: "Continue on Today" })).toHaveLength(1);
+    expect(li.getByRole("link", { name: "Open Today" })).toHaveAttribute("href", "/");
+    expect(screen.getAllByRole("link", { name: "Open Today" })).toHaveLength(1);
     expect(li.queryByText(/started/)).toBeNull();
   });
 
@@ -195,7 +195,7 @@ describe("what a stop says", () => {
     const li = within(await stop(/^A2/));
     expect(li.queryByRole("link", { name: "Move my words" })).toBeNull();
     expect(screen.queryByText("This is an estimate.")).toBeNull();
-    expect(li.getByRole("link", { name: "Continue on Today" })).toBeVisible();
+    expect(li.getByRole("link", { name: "Open Today" })).toBeVisible();
     expect(within(await stop(/^B1/)).getByText("Grammar")).toBeInTheDocument();
     expect(screen.queryByText(/^Words for/)).toBeNull();
   });

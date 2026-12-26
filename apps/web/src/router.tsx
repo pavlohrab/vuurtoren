@@ -266,10 +266,12 @@ const courseRoute = screen(
   () => import("./screens/courses/routes.js"),
   "CourseRouteScreen",
 );
-const unitRoute = screen(
+/** /courses/<id>/<n>?tab=read|words|exercises|grammar */
+const unitRoute = searchScreen(
   "/courses/$courseId/$unit",
   () => import("./screens/courses/routes.js"),
   "UnitRouteScreen",
+  ["tab"],
 );
 
 /**

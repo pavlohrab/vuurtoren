@@ -726,7 +726,7 @@ for (const size of SIZES) {
       await expect.poll(word).toBe(first);
 
       await swipe(page, [right, y], [left, y]);
-      await expect(page.getByRole("status").filter({ hasText: "Kept for learning" })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: "Marked to learn" })).toBeVisible();
       await expect.poll(word).not.toBe(first);
       // A short slow drag springs back: still the same card. Without the pause each step comes
       // a few ms after the last, which is a flick (FLICK_SPEED) and an answer.

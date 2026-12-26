@@ -236,7 +236,7 @@ export function WritingSession({
           !writing
             ? undefined
             : paged && mode === "exam"
-              ? `${hand} (${did}/${tasks.length})`
+              ? `${hand} (${did} of ${tasks.length})`
               : hand
         }
         onHandIn={askHandIn}

@@ -360,7 +360,7 @@ function Item({
                 pieces.join(" ")
               ) : (
                 <span className="cs-hint" lang="en">
-                  Tap the words in order.
+                  Put the words in order.
                 </span>
               )}
             </p>

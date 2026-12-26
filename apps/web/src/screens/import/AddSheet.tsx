@@ -328,7 +328,7 @@ export function AddSheet(props: AddSheetProps) {
             <textarea
               ref={field}
               lang="nl"
-              aria-label="Dutch text or a web address"
+              aria-label="Dutch text or a link"
               aria-describedby={link ? "add-site" : undefined}
               placeholder="Paste a Dutch text or a link"
               value={text}

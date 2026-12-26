@@ -284,7 +284,7 @@ test("the browser's Back asks before the ticked points and the spoken answers go
   await expect(point).toBeChecked();
   const ask = page.getByRole("alertdialog", { name: "Leave the mock exam?" });
   await page.goBack();
-  await expect(ask).toContainText("Your score is not saved yet.");
+  await expect(ask).toContainText("If you leave now, your score and your answers are not saved.");
   await ask.getByRole("button", { name: "Stay" }).click();
   await expect(point).toBeChecked();
   await page.goBack();
@@ -297,7 +297,9 @@ test("the browser's Back asks before the ticked points and the spoken answers go
   await page.getByRole("button", { name: "I'm done" }).click();
   await expect(page.getByText("Question 2 of")).toBeVisible();
   await page.goBack();
-  await expect(ask).toContainText("Your answers are not kept.");
+  await expect(ask).toContainText(
+    "This attempt ends without a score, and your answers are not saved.",
+  );
   await ask.getByRole("button", { name: "Leave" }).click();
   await expect(page.getByRole("heading", { name: "Sets" })).toBeVisible();
 });

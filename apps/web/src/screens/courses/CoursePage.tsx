@@ -7,7 +7,7 @@ import { useServices } from "../../services/context.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { CourseActions } from "./CourseActions.js";
-import { useCourseNext } from "./CourseNext.js";
+import { UnitWayOn, useCourseNext } from "./CourseNext.js";
 import { CourseUnits } from "./CourseUnits.js";
 import { unitToContinue } from "./lastUnit.js";
 import "./courses.css";
@@ -95,9 +95,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
               params={{ courseId, unit: String(next.unit.n) }}
               className="k-btn k-btn--primary cs-continue"
             >
-              <span>
-                Continue with <span dir="auto">{next.unit.title}</span>
-              </span>
+              <UnitWayOn row={next} />
             </Link>
           ) : null
         }

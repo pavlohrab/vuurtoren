@@ -152,7 +152,7 @@ describe("the sheet of a topic", () => {
   it("has no button for a topic without exercises", async () => {
     open("word-formation");
     const s = await sheet(grammarTopic("word-formation")!.title);
-    expect(s.getByText("Only to read")).toBeVisible();
+    expect(s.getByText("No exercises")).toBeVisible();
     expect(s.queryByRole("link", { name: /^Practice/ })).toBeNull();
     expect(s.queryByText(/^You master|^Not practiced/)).toBeNull();
   });

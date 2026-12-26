@@ -33,7 +33,7 @@ const whole = (page: Page, selector: string) =>
 async function answerAll(page: Page): Promise<void> {
   await page.goto("/review");
   const show = page.getByRole("button", { name: "Show answer" });
-  const end = page.getByRole("heading", { name: /^(Done for today|Your review is done)$/ });
+  const end = page.getByRole("heading", { name: "Your review is done" });
   const easy = page.getByRole("button", { name: /^Easy/ });
   for (let i = 0; i < 60; i++) {
     await show.or(end).first().waitFor();

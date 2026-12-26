@@ -257,7 +257,7 @@ describe("Multiple-choice sessions", () => {
     );
     expect(screen.getByRole("status")).toHaveTextContent("Right.");
     expect(screen.getByRole("status")).toHaveTextContent(q.explain);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     expect(
       await screen.findByRole("heading", { level: 1, name: /Likely pass|Not there yet/ }),
     ).toBeInTheDocument();

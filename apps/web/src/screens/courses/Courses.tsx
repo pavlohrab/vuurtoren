@@ -17,7 +17,7 @@ import { useServices } from "../../services/context.js";
 import type { CourseListItem } from "../../services/courseTypes.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { CourseActions } from "./CourseActions.js";
-import { useCourseNext } from "./CourseNext.js";
+import { UnitWayOn, useCourseNext } from "./CourseNext.js";
 import { CourseUnits } from "./CourseUnits.js";
 import "./courses.css";
 import "./coursesComputer.css";
@@ -162,7 +162,7 @@ function OtherCourses({ items }: { items: readonly CourseListItem[] }) {
               label={<span dir="auto">{course.title}</span>}
               cols={[
                 knownRatio === null ? null : <Meter key="bar" value={knownRatio * 100} />,
-                knownRatio === null ? "No word list" : `${pct(knownRatio)} known`,
+                knownRatio === null ? "No word list" : `${pct(knownRatio)} of the words known`,
                 plural(unitCount, "unit"),
               ]}
             />
@@ -211,9 +211,7 @@ function CourseBlock({ item, first }: { item: CourseListItem; first: boolean }) 
               params={{ courseId: id, unit: String(next.unit.n) }}
               className={`k-btn k-btn--${first ? "primary" : "secondary"}`}
             >
-              <span>
-                Continue with <span dir="auto">{next.unit.title}</span>
-              </span>
+              <UnitWayOn row={next} />
             </Link>
           ) : null}
         </div>

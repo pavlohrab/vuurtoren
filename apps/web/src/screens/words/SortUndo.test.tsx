@@ -362,7 +362,7 @@ it("tells a screen reader the next word after an answer, and the word that Undo 
   await key("ArrowLeft");
   await waitFor(() => expect(word()).not.toBe(second));
   const third = word();
-  expect(said()).toHaveTextContent(`Kept for learning: ${second}. ${third}`);
+  expect(said()).toHaveTextContent(`Marked to learn: ${second}. ${third}`);
   // One answer that waits, then one that is saved already.
   for (const back of [second, first]) {
     undo();

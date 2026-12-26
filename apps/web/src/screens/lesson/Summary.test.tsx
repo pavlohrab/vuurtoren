@@ -152,9 +152,7 @@ describe("the end of a lesson by choice", () => {
         },
       },
     });
-    expect(
-      screen.getByText("You made no mistakes, but the AI could not check 2 sentences."),
-    ).toBeVisible();
+    expect(screen.getByText("The AI could not check 2 sentences.")).toBeVisible();
     expect(screen.queryByText("No exercises were answered.")).toBeNull();
   });
 

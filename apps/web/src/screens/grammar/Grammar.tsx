@@ -22,7 +22,7 @@ import {
   topicName,
   topicState,
   frequent,
-  ONLY_TO_READ,
+  NO_EXERCISES,
   useGrammarScores,
   useFirstReady,
   PracticeWait,
@@ -374,7 +374,7 @@ function TopicRow({
               end: (
                 <WideState
                   // As its own page says it: a topic without exercises.
-                  state={practiceOffer(t, false) === "practise" ? state : ONLY_TO_READ}
+                  state={practiceOffer(t, false) === "practise" ? state : NO_EXERCISES}
                   score={wide.score}
                 />
               ),

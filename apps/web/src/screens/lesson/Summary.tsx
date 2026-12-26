@@ -15,6 +15,7 @@ import {
   useNativeMode,
 } from "@app/ui";
 import { plural } from "../../format.js";
+import { uncheckedLine } from "../lessonCounts.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
@@ -249,7 +250,7 @@ export function Summary({
   const result = again.length
     ? `${plural(again.length, "word")} to practice again`
     : unchecked > 0
-      ? `You made no mistakes, but the AI could not check ${plural(unchecked, "sentence")}.`
+      ? uncheckedLine(unchecked, answered.length > 0 || matched)
       : answered.length > 0
         ? "Every word right"
         : matched

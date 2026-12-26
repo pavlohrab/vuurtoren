@@ -186,7 +186,9 @@ describe("Sort new words on a computer", () => {
     await wait(50);
     services.undoKnown = async () => false;
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${first}: `) }));
-    expect(await screen.findByText("Could not change the answer")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Could not change the answer, because you changed this word later."),
+    ).toBeInTheDocument();
     expect(rows()).toHaveLength(1);
   });
 
@@ -278,12 +280,12 @@ describe("Sort new words on a computer", () => {
     await key("ArrowRight");
     expect(said()).toBe(`Marked as known: ${lemma(second)}. ${lemma(word())}`);
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${first}: `) }));
-    expect(said()).toBe(`Kept for learning: ${lemma(first)}`);
+    expect(said()).toBe(`Marked to learn: ${lemma(first)}`);
     await wait(50);
-    expect(said()).toBe(`Kept for learning: ${lemma(first)}`);
+    expect(said()).toBe(`Marked to learn: ${lemma(first)}`);
     const third = word();
     await key("ArrowLeft");
-    expect(said()).toBe(`Kept for learning: ${lemma(third)}. ${lemma(word())}`);
+    expect(said()).toBe(`Marked to learn: ${lemma(third)}. ${lemma(word())}`);
   });
 
   it("with Anki a saved answer stands, and can't be changed", async () => {

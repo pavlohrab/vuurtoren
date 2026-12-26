@@ -991,7 +991,7 @@ export function ImportScreen() {
                 pdfLine
               ) : unread ? (
                 <p id="add-unread" className="k-hint" role="note">
-                  The server that prepares texts can't read photos. A PDF with text in it works.
+                  Vuurtoren can't read photos here. Use a PDF with text in it.
                 </p>
               ) : readsPhotos && photoPages ? (
                 carefulTick

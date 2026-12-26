@@ -281,7 +281,7 @@ describe("offline app screens", () => {
     const pick = await screen.findByLabelText("Choose a file");
     await waitFor(() => expect(pick).toHaveAttribute("accept", "application/pdf"));
     expect(screen.getByText("You can also drop a PDF here.")).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Dutch text or a web address" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Dutch text or a link" })).toBeVisible();
     await userEvent.upload(pick, new File(["%PDF"], "les.pdf", { type: "application/pdf" }));
     expect(await screen.findByRole("note")).toHaveTextContent(/can't read scanned pages/);
   });

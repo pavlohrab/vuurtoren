@@ -317,7 +317,7 @@ describe("the levels under the sheet", () => {
     expect(within(await row("inversion")).getByText("Not practiced yet")).toBeVisible();
     // No exercises: the words of its own page.
     expect((await row("time-manner-place")).querySelector(".k-row-end")).toHaveTextContent(
-      /^Only to read$/,
+      /^No exercises$/,
     );
   });
 

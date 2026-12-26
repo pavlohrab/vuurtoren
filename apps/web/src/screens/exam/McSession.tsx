@@ -153,6 +153,7 @@ function Round({
   // Practice sounds like a lesson. A mock exam says nothing before its end, so it has no sounds.
   useSoundUnlock(!exam);
   const screens = useMemo(() => screensOf(groups), [groups]);
+  // In the order of the screens, so a question's place here is its number in the set.
   const questions = useMemo(() => groupQuestions(groups), [groups]);
   const [seed] = useState(() => open?.seed ?? newId());
   const [at, setAt] = useState({
@@ -335,7 +336,11 @@ function Round({
         onClose={close}
         onEsc={guarded ? close : undefined}
         clock={{ ...clock, minutes: exam && !timed }}
-        handIn={exam ? `Hand in (${answered}/${questions.length})` : "Finish"}
+        handIn={
+          exam
+            ? `Hand in (${answered}${computer ? " of " : "/"}${questions.length})`
+            : "See results"
+        }
         onHandIn={handIn}
       >
         {screen.group.kind === "text" ? (
@@ -372,10 +377,10 @@ function Round({
         )}
 
         <div className="exam-questions" key={`q-${screen.key}`} ref={marksMore}>
-          {screen.questions.map((q, i) => (
+          {screen.questions.map((q) => (
             <QuestionBlock
               key={q.id}
-              n={part === "knm" ? index + 1 : i + 1}
+              n={questions.indexOf(q) + 1}
               question={q}
               order={optionOrder(q, seed)}
               chosen={answers[q.id]}
