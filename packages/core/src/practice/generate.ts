@@ -4,6 +4,7 @@
  */
 import { isMeaningKey } from "../meaning.js";
 import { NOT_ASKED, isAFew, rightArticles, withArticle } from "./articles.js";
+import { askedEnglish, askedPlural } from "./askedEnglish.js";
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
 import { countsInWrite, triesAgain } from "./inBlank.js";
@@ -42,25 +43,6 @@ function base(
 
 const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const lowerFirst = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
-
-/**
- * The English of a word when its Dutch is the answer: "to look like (lijken op)" without the part
- * in brackets, because the answer stands in it.
- */
-function askedEnglish(word: WordData): string | undefined {
-  const gloss = word.glosses[0];
-  const left = gloss
-    ?.replace(/\s*\(([^)]*)\)/g, (part, inside: string) =>
-      inside
-        .toLowerCase()
-        .split(/[^\p{L}'-]+/u)
-        .includes(word.lemma.toLowerCase())
-        ? ""
-        : part,
-    )
-    .trim();
-  return left || gloss;
-}
 
 /** Cloze prompt fields for a sentence: blanked text, original sentence, span, translation. */
 function clozePrompt(s: ExampleSentence): Exercise["prompt"] {
@@ -112,7 +94,7 @@ function pairOf(choices: readonly { w: WordData; out: string }[]): Pick<Exercise
 }
 
 /**
- * meaning-choice: "de hond" -> four English glosses (answer = first gloss), with the first
+ * meaning-choice: "de hond" -> four English glosses (answer = `askedEnglish`), with the first
  * sentence from Anki or a text that the word was met in.
  */
 const meaningChoice: Generator = (word, pool, rng) => meaningOf(word, pool, rng, false);
@@ -126,7 +108,7 @@ function meaningOf(
   rng: Rng,
   anySort: boolean,
 ): Exercise | null {
-  const gloss = word.glosses[0];
+  const gloss = askedEnglish(word);
   if (!gloss) return null;
   const wrong = wrongChoices(word, pool, 3, rng, "gloss", anySort);
   if (wrong.length < MIN_DISTRACTORS) return null;
@@ -261,6 +243,8 @@ const write: Generator = (word, _pool, rng) => {
   const gloss = askedEnglish(word);
   if (!gloss) return null;
   const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x)).map((x) => x.word);
+  const plural = askedPlural(word);
+  if (plural) others.push(word.pos === "NOUN" ? `de ${plural}` : plural);
   const articles = rightArticles(word);
   return base("write", word, rng, {
     instruction: "Write it in Dutch",
@@ -550,7 +534,7 @@ const scramble: Generator = (word, _pool, rng) => {
   if (order.join(" ") === pieces.join(" ")) order = [...pieces.slice(1), pieces[0]!];
   const prompt: Exercise["prompt"] = { text: s.translation ?? "" };
   if (s.translation) prompt.translation = s.translation;
-  else if (word.glosses[0]) prompt.hint = word.glosses[0];
+  else if (word.glosses[0]) prompt.hint = askedEnglish(word)!;
   return base("scramble", word, rng, {
     instruction: "Put the words in order",
     prompt,
@@ -569,7 +553,7 @@ const dictation: Generator = (word, _pool, rng) => {
   const speak = s ? s.text.trim() : word.lemma;
   if (!speak) return null;
   const prompt: Exercise["prompt"] = { text: "", speak };
-  if (!s && word.glosses[0]) prompt.hint = word.glosses[0];
+  if (!s && word.glosses[0]) prompt.hint = askedEnglish(word)!;
   return base("dictation", word, rng, {
     instruction: "Write what you hear",
     prompt,

@@ -3,6 +3,7 @@ export { createRng, shuffle, type Rng } from "./rng.js";
 export { checkAnswer, meansTheSame, stripAccents } from "./check.js";
 export { distractors, sameAnswers, sharesMeaning } from "./distractors.js";
 export { NOT_ASKED, withArticle } from "./articles.js";
+export { askedEnglish } from "./askedEnglish.js";
 export { generate, withoutMetSentence } from "./generate.js";
 export { observedForms, slotReader, tokenSlot, withObserved } from "./forms.js";
 export { rankSentences } from "./sentences.js";

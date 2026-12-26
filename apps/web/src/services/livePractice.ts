@@ -34,6 +34,7 @@ import {
   withObserved,
   normalizeKey,
   distractors,
+  askedEnglish,
   sameAnswers,
   sharesMeaning,
   nextStudyDayStart,
@@ -1369,7 +1370,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
   /** Another word that is written the same ("arm", poor) has another meaning on its card. */
   const isListed = (w: Listed, info: WordInfo | null) =>
-    !info?.gloss || info.gloss === w.gloss || (!!info.article && info.article === w.article);
+    !info?.gloss ||
+    withoutArticle(info.gloss) === withoutArticle(w.gloss) ||
+    (!!info.article && info.article === w.article);
 
   /**
    * The sort of word that a card of the learner's own is for, by its English: that of the only
@@ -2289,9 +2292,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...own,
     ]);
     words.forEach((w, i) => {
-      const same = w.glosses[0]
-        ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, w.glosses[0])
-        : [];
+      const shown = askedEnglish(w);
+      const same = shown ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, shown) : [];
       const alsoMeans = meansIn.get(normalizeKey(w.lemma));
       if (same.length > 0 || alsoMeans)
         words[i] = {
