@@ -558,7 +558,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   body:has(> .k-sheet[data-live="page"][data-state="open"])
     .k-lesson[data-sheet]:has(.practice-card)
     .k-lesson-head {
-    min-height: calc(212px + var(--safe-top));
+    min-height: calc(var(--lesson-room) - 16px + var(--safe-top));
   }
 }
 /* No menus: a lesson and Review have the page alone. */

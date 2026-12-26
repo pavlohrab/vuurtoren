@@ -45,7 +45,7 @@ import {
 import { useServices } from "../services/context.js";
 import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
-import { sheetBars, useTheme, type ThemeChoice } from "../theme.js";
+import { useSheetBars, useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
@@ -188,7 +188,7 @@ export function AppShell() {
   // Not watched in the reader, where each page turn changes the content.
   const watchesSheet = phone && !inReader;
   const pageOnSheet = usePhoneSheet(watchesSheet ? contentEl : null) && watchesSheet;
-  useEffect(() => sheetBars(pageOnSheet), [pageOnSheet]);
+  useSheetBars(pageOnSheet);
   useKeepPlace(contentEl, phone && !inReader);
   useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
@@ -708,16 +708,36 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
 
 /**
  * Whether a phone's page has its sheet at the top of the screen. It is the first thing on its
- * page, so it is there until its end has scrolled away.
+ * page, so it is there until its end has scrolled away, and not under a line of the app (a notice,
+ * the demo's), which stands between the sheet and the status bar.
  */
 function usePhoneSheet(contentEl: HTMLElement | null): boolean {
   const [there, setThere] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!contentEl) return;
-    // True from the moment the page is drawn, so the status bar has its color in the same frame.
-    return watchInPage(contentEl, ".k-psheet-phone", (el, seen) =>
-      setThere(!!el && seen !== false),
-    );
+    let sheet: Element | null = null;
+    const look = () => {
+      if (!sheet) return setThere(false);
+      const top = contentEl.getBoundingClientRect().top;
+      const main = contentEl.closest(".main");
+      const room = main
+        ? main.getBoundingClientRect().top + parseFloat(getComputedStyle(main).paddingTop || "0")
+        : top;
+      setThere(top <= room + 1 && sheet.getBoundingClientRect().bottom > top);
+    };
+    // Measured as the page is drawn, so the status bar has its color in the same frame, also on a
+    // page that comes back scrolled.
+    const stop = watchInPage(contentEl, ".k-psheet-phone", (el) => {
+      sheet = el;
+      look();
+    });
+    // The page is lower while a line of the app is over it.
+    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
+    size?.observe(contentEl);
+    return () => {
+      size?.disconnect();
+      stop?.();
+    };
   }, [contentEl]);
   return there;
 }
