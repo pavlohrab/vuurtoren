@@ -1,7 +1,8 @@
 /**
  * A lesson on a computer: the question on a sheet over the full width, the answers under its line
  * and the button at the lower right. The button keeps its place under a short and a long result,
- * the question does not move when an answer comes, and nothing has to be scrolled to.
+ * the question does not move when an answer comes, and nothing has to be scrolled to. A phone has the
+ * same sheet and line, over its own answers.
  */
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { KINDS, quietVoice } from "./look/lesson.js";
@@ -115,11 +116,25 @@ for (const [width, height, top] of [
     }
   });
 
-test("a phone has no sheet (412)", async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 915 });
-  await demoLesson(page);
-  await expect(page.locator(".k-lesson[data-parts], .ex-q, .ex-wire")).toHaveCount(0);
-});
+for (const width of [412, 360, 320])
+  test(`a phone has the question on the sheet, and an answer moves nothing (${width})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 915 });
+    const choice = await demoLesson(page);
+    await expect(page.locator(".k-lesson[data-parts], .ex-wire")).toHaveCount(0);
+    const before = await measure(page);
+    expect([before.sheet![0], before.sheet![2]]).toEqual([0, width]);
+    expect(before.word![3]).toBeLessThan(before.sheet![3]);
+    expect(before.answers![1]).toBeGreaterThan(before.sheet![3]);
+    expect(before.scrolls).toEqual([0, 0]);
+    await choice.click();
+    await expect(page.locator(".ex-continue")).toBeFocused();
+    const after = await measure(page);
+    for (const part of ["sheet", "word", "answers"] as const)
+      expect(after[part], part).toEqual(before[part]);
+    expect(after.scrolls).toEqual([0, 0]);
+  });
 
 /** The lesson of short and very long words (`?day=long`), at its `at`th exercise. */
 async function longLesson(page: Page, at: number): Promise<void> {

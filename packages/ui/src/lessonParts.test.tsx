@@ -559,18 +559,33 @@ describe("A lesson on a computer", () => {
     expect(field).toHaveFocus();
   });
 
-  it.each([
-    ["on a phone", { computer: false }],
-    ["in a frame without parts", { parts: false }],
-  ])("%s nothing stands around the question", (_, props) => {
+  it("on a phone the question is on the sheet too, with the phone's own answers under it", () => {
     for (const e of [word, gap, typed, tiles, pairs, meet, own, say]) {
-      const { unmount } = render(<Lesson e={e} {...props} />);
+      const { unmount } = render(<Lesson e={e} computer={false} />);
+      expect(card().closest(".k-lesson")).toHaveAttribute("data-sheet");
+      expect(document.querySelector("[data-parts]")).toBeNull();
+      const [sheet, under] = card().children;
+      expect(sheet).toHaveClass("ex-q");
+      expect(under).toHaveClass("ex-a");
+      expect(sheet).toContainElement(screen.getByRole("heading", { level: 2 }));
+      // The English and a hint are part of the question; only a new word's meaning is the answer.
+      if (e.kind !== "meet") expect(under!.querySelector(".ex-en, .ex-hint")).toBeNull();
+      expect(
+        card().querySelector(".ex-wire, .ex-article, .ex-about, mark, [data-cols], [data-row]"),
+      ).toBeNull();
+      unmount();
+    }
+  });
+
+  it("in a frame without parts nothing stands around the question", () => {
+    for (const e of [word, gap, typed, tiles, pairs, meet, own, say]) {
+      const { unmount } = render(<Lesson e={e} parts={false} />);
       expect(
         card().querySelector(
           ".ex-q, .ex-a, .ex-q-main, .ex-wire, .ex-article, .ex-about, mark, [data-cols], [data-row]",
         ),
       ).toBeNull();
-      expect(document.querySelector("[data-parts]")).toBeNull();
+      expect(document.querySelector("[data-parts], [data-sheet]")).toBeNull();
       expect(screen.getByRole("heading", { level: 2 }).parentElement).toBe(card());
       unmount();
     }
