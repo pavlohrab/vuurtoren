@@ -138,7 +138,8 @@ for (const { file, asks, maxKB = START_KB } of [...PAGES, ...docsPages])
     if (!(await p.locator("h1:visible").count())) say("the title doesn't show");
     if (asked !== (asks && scripts ? 1 : 0)) say(`asks for ${asks?.url} ${asked} times`);
     const kB = Math.round(bytes / 1024);
-    if (scripts && start > maxKB) say(`loads ${start} KB before anyone scrolls, more than ${maxKB}`);
+    if (scripts && start > maxKB)
+      say(`loads ${start} KB before anyone scrolls, more than ${maxKB}`);
     if (kB > WHOLE_KB) say(`loads ${kB} KB in all, more than ${WHOLE_KB}`);
     if (width === 1440 && scripts) sizes.push(`${file} ${start} KB, whole ${kB} KB`);
     await context.close();
