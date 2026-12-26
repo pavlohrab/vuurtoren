@@ -289,15 +289,19 @@ function Lesson({ which }: { which: Which }) {
     return (
       // On a computer the sheet lays the page out, as it does the other states. The lesson's own
       // column would add its gap beside the sheet's.
-      <div className={computer ? "page page--list" : "page page--list practice"}>
+      <div
+        className={computer ? "page page--list" : "page page--list practice"}
+        // The notice has the look that it has on the other pages.
+        data-look={computer ? "0.5" : undefined}
+      >
         <PageSheet
           title="Lesson"
           // A lesson has no menus: this is the way out.
           back={<EscBack back={backFor(from) ?? { to: "/", label: "Back to Today" }} />}
           phone={failure}
-        >
-          {computer ? failure : null}
-        </PageSheet>
+          // On a computer it stands in the sheet.
+          notice={computer ? failure : undefined}
+        />
       </div>
     );
   }

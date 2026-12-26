@@ -60,6 +60,10 @@
 :root [data-look="0.5"] .k-psheet > .k-notice.k-noteline {
   margin-top: 16px;
 }
+/* A page that could not be loaded: its box, as far under the head as the next thing stands. */
+.k-psheet > .error-notice {
+  margin-top: 20px;
+}
 .k-psheet-next {
   margin-top: 20px;
 }

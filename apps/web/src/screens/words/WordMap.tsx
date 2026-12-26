@@ -18,10 +18,18 @@ import {
   useMemo,
   useRef,
   useState,
+  useContext,
 } from "react";
 import { type StarterWord, starterBand, starterLevelOfRank } from "@app/anki";
 import { splitMeaningKey, type WordState } from "@app/core";
-import { NoticeLine, PageSheet, Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
+import {
+  ComputerFrameContext,
+  NoticeLine,
+  PageSheet,
+  Skeleton,
+  useNativeMode,
+  useNativeModeKnown,
+} from "@app/ui";
 import { loadStarterWords } from "../../services/starterWords.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
@@ -36,6 +44,7 @@ import { useListCountsRead, useWordRows } from "./useWordRows.js";
 import { WordMapCard } from "./WordMapCard.js";
 import { WordsColumns } from "./WordsColumns.js";
 import { IN_ANKI } from "./WordsPage.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./wordMap.css";
 
 const num = new Intl.NumberFormat("en");
@@ -74,6 +83,7 @@ const useStarter = () =>
   }).data;
 
 function MapPage() {
+  const computer = useContext(ComputerFrameContext);
   const field = useWordField();
   const list = useStarter();
   const words = useMemo(() => list && new Map(list.map((w) => [w.rank, w])), [list]);
@@ -119,14 +129,20 @@ function MapPage() {
           </UpLink>
         }
         notice={
-          field.isError ? (
+          !field.isError ? null : computer ? (
+            <ErrorNotice
+              title="Your words could not be loaded."
+              error={field.error}
+              onRetry={() => void field.refetch()}
+            />
+          ) : (
             <NoticeLine
               tone="problem"
               action={{ label: "Try again", onAct: () => void field.refetch() }}
             >
               Your words could not be loaded.
             </NoticeLine>
-          ) : null
+          )
         }
       >
         <WordsColumns>

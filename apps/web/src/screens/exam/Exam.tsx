@@ -29,6 +29,7 @@ import { recordKept } from "../../exam/openExam.js";
 import { NextWaits } from "../practice/PracticeNext.js";
 import { usePlace } from "../practice/usePlace.js";
 import { firstQuestion, freshSet, nextExam, nextStep, setState } from "./examSets.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./exam.css";
 
 export function useExamAttempts() {
@@ -81,7 +82,10 @@ export function NoDutchVoice() {
 
 /** The results could not be read: said once, with a way to try again. */
 export function ResultsError({ attempts }: { attempts: ReturnType<typeof useExamAttempts> }) {
+  const computer = useContext(ComputerFrameContext);
   if (!attempts.isError) return null;
+  if (computer)
+    return <ErrorNotice error={attempts.error} onRetry={() => void attempts.refetch()} />;
   return (
     <NoticeLine
       tone="problem"

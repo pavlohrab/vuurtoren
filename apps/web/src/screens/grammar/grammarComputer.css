@@ -21,11 +21,6 @@
   .grammar-search {
     flex: none;
   }
-  /* Which topic Practice grammar opens. The sheet's own button opens another one. */
-  .grammar-practise-topic {
-    color: var(--ink-muted);
-    font-weight: 400;
-  }
   .grammar-empty {
     margin-top: 28px;
   }

@@ -328,19 +328,21 @@ export function Library() {
   const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
   // The texts are read for the first time, and will come on their shelves.
   const addingFirst = texts.isPending && !texts.isFetched && view !== "all";
+  const failed = texts.isError ? (
+    <ErrorNotice
+      title="Your texts could not be loaded."
+      error={texts.error}
+      onRetry={() => void texts.refetch()}
+    />
+  ) : null;
   let body: ReactNode;
   if (texts.isPending) {
     const loading = <LibraryLoading key="loading" />;
     // The row stands where it will be with the texts, so a press on it is not lost as they come.
     body = addingFirst ? [<AddingShelf key="adding" />, loading] : loading;
   } else if (texts.isError) {
-    body = (
-      <ErrorNotice
-        title="Your texts could not be loaded."
-        error={texts.error}
-        onRetry={() => void texts.refetch()}
-      />
-    );
+    // A computer has it in the sheet.
+    body = desk ? null : failed;
   } else if (texts.data.length === 0) {
     // A text being added stands in AddingShelf above. The browser app has its line
     // above, and until that is known nothing is said.
@@ -494,6 +496,7 @@ export function Library() {
     >
       <PageSheet
         title="Library"
+        notice={desk ? failed : undefined}
         // Not before the texts are read: an empty Library has its Add text below. Its room is kept.
         action={
           canAdd ? (

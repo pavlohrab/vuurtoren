@@ -248,7 +248,8 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .cv-page .cv-compose {
   grid-area: 3 / 1;
   gap: 14px;
   min-height: 0;
-  margin: 0;
+  /* A long answer is cut off above the message field, not on its border. */
+  margin: 0 0 12px;
   padding: 28px var(--cv-end) 28px var(--page-pad);
   overflow-y: auto;
   scrollbar-width: thin;

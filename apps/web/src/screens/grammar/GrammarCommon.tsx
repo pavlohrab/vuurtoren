@@ -267,3 +267,6 @@ export function notReadyWhy(error: unknown, answer: boolean | "needs-ai" | undef
   if (serverUnreachable(error)) return "unreachable";
   return answer === "needs-ai" ? "ai-could-help" : "read";
 }
+
+/** A topic without exercises: said in its row in the list, and on its page. */
+export const ONLY_TO_READ = "Only to read";

@@ -22,6 +22,7 @@ import {
   topicName,
   topicState,
   frequent,
+  ONLY_TO_READ,
   useGrammarScores,
   useFirstReady,
   PracticeWait,
@@ -183,12 +184,6 @@ export function Grammar() {
       title={practise.title}
     >
       <Dumbbell size={16} aria-hidden /> Practice grammar
-      {computer ? (
-        <>
-          {" "}
-          <span className="grammar-practise-topic">{shortName(practise.title)}</span>
-        </>
-      ) : null}
     </Link>
   );
 
@@ -305,9 +300,6 @@ export function Grammar() {
   );
 }
 
-/** "The verb bracket (two verbs, two places)" without what stands in brackets, for a button. */
-const shortName = (title: string) => title.replace(/ \([^)]*\)$/, "");
-
 /** The sections in two columns on a computer. A phone has them right on the page. */
 const Columns = ({ on, by, children }: { on: boolean; by: View; children: ReactNode }) =>
   on ? (
@@ -378,7 +370,15 @@ function TopicRow({
         label={<span className="grammar-row-title">{topicName(t.title)}</span>}
         line={level ? topicLine({ level: t.level, state: facts }) : facts || undefined}
         {...(wide
-          ? { end: <WideState state={state} score={wide.score} /> }
+          ? {
+              end: (
+                <WideState
+                  // As its own page says it: a topic without exercises.
+                  state={practiceOffer(t, false) === "practise" ? state : ONLY_TO_READ}
+                  score={wide.score}
+                />
+              ),
+            }
           : state
             ? {
                 end: (

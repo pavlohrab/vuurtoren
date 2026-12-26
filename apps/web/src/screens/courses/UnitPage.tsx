@@ -1,7 +1,7 @@
 import { pct, plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Sparkles } from "lucide-react";
 import { grammarTopic } from "@app/content";
 import { splitMeaningKey } from "@app/core";
 import { type ReactNode, useContext, useEffect, useState } from "react";
@@ -30,6 +30,7 @@ import { usePageHeader } from "../../shell/ShellContext.js";
 import type { UnitGrammarTopic, UnitView, UnitWordView } from "../../services/courseTypes.js";
 import { AddWordsDialog } from "./AddWordsDialog.js";
 import { BookExercise } from "./BookExercise.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./courses.css";
 import "./coursesComputer.css";
 import { rememberUnit } from "./lastUnit.js";
@@ -233,8 +234,11 @@ function GrammarTab({ unit, topics }: { unit: UnitView; topics: UnitGrammarTopic
         <p className="cs-note">No grammar topics were found in this unit&rsquo;s texts.</p>
       )}
       {unit.grammar.length > 0 ? (
-        <details className="cs-booknotes" open={unit.unit.kind === "grammar"}>
-          <summary className="k-press">Grammar notes from your book</summary>
+        <details className="k-disclosure cs-booknotes" open={unit.unit.kind === "grammar"}>
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            Grammar notes from your book
+          </summary>
           {unit.grammar.map((g) => (
             <section key={g.title}>
               <h3>{g.title}</h3>
@@ -378,14 +382,35 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     );
   }
   const u = unit.data;
-  if (unit.isError || !u) {
+  if (unit.isError)
+    return (
+      <div className="page page--list courses" data-look="0.5">
+        <PageSheet
+          key="failed"
+          title="Courses"
+          back={
+            <UpLink to="/courses/$courseId" params={{ courseId }}>
+              <ArrowLeft size={16} aria-hidden /> Courses
+            </UpLink>
+          }
+          notice={
+            <ErrorNotice
+              title="The courses could not be loaded."
+              error={unit.error}
+              onRetry={() => void unit.refetch()}
+            />
+          }
+        />
+      </div>
+    );
+  if (!u) {
     return (
       <div className="page page--list courses" data-look="0.5">
         <PageSheet
           title="Unit not found"
           back={
             <UpLink to="/courses/$courseId" params={{ courseId }}>
-              Back to the course
+              <ArrowLeft size={16} aria-hidden /> Back to the course
             </UpLink>
           }
         />
