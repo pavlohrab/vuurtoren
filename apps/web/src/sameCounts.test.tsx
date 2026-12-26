@@ -24,11 +24,13 @@ function open(url: string, services: AppServices) {
 }
 
 /** A computer window: Words is the desk with the folders. */
-function wide() {
+const wide = () => windowOf("min-width");
+const phone = () => windowOf("max-width: 699px");
+function windowOf(size: string) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((q: string) => ({
-      matches: q.includes("min-width"),
+      matches: q.includes(size),
       media: q,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -115,6 +117,7 @@ describe("your level", () => {
   it("the phone's level chips name each level as the computer's level list does", async () => {
     const index = await loadStarterIndex();
     const last = index.levels.at(-1)!;
+    phone();
     open("/words/sort", createMockServices({ latencyMs: 0, synced: true }));
     expect(await screen.findByRole("radio", { name: bandName(index, last.level) })).toBeVisible();
   });

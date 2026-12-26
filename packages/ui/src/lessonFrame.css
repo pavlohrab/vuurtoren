@@ -94,13 +94,13 @@
   }
 }
 /* The line and its two gaps take height that a low phone needs for the result. */
-@media (max-width: 699px) and (min-height: 560px) and (max-height: 699px) {
+@media (min-height: 560px) and (max-height: 699px) {
   .k-lesson[data-sheet] {
     --lesson-room: 188px;
     --lesson-gap: 16px;
   }
 }
-@media (max-width: 699px) and (min-height: 560px) and (max-height: 619px) {
+@media (min-height: 560px) and (max-height: 619px) {
   .k-lesson[data-sheet] {
     --lesson-room: 164px;
     --lesson-gap: 14px;

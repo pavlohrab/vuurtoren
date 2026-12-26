@@ -126,7 +126,7 @@ describe("the stylesheets", () => {
     // alone says whether × has a place beside the column.
     const CLOSE_IN_THE_LINE = "(max-height: 439px) and (max-width: 699px)";
     for (const q of queries(f).filter(
-      (q) => /(699|700)px/.test(q) && !/ and \(pointer: fine\)$/.test(q),
+      (q) => /width[^)]*(699|700)px/.test(q) && !/ and \(pointer: fine\)$/.test(q),
     ))
       expect([COMPUTER, PHONE, CLOSE_IN_THE_LINE]).toContain(q);
   });
