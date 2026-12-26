@@ -73,7 +73,6 @@ for (const [width, height] of [
       ["/practice", "Practice", ".practice-main"],
       ["/words", "Words", ".wp-mid"],
       ["/route", "Your route", ".route-stops"],
-      ["/exam/lezen", "Lezen", ".exam-section"],
       ["/settings", "Settings", ".settings-nav"],
     ] as const)
       test(`${name}: from edge to edge, with the status bar in its color`, async ({ page }) => {
@@ -86,6 +85,7 @@ for (const [width, height] of [
         await page.goto(`${path}?demo&day=normal`);
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
         await expect(page.locator(".k-psheet-phone .k-skeleton")).toHaveCount(0);
+        await expect(page.locator(body).first()).toBeVisible();
         const at = () =>
           page.evaluate((under) => {
             const main = document.querySelector(".content")!;
@@ -124,6 +124,7 @@ for (const [width, height] of [
     // These can be shorter than the screen, so their sheet does not scroll away.
     for (const [path, name] of [
       ["/words/sort", "Sort new words"],
+      ["/exam/lezen", "Lezen"],
       ["/courses/demo-course", "Nederlands voor beginners"],
     ] as const)
       test(`${name}: from edge to edge`, async ({ page }) => {
