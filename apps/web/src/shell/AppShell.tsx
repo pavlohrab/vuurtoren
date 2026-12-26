@@ -414,6 +414,7 @@ export function AppShell() {
           id: to,
           label,
           icon,
+          first: true,
           onSelect: () => goto(to),
         })),
       },
