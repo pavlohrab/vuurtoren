@@ -9,7 +9,7 @@ import {
 } from "react";
 import { type LessonParts, LessonPartsContext } from "./exercise/Parts.js";
 import { ComputerFrameContext } from "./mode.js";
-import { SayResult } from "./sayResult.js";
+import { type Said, SayResult } from "./sayResult.js";
 import type { SwipeCard } from "./useSwipeCard.js";
 
 export interface LessonFrameProps {
@@ -78,17 +78,24 @@ export function LessonFrame(p: LessonFrameProps) {
   // The region stands before there is a result: some screen readers say nothing when a region
   // comes onto the page together with its text. Written past React, which has nothing to redraw.
   const region = useRef<HTMLDivElement>(null);
-  const say = useCallback((text: string) => {
-    const write = (t: string) => {
-      if (region.current) region.current.textContent = t;
-    };
+  const say = useCallback((said: Said) => {
+    const write = (parts: Said) =>
+      region.current?.replaceChildren(
+        ...(typeof parts === "string" ? [parts] : parts).map((part) => {
+          if (typeof part === "string") return part;
+          const dutch = document.createElement("span");
+          dutch.lang = "nl";
+          dutch.textContent = part.nl;
+          return dutch;
+        }),
+      );
     const timers = [
-      setTimeout(() => write(text), SAY_AFTER),
-      setTimeout(() => write(""), SAID_AFTER),
+      setTimeout(() => write(said), SAY_AFTER),
+      setTimeout(() => write([]), SAID_AFTER),
     ];
     return () => {
       timers.forEach(clearTimeout);
-      write("");
+      write([]);
     };
   }, []);
   const computer = useContext(ComputerFrameContext);
@@ -153,7 +160,7 @@ export function LessonFrame(p: LessonFrameProps) {
           </div>
         </div>
       </div>
-      <div className="k-sr" aria-live="polite" ref={region} />
+      <div className="k-sr" aria-live="polite" aria-atomic="true" ref={region} />
       <SayResult value={say}>{p.sheet ?? p.bottom}</SayResult>
     </section>
   );

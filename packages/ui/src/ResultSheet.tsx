@@ -10,7 +10,7 @@ import {
 import { cn } from "./cn.js";
 import { GESTURE } from "./gesture.js";
 import { motionAttr, useMotion } from "./motion.js";
-import { SayResult } from "./sayResult.js";
+import { type Said, SayResult } from "./sayResult.js";
 import { useArmed } from "./useArmed.js";
 
 type DivProps = Omit<
@@ -24,7 +24,7 @@ export interface ResultSheetProps extends DivProps {
   /** The title as it is drawn, when it has more than its words: a tick, Dutch letters. */
   heading?: ReactNode;
   /** What a screen reader hears, when it is more than the title. */
-  say?: string;
+  say?: Said;
   /** Its words are an alert, read at once. The frame's live region then says nothing. */
   alert?: boolean;
   /**
@@ -72,7 +72,9 @@ export function ResultSheet({
   const armed = useArmed(arrivedAt + ARRIVES);
   const moves = useMotion(motion);
   const say = useContext(SayResult);
-  useEffect(() => (alert ? undefined : say?.(said)), [say, said, alert]);
+  // By its words: a list of parts is new at every render, and would be said again.
+  const words = JSON.stringify(said);
+  useEffect(() => (alert ? undefined : say?.(JSON.parse(words) as Said)), [say, words, alert]);
   // Whether words are left under its edge, for the fade that shows it.
   const text = useRef<HTMLDivElement>(null);
   const markMore = () => {
