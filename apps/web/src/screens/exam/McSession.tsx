@@ -689,42 +689,44 @@ function McResults({
         )
       : [];
   return (
-    <div className="page page--narrow exam" data-look="0.5">
+    <div className="page page--narrow exam" data-look="0.5" data-end="">
       <div className="ld exam-results">
-        <h1 className="page-title" tabIndex={-1} ref={head}>
-          {score.passed ? "Likely pass" : "Not there yet"}
-        </h1>
-        <p className="exam-line">
-          {label.startsWith(nl) ? (
-            <>
-              <span lang="nl">{nl}</span>
-              {label.slice(nl.length)}
-            </>
-          ) : (
-            label
-          )}
-        </p>
-        <div className="ld-nums">
-          <div>
-            <b>{pct(score.ratio)}</b>
-            <span>
-              your score, {score.correct} of {score.total} right
-            </span>
-          </div>
-          <div>
-            <b>{pct(score.total ? score.passMark / score.total : 0)}</b>
-            <span>
-              the pass mark, about{" "}
-              <span className="exam-nw">
-                {score.passMark} of {score.total}
+        <div className="ld-top">
+          <h1 className="page-title" tabIndex={-1} ref={head}>
+            {score.passed ? "Likely pass" : "Not there yet"}
+          </h1>
+          <p className="exam-line">
+            {label.startsWith(nl) ? (
+              <>
+                <span lang="nl">{nl}</span>
+                {label.slice(nl.length)}
+              </>
+            ) : (
+              label
+            )}
+          </p>
+          <div className="ld-nums">
+            <div>
+              <b>{pct(score.ratio)}</b>
+              <span>
+                your score, {score.correct} of {score.total} right
               </span>
-            </span>
+            </div>
+            <div>
+              <b>{pct(score.total ? score.passMark / score.total : 0)}</b>
+              <span>
+                the pass mark, about{" "}
+                <span className="exam-nw">
+                  {score.passMark} of {score.total}
+                </span>
+              </span>
+            </div>
           </div>
+          <p className="ld-small">
+            The pass mark is an estimate. The official pass marks are not published.
+            {mode === "practice" ? " Practice rounds are easier than the timed exam." : ""}
+          </p>
         </div>
-        <p className="ld-small">
-          The pass mark is an estimate. The official pass marks are not published.
-          {mode === "practice" ? " Practice rounds are easier than the timed exam." : ""}
-        </p>
         <div className="ld-acts">
           <Button size="lg" onClick={onExit}>
             <span>
@@ -736,77 +738,79 @@ function McResults({
           </Button>
         </div>
 
-        {themes.length > 1 ? (
-          <section aria-labelledby="exam-themes-h" className="exam-section">
-            <SectionHead id="exam-themes-h" title="By theme" />
-            <ul className="exam-theme-list">
-              {themes.map((t) => (
-                <li key={t.id} data-weak={t.right / t.total < 0.6 || undefined}>
-                  <span lang="nl">{t.title}</span>
-                  <span className="exam-muted">
-                    {t.right} / {t.total}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        <div className="ld-under">
+          {themes.length > 1 ? (
+            <section aria-labelledby="exam-themes-h" className="exam-section">
+              <SectionHead id="exam-themes-h" title="By theme" />
+              <ul className="exam-theme-list">
+                {themes.map((t) => (
+                  <li key={t.id} data-weak={t.right / t.total < 0.6 || undefined}>
+                    <span lang="nl">{t.title}</span>
+                    <span className="exam-muted">
+                      {t.right} / {t.total}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
-        <Fold title="Your answers" line="Each question with the right answer">
-          <ol className="exam-review">
-            {groups.map((g) => {
-              const qs = g.kind === "knm" ? g.questions : g.item.questions;
-              return (
-                <li key={g.kind === "knm" ? g.theme.id : g.item.id} className="exam-review-group">
-                  <Fold
-                    open={qs.some((q) => wrong.has(q.id))}
-                    title={
-                      <span lang="nl">
-                        {g.kind === "knm"
-                          ? g.theme.title
-                          : g.kind === "text"
-                            ? g.item.title
-                            : g.item.context}
-                      </span>
-                    }
-                    line={`${qs.filter((q) => !wrong.has(q.id)).length} / ${qs.length}`}
-                  >
-                    {g.kind === "fragment" ? <Transcript fragment={g.item} /> : null}
-                    {g.kind === "text" ? (
-                      <div className="exam-paper-body exam-review-text" lang="nl">
-                        {g.item.text}
-                      </div>
-                    ) : null}
-                    <ul className="exam-review-qs">
-                      {qs.map((q) => (
-                        <li key={q.id} data-wrong={wrong.has(q.id) || undefined}>
-                          <p lang="nl">{q.q}</p>
-                          <p>
-                            <span className="exam-muted">Your answer: </span>
-                            {answers[q.id] === undefined ? (
-                              "No answer"
-                            ) : (
-                              <span lang="nl">{q.options[answers[q.id]!]}</span>
-                            )}
-                          </p>
-                          {wrong.has(q.id) ? (
+          <Fold title="Your answers" line="Each question with the right answer">
+            <ol className="exam-review">
+              {groups.map((g) => {
+                const qs = g.kind === "knm" ? g.questions : g.item.questions;
+                return (
+                  <li key={g.kind === "knm" ? g.theme.id : g.item.id} className="exam-review-group">
+                    <Fold
+                      open={qs.some((q) => wrong.has(q.id))}
+                      title={
+                        <span lang="nl">
+                          {g.kind === "knm"
+                            ? g.theme.title
+                            : g.kind === "text"
+                              ? g.item.title
+                              : g.item.context}
+                        </span>
+                      }
+                      line={`${qs.filter((q) => !wrong.has(q.id)).length} / ${qs.length}`}
+                    >
+                      {g.kind === "fragment" ? <Transcript fragment={g.item} /> : null}
+                      {g.kind === "text" ? (
+                        <div className="exam-paper-body exam-review-text" lang="nl">
+                          {g.item.text}
+                        </div>
+                      ) : null}
+                      <ul className="exam-review-qs">
+                        {qs.map((q) => (
+                          <li key={q.id} data-wrong={wrong.has(q.id) || undefined}>
+                            <p lang="nl">{q.q}</p>
                             <p>
-                              <span className="exam-muted">Right answer: </span>
-                              <span lang="nl">{q.options[q.answer]}</span>
+                              <span className="exam-muted">Your answer: </span>
+                              {answers[q.id] === undefined ? (
+                                "No answer"
+                              ) : (
+                                <span lang="nl">{q.options[answers[q.id]!]}</span>
+                              )}
                             </p>
-                          ) : null}
-                          <p className="exam-muted">{q.explain}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </Fold>
-                </li>
-              );
-            })}
-          </ol>
-        </Fold>
+                            {wrong.has(q.id) ? (
+                              <p>
+                                <span className="exam-muted">Right answer: </span>
+                                <span lang="nl">{q.options[q.answer]}</span>
+                              </p>
+                            ) : null}
+                            <p className="exam-muted">{q.explain}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </Fold>
+                  </li>
+                );
+              })}
+            </ol>
+          </Fold>
 
-        <WordsToLearn words={words} />
+          <WordsToLearn words={words} />
+        </div>
       </div>
     </div>
   );

@@ -47,7 +47,20 @@ for (const width of [412, 1440]) {
       .getByRole("alertdialog", { name: "Hand in your answers?" })
       .getByRole("button", { name: "Hand in" })
       .click();
-    await expect(page.getByRole("heading", { level: 1, name: "Not there yet" })).toBeVisible();
+    const title = page.getByRole("heading", { level: 1, name: "Not there yet" });
+    await expect(title).toBeVisible();
+    // The result reads from the top: the title on one line, then the buttons, then the answers.
+    const [head, back, answers] = await Promise.all(
+      [
+        title,
+        page.getByRole("button", { name: "Back to Lezen" }),
+        page.getByText("Your answers"),
+      ].map(async (l) => (await l.boundingBox())!),
+    );
+    expect(head!.width).toBeGreaterThan(300);
+    expect(head!.height).toBeLessThan(80);
+    expect(head!.y + head!.height).toBeLessThan(back!.y);
+    expect(back!.y + back!.height).toBeLessThan(answers!.y);
     await page.getByRole("button", { name: "Back to Lezen" }).click();
     await expect(page.getByRole("link", { name: "Mock exam", exact: true })).toHaveCount(2);
   });
