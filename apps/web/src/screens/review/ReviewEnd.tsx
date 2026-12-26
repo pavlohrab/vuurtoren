@@ -267,8 +267,8 @@ export function ReviewEnd({
       <PhoneSheet>
         <div className="ld-top">
           <h1 id="review-end-title" className="review-end-title" tabIndex={-1}>
-            {/* Lessons can still be open on a computer's Today, so it names the review. */}
-            {waiting > 0 ? "Almost done" : computer ? "Your review is done" : "Done for today"}
+            {/* Lessons can still be open on Today, so it names the review. */}
+            {waiting > 0 ? "Almost done" : "Your review is done"}
           </h1>
           <p className="review-end-lede">
             {answers ? `${plural(answers, "answer")} in this review. ` : null}

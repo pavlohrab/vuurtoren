@@ -10,10 +10,9 @@ import {
   RowLink,
   shortcutBlocked,
 } from "@app/ui";
-import { plural } from "../../format.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { UpLink } from "../../shell/UpLink.js";
-import { lessonCounts, rightFirst } from "../lessonCounts.js";
+import { lessonCounts, rightFirst, uncheckedLine } from "../lessonCounts.js";
 import type { SessionState } from "../practiceSession.js";
 import { useKeysThatFit } from "./keysThatFit.js";
 import { Arriving } from "./Session.js";
@@ -117,10 +116,7 @@ export function TopicSummary({
             {number(right, 80, "right")}
           </div>
           {state.unchecked > 0 && right === done ? (
-            <p>
-              You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}
-              .
-            </p>
+            <p>{uncheckedLine(state.unchecked, done > 0)}</p>
           ) : null}
           {state.skipped > 0 ? (
             <p className="ld-small">

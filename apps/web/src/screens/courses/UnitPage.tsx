@@ -1,6 +1,6 @@
 import { pct, plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, ChevronRight, Sparkles } from "lucide-react";
 import { grammarTopic } from "@app/content";
 import { splitMeaningKey } from "@app/core";
@@ -309,8 +309,18 @@ function GenerateButton({
   );
 }
 
-/** One unit: reading, book exercises, words and grammar. */
-export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
+const TABS = ["read", "words", "exercises", "grammar"];
+
+/** One unit: reading, book exercises, words and grammar. `asked` is the tab in the address. */
+export function UnitRoute({
+  courseId,
+  n,
+  asked,
+}: {
+  courseId: string;
+  n: number;
+  asked: string | undefined;
+}) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -321,7 +331,16 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   const native = useNativeMode();
   const where = native ? "" : " in Anki";
   const learnNextHint = native ? LEARN_NEXT_HINT.native : LEARN_NEXT_HINT.anki;
-  const [tab, setTab] = useState("exercises");
+  const navigate = useNavigate();
+  // In the address, so the way back to the unit leads to the tab that was open.
+  const setTab = (to: string) =>
+    void navigate({
+      to: "/courses/$courseId/$unit",
+      params: { courseId, unit: String(n) },
+      search: { tab: to },
+      replace: true,
+      state: true,
+    });
   const [adding, setAdding] = useState(false);
   const key = ["unit", courseId, n];
   const unit = useQuery({ queryKey: key, queryFn: () => services.unit(courseId, n) });
@@ -331,7 +350,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   });
   const found = !!unit.data;
   const [place, height] = usePlace("unit", 146, computer && found);
-  // Read before the tab Text is opened, so its start is there at once.
+  // The start of the tab Text.
   useUnitSentences(courseId, n, computer && found && !!unit.data?.texts.some((t) => t.textId));
   useEffect(() => {
     if (found) rememberUnit(courseId, n);
@@ -417,6 +436,8 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
       </div>
     );
   }
+  // A unit without a text has nothing to read first.
+  const tab = asked && TABS.includes(asked) ? asked : u.texts.length > 0 ? "read" : "exercises";
   const s = u.status;
   const fresh = s.newInAnki + s.missing;
   // "Continue the unit": its first text in the reader (which resumes where you were), else

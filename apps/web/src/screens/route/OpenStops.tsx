@@ -128,7 +128,7 @@ export function OpenStops({
                     <div className="rt-acts">
                       {current ? (
                         <Link to="/" className="k-btn k-btn--primary k-btn--lg">
-                          Continue on Today
+                          Open Today
                         </Link>
                       ) : null}
                       {onTo ? (

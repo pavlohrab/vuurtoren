@@ -65,7 +65,7 @@ function setup(path = "/import", patch: Partial<AppServices> = {}) {
   render(<App services={services} history={history} />);
   return { user: userEvent.setup(), importText, history };
 }
-const field = () => screen.findByRole("textbox", { name: "Dutch text or a web address" });
+const field = () => screen.findByRole("textbox", { name: "Dutch text or a link" });
 const add = () => screen.getByRole("button", { name: "Add text" });
 const pdf = new File(["%PDF"], "les.pdf", { type: "application/pdf" });
 const photo = new File(["x"], "page.jpg", { type: "image/jpeg" });
@@ -255,7 +255,7 @@ describe("a file", () => {
     expect(await screen.findByText("Vuurtoren can't open this file. Use a PDF.")).toBeVisible();
     expect(add()).toBeDisabled();
     expect(add()).toHaveAccessibleDescription(
-      "The server that prepares texts can't read photos. A PDF with text in it works.",
+      "Vuurtoren can't read photos here. Use a PDF with text in it.",
     );
     expect(importText).not.toHaveBeenCalled();
   });

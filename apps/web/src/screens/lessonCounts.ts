@@ -1,5 +1,6 @@
 /** The counts of a running lesson, for its screen and its end. */
 import { type Exercise, UNGRADED } from "@app/core";
+import { plural } from "../format.js";
 import { type SessionState, isAgain, withoutMarked } from "./practiceSession.js";
 
 /** An exercise of the lesson itself: not a new word's card, the pairs or an extra one. */
@@ -38,3 +39,7 @@ export function rightFirst(s: SessionState): number {
   const right = s.answered.filter((a) => isPlanned(a.exercise) && !s.missed.has(a.exercise.id));
   return s.before.right + right.length;
 }
+
+/** The end of a lesson without a mistake, with sentences that the AI could not check. */
+export const uncheckedLine = (unchecked: number, checked: boolean): string =>
+  `${checked ? "You made no mistakes, but the" : "The"} AI could not check ${plural(unchecked, "sentence")}.`;

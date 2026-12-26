@@ -169,7 +169,7 @@ export function CheckHead({ label, timeUp = false }: { label: string; timeUp?: b
       </h2>
       <p className="exam-muted">{label}</p>
       {timeUp ? <TimeUp /> : null}
-      <p>Compare each answer with the model answer and tick the points you have.</p>
+      <p>Compare each answer with the model answer and mark the points you have.</p>
     </header>
   );
 }

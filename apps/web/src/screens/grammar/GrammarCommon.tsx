@@ -269,4 +269,4 @@ export function notReadyWhy(error: unknown, answer: boolean | "needs-ai" | undef
 }
 
 /** A topic without exercises: said in its row in the list, and on its page. */
-export const ONLY_TO_READ = "Only to read";
+export const NO_EXERCISES = "No exercises";

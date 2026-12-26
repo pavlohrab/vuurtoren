@@ -231,7 +231,7 @@ describe("Courses", () => {
   });
 
   it("checks a book exercise with one Check, and fixes an answer from an item's menu", async () => {
-    const { user, services } = setup("/courses/demo-course/1");
+    const { user, services } = setup("/courses/demo-course/1?tab=exercises");
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     // No Check or Fix answer on every line.
     expect(within(ex).queryByRole("button", { name: "Check" })).toBeNull();
@@ -256,7 +256,7 @@ describe("Courses", () => {
   });
 
   it("the i of an unsure answer stays with the last word of its sentence", async () => {
-    setup("/courses/demo-course/1");
+    setup("/courses/demo-course/1?tab=exercises");
     const note = await screen.findByRole("button", { name: /may be wrong/ });
     expect(note.parentElement).toHaveClass("cs-last");
     expect(note.parentElement).toHaveTextContent(/^winkel\.$/);
@@ -264,7 +264,7 @@ describe("Courses", () => {
   });
 
   it("keeps what is typed and not checked across the unit's tabs", async () => {
-    const { user } = setup("/courses/demo-course/1");
+    const { user } = setup("/courses/demo-course/1?tab=exercises");
     let ex = await screen.findByRole("article", { name: "Exercise 1" });
     await user.type(within(ex).getByLabelText("Answer 1"), "woo");
     await user.click(within(ex).getByRole("button", { name: "Menu of item 4" }));
@@ -282,7 +282,7 @@ describe("Courses", () => {
   });
 
   it("marks a checked field as Practice does, until it is typed in again", async () => {
-    const { user } = setup("/courses/demo-course/1");
+    const { user } = setup("/courses/demo-course/1?tab=exercises");
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     const first = within(ex).getByLabelText("Answer 1");
     expect(first).toHaveClass("ex-input", "ex-blank-field");
@@ -309,7 +309,7 @@ describe("Courses", () => {
         skill: "recognize" as const,
       },
     ];
-    const { user } = setup("/courses/demo-course/1", {
+    const { user } = setup("/courses/demo-course/1?tab=exercises", {
       moreLikeThis: moreLikeThis as unknown as AppServices["moreLikeThis"],
       answerExercise: answerExercise as unknown as AppServices["answerExercise"],
     });
@@ -341,7 +341,7 @@ describe("Courses", () => {
 
   it("keeps Check able to hold the focus while it checks, and checks once", async () => {
     const checkBookItem = vi.fn(() => new Promise<never>(() => {}));
-    const { user } = setup("/courses/demo-course/1", { checkBookItem });
+    const { user } = setup("/courses/demo-course/1?tab=exercises", { checkBookItem });
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     await user.type(within(ex).getByLabelText("Answer 1"), "woont");
     await user.click(within(ex).getByRole("button", { name: "Check answers" }));
@@ -354,7 +354,7 @@ describe("Courses", () => {
   });
 
   it("moves the focus into a fix and back to its item, and back to the course's menu", async () => {
-    const { user, history } = setup("/courses/demo-course/1");
+    const { user, history } = setup("/courses/demo-course/1?tab=exercises");
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     const menu = within(ex).getByRole("button", { name: "Menu of item 4" });
     await user.click(menu);
@@ -373,7 +373,7 @@ describe("Courses", () => {
   });
 
   it("links the unit's grammar to topic pages and shows exercises made for it", async () => {
-    const { user } = setup("/courses/demo-course/1");
+    const { user } = setup("/courses/demo-course/1?tab=exercises");
     expect(
       await screen.findByRole("heading", { name: "Made for this unit", level: 2 }),
     ).toBeVisible();
@@ -564,7 +564,10 @@ describe("Courses", () => {
 
   it("an answer or new exercises that fail print no raw message", async () => {
     const raw = async () => Promise.reject(new TypeError("Cannot read properties: TypeError: x"));
-    const { user } = setup("/courses/demo-course/1", { checkBookItem: raw, moreLikeThis: raw });
+    const { user } = setup("/courses/demo-course/1?tab=exercises", {
+      checkBookItem: raw,
+      moreLikeThis: raw,
+    });
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     await user.type(within(ex).getByLabelText("Answer 1"), "woont");
     await user.click(within(ex).getByRole("button", { name: "Check answers" }));
@@ -673,7 +676,7 @@ describe("Courses", () => {
         skill: "recognize" as const,
       },
     ];
-    const { user } = setup("/courses/demo-course/1", {
+    const { user } = setup("/courses/demo-course/1?tab=exercises", {
       moreLikeThis: moreLikeThis as unknown as AppServices["moreLikeThis"],
       answerExercise: answerExercise as unknown as AppServices["answerExercise"],
     });

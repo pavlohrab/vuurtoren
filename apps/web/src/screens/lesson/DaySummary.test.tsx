@@ -313,6 +313,18 @@ describe("the end of a day's lesson", () => {
     expect(number("right the first time")).toHaveTextContent("2");
   });
 
+  it("without a checked answer it does not say that there were no mistakes", async () => {
+    await finish({
+      more: {
+        answerExercise: async () => {
+          throw new AICheckError("The AI could not check your sentence.");
+        },
+      },
+    });
+    expect(screen.getByText("The AI could not check 2 sentences.")).toBeVisible();
+    expect(screen.queryByText(/You made no mistakes/)).toBeNull();
+  });
+
   it("a study day that turned keeps the lesson's own end, and leads only back to Today", async () => {
     await finish({ lesson: 1, of: 6, day: 1, today: 2 });
     expect(screen.getByRole("heading", { level: 1, name: "Lesson 1 of 6 is done" })).toBeVisible();

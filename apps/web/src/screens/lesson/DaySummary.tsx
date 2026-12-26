@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { holdsLine } from "@app/core";
 import { Count, PhoneSheet, RESULT_RESTS, RowLink, shortcutBlocked } from "@app/ui";
-import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
@@ -16,7 +15,7 @@ import { writeLocalJSON } from "../../storage/local.js";
 import { pickContinue } from "../../textPages.js";
 import { doneLine, tomorrowLine } from "../../todayText.js";
 import { answersSaved } from "../answerSaves.js";
-import { lessonCounts, rightFirst } from "../lessonCounts.js";
+import { lessonCounts, rightFirst, uncheckedLine } from "../lessonCounts.js";
 import type { SessionState } from "../practiceSession.js";
 import { useFirstWeek } from "../today/useMoreToday.js";
 import { useKeysThatFit } from "./keysThatFit.js";
@@ -224,10 +223,7 @@ export function DaySummary({
             </p>
           ) : null}
           {state.unchecked > 0 && right === words ? (
-            <p>
-              You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}
-              .
-            </p>
+            <p>{uncheckedLine(state.unchecked, words > 0)}</p>
           ) : null}
           {tomorrowSays ? (
             <p className="ld-small">{tomorrowSays}</p>

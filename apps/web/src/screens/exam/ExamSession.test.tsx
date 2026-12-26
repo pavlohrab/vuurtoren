@@ -105,6 +105,23 @@ describe("a mock exam", () => {
     expect(got.durationMs).toBeLessThan(100_000);
   });
 
+  it.each(["computer", "phone"] as const)(
+    "numbers the questions through the whole set, and says the count (%s)",
+    async (kind) => {
+      layout(kind);
+      const { user } = open("/exam/lezen?mode=exam&set=1");
+      await screen.findByRole("timer");
+      const numbers = () =>
+        [...document.querySelectorAll(".exam-q-text")].map((e) => Number.parseInt(e.textContent!));
+      const first = lezen[0]!.questions.length;
+      expect(numbers()).toEqual(lezen[0]!.questions.map((_, i) => i + 1));
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      expect(numbers()).toEqual(lezen[1]!.questions.map((_, i) => first + i + 1));
+      const count = kind === "computer" ? "0 of 25" : "0/25";
+      expect(screen.getByRole("button", { name: `Hand in (${count})` })).toBeVisible();
+    },
+  );
+
   it("Hand in asks while questions have no answer", async () => {
     const { user, record } = open("/exam/lezen?mode=exam&set=1");
     await screen.findByRole("timer");
@@ -486,7 +503,7 @@ describe("a page with a result", () => {
     await screen.findByRole("timer");
     await user.click(option(first.options[0]!));
     if (mode === "exam") await handInOpen(user);
-    else await user.click(screen.getAllByRole("button", { name: "Finish" })[0]!);
+    else await user.click(screen.getAllByRole("button", { name: "See results" })[0]!);
     await screen.findByRole("button", { name: "Try again" });
     cleanup();
     render(<App services={services} history={history} />);
@@ -499,7 +516,7 @@ describe("a page with a result", () => {
   it("after Try again a reload stays in the new round", async () => {
     const { user, history, services } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await screen.findByRole("timer");
     cleanup();
@@ -568,7 +585,7 @@ describe("practice", () => {
       await user.click(option(right));
       if (mode === "exam") return expect(play).not.toHaveBeenCalled();
       expect(vi.mocked(play).mock.calls).toEqual([["right"]]);
-      await user.click(screen.getByRole("button", { name: "Finish" }));
+      await user.click(screen.getByRole("button", { name: "See results" }));
       expect(vi.mocked(play).mock.calls).toEqual([["right"], ["done"]]);
     },
   );
@@ -577,20 +594,20 @@ describe("practice", () => {
     const { user, record } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
     tick(60_000);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await screen.findByRole("timer");
     tick(20_000);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
     expect(record.mock.calls[1]![0].durationMs).toBeGreaterThanOrEqual(20_000);
     expect(record.mock.calls[1]![0].durationMs).toBeLessThan(30_000);
   });
 
-  it("Finish pressed twice is one attempt", async () => {
+  it("See results pressed twice is one attempt", async () => {
     const { record } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
-    const button = screen.getByRole("button", { name: "Finish" });
+    const button = screen.getByRole("button", { name: "See results" });
     act(() => {
       button.click();
       button.click();
@@ -715,12 +732,30 @@ describe("Spreken keeps nothing after leaving", () => {
     await screen.findByText(/^Question 2 of/);
     await user.click(screen.getByRole("button", { name: "Close" }));
     const ask = await screen.findByRole("alertdialog", { name: "Leave the mock exam?" });
-    expect(ask).toHaveTextContent("This attempt ends without a score. Your answers are not kept.");
+    expect(ask).toHaveTextContent(
+      "This attempt ends without a score, and your answers are not saved.",
+    );
     await user.click(within(ask).getByRole("button", { name: "Stay" }));
     expect(screen.getByText(/^Question 2 of/)).toBeVisible();
     act(() => history.push("/exam/spreken"));
     await user.click(within(await dialog()).getByRole("button", { name: "Leave" }));
     expect(await screen.findByRole("heading", { name: "Sets" })).toBeVisible();
+  });
+
+  it("asks before the score goes when the learner checks the answers", async () => {
+    mic();
+    const { user } = open("/exam/spreken?mode=practice&set=1");
+    const prompts = bank.spreken.prompts.filter((p) => p.set === 1);
+    await startAnswer(user);
+    await user.click(await screen.findByRole("button", { name: /I'm done/ }));
+    for (let i = 1; i < prompts.length; i++)
+      await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
+    await user.click((await screen.findAllByRole("checkbox"))[0]!);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "If you leave now, your score and your answers are not saved.",
+    );
   });
 
   it("in practice the question is about the practice, and after I'm done the focus stays", async () => {
@@ -925,7 +960,7 @@ describe("on a computer", () => {
     // A closed window: both are still there.
     cleanup();
     open("/exam/schrijven?mode=exam&set=1");
-    await screen.findByRole("button", { name: `Hand in (1/${tasks.length})` });
+    await screen.findByRole("button", { name: `Hand in (1 of ${tasks.length})` });
     expect(screen.getAllByRole("textbox")[0]).toHaveValue("Olena");
   });
 
@@ -971,9 +1006,9 @@ describe("on a computer", () => {
     await screen.findByText(`Task 1 of ${tasks.length}`);
     const fields = screen.getAllByRole("textbox");
     await user.type(fields[0]!, "Olena");
-    expect(screen.getByRole("button", { name: `Hand in (0/${tasks.length})` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `Hand in (0 of ${tasks.length})` })).toBeVisible();
     for (const field of fields.slice(1)) await user.type(field, "x");
-    expect(screen.getByRole("button", { name: `Hand in (1/${tasks.length})` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `Hand in (1 of ${tasks.length})` })).toBeVisible();
   });
 
   it("AI feedback that fails says so and keeps the points", async () => {

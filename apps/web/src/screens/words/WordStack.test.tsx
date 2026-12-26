@@ -233,7 +233,7 @@ describe("the word stack", () => {
     fireEvent.click(c);
     await waitFor(() => expect(sheet()).toBe("open"));
     // No answer: the only status is the word card's own line.
-    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
+    expect(screen.queryByText(/^(Marked as known|Marked to learn)/)).toBeNull();
   });
 
   it("the play button on the card plays and does not open the word", async () => {
@@ -257,7 +257,7 @@ describe("the word stack", () => {
     pointer(c, "pointerup", 120, 60, 100, "touch");
     await waitFor(() => expect(sheet()).toBe("open"));
     // No answer: the only status is the word card's own line.
-    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
+    expect(screen.queryByText(/^(Marked as known|Marked to learn)/)).toBeNull();
     // A browser that still sends the click sends it to the card: it opens nothing more.
     fireEvent.click(c);
     await wait(100);
@@ -480,11 +480,11 @@ describe("the word stack", () => {
     fakeTime();
     // A swipe left answers Keep learning; the next card rises for 200 ms.
     drag(c, -120, 100);
-    expect(screen.getByRole("status")).toHaveTextContent(/Kept for learning/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked to learn/);
     const known = screen.getByRole("button", { name: /I know it/ });
     act(() => void vi.advanceTimersByTime(150));
     press(known);
-    expect(screen.getByRole("status")).toHaveTextContent(/Kept for learning/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked to learn/);
     act(() => void vi.advanceTimersByTime(170));
     press(known);
     expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
@@ -673,7 +673,7 @@ describe("the word stack", () => {
     const first = await wordOf();
     await pastFirstArming();
     await user.click(screen.getByRole("button", { name: /Learn it/ }));
-    expect(await screen.findByRole("status")).toHaveTextContent(/Kept for learning/);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Marked to learn/);
     await user.click(screen.getByRole("button", { name: /Undo/ }));
     await waitFor(async () => expect(await wordOf()).toBe(first));
     // Only the word that is back is said.

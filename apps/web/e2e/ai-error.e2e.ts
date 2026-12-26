@@ -175,9 +175,7 @@ for (const [device, use] of [
           await panelTakesTaps(page);
           await on.click();
           await expect(page.getByRole("heading", { name: "Lesson done" })).toBeFocused();
-          await expect(
-            page.getByText("You made no mistakes, but the AI could not check 1 sentence."),
-          ).toBeVisible();
+          await expect(page.getByText("The AI could not check 1 sentence.")).toBeVisible();
           await expect(page.locator(".done-ring")).toHaveCount(0);
           await page.screenshot({ path: info.outputPath("end.png") });
         });

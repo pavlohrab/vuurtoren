@@ -63,6 +63,12 @@ export function useCourseNext(
   };
 }
 
+/** What the button to the course's next unit says. Finished units come last, so then all are. */
+export function UnitWayOn({ row }: { row: UnitRow }) {
+  const title = <span dir="auto">{row.unit.title}</span>;
+  return unitFinished(row) ? <span>Open {title} again</span> : <span>Continue with {title}</span>;
+}
+
 function CourseNext({
   view: { course, units },
   row,
@@ -95,14 +101,7 @@ function CourseNext({
           params={{ courseId: course.id, unit: String(unit.n) }}
           className="k-btn k-btn--primary k-btn--lg"
         >
-          {/* Finished units come last, so then all are. */}
-          {unitFinished(row) ? (
-            "Read again"
-          ) : (
-            <span>
-              Continue with <span dir="auto">{unit.title}</span>
-            </span>
-          )}
+          <UnitWayOn row={row} />
         </Link>
       }
     />

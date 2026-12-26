@@ -99,7 +99,7 @@ for (const [name, phone] of [
       const move = page.getByRole("link", { name: "Move my words" });
       if (phone) return expect(move).toBeVisible();
       // On a computer it stands on Progress and Today, and Your route does not say it again.
-      await expect(page.getByRole("link", { name: "Continue on Today" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Open Today" })).toBeVisible();
       await expect(move).toHaveCount(0);
       await press(page, page.locator("#content").getByRole("link", { name: "Progress" }));
       await expect(move).toBeVisible();
@@ -171,7 +171,7 @@ test("on a computer the map of Your route stays, and a lighthouse brings its sto
 test("in a low window the way on of Your route is in view as the page opens", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 640 });
   await page.goto("/route?demo&day=normal");
-  const on = page.getByRole("link", { name: "Continue on Today" });
+  const on = page.getByRole("link", { name: "Open Today" });
   await expect(on).toBeVisible({ timeout: 20_000 });
   await expect(on).toBeInViewport({ ratio: 1 });
 });

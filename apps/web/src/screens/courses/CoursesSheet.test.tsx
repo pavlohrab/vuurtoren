@@ -1,6 +1,6 @@
 /** Courses, a course and a unit on a computer: what stands on the sheet and in the rows. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -145,7 +145,7 @@ describe("Courses on a computer", () => {
     const others = await screen.findByRole("region", { name: "Your other courses" });
     const row = within(others).getByRole("link");
     expect(row).toHaveAttribute("href", "/courses/demo-course");
-    expect(row).toHaveAccessibleName(`${COURSE} 15% known 4 units`);
+    expect(row).toHaveAccessibleName(`${COURSE} 15% of the words known 4 units`);
   });
 
   it("shows a sentence of the unit's first text, and goes on without one", async () => {
@@ -228,8 +228,19 @@ describe("Courses on a computer", () => {
     );
     cleanup();
     open("/courses", done(4));
-    expect(await go("Read again")).toHaveAttribute("href", "/courses/demo-course/2");
+    expect(await go("Open Thema 2 Winkelen again")).toHaveAttribute(
+      "href",
+      "/courses/demo-course/2",
+    );
     expect(sheet().queryByRole("link", { name: /^Continue/ })).toBeNull();
+    // A phone says the same, on the list and on the course.
+    layout("phone");
+    for (const path of ["/courses", "/courses/demo-course"]) {
+      cleanup();
+      open(path, done(4));
+      expect(await go("Open Thema 2 Winkelen again")).toBeVisible();
+      expect(screen.queryByRole("link", { name: /^Continue/ })).toBeNull();
+    }
   });
 
   it("the unit that Continue opens is marked for a screen reader too", async () => {
@@ -308,11 +319,54 @@ describe("a unit on a computer", () => {
   });
 
   it("the tab Text starts with the unit's first sentences", async () => {
-    const { user } = open("/courses/demo-course/1", withText("Dag! Ik ben Tom. Ik woon hier."));
-    await user.click(await screen.findByRole("tab", { name: "Text" }));
+    open("/courses/demo-course/1", withText("Dag! Ik ben Tom. Ik woon hier."));
     expect(await screen.findByText("Ik ben Tom. Ik woon hier.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Read the text" })).toHaveAttribute("href", "/read/t1");
     expect(screen.getByText("Lezen: Een nieuwe buurman")).toBeVisible();
+  });
+
+  const tab = (name: RegExp) => screen.findByRole("tab", { name, selected: true });
+
+  it.each(["computer", "phone"] as const)("opens on its Text (%s)", async (kind) => {
+    layout(kind);
+    open("/courses/demo-course/1");
+    expect(await tab(/^Text/)).toBeVisible();
+    expect(screen.getByText("Lezen: Een nieuwe buurman")).toBeVisible();
+  });
+
+  it("without a text opens on its exercises", async () => {
+    const s = base();
+    open("/courses/demo-course/1", {
+      unit: async (c, n) => {
+        const u = await s.unit(c, n);
+        return u && { ...u, texts: [] };
+      },
+    });
+    expect(await tab(/^Exercises/)).toBeVisible();
+  });
+
+  it("a link opens the tab it names, and one that names none that is there opens the Text", async () => {
+    open("/courses/demo-course/1?tab=words");
+    expect(await tab(/^Words/)).toBeVisible();
+    cleanup();
+    open("/courses/demo-course/1?tab=other");
+    expect(await tab(/^Text/)).toBeVisible();
+  });
+
+  it("the way back from a page opens the tab that was open, and another unit its Text", async () => {
+    const { user, history } = open("/courses/demo-course/1");
+    await tab(/^Text/);
+    const entries = history.length;
+    await user.click(screen.getByRole("tab", { name: /^Words/ }));
+    expect(await tab(/^Words/)).toBeVisible();
+    expect(history.length).toBe(entries);
+    await user.click(screen.getByRole("link", { name: "Open in Words" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+    act(() => history.back());
+    expect(await tab(/^Words/)).toBeVisible();
+    act(() => history.push("/courses/demo-course/2"));
+    await screen.findByRole("heading", { level: 1, name: "Thema 2 Winkelen" });
+    expect(await tab(/^Text/)).toBeVisible();
   });
 });
 

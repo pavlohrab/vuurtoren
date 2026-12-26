@@ -202,9 +202,11 @@ export function SpeakingSession({
         leave={leave}
         mode={mode}
         stay="Stay"
-        description={`${
-          checking ? "Your score is not saved yet." : "This attempt ends without a score."
-        } Your answers are not kept.`}
+        description={
+          checking
+            ? "If you leave now, your score and your answers are not saved."
+            : "This attempt ends without a score, and your answers are not saved."
+        }
       />
     </SessionFrame>
   );

@@ -6,8 +6,7 @@
  *
  * Swipe right (or →, or the button) is **I know it**: the word's card gets the same known
  * schedule as the word sheet's I know it (`services.markKnown`, an Anki-compatible mature review
- * state). Swipe left (or ←) is **Keep learning** (on a computer **Learn it**, but for the set
- * Learning): a new card goes to the front of the new queue
+ * state). Swipe left (or ←) is **Learn it** (**Keep learning** in the set Learning): a new card goes to the front of the new queue
  * (`services.learnNext`, Learn next); a word without a card is added to your words first; a
  * word already being learned just goes by. A tap opens the word sheet with everything else.
  *
@@ -204,8 +203,8 @@ export function WordStack({
     }
   }
   const choice: Pile = picked ?? opened ?? "reading";
-  /** The answer to the left. A computer names it by the set; a phone has one name for all sets. */
-  const left = desk && choice !== "learning" ? "Learn it" : "Keep learning";
+  /** The answer to the left, named by the set. */
+  const left = choice === "learning" ? "Keep learning" : "Learn it";
   const head = headOf(left);
   const stack = useQuery({
     queryKey: ["words", "stack", choice],
@@ -287,9 +286,7 @@ export function WordStack({
       setGiven(givenRef.current.filter((o) => o !== g));
       bring(g);
       toast(
-        answer === "known"
-          ? "Could not mark the word as known"
-          : "Could not keep the word for learning",
+        answer === "known" ? "Could not mark the word as known" : "Could not save your answer",
         errorText(err),
       );
     },
@@ -424,7 +421,7 @@ export function WordStack({
         if (!(await takeBack(services, g.saved))) {
           // Changed somewhere else since: it is no answer of this list any more.
           setGiven(givenRef.current.filter((o) => o !== g));
-          toast("Could not change the answer");
+          toast("Could not change the answer, because you changed this word later.");
           return;
         }
       } catch (err) {
@@ -772,7 +769,7 @@ export function WordStack({
       <p className="sr-only" role="status">
         {said ? (
           <>
-            {said.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
+            {said.answer === "known" ? "Marked as known" : "Marked to learn"}:{" "}
             {dutch(said.card.key)}
             {said === pending && changed === null && top ? <>. {dutch(top.key)}</> : null}
           </>
