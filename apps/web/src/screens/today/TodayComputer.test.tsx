@@ -23,7 +23,7 @@ describe("Today on a computer", () => {
     const lesson = await start();
     expect(sheet()).toContainElement(lesson);
     expect(sheet()).toContainElement(screen.getByRole("heading", { level: 1, name: "Today" }));
-    expect(sheet()).toContainElement(screen.getByRole("link", { name: /^Days in a row/ }));
+    expect(sheet()).toContainElement(await screen.findByRole("link", { name: /^Days in a row/ }));
     expect(sheet()).not.toContainElement(await reading());
     await waitFor(() => expect(sheet().querySelector(".cm-ground")).not.toBeNull());
     await userEvent.click(within(sheet()).getByRole("link", { name: "Your route" }));

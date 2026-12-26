@@ -73,6 +73,8 @@ export interface CssRule {
   selector: string;
   body: string;
   at: string[];
+  /** The rule stands inside another one. */
+  nested?: true;
 }
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -102,7 +104,13 @@ export function cssRules(css: string): CssRule[] {
     } else if (c === "}") {
       const top = open.pop();
       if (top?.kind === "rule") {
-        rules.push({ selector: top.selector, body: squash(text.slice(top.start, i)), at: [...at] });
+        const nested = open.some((o) => o.kind === "rule") || undefined;
+        rules.push({
+          selector: top.selector,
+          body: squash(text.slice(top.start, i)),
+          at: [...at],
+          ...(nested && { nested }),
+        });
       } else if (top?.kind === "at") {
         at.pop();
       }

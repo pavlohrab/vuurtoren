@@ -142,7 +142,9 @@ describe("the stylesheets", () => {
     const left = ["library", "words", "review"].flatMap((d) =>
       files(`src/screens/${d}`).flatMap((f) =>
         [
-          ...readFileSync(f, "utf8").matchAll(/@media \([^{]*(?:699|700)px[^{]*\{\s*([^{]+)\{/g),
+          ...readFileSync(f, "utf8").matchAll(
+            /@media [^{]*width[^{)]*(?:699|700)px[^{]*\{\s*([^{]+)\{/g,
+          ),
         ].map((m) => m[1]!.trim()),
       ),
     );
