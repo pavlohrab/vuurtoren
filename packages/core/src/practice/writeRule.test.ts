@@ -114,7 +114,11 @@ describe("“een paar” in every kind of exercise", () => {
 });
 
 describe("the English of a question whose answer is the Dutch word", () => {
-  const s = { text: "Je kunt op je vader lijken.", target: [20, 26] as [number, number] };
+  const s = {
+    text: "Je kunt op je vader lijken.",
+    target: [20, 26] as [number, number],
+    source: "text" as const,
+  };
   const pool = ["lopen", "eten", "geven", "nemen"].map((l, i) =>
     word(l, { pos: "VERB", glosses: [`to ${i}`] }),
   );
