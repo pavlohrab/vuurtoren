@@ -4,14 +4,7 @@
  */
 import { useBlocker } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
-import {
-  type KeyboardEvent,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   type ListeningFragment,
   type McGroup,
@@ -534,9 +527,7 @@ function QuestionBlock({
             <span lang="nl">{question.options[opt]}</span>
             {reveal && (opt === question.answer || opt === chosen) ? (
               <>
-                <span className="k-sr">
-                  , {opt === question.answer ? "right" : "wrong"} answer
-                </span>
+                <span className="k-sr">, {opt === question.answer ? "right" : "wrong"} answer</span>
                 {computer ? <Mark right={opt === question.answer} /> : null}
               </>
             ) : null}
