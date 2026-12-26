@@ -16,6 +16,7 @@ import {
   type NativeNoteRevision,
   SECOND_ID_BASE,
   STARTER_ID_BASE,
+  type UnitWord,
   escapeHtml,
   isMeaningKey,
   meaningKey,
@@ -207,21 +208,32 @@ function secondArticles(words: readonly StarterWord[]): ReadonlyMap<string, stri
 
 /**
  * A second meaning with the article the list gives it, or without one. Its card, when it was made
- * before the list said so, has the first meaning's: "het stuk" for broken. Anything else is
- * returned as it is.
+ * before the list said so, has the first meaning's ("het stuk" for broken) or none ("weer" for
+ * weather). Anything else is returned as it is.
  */
 export function withListedArticle<T extends { key?: string; article?: string }>(
   words: readonly StarterWord[],
   item: T,
 ): T {
-  if (!item.key || !item.article || !isMeaningKey(item.key)) return item;
+  if (!item.key || !isMeaningKey(item.key)) return item;
   const articles = secondArticles(words);
   if (!articles.has(item.key)) return item;
   const article = articles.get(item.key);
-  if (article === item.article) return item;
+  if ((article ?? "") === (item.article ?? "")) return item;
   const own = { ...item };
   delete own.article;
   if (article) own.article = article;
+  return own;
+}
+
+/** The same for a unit's word, whose lemma is the key when it came from a card. */
+export function unitWordWithListedArticle(words: readonly StarterWord[], word: UnitWord): UnitWord {
+  const { article } = word;
+  const right = withListedArticle(words, { key: word.lemma, ...(article ? { article } : {}) });
+  if (right.article === article) return word;
+  const own = { ...word };
+  delete own.article;
+  if (right.article) own.article = right.article;
   return own;
 }
 
@@ -234,8 +246,9 @@ export async function noteWithListedArticle(
   if (right === note) return note;
   const word = splitMeaningKey(note.key!).lemma;
   const shown = note.fields[0]?.toLowerCase();
-  if (shown !== `${note.article} ${word}`) return right;
-  const written = note.fields[0]!.slice(note.article!.length + 1);
+  const before = note.article ? `${note.article} ` : "";
+  if (shown !== `${before}${word}`) return right;
+  const written = note.fields[0]!.slice(before.length);
   const fields = [right.article ? `${right.article} ${written}` : written, ...note.fields.slice(1)];
   return { ...right, fields, audio: await clipId("word", wordClipText(written, right.article)) };
 }

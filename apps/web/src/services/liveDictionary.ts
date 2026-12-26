@@ -178,8 +178,9 @@ export function composeGlosses(
     // says of it, or of every meaning.
     const meaning = entryOfMeaning(key, entries);
     const all = new Set((entries ?? []).map((e) => (e.pos === "noun" ? single(e) : undefined)));
+    // A noun without one there (a plural, or both) has its card's.
     article = meaning
-      ? single(meaning)
+      ? (single(meaning) ?? (meaning.pos === "noun" ? info?.article : undefined))
       : (info?.article ?? (all.size === 1 ? [...all][0] : undefined));
   } else {
     const noun = asNoun ? ordered.find((e) => e.pos === "noun" && single(e)) : undefined;

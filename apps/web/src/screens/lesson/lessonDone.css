@@ -29,6 +29,7 @@
   line-height: 1.45;
 }
 .ld-nums {
+  container: ld-nums / inline-size;
   display: grid;
   grid-template-columns: 1fr 1fr;
   margin: 22px 0;
@@ -41,6 +42,17 @@
 .ld-nums > div + div {
   padding-left: 16px;
   border-left: 1px solid var(--line-strong);
+}
+/* Large text on a phone: a number does not fit in half the width. */
+@container ld-nums (width < 15em) or (width < 15rem) {
+  .ld-nums > div {
+    grid-column: 1 / -1;
+  }
+  .ld-nums > div + div {
+    padding-left: 0;
+    border-top: 1px solid var(--line-strong);
+    border-left: 0;
+  }
 }
 .ld-nums b {
   height: 1em;

@@ -294,4 +294,29 @@ test.describe("computer 1440px, Book with its page turn", () => {
     await page.waitForTimeout(1500);
     expect((await book(page)).first).toBeGreaterThan(before.last);
   });
+
+  test("Tab while the page still turns: the turn goes on, and the next Tab is on that page", async ({
+    page,
+  }) => {
+    await openStory(page, { pages: "turn", spread: true, size: 2 });
+    await tapWord(page);
+    const before = await book(page);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(700);
+    await page.locator(".book").evaluate((el: HTMLElement) => {
+      el.tabIndex = -1;
+      el.focus({ preventScroll: true });
+    });
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(80);
+    await page.keyboard.press("Tab");
+    expect(await focused(page)).toBe("text");
+    await page.waitForTimeout(1800);
+    const there = await book(page);
+    expect(there.first).toBeGreaterThan(before.first);
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(300);
+    expect(Number(await focused(page))).toBe(there.first);
+    expect(await book(page)).toEqual(there);
+  });
 });

@@ -22,7 +22,7 @@ import type {
 import type { CourseContext } from "./context.js";
 
 export function createCourseViews(ctx: CourseContext) {
-  const { repo, courseOrThrow, keyOf, wordMap, currentProfile } = ctx;
+  const { repo, courseOrThrow, keyOf, shownWords, wordMap, currentProfile } = ctx;
 
   /** Words of a unit with the learner's live state (from the database; Anki live state is read on demand). */
   async function wordViews(
@@ -115,7 +115,7 @@ export function createCourseViews(ctx: CourseContext) {
       repo.courseBlocks(courseId),
       repo.unitExercises(courseId, n),
       repo.bookAnswers(courseId, n),
-      repo.unitWords(courseId, n),
+      shownWords(courseId, n),
       repo.listTexts(),
       repo.generatedUnitExercises(courseId, n),
     ]);

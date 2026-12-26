@@ -11,6 +11,7 @@ import { coverageReport } from "@app/ai";
 import { curriculum, grammarTopic, type GrammarTopic } from "@app/content";
 import {
   type AnalyzedToken,
+  type UnitWord,
   DEFAULT_PLANNER,
   estimateVocabulary,
   normalizeKey,
@@ -44,6 +45,8 @@ export interface ToolDeps {
   repo: ToolRepo;
   /** Tokenise text with the NLP server; undefined when no NLP server is configured. */
   analyze?: ((text: string) => Promise<AnalyzedToken[]>) | undefined;
+  /** A unit's words with the article of their own meaning (the starter list's). */
+  withArticles?: ((words: readonly UnitWord[]) => Promise<UnitWord[]>) | undefined;
   /** Learning language (default "nl"). */
   lang?: string | undefined;
   /** Who is calling, recorded on saved texts and suggestions (default "claude-code"). */
@@ -247,12 +250,13 @@ export function createToolHandlers(deps: ToolDeps) {
         course.units.find((u) => u.title.toLowerCase() === q) ??
         course.units.find((u) => u.title.toLowerCase().includes(q));
       if (!unit) throw new Error(`No unit "${args.unit}" in ${course.title}. Use list_courses.`);
-      const [words, exercises, blocks, library] = await Promise.all([
+      const [stored, exercises, blocks, library] = await Promise.all([
         repo.unitWords(course.id, unit.n),
         repo.unitExercises(course.id, unit.n),
         repo.courseBlocks(course.id),
         repo.listTexts(),
       ]);
+      const words = (await deps.withArticles?.(stored)) ?? stored;
       const keys = words.map((w) => normalizeKey(w.lemma));
       const infos = new Map((await repo.wordsByKeys(course.lang, keys)).map((w) => [w.key, w]));
       const topicIds = [...new Set(exercises.flatMap((e) => (e.grammar ? [e.grammar] : [])))];
@@ -260,11 +264,14 @@ export function createToolHandlers(deps: ToolDeps) {
       return {
         course: { id: course.id, title: course.title },
         unit: { n: unit.n, title: unit.title, kind: unit.kind },
-        words: words.map((w, i) => ({
-          word: w.article ? `${w.article} ${w.lemma}` : w.lemma,
-          ...(w.gloss ? { gloss: w.gloss } : {}),
-          state: infos.get(keys[i]!)?.state ?? "unknown",
-        })),
+        words: words.map((w, i) => {
+          const { lemma } = splitMeaningKey(w.lemma);
+          return {
+            word: w.article ? `${w.article} ${lemma}` : lemma,
+            ...(w.gloss ? { gloss: w.gloss } : {}),
+            state: infos.get(keys[i]!)?.state ?? "unknown",
+          };
+        }),
         grammarTopics: topicIds.flatMap((id) => {
           const t = grammarTopic(id, course.lang);
           return t ? [topicBrief(t)] : [];

@@ -111,7 +111,30 @@ test("the result: its title has the focus, the folds open by keyboard, and a rel
       const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
       all.forEach((e, i) => (e.style.fontSize = `${sizes[i]! * 2}px`));
     });
+  const scores = page.locator(".ld-nums");
+  const columns = () =>
+    scores.evaluate((el) => {
+      const right = el.getBoundingClientRect().right;
+      const boxes = [...el.children].map((c) => c.getBoundingClientRect());
+      const text = document.createRange();
+      return {
+        beside: boxes[0]!.top === boxes[1]!.top,
+        // How far a number goes past its own column.
+        past: [...el.children].map((c, i) => {
+          text.selectNodeContents(c.querySelector("b")!);
+          return Math.max(0, text.getBoundingClientRect().right - Math.min(right, boxes[i]!.right));
+        }),
+      };
+    });
+  expect(await columns()).toEqual({ beside: true, past: [0, 0] });
+  // As the browser's own text size, and as a phone's.
+  const root = (size: string) =>
+    page.evaluate((to) => (document.documentElement.style.fontSize = to), size);
+  await root("200%");
+  expect(await columns()).toEqual({ beside: false, past: [0, 0] });
+  await root("");
   await twice();
+  expect(await columns()).toEqual({ beside: false, past: [0, 0] });
   for (const name of ["Your answers", "Words to learn"]) {
     const fold = page.locator("summary", { hasText: name });
     await fold.press("Enter");

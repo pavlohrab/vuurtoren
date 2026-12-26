@@ -263,7 +263,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
   /** The learner's words with the article of their own meaning (`withListedArticle`). */
   async function withArticles(infos: WordInfo[]): Promise<WordInfo[]> {
-    if (!deps.starterWords || !infos.some((w) => w.article && isMeaningKey(w.key))) return infos;
+    if (!deps.starterWords || !infos.some((w) => isMeaningKey(w.key))) return infos;
     const words = await deps.starterWords();
     return infos.map((w) => withListedArticle(words, w));
   }

@@ -86,11 +86,11 @@ const alsoRight = ({ named, answer }: Exercise): string =>
   `Also right. The word here was ${named ?? answer}.`;
 
 /**
- * "Write it": the word with its article ("de fiets"). Without the article, or with the other
- * one, it still counts, with the right one as a note.
+ * "Write it": the word with its article ("de fiets"). Without the article, with "een" or with the
+ * other one, it still counts, with the right one as a note.
  */
 function checkWritten(expected: string, answer: string): { correct: boolean; note?: string } {
-  const bare = (s: string) => s.replace(/^(de|het)\s+/, "");
+  const bare = (s: string) => s.replace(/^(de|het|een)\s+/, "");
   const [want, given] = [normWord(expected), normWord(answer)];
   if (!given) return { correct: false };
   if (want === given) return { correct: true };

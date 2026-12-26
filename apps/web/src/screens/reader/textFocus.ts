@@ -47,11 +47,13 @@ export function focusTappedWord(i: number): void {
 
 /**
  * Tab with the focus on the text itself: the first word on show. The browser would go to the one
- * word Tab stops at, which can be on another page. False when the text has not the focus.
+ * word Tab stops at, which can be on another page. While a page turns the focus stays on the text:
+ * on a word of the page before, it would take the turn back. False when the text has not the focus.
  */
 export function focusFirstWord(from: Element | null): boolean {
   if (!from?.matches(".book, .scroll-flow")) return false;
   const view = from.matches(".book") ? from.querySelector(VIEW) : from;
+  if (view && turning(view)) return true;
   const words = view?.querySelectorAll<HTMLElement>(`${WORD}[data-tok]`) ?? [];
   const first = [...words].find((w) => onShow(w, view!));
   first?.focus({ preventScroll: true });
