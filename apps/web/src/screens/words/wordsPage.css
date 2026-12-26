@@ -38,6 +38,13 @@
 .wp-rows > li:empty {
   min-height: 63px;
 }
+/* The sheet does not grow when the goal and the counts come. */
+.k-psheet-phone .wp-goal {
+  min-height: 77px;
+}
+.k-psheet-phone .wp-rows > li:first-child {
+  min-height: 64px;
+}
 /* The sheet's line closes them. */
 .k-psheet-phone .wp-rows,
 .k-psheet-phone .wp-rows > li:last-child {
