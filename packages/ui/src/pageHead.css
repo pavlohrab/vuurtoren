@@ -150,7 +150,7 @@
   .sw .k-pagehead {
     width: 100%;
     max-width: 640px;
-    margin: 0 auto 8px;
+    margin: 0 auto;
   }
   .sw .k-pagehead .k-pagehead-line {
     display: none;

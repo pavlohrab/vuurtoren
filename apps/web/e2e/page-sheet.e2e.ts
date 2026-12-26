@@ -1,8 +1,8 @@
 /**
  * The sheet a page stands on (PageSheet), measured on Exam in the real shell: it goes from the
  * sidebar to the right edge at every width, its content and the body have one left and one right
- * edge, and nothing scrolls to the side, also with the word panel open. A phone has a sheet on Today
- * and Progress only.
+ * edge, and nothing scrolls to the side, also with the word panel open. A phone has a sheet of
+ * its own on every page but the reader, a lesson and Review.
  */
 import { type Page, expect, test } from "@playwright/test";
 
@@ -52,10 +52,10 @@ for (const width of [700, 760, 1024, 1440, 2560])
     });
 
 for (const width of [412, 360])
-  test(`no sheet on a phone of ${width} px`, async ({ page }) => {
+  test(`the phone's own sheet at ${width} px`, async ({ page }) => {
     await openExam(page, width, 800);
     await expect(page.locator(".k-psheet")).toHaveCount(0);
-    await expect(page.locator(".page.exam > .k-pagehead")).toBeVisible();
+    await expect(page.locator(".page.exam > .k-psheet-phone > .k-pagehead")).toBeVisible();
   });
 
 for (const [width, height] of [
@@ -69,6 +69,14 @@ for (const [width, height] of [
     for (const [path, name, body] of [
       ["/", "Today", ".td-cols"],
       ["/progress", "Progress", ".progress-cols"],
+      ["/library", "Library", ".lib-own"],
+      ["/practice", "Practice", ".practice-main"],
+      ["/words", "Words", ".wp-mid"],
+      ["/words/sort", "Sort new words", ".word-stack-top"],
+      ["/route", "Your route", ".route-stops"],
+      ["/exam/lezen", "Lezen", ".exam-cols"],
+      ["/courses/demo-course", "Nederlands voor beginners", ".cs-units"],
+      ["/settings", "Settings", ".settings-nav"],
     ] as const)
       test(`${name}: from edge to edge, with the status bar in its color`, async ({ page }) => {
         // The height of Android's status bar, as the app gives it.

@@ -67,8 +67,14 @@ export function Courses() {
           </>
         }
         action={
-          courses.data?.length ? (
-            <Link to="/courses/import" search={search} className="k-btn k-btn--secondary">
+          courses.data?.length || (!computer && courses.isPending) ? (
+            <Link
+              to="/courses/import"
+              search={search}
+              className="k-btn k-btn--secondary"
+              // Its room is kept, so the sheet's line does not move.
+              style={courses.isPending ? { visibility: "hidden" } : undefined}
+            >
               <Plus size={16} aria-hidden /> Add a course
             </Link>
           ) : null

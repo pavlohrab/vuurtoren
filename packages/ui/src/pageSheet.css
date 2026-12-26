@@ -1,11 +1,26 @@
 /* The sheet a page stands on (PageSheet.tsx). apps/web/src/index.css gives the page its frame: the
    sheet from edge to edge, the body under it and, on a computer, `@container page`. */
 .k-psheet-phone {
+  flex: none;
+  align-self: stretch;
   border-bottom: 2px solid var(--tower);
   background: var(--sheet);
+  /* On a phone on its side the page is a column at the left. The paper and its line go on to the
+     screen's edge, which gives nothing to scroll to. */
+  border-image: linear-gradient(0deg, var(--tower) 2px, var(--sheet) 2px) 0 fill / 0 / 0 100vw 0 0;
 }
 .k-psheet-phone-on {
   margin-top: 20px;
+}
+/* A line about the page. The sheet has the room under it. */
+.k-psheet-phone > .k-pagehead + :not(.k-psheet-phone-on),
+:root [data-look="0.5"] .k-psheet-phone > .k-notice.k-noteline {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+.k-psheet-phone > .k-noteline:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 /* The sheet is the card's paper, so a card on it has no frame. */
 .k-psheet-phone .k-plate {

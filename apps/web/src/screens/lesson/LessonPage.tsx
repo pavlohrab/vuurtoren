@@ -280,6 +280,7 @@ function Lesson({ which }: { which: Which }) {
     return (
       <div className="page page--list practice">
         <PageSheet
+          phoneSheet={false}
           title="Lesson"
           // A lesson has no menus: this is the way out.
           back={<EscBack back={backFor(from) ?? { to: "/", label: "Back to Today" }} />}

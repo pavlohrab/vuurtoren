@@ -8,11 +8,13 @@ export interface PageSheetProps extends PageHeadProps {
   notice?: ReactNode;
   /** The next thing to do, under the title. Drawn on a computer only. */
   next?: ReactNode;
-  /**
-   * What stands under the title on a phone. With it the phone has a sheet too, from edge to edge.
-   * `true` is a sheet with the head alone.
-   */
+  /** What stands on a phone's sheet, under the title. Without it the sheet has the head alone. */
   phone?: ReactNode;
+  /**
+   * False where a phone has no sheet: the reader, and the pages of a lesson and Review. They get
+   * exactly `PageHead`.
+   */
+  phoneSheet?: boolean;
   /**
    * A picture at the sheet's right, up to its edges. It is as high as the sheet and never makes
    * it higher. Drawn on a computer only.
@@ -28,14 +30,14 @@ export interface PageSheetProps extends PageHeadProps {
 }
 
 /**
- * What a page stands on: the first child of its `.page`. On a computer a sheet over the full
- * width with the head on it and a line that closes it. On a phone a sheet with `phone`, and
- * without that exactly `PageHead`.
+ * What a page stands on: the first child of its `.page`. A sheet over the full width with the
+ * head on it and a line that closes it. A computer and a phone have different things under the head.
  */
 export function PageSheet({
   notice,
   next,
   phone,
+  phoneSheet = true,
   aside,
   waiting = false,
   children,
@@ -64,16 +66,16 @@ export function PageSheet({
           ) : null}
           {aside ? <div className="k-psheet-aside">{aside}</div> : null}
         </div>
-      ) : phone ? (
+      ) : phoneSheet ? (
         <div className="k-psheet-phone">
           {title}
           {notice}
-          {phone === true ? null : <div className="k-psheet-phone-on">{phone}</div>}
+          {phone ? <div className="k-psheet-phone-on">{phone}</div> : null}
         </div>
       ) : (
         title
       )}
-      {computer || phone ? null : notice}
+      {computer || phoneSheet ? null : notice}
       {children}
     </>
   );

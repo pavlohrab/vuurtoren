@@ -36,7 +36,12 @@
 }
 .wp-rows:empty,
 .wp-rows > li:empty {
-  min-height: 60px;
+  min-height: 63px;
+}
+/* The sheet's line closes them. */
+.k-psheet-phone .wp-rows,
+.k-psheet-phone .wp-rows > li:last-child {
+  border-bottom: 0;
 }
 .wp-waiting {
   margin: 12px 0 0;

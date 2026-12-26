@@ -79,6 +79,7 @@ export function NamedWords({
           {failure}
         </>
       }
+      phone={start}
       line={
         focus && computer ? undefined : focus ? (
           <>
@@ -100,7 +101,6 @@ export function NamedWords({
       }
     >
       <div className={computer ? "pr-body" : "practice-form"}>
-        {computer ? null : start}
         {o?.degraded && !quiet ? (
           <p className="k-hint practice-note">
             Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds of

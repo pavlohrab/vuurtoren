@@ -389,9 +389,13 @@ function PartPage({
             ) : null}
           </>
         }
+        phone={
+          <>
+            {about}
+            {twice}
+          </>
+        }
       >
-        {computer ? null : about}
-        {computer ? null : twice}
         <div className="exam-cols">
           <div className="exam-col">
             <section aria-labelledby="exam-sets-h" className="exam-section">

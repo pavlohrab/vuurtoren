@@ -26,6 +26,11 @@ main.lone {
 .lone > .k-btn {
   justify-self: start;
 }
+/* A phone's sheet has the page's own space at the top and the sides. */
+main.lone > .k-psheet-phone {
+  margin: calc(-1 * (var(--s-6) + var(--safe-top))) -40px 28px;
+  padding: calc(var(--s-6) + var(--safe-top)) 40px 20px;
+}
 /* A tablet's status bar lies over the sheet. */
 main.lone > .k-psheet {
   padding-top: calc(24px + var(--safe-top));

@@ -21,7 +21,7 @@ function StatePage({
   return (
     <div className="page reader-state" data-look="0.5">
       <PageFrame sheet={sheet}>
-        <PageSheet title={title}>
+        <PageSheet title={title} phoneSheet={false}>
           <p className="reader-state-line">{children}</p>
           <div className="reader-state-actions">{action}</div>
         </PageSheet>
@@ -68,6 +68,7 @@ function PlainText({
   const sheet = useOnSheet();
   const page = (
     <PageSheet
+      phoneSheet={false}
       title={<span lang={text.lang}>{text.title}</span>}
       back={<Back className="reader-state-back" />}
       notice={

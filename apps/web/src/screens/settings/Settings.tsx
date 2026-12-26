@@ -94,16 +94,16 @@ function SettingsPage({
 
 function SettingsHead({ title, line }: { title: string; line?: string | undefined }) {
   const computer = useIsComputer(false);
+  // On a computer it stands beside the list, under the sheet of Settings.
+  if (computer) return <PageHead title={title} line={line} />;
   return (
-    <PageHead
+    <PageSheet
       title={title}
       line={line}
       back={
-        computer ? undefined : (
-          <UpLink to="/settings" className="settings-back">
-            <ArrowLeft size={16} aria-hidden /> Settings
-          </UpLink>
-        )
+        <UpLink to="/settings" className="settings-back">
+          <ArrowLeft size={16} aria-hidden /> Settings
+        </UpLink>
       }
     />
   );
@@ -176,7 +176,7 @@ export function SettingsScreen() {
       <div className="page page--list settings-page" data-look="0.5">
         {page ?? (
           <>
-            <PageHead title="Settings" />
+            <PageSheet title="Settings" />
             <SettingsList current={null} />
             <ThisApp />
           </>

@@ -34,20 +34,17 @@ export function CourseRoute({ courseId }: { courseId: string }) {
   if (course.isPending) {
     return (
       <div className="page page--list courses" data-look="0.5">
-        {computer ? (
-          // Its title comes with the course. The sheet has its height before that.
-          <PageSheet
-            key="wait"
-            title={<Skeleton style={{ height: "1em", width: "min(420px, 80%)" }} />}
-            focusOnOpen={false}
-            back={toCourses}
-            waiting={waits}
-          >
-            <Skeleton style={{ height: 240 }} />
-          </PageSheet>
-        ) : (
-          <Skeleton style={{ height: 120 }} />
-        )}
+        {/* Its title comes with the course. The sheet has its height before that. */}
+        <PageSheet
+          key="wait"
+          title={<Skeleton style={{ height: "1em", width: "min(420px, 80%)" }} />}
+          focusOnOpen={false}
+          back={toCourses}
+          waiting={waits}
+          phone={<Skeleton style={{ height: 44 }} />}
+        >
+          <Skeleton style={{ height: computer ? 240 : 120 }} />
+        </PageSheet>
       </div>
     );
   }
@@ -87,18 +84,20 @@ export function CourseRoute({ courseId }: { courseId: string }) {
         action={<CourseActions view={view} />}
         waiting={waits}
         next={onSheet}
+        phone={
+          next ? (
+            <Link
+              to="/courses/$courseId/$unit"
+              params={{ courseId, unit: String(next.unit.n) }}
+              className="k-btn k-btn--primary cs-continue"
+            >
+              <span>
+                Continue with <span dir="auto">{next.unit.title}</span>
+              </span>
+            </Link>
+          ) : null
+        }
       >
-        {next && !computer ? (
-          <Link
-            to="/courses/$courseId/$unit"
-            params={{ courseId, unit: String(next.unit.n) }}
-            className="k-btn k-btn--primary cs-continue"
-          >
-            <span>
-              Continue with <span dir="auto">{next.unit.title}</span>
-            </span>
-          </Link>
-        ) : null}
         <CourseUnits view={view} />
       </PageSheet>
     </div>

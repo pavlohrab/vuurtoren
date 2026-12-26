@@ -61,19 +61,22 @@ describe("every page on a computer stands on the sheet", () => {
     expect(document.querySelectorAll(".k-psheet")).toHaveLength(1);
   });
 
-  it.each(PAGES)("and not on a phone: %s", async (_name, path, h1, more) => {
+  it.each(PAGES)("a phone has its own sheet: %s", async (_name, path, h1, more) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     phone();
     open(path, more);
-    await screen.findByRole("heading", { level: 1, name: h1 }, { timeout: 8000 });
+    const title = await screen.findByRole("heading", { level: 1, name: h1 }, { timeout: 8000 });
     expect(document.querySelector(".k-psheet")).toBeNull();
+    // The reader, a lesson and Review have no sheet on a phone.
+    const none = /^\/(read\/[^/]+|lesson|.*\/practice)$/.test(path);
+    expect(title.closest(".k-psheet-phone") === null).toBe(none);
   });
 
   it("a phone on its side keeps its own page in the reader", async () => {
     phoneOnItsSide();
     open("/read/none");
     await screen.findByRole("heading", { level: 1, name: "This text was not found" });
-    expect(document.querySelector(".k-psheet")).toBeNull();
+    expect(document.querySelector(".k-psheet, .k-psheet-phone")).toBeNull();
   });
 });
 
@@ -91,8 +94,11 @@ describe("a page with nothing of the app around it", () => {
     expect(screen.getByRole("main")).toHaveAttribute("data-frame", "computer");
     cleanup();
     phone();
-    render(page(true));
+    const { unmount } = render(page(true));
     expect(sheet()).toBeNull();
+    expect(document.querySelector(".lone > .k-psheet-phone")).not.toBeNull();
+    unmount();
+    render(page(true));
     expect(screen.getByRole("main")).not.toHaveAttribute("data-frame");
   });
 

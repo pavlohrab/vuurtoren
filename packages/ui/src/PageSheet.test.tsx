@@ -19,7 +19,7 @@ const head = {
 const sheet = () => document.querySelector(".k-psheet");
 const h1 = () => screen.getByRole("heading", { level: 1 });
 
-describe("PageSheet on a phone", () => {
+describe("PageSheet on a phone without a sheet", () => {
   it("is PageHead and the body after it, with nothing around them", () => {
     const { container, unmount } = render(
       frame(
@@ -35,7 +35,7 @@ describe("PageSheet on a phone", () => {
     const now = render(
       frame(
         false,
-        <PageSheet {...head} next={<p>Set 2</p>} aside={<p>The coast</p>}>
+        <PageSheet {...head} phoneSheet={false} next={<p>Set 2</p>} aside={<p>The coast</p>}>
           <p>Lezen</p>
         </PageSheet>,
       ),
@@ -59,7 +59,7 @@ describe("PageSheet on a phone", () => {
     const now = render(
       frame(
         false,
-        <PageSheet {...head} notice={notice}>
+        <PageSheet {...head} phoneSheet={false} notice={notice}>
           <p>Lezen</p>
         </PageSheet>,
       ),
@@ -72,7 +72,7 @@ describe("PageSheet on a phone", () => {
   });
 });
 
-describe("PageSheet on a phone with something on its sheet", () => {
+describe("PageSheet on a phone", () => {
   const phone = () => document.querySelector(".k-psheet-phone");
   it("has the head, the notice and that part on the sheet, and the body after it", () => {
     render(
@@ -91,8 +91,8 @@ describe("PageSheet on a phone with something on its sheet", () => {
     // The rules of the computer's sheet are not for this one.
     expect(sheet()).toBeNull();
   });
-  it("`true` is a sheet with the head alone", () => {
-    render(frame(false, <PageSheet title="Exam" phone />));
+  it("without that part the sheet has the head alone", () => {
+    render(frame(false, <PageSheet title="Exam" next={<p>Set 2</p>} />));
     expect([...phone()!.children]).toEqual([document.querySelector(".k-pagehead")]);
   });
   it("a computer does not draw it", () => {

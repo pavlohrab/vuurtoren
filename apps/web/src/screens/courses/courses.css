@@ -415,6 +415,10 @@
 .cs-course-top p {
   margin: var(--s-1) 0 0;
 }
+/* They are 44 px high for a finger, most of it empty. */
+.k-psheet-phone .cs-links {
+  margin-bottom: -10px;
+}
 .cs-course-top .cs-share {
   display: flex;
   flex-wrap: wrap;
@@ -426,14 +430,14 @@
   flex: 1 1 8rem;
 }
 .cs-course-top .k-btn,
-.courses > .k-btn {
+.courses .k-psheet-phone-on > .cs-continue {
   height: auto;
   min-height: 40px;
   margin-top: var(--s-4);
   white-space: normal;
 }
-/* The head has its own room under it. */
-.courses > .cs-continue {
+/* The sheet has its own room above it. */
+.courses .k-psheet-phone-on > .cs-continue {
   margin-top: 0;
 }
 .cs-course > .k-list {
@@ -450,10 +454,6 @@
   flex-wrap: wrap;
   gap: var(--s-2) var(--s-5);
   margin: var(--s-1) 0 0;
-}
-/* The links above are 44 px high for a finger, most of it empty. */
-.courses > .cs-tabs {
-  margin-top: var(--s-1);
 }
 .courses .cs-tabpanel {
   padding-top: 0;
