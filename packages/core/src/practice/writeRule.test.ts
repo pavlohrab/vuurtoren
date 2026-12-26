@@ -112,3 +112,31 @@ describe("“een paar” in every kind of exercise", () => {
     expect(JSON.stringify(ex)).not.toContain("het paar");
   });
 });
+
+describe("the English of a question whose answer is the Dutch word", () => {
+  const s = { text: "Je kunt op je vader lijken.", target: [20, 26] as [number, number] };
+  const pool = ["lopen", "eten", "geven", "nemen"].map((l, i) =>
+    word(l, { pos: "VERB", glosses: [`to ${i}`] }),
+  );
+  const asked = (kind: "write" | "word-choice" | "cloze-typed", lemma: string, gloss: string) => {
+    const w = word(lemma, { pos: "VERB", glosses: [gloss], sentences: [s] });
+    const ex = generate(kind, w, pool, createRng(1))!;
+    return kind === "word-choice"
+      ? `${ex.prompt.text} ${ex.instruction}`
+      : (ex.prompt.hint ?? ex.prompt.text);
+  };
+
+  it("leaves out the part in brackets that has the answer", () => {
+    expect(asked("write", "lijken", "to look like (lijken op)")).toBe("to look like");
+    expect(asked("write", "eenmaal", "(nu eenmaal) just, simply")).toBe("just, simply");
+    expect(asked("cloze-typed", "lijken", "to look like (lijken op)")).toBe("to look like");
+    expect(asked("word-choice", "lijken", "to look like (lijken op)")).toBe(
+      "to look like Which Dutch word means “to look like”?",
+    );
+  });
+
+  it("keeps every other part in brackets", () => {
+    expect(asked("write", "slaan", "to hit (a person)")).toBe("to hit (a person)");
+    expect(asked("write", "op", "on (oppas)")).toBe("on (oppas)");
+  });
+});

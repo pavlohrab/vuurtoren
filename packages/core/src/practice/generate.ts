@@ -43,6 +43,25 @@ function base(
 const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const lowerFirst = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
 
+/**
+ * The English of a word when its Dutch is the answer: "to look like (lijken op)" without the part
+ * in brackets, because the answer stands in it.
+ */
+function askedEnglish(word: WordData): string | undefined {
+  const gloss = word.glosses[0];
+  const left = gloss
+    ?.replace(/\s*\(([^)]*)\)/g, (part, inside: string) =>
+      inside
+        .toLowerCase()
+        .split(/[^\p{L}'-]+/u)
+        .includes(word.lemma.toLowerCase())
+        ? ""
+        : part,
+    )
+    .trim();
+  return left || gloss;
+}
+
 /** Cloze prompt fields for a sentence: blanked text, original sentence, span, translation. */
 function clozePrompt(s: ExampleSentence): Exercise["prompt"] {
   const prompt: Exercise["prompt"] = {
@@ -122,7 +141,7 @@ function meaningOf(
 
 /** word-choice: English gloss -> four Dutch lemmas. */
 const wordChoice: Generator = (word, pool, rng) => {
-  const gloss = word.glosses[0];
+  const gloss = askedEnglish(word);
   if (!gloss) return null;
   const wrong = wrongChoices(word, pool, 3, rng, "lemma");
   if (wrong.length < MIN_DISTRACTORS) return null;
@@ -216,7 +235,8 @@ const clozeTyped: Generator = (word, _pool, rng) => {
   const s = clozeSentence(word);
   if (!s) return null;
   const prompt = clozePrompt(s);
-  if (word.glosses[0]) prompt.hint = word.glosses[0];
+  const english = askedEnglish(word);
+  if (english) prompt.hint = english;
   const answer = targetSurface(s);
   const others =
     answer.toLowerCase() === word.lemma.toLowerCase()
@@ -238,7 +258,7 @@ const clozeTyped: Generator = (word, _pool, rng) => {
  * count, and with which note, is in `articles.ts`.
  */
 const write: Generator = (word, _pool, rng) => {
-  const gloss = word.glosses[0];
+  const gloss = askedEnglish(word);
   if (!gloss) return null;
   const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x)).map((x) => x.word);
   const articles = rightArticles(word);
