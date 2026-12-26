@@ -20,12 +20,14 @@ export const THEMES = ["light", "dark"];
 /** The demo's "today", as in apps/web/e2e/screenshots.e2e.ts. */
 const TODAY = new Date("2026-11-18T13:30:00+01:00");
 
-// The screens the pages draw: the laptop's full window and its narrower one, a window beside a
-// text, the narrower one of a grammar topic, the phone under Android's bars and the phone in Safari (parts.mjs, laptop, pane, phone).
+// The laptop's full window, its two narrower ones, the window of a grammar topic, the phone under
+// Android's bars and the phone in Safari (parts.mjs, laptop and phone).
 const FULL = { width: 1440, height: 900 };
 const WINDOW = { width: 1085, height: 678 };
-const NARROW = { width: 780, height: 498 };
-const PANE = { width: 780, height: 710 };
+// Narrower than 900 px, or lower than 560, the card is a sheet over the page.
+const NARROW = { width: 900, height: 563 };
+// Ends after a paragraph, so that the picture cuts no line.
+const PANE = { width: 780, height: 656 };
 const PHONE = { width: 412, height: 842 };
 const SAFARI = { width: 412, height: 744 };
 
@@ -91,7 +93,7 @@ const book =
       await page.locator(".rbar .ribbon").click();
     }
     await tok(page, word).click();
-    const panel = page.locator(".inspector-panel").filter({ hasText: word }).first();
+    const panel = page.locator(".inspector-panel, [role=dialog]").filter({ hasText: word }).first();
     // The caption says that you can save the word.
     await panel.getByRole("button", { name: /^Learn/ }).waitFor();
   };
@@ -102,7 +104,7 @@ const utrecht = card(async (page, go) => {
 
 const topic = async (page, go) => {
   await go("/grammar/inversion");
-  await page.getByText("Practice this topic").first().waitFor();
+  await page.getByRole("heading", { level: 1, name: "Inversion" }).waitFor();
 };
 
 /** The first exercise of the day's lesson, the meaning of "de gracht", answered right. */
@@ -151,14 +153,15 @@ export const SHOTS = [
     },
   },
   { name: "topic-window", size: PANE, open: topic },
-  // On a phone: from the title down, between the app's bars.
+  // On a phone: from the title to the end of a paragraph, without the app's bars.
   {
     name: "topic-phone",
     size: PHONE,
     open: topic,
     part: async (page) => {
       const { y } = await page.getByRole("link", { name: "Grammar" }).first().boundingBox();
-      return { x: 0, y: Math.max(0, y - 16), width: PHONE.width, height: 640 };
+      const third = await page.locator("main p", { hasText: "Dutch speakers start" }).boundingBox();
+      return { x: 0, y: y - 16, width: PHONE.width, height: third.y + third.height + 28 - y };
     },
   },
   { name: "lesson-full", size: FULL, open: lesson },

@@ -1,6 +1,5 @@
 // How it works: one sentence first, whose parts lead to the parts of the page. Then seven parts over the
 // full width, each with its own shape, under one line with their names.
-import * as T from "./app/screens2.mjs";
 import {
   icon,
   arrow,
@@ -15,8 +14,7 @@ import {
   shelf,
   daily,
   order,
-  pane,
-  crop,
+  picture,
   thanks,
 } from "./parts.mjs";
 
@@ -189,57 +187,13 @@ const practice = sec(
   true,
 );
 
-/* The app's topic about "bel … op", from packages/content/grammar/nl/separable-verbs.md, in the app's own
-   page. The explanation, which is what the picture shows, is word for word. Its rule has the sentence of the first screen. */
-const nlI = (t) => `<i lang="nl">${t}</i>`;
-const put = (h, pairs) =>
-  pairs.reduce((x, [r, to]) => {
-    if (!r.test(x)) throw new Error("not in the topic: " + r);
-    return x.replace(r, () => to);
-  }, h);
-export const topic = () =>
-  put(T.grammarTopic(), [
-    [
-      /<span class="nl" lang="nl">De<\/span> and <span class="nl" lang="nl">het<\/span>/,
-      "Separable verbs",
-    ],
-    [
-      /<b class='lv'>A1<\/b> Nouns &amp; articles, Mastered/,
-      "<b class='lv' style='margin:0'>A2</b>, Verbs, 69% right",
-    ],
-    [
-      /<p class="gt-sum">.*?<\/p>/s,
-      `<p class="meta gt-seen">Seen 4 times in 2 texts of yours</p><p class="gt-sum">Many verbs start with a stressed particle such as op, mee, aan or uit, which splits off and goes to the end of a main clause.</p>`,
-    ],
-    [
-      /<p>Dutch has two words for.*?<\/p>/s,
-      `<p>Some verbs are made of a <b>particle</b> + a verb: ${nlI("op + bellen = opbellen")} (to call), ${nlI("mee + nemen = meenemen")} (to take along). The particle is <b>stressed</b>: ${nlI("OPbellen")}. These verbs are <b>separable</b>.</p><ul><li>In a <b>main clause</b> in the present or simple past, the particle goes to the <b>end</b>: ${nlI("Ik bel je morgen op.")}</li><li>When the verb is at the end anyway, the parts stay <b>together</b>: after a modal (${nlI("Ik wil je opbellen")}), in a subordinate clause (${nlI("…omdat ik je opbel")}).</li><li>In the <b>past participle</b>, ${nlI("ge-")} goes <b>between</b> the parts: ${nlI("opgebeld")}, ${nlI("meegenomen")}, ${nlI("aangekomen")}.</li><li>With <b>te</b>, te also goes between them, and you write three words: ${nlI("op te bellen")}.</li></ul><p>Common particles: ${nlI("aan, af, bij, door, in, mee, na, om, op, over, terug, toe, uit, voor, weg")}, and words like ${nlI("thuis")} (${nlI("thuiskomen")}), ${nlI("schoon")} (${nlI("schoonmaken")}), ${nlI("kennis")} (${nlI("kennismaken")}).</p><p>Some particles can also be inseparable prefixes (${nlI("door, over, om, onder, voor")}). Then the stress tells you: see inseparable prefixes.</p>`,
-    ],
-    [
-      /(?<=<div class="pattern" lang="nl">).*?(?=<\/div>)/s,
-      `<p>Ik ruim mijn kamer op.</p><p>Ik moet mijn kamer opruimen. …dat ik mijn kamer opruim.</p><p>opgeruimd</p><p>op te ruimen</p>`,
-    ],
-    [
-      /(?<=<ul class="gx">).*?(?=<\/ul>)/s,
-      [
-        ["Ik <b>sta</b> elke dag om zeven uur <b>op</b>.", "I get up at seven every day."],
-        ["<b>Neem</b> je een paraplu <b>mee</b>?", "Are you taking an umbrella with you?"],
-        ["De trein <b>kwam</b> te laat <b>aan</b>.", "The train arrived late."],
-      ]
-        .map(
-          ([n, e]) => `<li><p class="cr-q" lang="nl">${n}</p><span class="meta">${e}</span></li>`,
-        )
-        .join(""),
-    ],
-  ]);
-const GR =
-  "A grammar topic in the app: Separable verbs, with its rule. One of its sentences is: Ik bel je morgen op.";
+const GR = "A grammar topic in the app: Inversion, with an example, its rule and the explanation";
 const grammar = sec(
   "h-grammar",
   "grammar",
   "Where the grammar comes from",
   `<p class="v-lead">Tap a word to see a grammar note when one is available. You can also browse 63 topics from A1 to C1.</p><p>Each topic explains a rule with examples, and you can practice it. The rules follow <a href="https://e-ans.ivdnt.org/">the e-ANS</a>, the reference grammar of Dutch, and <a href="https://taaladvies.net/">Taaladvies</a>, simplified for learners.</p>`,
-  `<figure class="v-shot">${pane(`<div class="dk-narrow">${topic()}</div>`, GR, { at: "grammar", w: 760, hh: 692 })}${crop(topic(), GR, "v-crop--gr")}<figcaption>A grammar topic in the app.</figcaption></figure>`,
+  `<figure class="v-shot"><div class="v-shot-w">${picture("topic-window", GR, [["topic-phone", 600]])}</div><figcaption>A grammar topic in the app.</figcaption></figure>`,
   names(
     [
       ["https://doi.org/10.4324/9780203895320", "Donaldson 2008"],

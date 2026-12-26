@@ -1,6 +1,5 @@
 import * as A from "./app/screens.mjs";
 import * as T from "./app/screens2.mjs";
-import { D_FRAMES } from "./app/reader.mjs";
 import { scene } from "./scene.mjs";
 import {
   icon,
@@ -139,57 +138,12 @@ const goal = `<section class="v-sec" id="goal" aria-labelledby="goal-h"><div cla
 const ai = `<section class="v-sec" id="ai" aria-labelledby="ai-h"><div class="v-in v-ai v-cols"><div><h2 id="ai-h">Bring your own AI.</h2><p class="v-lead">With your own AI key, a code from a company that offers AI, you can ask the AI to explain any sentence, write stories at your level, or chat with you at your level and correct your mistakes.</p>${link("How the AI stories are made", "#ai-stories")}</div>
 <figure class="v-chat" aria-label="A chat in Dutch. The partner answers and corrects a mistake."><p class="bub bub--me" lang="nl">Gisteren ik ben naar de markt gegaan.</p><p class="bub"><span lang="nl">Leuk! Wat heb je gekocht?</span><span class="v-fix"><b lang="nl">Gisteren ben ik</b> <span lang="nl">naar de markt gegaan</span>: “Gisteren” is the first part, so the verb comes second.</span></p><p class="bub bub--me" lang="nl">Ik heb appels gekocht.</p></figure></div></section>`;
 
-/* A laptop and a phone beside each other. Their screens are the app's own, from the app mock, at their real size and
-   scaled down as a whole: the reader with its word card, and a review with its answer. */
-const cut = (h, from, to) => {
-  const a = h.indexOf(from),
-    b = h.indexOf(to, a);
-  if (a < 0 || b < 0) throw new Error("not in the app's screen: " + from);
-  return h.slice(0, a) + h.slice(b);
-};
-// The page has one chapter and no Contents column, and the word card stops after Forms, where the window ends.
-// The desktop page shows the same screens, larger and whole.
-export const readFull = () => X_CLOSE(D_FRAMES.find(([n]) => n.startsWith("RD-53"))[1]().html);
-const read = [
-  ['<h3 class="rx-h" lang="nl">Een plan van de bakker', "</div></div><footer"],
-  ['<aside class="rx-col"', "</aside>"],
-]
-  .reduce((h, [a, b]) => cut(h, a, b), D_FRAMES.find(([n]) => n.startsWith("RD-53"))[1]().html)
-  .replace("</aside>", "")
-  .replace(
-    /<button type="button" class="rx-ib" aria-label="Collapse the sidebar">.*?<\/button>/s,
-    "",
-  )
-  .replace('aria-expanded="true" data-open', 'aria-expanded="false"')
-  .replace('class="rx-dw"', 'class="rx-dw rx-dw--narrow"')
-  .replace(
-    /<section class="wc-sec"><div class="wc-sh"><h3>Related words.*?<\/section>(?=<\/div><\/div><div class="wc-pane")/s,
-    "",
-  );
-// The app's narrower window, for a phone's width: one paragraph, and the card up to its meanings.
-// two: with the next paragraph, which has a new word and a word you are learning.
-export const readS = (two = false) =>
-  cut(
-    two ? readX : cut(readX, '<p lang="nl">De <u data-l="learning">bakker', "</div></div><footer"),
-    '<h3 class="rx-h" lang="nl">De regen',
-    '<p lang="nl">Niemand',
-  ).replace(
-    /<section class="wc-sec"><div class="wc-sh"><h3>Forms.*?<\/section>(?=<\/div><\/div><div class="wc-pane")/s,
-    "",
-  );
-// The card has the close button that the app's word panel has.
-const X_CLOSE = (h) =>
-  h.replace(
-    /<div class="wc wc--side"[^>]*>/,
-    (m) => `${m}<button type="button" class="wc-x" aria-label="Close">${icon("x", 18)}</button>`,
-  );
-const readX = X_CLOSE(read);
-if (readX === read) throw new Error("no word card in the app's screen");
+/* A laptop and a phone beside each other: a picture of the reader with its word card, and a review with its answer. */
 const pocket = T.still(A.review("a"), { bare: true });
 const devices = cloth(
   "devices",
   `<h2 id="devices-h">Read on the computer or on the phone.</h2>
-<div class="v-dev"><div class="v-dv-c">${laptop(readX, readS(), "Vuurtoren on a computer: a story, with the card of the word kroeg open")}</div><div class="v-dv-p">${phone(pocket, "Vuurtoren on a phone: a review, with the answer and its four buttons")}</div>
+<div class="v-dev"><div class="v-dv-c">${laptop("Vuurtoren on a computer: a page of a Dutch story, with the card of the word fietsen, to cycle, open beside it")}</div><div class="v-dv-p">${phone(pocket, "Vuurtoren on a phone: a review, with the answer and its four buttons")}</div>
 <a class="v-dv-ct" href="#desktop"><b>Use it on your computer.</b><span>Read your own Dutch texts and look up the words you don't know.</span><span class="v-link">${arrow("Windows, macOS, Linux")}</span></a>
 <a class="v-dv-pt" href="#phone"><b>Use it on your phone.</b><span>Read the texts and learn the words by swiping, on the go.</span><span class="v-link">${arrow("Android, and iPhone in Safari")}</span></a></div>
 <div class="v-data v-cols" id="yours"><div><h3>Your words and texts are stored on your devices.</h3><p class="v-lead">You can read and review offline, without an account. When you sync, your words and texts are encrypted before they leave your device.</p></div><div><ul class="v-rows"><li>Free, MIT license: anyone can read the code.</li><li>Your texts go to an AI only if you connect one yourself.</li></ul>${link("See what works on each device", "#compare-h")}</div></div>`,

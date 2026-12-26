@@ -29,8 +29,8 @@ test(
       assert.ok(files[0].equals(files[1]), "the two pictures differ");
       // An extended WebP keeps its size, less one, at these places.
       assert.equal(files[0].toString("latin1", 12, 16), "VP8X");
-      assert.equal(files[0].readUIntLE(24, 3) + 1, 1560);
-      assert.equal(files[0].readUIntLE(27, 3) + 1, 996);
+      assert.equal(files[0].readUIntLE(24, 3) + 1, 1800);
+      assert.equal(files[0].readUIntLE(27, 3) + 1, 1126);
     } finally {
       await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
     }

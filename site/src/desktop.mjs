@@ -17,11 +17,11 @@ import {
   head,
   phone,
   laptop,
+  picture,
   pane,
   crop,
   thanks,
 } from "./parts.mjs";
-import { readFull, readS } from "./home.mjs";
 import { LETTER } from "./facts.mjs";
 import { path } from "./practice.mjs";
 
@@ -75,14 +75,12 @@ const letter = () =>
   );
 // These titles come straight after the title of the page, so for a screen reader they are of level 2.
 const cap = (t, p, x = "") => `<li><h3 aria-level="2">${t}</h3><p>${p}</p>${x}</li>`;
-// On a phone the laptop shows the app's narrower window, which has no contents, so they stand under their text.
-const full = readFull(),
-  contents = () =>
-    `<div class="rd rx rx--desk">${need(full, /^.*?(<aside class="rx-col".*?<\/aside>).*$/s, "$1")}</div>`;
+// Below 1100 px the laptop shows a narrower window of the app, which has no contents, so they stand under their text.
+const contents = `<div class="v-toc">${picture("contents", "The contents of a text: six stories with their pages. You are in De verkeerde trein, and there is a bookmark in it")}</div>`;
 const hero = `<section class="v-dt v-top"><div class="v-dt-b" aria-hidden="true"></div><div class="v-in"><h1>Use it on your computer.</h1>
 <div class="v-dt-t"><p class="v-lead">Read your own Dutch texts and look up words as you go. Vuurtoren can keep your flashcards, or you can keep reviewing in Anki. You can start without an account.</p><div><div class="v-act">${btn("Download", "#dl-h", "p")}${btn("Install guide", S + "docs/install.html")}</div><p class="v-plat">Vuurtoren is free on Windows, macOS and Linux.</p></div></div>
-<div class="v-dt-l">${laptop(full, readS(true), "Vuurtoren on a computer: the contents of a story, its page, and the card of the word kroeg", { xl: true })}</div></div>
-<div class="v-in"><ul class="v-cols v-caps">${cap("The contents", "Find your place in a long text, with your bookmarks and highlights.", crop(contents(), "The contents of De koe op de toren: seven chapters with their pages. You are in De regen.", "v-crop--toc"))}${cap("The page", "The new words to learn are highlighted, and the words you're learning are underlined.")}${cap("The word card", "See what the word means in this sentence, hear it, and save it as a flashcard.")}</ul></div></section>`;
+<div class="v-dt-l">${laptop("Vuurtoren on a computer: a page of a Dutch text, with the card of a new word open beside it", { xl: true })}</div></div>
+<div class="v-in"><ul class="v-cols v-caps">${cap("The contents", "Find your place in a long text, with your bookmarks and highlights.", contents)}${cap("The page", "The new words to learn are highlighted, and the words you're learning are underlined.")}${cap("The word card", "See what the word means in this sentence, hear it, and save it as a flashcard.")}</ul></div></section>`;
 
 const src = (ic, t, p) => `<li>${icon(ic, 26)}<div><b>${t}</b><p>${p}</p></div></li>`;
 const add = band(
