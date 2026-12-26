@@ -70,7 +70,11 @@ export function CourseRoute({ courseId }: { courseId: string }) {
       <div className="page page--list courses" data-look="0.5">
         <PageSheet
           title="Course not found"
-          back={<UpLink to="/courses">Back to your courses</UpLink>}
+          back={
+            <UpLink to="/courses">
+              <ArrowLeft size={16} aria-hidden /> Back to your courses
+            </UpLink>
+          }
         />
       </div>
     );

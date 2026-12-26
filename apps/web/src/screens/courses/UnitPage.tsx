@@ -30,6 +30,7 @@ import { usePageHeader } from "../../shell/ShellContext.js";
 import type { UnitGrammarTopic, UnitView, UnitWordView } from "../../services/courseTypes.js";
 import { AddWordsDialog } from "./AddWordsDialog.js";
 import { BookExercise } from "./BookExercise.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./courses.css";
 import "./coursesComputer.css";
 import { rememberUnit } from "./lastUnit.js";
@@ -378,14 +379,35 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     );
   }
   const u = unit.data;
-  if (unit.isError || !u) {
+  if (unit.isError)
+    return (
+      <div className="page page--list courses" data-look="0.5">
+        <PageSheet
+          key="failed"
+          title="Courses"
+          back={
+            <UpLink to="/courses/$courseId" params={{ courseId }}>
+              <ArrowLeft size={16} aria-hidden /> Courses
+            </UpLink>
+          }
+          notice={
+            <ErrorNotice
+              title="The courses could not be loaded."
+              error={unit.error}
+              onRetry={() => void unit.refetch()}
+            />
+          }
+        />
+      </div>
+    );
+  if (!u) {
     return (
       <div className="page page--list courses" data-look="0.5">
         <PageSheet
           title="Unit not found"
           back={
             <UpLink to="/courses/$courseId" params={{ courseId }}>
-              Back to the course
+              <ArrowLeft size={16} aria-hidden /> Back to the course
             </UpLink>
           }
         />
