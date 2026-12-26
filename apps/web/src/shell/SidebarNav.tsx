@@ -160,7 +160,7 @@ export const SidebarNav = memo(function SidebarNav({
         <>
           <div className="side-sync">
             <SyncIndicator />
-            <DegradedIndicator />
+            <DegradedIndicator short />
           </div>
           <div className="side-foot">
             {signs ? (

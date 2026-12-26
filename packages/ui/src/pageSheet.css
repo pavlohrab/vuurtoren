@@ -89,3 +89,21 @@
 :root [data-look="0.5"] .k-psheet-next > * + * {
   margin-top: 16px;
 }
+
+/* Loading bars on a sheet, a computer's and a phone's: darker than the paper, so that they are seen
+   in dark too. */
+.k-psheet,
+.k-psheet-phone {
+  --sk: color-mix(in srgb, var(--surface-2) 55%, var(--line-strong));
+  --sk-hi: color-mix(in srgb, var(--sheet) 70%, var(--sk));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.k-psheet, .k-psheet-phone) {
+    --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong));
+    --sk-hi: color-mix(in srgb, var(--ink) 14%, var(--sk));
+  }
+}
+:root[data-theme="dark"] :is(.k-psheet, .k-psheet-phone) {
+  --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong));
+  --sk-hi: color-mix(in srgb, var(--ink) 14%, var(--sk));
+}

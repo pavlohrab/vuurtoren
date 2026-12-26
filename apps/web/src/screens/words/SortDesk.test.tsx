@@ -1,4 +1,5 @@
 /** Sort new words on a computer: the word on the sheet, the last answers under it, and the keys. */
+import userEvent from "@testing-library/user-event";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,6 +62,24 @@ describe("Sort new words on a computer", () => {
     expect(sheet()).toHaveTextContent(/\d+ words to go/);
     expect(last()).toBeNull();
     expect(undo()).toBeDisabled();
+  });
+
+  it("has four sets, and the parts of the levels in the menu Levels", async () => {
+    const { history } = await setup();
+    const user = userEvent.setup();
+    const sets = () => within(screen.getByRole("radiogroup", { name: "Which words" }));
+    await waitFor(() => expect(sets().getAllByRole("radio")).toHaveLength(4));
+    await user.click(within(sheet()).getByRole("button", { name: "Levels" }));
+    const menu = within(await screen.findByRole("dialog", { name: "Levels" }));
+    expect(menu.queryByRole("link", { name: /Check your level/ })).toBeNull();
+    expect(menu.queryByRole("button", { name: "Other words" })).toBeNull();
+    await user.click(await menu.findByRole("button", { name: /^A2 1,001 to 1,500/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Levels" })).toBeNull());
+    expect(decodeURIComponent(history.location.search)).toContain("pile=level:3");
+    expect(sets().queryByRole("radio", { checked: true })).toBeNull();
+    expect(
+      within(sheet()).getByRole("button", { name: /^Levels ?A2 1,001 to 1,500$/ }),
+    ).toBeInTheDocument();
   });
 
   it("each fast key counts for the word that was seen; Z takes them back", async () => {
