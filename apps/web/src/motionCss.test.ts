@@ -187,7 +187,8 @@ describe("one lesson step (G5, G6, G9)", () => {
     const rules = cssRules(indexCss);
     expect(rules.filter((r) => /ex-strip|k-result/.test(r.selector))).toEqual([]);
     expect(
-      rules.find((r) => r.selector.endsWith(".ex-say") && r.selector.includes(".practice-move"))!
+      // Only the speaker that sounds: the others are quiet.
+      rules.find((r) => r.selector === ".practice-move .ex-card--saying .ex-say:not([data-quiet])")!
         .body,
     ).toMatch(/animation:\s*practice-pulse var\(--dur-slow\) var\(--ease-in-out\) 2/);
   });
