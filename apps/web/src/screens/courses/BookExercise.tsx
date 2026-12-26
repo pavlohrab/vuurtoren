@@ -332,6 +332,8 @@ function Item({
       }
     }
   };
+  // Said once: what was just told below is not read a second time where it is seen.
+  const told = result !== null && !asked;
   const says =
     verdict?.correct === true
       ? `Correct${verdict.note ? `. ${verdict.note}` : ""}`
@@ -449,18 +451,18 @@ function Item({
         {computer && asked?.slow ? (
           <span className="cs-hint">Checking…</span>
         ) : verdict?.correct === true ? (
-          <span className="cs-ok">
+          <span className="cs-ok" aria-hidden={told || undefined}>
             <Mark right />
             {says}
           </span>
         ) : verdict?.correct === false ? (
-          <span className="cs-bad">
+          <span className="cs-bad" aria-hidden={told || undefined}>
             <Mark right={false} />
             {says}
           </span>
         ) : verdict ? (
           <span className="cs-hint">
-            {says}{" "}
+            <span aria-hidden={told || undefined}>{says}</span>{" "}
             <button type="button" className="link-button" onClick={() => openFix(answer)}>
               Use mine as the answer
             </button>
@@ -469,7 +471,7 @@ function Item({
       </Part>
       {/* Stays in the page, so a screen reader hears what comes into it. A new check is a new text. */}
       <span className="k-sr" role="status">
-        {result && !asked ? <span key={toldAt}>{`Answer ${index + 1}: ${says}`}</span> : null}
+        {told ? <span key={toldAt}>{`Answer ${index + 1}: ${says}`}</span> : null}
       </span>
       {lastWord.at < 0 && !computer ? <SourceNote item={item} /> : null}
       <MenuButton
