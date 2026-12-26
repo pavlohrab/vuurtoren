@@ -97,11 +97,11 @@ async function server(route) {
   return route.fulfill({ status: answer.status, json: answer.body });
 }
 
-// The words of the text that this person learns, and the ones that are still new. The others are known.
+// The word of the text that this person learns, and the ones that are still new. The others are known.
 const LEARNING = ["fiets"];
 const NEW = ["helpen", "vallen", "gesprek", "moeilijk", "springen", "dragen", "station", "kleren"];
 
-/** In Words: the words of the first two chapters are known but for those, and some are reviewed. */
+/** In Words: the words of the first two chapters are known but for those. */
 async function know(page, go) {
   const text = Object.keys(kept).find((k) => k.startsWith("POST /analyze"));
   const { tokens } = kept[text].body.results?.[0] ?? kept[text].body[0] ?? kept[text].body;
@@ -130,14 +130,14 @@ async function know(page, go) {
   await page.getByText(/^\d+ words known$/).waitFor({ timeout: 60_000 });
 }
 
-/** Marks the words to learn, on their cards, and reviews each once in Review. */
+/** Marks the word to learn, on its card, and reviews the new cards once in Review. */
 async function learn(page, go) {
   for (const w of LEARNING) {
     await tok(page, w).click();
     await page.locator("[data-act=learn]").click();
     await page.getByText(new RegExp(`^Marked to learn next: ${w}$`)).waitFor();
   }
-  // The day's new cards, these three among them. The app takes no second press in the same moment, and the clock stands
+  // The day's new cards, this one among them. The app takes no second press in the same moment, and the clock stands
   // still, so it moves on by hand.
   await go("/review");
   let now = TODAY.getTime() - 60 * 60_000;
