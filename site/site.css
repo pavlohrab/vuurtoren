@@ -1030,6 +1030,8 @@ main > .v-top:last-child{border-bottom: 0;}
 .v-wall small{display: block; margin-top: 6px; font: 700 13px/1.4 var(--font-ui);}
 .v-wall-p{--z: var(--pz); position: absolute; inset: 0; display: flex; justify-content: center; overflow: hidden; pointer-events: none; padding-top: 1px;}
 .v-wall-p .v-ph{box-shadow: none;}
+.v-wall-p{container-type: size;}
+.v-wall-p img{mask-image: linear-gradient( #000 calc((100cqh - 84px) / var(--z)), transparent calc((100cqh - 36px) / var(--z)) );}
 .v-ph-fl{margin-left: auto; margin-right: 8px;}
 .v-wall + .v-off{margin-top: 40px;}
 @media (min-width: 1000px) and (max-width: 1100px){.v-wall ul{gap: 18px 16px;}.v-wall .cov--art .cov-t{font-size: 15px; padding: 0 6px 12px 12px;}}
@@ -1375,7 +1377,7 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 .v .v-crop--pc .fb-met-t{font-size: 15px;}
 .v-path{--fs: clamp(28px, 3.2vw, 40px); --x: calc(var(--fs) * 9.17); --in: 28px; --g: 36px; --ln: clamp(0px, (18px - 1em) * 999, 1.5px) solid var(--accent); position: relative;}
 .v-path .v-crop{box-shadow: none;}
-.v-path::before{content: ""; position: absolute; left: var(--x); top: calc(31px + 1.35 * var(--fs)); height: 32px; border-left: var(--ln);}
+.v-path::before{content: ""; position: absolute; left: var(--x); top: calc(31px + 1.35 * var(--fs)); height: 30px; border-left: var(--ln);}
 .v-met-t{font: 600 16px/1.4 var(--font-reading); color: var(--ink-muted); margin-bottom: 6px !important;}
 .v-met-s{font: 400 var(--fs)/1.35 var(--font-reading); letter-spacing: -0.015em;}
 .v-met-w{font-weight: inherit; white-space: nowrap; outline: 1.5px solid var(--accent); padding: 0 0.08em; margin: 0 0.06em;}

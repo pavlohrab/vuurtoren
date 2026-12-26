@@ -721,6 +721,16 @@
 .v-wall-p .v-ph {
   box-shadow: none;
 }
+/* The covers set how much of the story shows, so its last lines fade out and no line is cut in half. */
+.v-wall-p {
+  container-type: size;
+}
+.v-wall-p img {
+  mask-image: linear-gradient(
+    #000 calc((100cqh - 84px) / var(--z)),
+    transparent calc((100cqh - 36px) / var(--z))
+  );
+}
 .v-ph-fl {
   margin-left: auto;
   margin-right: 8px;
@@ -3035,7 +3045,7 @@ html:has(#how:not([hidden])) {
   position: absolute;
   left: var(--x);
   top: calc(31px + 1.35 * var(--fs));
-  height: 32px;
+  height: 30px;
   border-left: var(--ln);
 }
 .v-met-t {

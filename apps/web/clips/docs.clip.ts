@@ -94,7 +94,8 @@ async function save(page: Page, name: string, from: number): Promise<void> {
   const video = page.video()!;
   await page.close();
   const args = `-v error -y -ss ${from.toFixed(2)} -i`.split(" ");
-  const as = "-an -c:v libvpx-vp9 -crf 34 -b:v 0 -row-mt 1".split(" ");
+  // The clip starts at 0, also when its first frame came a moment after the cut.
+  const as = "-an -vf setpts=PTS-STARTPTS -c:v libvpx-vp9 -crf 34 -b:v 0 -row-mt 1".split(" ");
   execFileSync("ffmpeg", [...args, await video.path(), ...as, join(OUT, `${name}.webm`)]);
 }
 
