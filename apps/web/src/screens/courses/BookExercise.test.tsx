@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ComputerFrameContext } from "@app/ui";
+import { ComputerFrameContext, RESULT_RESTS } from "@app/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ServicesProvider } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
@@ -13,6 +13,11 @@ vi.mock("../../practice/feel.js", async (load) => ({
   ...(await load<typeof import("../../practice/feel.js")>()),
   play: vi.fn(),
   buzz: vi.fn(),
+}));
+
+vi.mock("@app/ui", async (original) => ({
+  ...(await original<typeof import("@app/ui")>()),
+  ExerciseCard: () => null,
 }));
 
 afterEach(() => {
@@ -429,6 +434,36 @@ describe.each([true, false])("an item (computer: %s)", (computer) => {
       before = place.firstChild;
     }
   });
+});
+
+it("starts no new practice with a second Enter at the end of one", async () => {
+  const moreLikeThis = vi.fn(async () => [{ id: "e1" }]);
+  const services = {
+    ...createMockServices({ latencyMs: 0 }),
+    moreLikeThis,
+    answerExercise: async () => ({ correct: true }),
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ServicesProvider services={services as never}>
+        <ComputerFrameContext.Provider value={true}>
+          <BookExercise courseId="c" unitN={1} exercise={EXERCISE} onChanged={() => {}} />
+        </ComputerFrameContext.Provider>
+      </ServicesProvider>
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "More practice like this" }));
+  await user.click(await screen.findByRole("button", { name: "End" }));
+  const more = screen.getByRole("button", { name: "More practice like this" });
+  await waitFor(() => expect(more).toHaveFocus());
+  await user.keyboard("{Enter}");
+  expect(moreLikeThis).toHaveBeenCalledTimes(1);
+  await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+  // A press that is meant for it starts one; its repeats do nothing.
+  expect(fireEvent.keyDown(more, { key: "Enter", repeat: true })).toBe(false);
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(moreLikeThis).toHaveBeenCalledTimes(2));
 });
 
 describe("a slow check", () => {

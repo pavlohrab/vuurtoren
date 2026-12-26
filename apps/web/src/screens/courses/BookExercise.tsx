@@ -12,7 +12,16 @@ import { flushSync } from "react-dom";
 import type { Exercise, ExerciseItem } from "@app/core";
 import { LOW_CONFIDENCE, checkBookItem } from "@app/core";
 import { Info, Pencil } from "lucide-react";
-import { Button, Chip, ComputerFrameContext, Mark, Textarea, Tooltip, cn } from "@app/ui";
+import {
+  Button,
+  Chip,
+  ComputerFrameContext,
+  Mark,
+  RESULT_RESTS,
+  Textarea,
+  Tooltip,
+  cn,
+} from "@app/ui";
 import { buzz, play as playSound, useHere, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
@@ -521,6 +530,8 @@ export function BookExercise(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const article = useRef<HTMLElement>(null);
+  /** When the last practice was left. */
+  const leftAt = useRef(-Infinity);
   const interactive = INTERACTIVE.has(exercise.type) && exercise.items.length > 0;
   // One Check for the whole exercise: every item hands over its check.
   const checks = useRef(new Map<number, () => Promise<boolean | null>>());
@@ -616,7 +627,18 @@ export function BookExercise(props: Props) {
             </Button>
           ) : null}
           {canMore ? (
-            <Button size="sm" variant="ghost" data-more="" busy={busy} onClick={() => void more()}>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-more=""
+              busy={busy}
+              onClick={() => void more()}
+              // A second Enter that was meant for the end of the last practice starts no new one.
+              onKeyDown={(e) => {
+                const rests = performance.now() < leftAt.current + RESULT_RESTS;
+                if (e.key === "Enter" && (e.repeat || rests)) e.preventDefault();
+              }}
+            >
               {busy ? "Preparing…" : "More practice like this"}
             </Button>
           ) : null}
@@ -633,6 +655,7 @@ export function BookExercise(props: Props) {
           exercises={generated}
           onDone={(c, t) => {
             setGenerated(null);
+            leftAt.current = performance.now();
             setSummary(`${c} of ${t} correct.`);
             // Back where the lesson was started, once the page takes the focus again.
             requestAnimationFrame(() =>
