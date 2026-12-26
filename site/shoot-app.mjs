@@ -47,13 +47,6 @@ const story = (title, level) => async (page, go) => {
   await page.locator(".k-reader .k-tok").first().waitFor();
 };
 
-const card = (open, word) => async (page, go) => {
-  await open(page, go);
-  await tok(page, word).click();
-  // The phone has a sheet, the computer a column.
-  await page.locator(".inspector-panel, [role=dialog]").filter({ hasText: word }).first().waitFor();
-};
-
 /* A long text with chapters, added by hand: six of the app's own stories, each under its title. */
 // The app takes a short line for a title only after the end of a sentence, so the one that ends in a quote stands last.
 const CHAPTERS = [
@@ -105,9 +98,8 @@ async function server(route) {
 }
 
 // The words of the text that this person learns, and the ones that are still new. The others are known.
-const LEARNING = ["fiets", "park", "help"];
-const LEMMA = { help: "helpen" };
-const NEW = ["vallen", "gesprek", "moeilijk", "springen", "dragen", "station", "kleren"];
+const LEARNING = ["fiets", "park"];
+const NEW = ["helpen", "vallen", "gesprek", "moeilijk", "springen", "dragen", "station", "kleren"];
 
 /** In Words: the words of the first two chapters are known but for those, and some are reviewed. */
 async function know(page, go) {
@@ -115,7 +107,7 @@ async function know(page, go) {
   const { tokens } = kept[text].body.results?.[0] ?? kept[text].body[0] ?? kept[text].body;
   const end = tokens.findLastIndex((t) => t.text === "Yusuf");
   const words = new Set(tokens.slice(0, end).map((t) => t.lemma?.toLowerCase()));
-  for (const w of [...LEARNING, ...NEW]) words.delete(LEMMA[w] ?? w);
+  for (const w of [...LEARNING, ...NEW]) words.delete(w);
   await go("/words");
   await page.locator(".wl-row").first().waitFor();
   await page.evaluate(async (list) => {
@@ -140,7 +132,7 @@ async function learn(page, go) {
   for (const w of LEARNING) {
     await tok(page, w).click();
     await page.locator("[data-act=learn]").click();
-    await page.getByText(new RegExp(`^Marked to learn next: ${LEMMA[w] ?? w}$`)).waitFor();
+    await page.getByText(new RegExp(`^Marked to learn next: ${w}$`)).waitFor();
   }
   // The day's new cards, these three among them. The app takes no second press in the same moment, and the clock stands
   // still, so it moves on by hand.
@@ -210,29 +202,35 @@ const book =
     // The caption says that you can save the word.
     await panel.locator("[data-act=learn]").waitFor();
   };
-const utrecht = card(async (page, go) => {
-  await go("/read/t-utrecht");
-  await page.locator(".k-reader .k-tok").first().waitFor();
-}, "woont");
 
 const topic = async (page, go) => {
   await go("/grammar/inversion");
   await page.getByRole("heading", { level: 1, name: "Inversion" }).waitFor();
 };
 
-/** The letter of the site's person (facts.mjs), added by hand, with the card of "afspraak". */
-const letter = async (page, go) => {
+/** A short text added by hand, with the card of one of its words: on a phone, a sheet over the text. */
+const added = (title, lines, word) => async (page, go) => {
   await prefs(page, { size: 2 });
   await go("/import");
-  await page.getByLabel(/^Dutch text/).fill(LETTER.lines.join("\n\n"));
-  await page.getByLabel("Title (optional)").fill(LETTER.title);
+  await page.getByLabel(/^Dutch text/).fill(lines.join("\n\n"));
+  await page.getByLabel("Title (optional)").fill(title);
   await page.getByRole("button", { name: "Add text" }).click();
   await page.locator(".k-reader .k-tok").first().waitFor();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   await page.getByRole("button", { name: "Dismiss" }).click();
-  await tok(page, "afspraak").click();
-  await page.locator("[role=dialog]").filter({ hasText: "afspraak" }).first().waitFor();
+  await tok(page, word).click();
+  await page.locator("[role=dialog] [data-act=learn]").waitFor();
 };
+// The demo's first text (services/mock.ts), and the letter of the site's person (facts.mjs).
+const utrecht = added(
+  "Een dag in Utrecht",
+  [
+    "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.",
+    "Vandaag staat zij vroeg op omdat de trein om acht uur vertrekt. Ze neemt een boek mee, want de reis duurt lang.",
+  ],
+  "woont",
+);
+const letter = added(LETTER.title, LETTER.lines, "afspraak");
 
 /** The lesson with one exercise of each kind, answered up to its last one, Say this sentence. */
 const say = async (page, go) => {
@@ -345,7 +343,7 @@ export const SHOTS = [
   },
   { name: "lesson-full", size: FULL, open: lesson },
   { name: "lesson-window", size: WINDOW, open: lesson },
-  { name: "phone-reader", size: PHONE, open: utrecht },
+  { name: "phone-reader", size: PHONE, real: true, open: utrecht },
   {
     name: "phone-story",
     size: PHONE,
@@ -353,7 +351,7 @@ export const SHOTS = [
   },
   { name: "phone-review", size: PHONE, open: review },
   { name: "phone-lesson", size: PHONE, open: lesson },
-  { name: "phone-say", size: PHONE, android: true, open: say },
+  { name: "phone-say", size: PHONE, open: say },
   { name: "phone-letter", size: PHONE, real: true, open: letter },
   { name: "phone-library", size: PHONE, open: heading("/library", "Library") },
   {
@@ -452,10 +450,11 @@ async function take(browser, base, shot, themes) {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.clock.setFixedTime(TODAY);
     await page.addInitScript(steady);
-    // The Android app gives the page the phone's own speech recognition.
-    if (shot.android)
+    // What the Android app gives the page: the phone's own speech recognition, and the room of its home bar.
+    if (shot.size === PHONE)
       await page.addInitScript(() => {
         window.VuurtorenListen = { available: () => true, start() {}, stop() {} };
+        window.VuurtorenInsets = { get: () => JSON.stringify({ bottom: 20 }) };
       });
     if (shot.real) {
       await context.route("**/nlp/**", server);
