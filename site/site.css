@@ -1103,6 +1103,7 @@ main > .v-top:last-child{border-bottom: 0;}
 @media (max-width: 860px){.v-dt-t{grid-template-columns: minmax(0, 1fr);}.v-caps li:first-child{padding-top: 24px;}}
 .v-toc{display: none; margin-top: 18px; max-width: 440px; border: 1.5px solid var(--tower);}
 @media (max-width: 1100px){.v-toc{display: block;}}
+@media (min-width: 861px) and (max-width: 1100px){.v-caps{position: relative; grid-auto-flow: row; grid-auto-rows: 1fr; min-height: 520px; padding-right: 390px;}.v-caps > li{padding-inline: 0; border-left: 0;}.v-caps > li + li{border-top: 1px solid var(--line-strong);}.v-toc{position: absolute; top: 24px; right: 0; width: 342px; margin-top: 0;}}
 @media (max-width: 600px){.v-dt-t .v-lead{font-size: 17px; line-height: 1.5;}.v-dt-t .v-act{flex-wrap: nowrap; gap: 10px;}.v-dt-t .v-btn{flex: 1 1 0; padding-inline: 8px; font-size: 15px;}}
 .v-add{display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 40px 64px; align-items: start;}
 .v-srcs li{display: flex; gap: 18px;}
