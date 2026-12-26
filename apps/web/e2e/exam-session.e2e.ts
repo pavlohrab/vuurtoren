@@ -278,3 +278,22 @@ test("the browser's Back asks before the ticked points and the spoken answers go
   await ask.getByRole("button", { name: "Leave" }).click();
   await expect(page.getByRole("heading", { name: "Sets" })).toBeVisible();
 });
+
+test("Tab brings a writing field wholly over the buttons (1280 x 640)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto("/exam/schrijven?demo&mode=practice&set=1");
+  const field = page.getByRole("textbox").last();
+  await expect(field).toBeVisible();
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("Tab");
+    if (await field.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(field).toBeFocused();
+  const nav = page.locator(".exam-nav");
+  await expect
+    .poll(async () => {
+      const [f, n] = [(await field.boundingBox())!, (await nav.boundingBox())!];
+      return f.y + f.height - n.y;
+    })
+    .toBeLessThanOrEqual(0);
+});
