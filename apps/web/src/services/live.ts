@@ -258,9 +258,9 @@ export function createLiveServices(
     // Native mode is created later: bound late, as `evidence` is.
     todayWords: () => native.todayWords(),
     storyLines: (text, tokens) => stories.storyLines(text, tokens),
-    pairAlign: async (text, tokens, i) => {
+    pairAlign: async (text, tokens, i, ask) => {
       const story = await stories.storyAlign(text, tokens, i);
-      return story === undefined ? extras.joinedAlign(text, tokens, i) : story;
+      return story === undefined ? extras.joinedAlign(text, tokens, i, ask) : story;
     },
     synced: () => {
       changed();
