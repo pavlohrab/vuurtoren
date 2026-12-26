@@ -25,6 +25,7 @@ import { useReaderSearch } from "./reader/useReaderSearch.js";
 import { useReaderSelection } from "./reader/useReaderSelection.js";
 import { useAboutText, useFactsForReport, useMinutesLeft } from "./reader/useTextFacts.js";
 import { useWordLift } from "./reader/useWordLift.js";
+import { useWordOnPage } from "./reader/useWordOnPage.js";
 import { useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
 import { useReaderLayers } from "./reader/useReaderLayers.js";
 import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
@@ -48,7 +49,7 @@ import { knownPercent, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
-import { prefsStyle, useReaderPrefs } from "./reader/readerPrefs.js";
+import { prefsStyle, TEXT_SIZES, useReaderPrefs } from "./reader/readerPrefs.js";
 import "./reader/reader.css";
 import { SimplifyOver, useSimplify } from "./reader/SimplifyPage.js";
 import { useAIReady } from "./StoryForm.js";
@@ -213,6 +214,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [bookAt, setBookAt] = useState({ screen: 0, screens: 1 });
   /** The words on screen, from Book or Scroll. In Scroll null until the reader has scrolled. */
   const [at, setAt] = useState<FlowAnchor | null>(null);
+  /** Book: the reader's place, which stays when the book only shows a tapped word's page. */
+  const [placeAt, setPlaceAt] = useState<number | undefined>(undefined);
   // Kept while the tokens are the same: saving the place refetches the text, not its words.
   const tokens = data?.tokens;
   const charOfToken = useCallback((i: number) => tokens?.[i]?.start, [tokens]);
@@ -231,6 +234,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (at) setStartPlace({ char: at.char });
     if (shownFlow.book !== book) {
       setAt(null);
+      setPlaceAt(undefined);
       setScreenWords(null);
       setLift(0);
     }
@@ -256,7 +260,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     current,
     mode,
     startDone,
-    anchorChar: at?.char,
+    anchorChar: book ? placeAt : at?.char,
     screen: screenRange,
     view: (seg) => english.pageView(seg),
     setSegment,
@@ -400,7 +404,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   // Contents: a column on the left on a computer, a sheet on a phone.
   const showContents = flow && !complete;
-  const columns = useReaderColumns(showContents);
+  const columns = useReaderColumns(showContents, TEXT_SIZES[prefs.size] ?? 19.5);
   const { contentsOpen, setContentsOpen } = columns;
   // Stable for the memo'd Reader: a tap draws the text once, not again per lookup.
   const onTokenClick = useStableHandler((i: number) => {
@@ -436,14 +440,26 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     onOpen(a);
     showWords(a, { opened: flowStart?.char });
   };
+  const isWordsPage = useWordOnPage({
+    book,
+    selected,
+    cardOpen: inspectorOpen,
+    at,
+    screen: bookAt,
+    bookRef,
+    pageRef,
+    charOf: charOfToken,
+  });
   const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
+    // The tapped word's page, after the card opened or closed: the place stays.
+    const stays = isWordsPage(anchor);
     // A jump that left the same word first did not move the place: nothing to wait for.
     if (anchor?.char === at?.char) session.setJumping(false);
     // The page a jump landed on, also when it is cut again (the word kept on it is the same, or it
     // is the same screen). After a turn the place is the screen's first word again.
     const same = screen === bookAt.screen && screens === bookAt.screens;
     setJumpedTo((j) =>
-      j && anchor && (j.at === null || j.at === anchor.char || same)
+      j && anchor && (stays || j.at === null || j.at === anchor.char || same)
         ? { ...j, at: anchor.char }
         : null,
     );
@@ -454,7 +470,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }
     setBookAt({ screen, screens });
     setAt(anchor);
-    showWords(anchor);
+    showWords(anchor, { stays });
+    if (stays) return;
+    setPlaceAt(anchor?.char);
     if (anchor) savePlaceSoon(anchor.char);
   };
   /** Scroll mode: the words on screen, reported once the scrolling settles. */
@@ -611,6 +629,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           setAgain(true);
           // From the first word: not where this visit opened, nor where it ended.
           setAt(null);
+          setPlaceAt(undefined);
           setStartPlace(null);
           goTo(0);
           savePlaceSoon(plans?.[0]?.segment.charStart ?? 0);
@@ -747,6 +766,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {...(readingFocus ? { "data-focus": "" } : {})}
         {...(flow ? { "data-book": "", "data-pages": prefs.pages } : {})}
         {...(showContents && contentsOpen ? { "data-contents": "" } : {})}
+        {...(columns.aside > 0 ? { "data-beside": "" } : {})}
       >
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <TextDetailsDialog
@@ -769,7 +789,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onScreen={onBookScreen}
             onMiddle={toggleBars}
             lift={inspectorOpen ? lift : 0}
-            // Contents' column keeps the spread a spread (its pages narrower).
+            // A column that opens keeps the spread a spread (its pages narrower).
             aside={columns.aside}
             handle={bookRef}
           >

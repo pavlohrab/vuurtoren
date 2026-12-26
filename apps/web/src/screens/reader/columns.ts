@@ -2,6 +2,8 @@
  * The columns of the reader on a computer: Contents on the left, the text, the word card on the
  * right. The book itself decides if it is a spread (BookPages, `aside`).
  */
+import { fitsSpread } from "./bookMath.js";
+
 const CONTENTS_W = 330;
 /** Both columns open in a window under 1440 px. */
 const NARROW = { contents: 280, card: 340 } as const;
@@ -41,4 +43,25 @@ export function readerColumns(p: {
   if (p.window < 1440) return { ...NARROW, cardMax: 0 };
   const room = Math.max(NARROW.card, p.page - CONTENTS_W - TEXT_MIN);
   return { contents: CONTENTS_W, card: Math.min(p.cardWidth, room), cardMax: room };
+}
+
+/** The fold between a spread's two pages and the margin at its sides on a computer (BookPages). */
+const SPREAD = { fold: 72, margin: 32 } as const;
+/** Beside the word card a spread's page holds at least this many ems of text. */
+const LINE_BESIDE_CARD = 16;
+
+/**
+ * The px that Book adds to its own width when it decides on two pages: a column that opens beside
+ * it leaves the two pages, narrower. The card counts while a line on each page stays long enough
+ * at the text size `fontPx`.
+ */
+export function bookAside(p: {
+  page: number;
+  contents: number;
+  card: number;
+  fontPx: number;
+}): number {
+  const text = p.page - p.contents - p.card;
+  const lines = fitsSpread(text, LINE_BESIDE_CARD * p.fontPx, SPREAD.fold, SPREAD.margin);
+  return p.contents + (lines ? p.card : 0);
 }

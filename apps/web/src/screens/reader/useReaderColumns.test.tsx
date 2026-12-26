@@ -15,12 +15,14 @@ function setup() {
       setInspectorOpen,
       bothFit: room.bothFit,
       contentsWidth: 280,
+      cardWidth: inspectorOpen ? 340 : 0,
+      readerRoom: 1208,
       setContentsColumn: () => {},
     } as unknown as ShellState;
     return createElement(ShellContext.Provider, { value: shell }, children);
   };
   const hook = renderHook(
-    () => ({ columns: useReaderColumns(true), card: useShell().inspectorOpen }),
+    () => ({ columns: useReaderColumns(true, 19.5), card: useShell().inspectorOpen }),
     { wrapper: Wrapper },
   );
   const narrow = () => {
