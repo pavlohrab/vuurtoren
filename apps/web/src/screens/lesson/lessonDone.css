@@ -169,6 +169,11 @@
 .ld--sheet > .k-psheet-phone .done-ring-fill b {
   background: var(--sheet);
 }
+/* The sheet's line is right over the first row. */
+.ld--sheet > .k-psheet-phone + .ld-under > .k-list:first-child {
+  margin-top: -12px;
+  border-top: 0;
+}
 /* While the answers are being saved: about as high as the end that comes. */
 .k-psheet-phone.ld-ending {
   box-sizing: border-box;
@@ -193,6 +198,10 @@
 /* On the sheet of an error or an empty page the buttons end it. */
 .k-psheet-phone-on > .ld-acts {
   margin-block: 0;
+}
+/* A button there is as wide as its words. */
+.k-psheet-phone-on > .ld-acts.ld-acts > .k-btn {
+  flex: 0 1 auto;
 }
 .k-psheet-phone-on > .error-text {
   margin-top: 0;

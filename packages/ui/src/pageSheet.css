@@ -35,7 +35,10 @@
   margin-top: 16px;
   margin-bottom: 0;
 }
-.k-psheet-phone > .k-noteline:last-child {
+/* The last thing on the sheet: the sheet's own line closes it. */
+.k-psheet-phone > .k-noteline:last-child,
+:root [data-look="0.5"] .k-psheet-phone-on > .k-noteline:last-child,
+:root [data-look="0.5"] .k-psheet-phone-on > :last-child > .k-noteline:last-child {
   padding-bottom: 0;
   border-bottom: 0;
 }
