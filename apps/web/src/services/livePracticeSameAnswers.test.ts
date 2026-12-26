@@ -103,7 +103,13 @@ it("a blank gives another try after the other word, also in a lesson of one kind
 // At A1 "erg" is asked for its meaning among words of other sorts; the starter list says that it
 // can be "bad" too. At A2 it is typed.
 const VERY = [
-  { rank: 1, word: "erg", pos: "adverb", gloss: "very", second: { gloss: "bad, awful", sense: "bad, awful" } },
+  {
+    rank: 1,
+    word: "erg",
+    pos: "adverb",
+    gloss: "very",
+    second: { gloss: "bad, awful", sense: "bad, awful" },
+  },
   { rank: 2, word: "slecht", pos: "adjective", gloss: "bad" },
   { rank: 3, word: "huis", pos: "noun", gloss: "house" },
   { rank: 4, word: "hond", pos: "noun", gloss: "dog" },
