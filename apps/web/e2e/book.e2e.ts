@@ -158,7 +158,8 @@ test.describe("phone 412px", () => {
     const clear = async () => {
       const w = (await word.boundingBox())!;
       const rest = await sheet.evaluate(
-        () => window.innerHeight - Math.min(401, window.innerHeight / 2),
+        (el) =>
+          window.innerHeight - parseFloat(getComputedStyle(el).getPropertyValue("--sheet-peek")),
       );
       return rest - (w.y + w.height);
     };

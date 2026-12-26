@@ -18,7 +18,7 @@ import {
   contentHash,
   takeTurn,
 } from "@app/db";
-import type { NlpClient } from "@app/nlp-client";
+import type { NlpClient, PairItem } from "@app/nlp-client";
 import {
   ALIGN_MIN_CONFIDENCE,
   type AlignedMeaning,
@@ -641,6 +641,26 @@ export function createLiveExtras({
     return here;
   }
 
+  /** The pairs asked for by a tap, by question: each once in a session. */
+  const askedPairs = new Map<
+    string,
+    Promise<Pick<StorySentencePairs, "english" | "pairs"> | undefined>
+  >();
+  function askPairs(item: PairItem) {
+    const key = JSON.stringify(item);
+    let answer = askedPairs.get(key);
+    if (!answer) {
+      answer = nlp()
+        .then((client) => client.pairs([item]))
+        .then(([a]) => (a?.translation ? { english: a.translation, pairs: a.pairs } : undefined))
+        .catch(() => undefined);
+      askedPairs.set(key, answer);
+      // No answer is not kept: the next tap asks again.
+      void answer.then((a) => a ?? askedPairs.delete(key));
+    }
+    return answer;
+  }
+
   /**
    * A separable verb's English from the joined pair in the text's extras ("geeft … op" →
    * "give up"); undefined for any other word. For a text without extras yet it is undefined too,
@@ -660,10 +680,7 @@ export function createLiveExtras({
     );
     if (!x && ask) {
       const { item } = pairItem(text.content, bySentence(tokens).get(t.sent) ?? []);
-      const [asked] = await nlp()
-        .then((client) => client.pairs([item]))
-        .catch(() => []);
-      sentence = asked && { english: asked.translation, pairs: asked.pairs };
+      sentence = await askPairs(item);
     }
     return pairedEnglish(sentence, tokens, i, true);
   }

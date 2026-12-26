@@ -224,6 +224,21 @@ describe("sentence translations in the session", () => {
       expect(after.align).not.toHaveBeenCalled();
     });
 
+    it("a second question that fails leaves the first answer for that tap, and it is not kept", async () => {
+      let fails = true;
+      const { dictionary, align } = setup({
+        align: async (items) => {
+          if (items[0]!.translation && fails) throw new Error("away");
+          return server(items);
+        },
+      });
+      expect(await said(dictionary)).toBe("She lives");
+      expect(align).toHaveBeenCalledTimes(2);
+      fails = false;
+      expect(await said(dictionary)).toBe("lives");
+      expect(align).toHaveBeenCalledTimes(3);
+    });
+
     it("keeps the extras' English when they come while the server answers", async () => {
       let answer: (() => void) | undefined;
       const { dictionary } = setup({
@@ -238,19 +253,6 @@ describe("sentence translations in the session", () => {
       answer!();
       expect(await asked).toBe("resides");
       expect(await said(dictionary)).toBe("resides");
-    });
-
-    it("keeps no English of a word when the second answer fails, and asks again", async () => {
-      let up = false;
-      const { dictionary } = setup({
-        align: async (items) => {
-          if (items[0]!.translation && !up) throw new Error("away");
-          return server(items);
-        },
-      });
-      expect(await said(dictionary)).toBeUndefined();
-      up = true;
-      expect(await said(dictionary)).toBe("lives");
     });
   });
 });

@@ -128,7 +128,7 @@ export function WordCardSheet({
     <Sheet
       kind="drag"
       live="page"
-      peek="calc(min(401px, 50dvh) + var(--safe-bottom))"
+      peek="var(--card-peek)"
       full="calc(100dvh - 44px)"
       labelledBy={title}
       open={open}

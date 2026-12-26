@@ -8,6 +8,12 @@
   inherits: false;
   initial-value: 0px;
 }
+/* A length, so that a script reads it in px (revealAboveSheet.ts). */
+@property --sheet-peek {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 
 .k-sheet {
   /* How far its bottom edge is above the screen's. */
