@@ -82,6 +82,7 @@ describe("today's cards", () => {
 
   it("with Anki, Today has nothing that opens a review of other cards", async () => {
     open("/", createMockServices({ latencyMs: 0, synced: true }));
+    await screen.findByRole("region", { name: "Continue reading" });
     await waitFor(() =>
       expect(readingCard().getByRole("link", { name: /^(Continue|Start)/ })).toBeVisible(),
     );
@@ -139,6 +140,7 @@ describe("how far you are in a text", () => {
     localStorage.setItem("vuurtoren.library.view", "all");
     const s = createMockServices({ latencyMs: 0, synced: true });
     open("/", { ...s, listTexts: async () => [book] });
+    await screen.findByRole("region", { name: "Continue reading" });
     await waitFor(() => expect(readingCard().getByText(/17 minutes left/)).toBeVisible());
     expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
     cleanup();
