@@ -291,6 +291,7 @@ function Picture({
     return () => window.removeEventListener("keydown", down);
   }, []);
 
+  const [inPicture, setInPicture] = useState(false);
   const under = (e: { clientX: number; clientY: number }) => {
     const box = pic.current!.getBoundingClientRect();
     return squareAt(layout, e.clientX - box.left, e.clientY - box.top);
@@ -326,6 +327,8 @@ function Picture({
             aria-keyshortcuts={isOpen ? "A I Escape" : undefined}
             style={{ height: layout.height }}
             onKeyDown={onKeyDown}
+            onFocus={() => setInPicture(true)}
+            onBlur={() => setInPicture(false)}
             onPointerMove={(e: ReactPointerEvent) =>
               setOver(e.pointerType === "mouse" ? under(e) : -1)
             }
@@ -382,6 +385,7 @@ function Picture({
           <WordMapCard
             at={here}
             listed={now.w}
+            fromPicture={inPicture}
             place={`${band}, word ${num.format(at + 1)} of ${num.format(field.length)}`}
             sayIt={(key) => clicked.current === key && ((clicked.current = null), true)}
             onClose={close}

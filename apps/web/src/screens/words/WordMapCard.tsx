@@ -19,6 +19,7 @@ export function WordMapCard({
   listed,
   place,
   sayIt,
+  fromPicture,
   onClose,
 }: {
   at: FieldWord;
@@ -28,6 +29,8 @@ export function WordMapCard({
   place: string;
   /** True once for a word that was clicked. */
   sayIt: (key: string) => boolean;
+  /** The picture has the focus, and says each word with its state. */
+  fromPicture: boolean;
   onClose: () => void;
 }) {
   const { key, rank } = at;
@@ -47,6 +50,9 @@ export function WordMapCard({
   const credited = useCredited(entry);
   const audio = useReaderAudio();
   const { onAct } = useCardPress(does, card.retry);
+  // The word that was answered: from then on its line says what became of it.
+  const [acted, setActed] = useState<string | null>(null);
+  if (acted !== null && acted !== key) setActed(null);
   const busy = !!does.busy || (card.rereading && !does.onUndo);
 
   // Until the word is read, the list's own. A merged word has another name there.
@@ -103,7 +109,11 @@ export function WordMapCard({
             credited,
           })}
           stateKey={key}
-          onAct={onAct}
+          onAct={(act) => {
+            setActed(key);
+            onAct(act);
+          }}
+          quiet={fromPicture && acted !== key}
           deck={
             card.addDeck ? (
               <AddToAnki {...card.addDeck} label="New cards go to" disabled={busy} />

@@ -210,6 +210,25 @@ it("the keys go over the picture, and A and I press the card's buttons", async (
 });
 
 describe("the ways in and out", () => {
+  it("while the arrows walk the picture, the card's state is not said a second time", async () => {
+    const { user } = setup();
+    const pic = await picture();
+    const state = () => within(card()!).getByRole("status");
+    await button("I know it");
+    act(() => pic.focus());
+    expect(state()).toHaveAttribute("aria-live", "off");
+    await user.keyboard("{ArrowRight}");
+    expect(state()).toHaveAttribute("aria-live", "off");
+    // An answer from the picture is said.
+    await button("I know it");
+    await user.keyboard("i");
+    await waitFor(() => expect(state()).not.toHaveAttribute("aria-live"), SLOW);
+    await user.keyboard("{ArrowRight}");
+    expect(state()).toHaveAttribute("aria-live", "off");
+    act(() => pic.blur());
+    expect(state()).not.toHaveAttribute("aria-live");
+  });
+
   it("leads back to Words", async () => {
     const { history, user } = setup();
     await picture();
