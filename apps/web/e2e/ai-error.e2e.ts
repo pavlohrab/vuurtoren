@@ -158,8 +158,13 @@ for (const [device, use] of [
             expect((await box(on)).height).toBeGreaterThanOrEqual(44);
             if (c.settings) expect((await box(settings)).height).toBeGreaterThanOrEqual(44);
           }
-          // Tab goes through the buttons in the order they are drawn.
+          // Tab goes through the buttons in the order they are drawn. On a computer the word stands
+          // under the field, so its speaker comes first; on a phone it stands above the field.
           await page.keyboard.press("Tab");
+          if (device === "computer") {
+            await expect(page.getByRole("button", { name: "Play het huis" })).toBeFocused();
+            await page.keyboard.press("Tab");
+          }
           await expect(on).toBeFocused();
           if (c.settings) {
             await page.keyboard.press("Tab");
@@ -169,7 +174,10 @@ for (const [device, use] of [
 
           await panelTakesTaps(page);
           await on.click();
-          await expect(page.getByText("No exercises were answered.")).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Lesson done" })).toBeFocused();
+          await expect(
+            page.getByText("You made no mistakes, but the AI could not check 1 sentence."),
+          ).toBeVisible();
           await expect(page.locator(".done-ring")).toHaveCount(0);
           await page.screenshot({ path: info.outputPath("end.png") });
         });
