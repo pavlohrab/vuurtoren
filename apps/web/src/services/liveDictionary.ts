@@ -9,10 +9,12 @@
  */
 import {
   formOfTarget,
+  meaningKey,
   meaningSenses,
   PARTICLE_GLOSSES,
   shortGloss,
   senseInSentence,
+  splitMeaningKey,
   usualMeaning,
   withoutArticle,
 } from "@app/core";
@@ -129,10 +131,24 @@ function addMeaning(glosses: string[], g: string): void {
   if (parts.size && ![...parts].every((p) => shown.has(p))) glosses.push(g);
 }
 
+/**
+ * The dictionary's entry of a meaning key (`blik~a-can-a-tin-container`), which has that
+ * meaning's part of speech and article. Undefined for a word's own key.
+ */
+export function entryOfMeaning<T extends { glosses: string[] }>(
+  key: string,
+  entries: readonly T[] | undefined,
+): T | undefined {
+  const { lemma, sense } = splitMeaningKey(key);
+  if (sense === null) return undefined;
+  return entries?.find((e) => e.glosses.some((g) => meaningKey(lemma, g) === key));
+}
+
 export function composeGlosses(
   info: WordInfo | null,
   entries: Dictionary[string] | undefined,
   pos: string,
+  key = info?.key ?? "",
 ): {
   glosses: string[];
   article: string | undefined;
@@ -153,13 +169,17 @@ export function composeGlosses(
   // An article only for a word used as a noun, and only from a noun sense: "haar" (her) must not
   // borrow "het haar" (hair), nor "ons" (us) "het ons" (an ounce).
   const asNoun = pos ? /^(NOUN|PROPN)$/i.test(pos) : ordered[0]?.pos === "noun";
-  const article =
-    info?.article ??
-    (asNoun
-      ? ordered.find((e) => e.pos === "noun" && (e.article === "de" || e.article === "het"))
-          ?.article
-      : undefined) ??
-    undefined;
+  // Another meaning of the word can be of another gender, or no noun: only what is said of it.
+  const meaning = entryOfMeaning(key, entries);
+  const own = meaning?.article === "de" || meaning?.article === "het" ? meaning.article : undefined;
+  const article = meaning
+    ? own
+    : (info?.article ??
+      (asNoun && splitMeaningKey(key).sense === null
+        ? ordered.find((e) => e.pos === "noun" && (e.article === "de" || e.article === "het"))
+            ?.article
+        : undefined) ??
+      undefined);
   const note = info?.gloss ? undefined : partsNote(ordered[0]);
   const guess = note ? ordered[0]?.origin : undefined;
   return {

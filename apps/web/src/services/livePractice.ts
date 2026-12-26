@@ -7,6 +7,7 @@ import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import {
   ALL_SKILLS,
   sameAgain,
+  isMeaningKey,
   splitMeaningKey,
   type AnalyzedToken,
   type DayPlan,
@@ -40,7 +41,14 @@ import {
   parseRef,
   studyDayStart,
 } from "@app/core";
-import { type StarterWord, starterBand, starterKey, starterLevelOf } from "@app/anki";
+import {
+  type StarterWord,
+  starterBand,
+  starterKey,
+  starterKeys,
+  starterLevelOf,
+  withListedArticle,
+} from "@app/anki";
 import { DatabaseTerminatedError } from "@app/db";
 import type {
   AppEvent,
@@ -56,7 +64,7 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
-import { serverAnswered } from "./liveDictionary.js";
+import { entryOfMeaning, serverAnswered } from "./liveDictionary.js";
 import { withoutMerged } from "./liveLearner.js";
 import type { LessonReview } from "./liveNative.js";
 import { missedCheck } from "./liveToday.js";
@@ -182,6 +190,8 @@ export interface LivePracticeDeps {
     info: WordInfo | null,
     entries: DictEntries | undefined,
     pos: string,
+    /** The word's key, when `info` is not there to say it: a meaning has its own article. */
+    key?: string,
   ) => { glosses: string[]; article: string | undefined };
   data: PracticeData;
   /** The language server can hear speech (the "say" exercise). */
@@ -1295,23 +1305,28 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const wordOf = (key: string, occ: ReadonlyMap<string, Occurrence>) =>
     occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
 
-  /** The nouns of the starter list by key. */
-  let nounsInList: { of: readonly StarterWord[]; byKey: Map<string, StarterWord> } | undefined;
-  async function listedNouns(): Promise<ReadonlyMap<string, StarterWord>> {
+  /** The nouns of the starter list by key, second meanings that are nouns among them. */
+  type ListedNoun = Pick<StarterWord, "gloss" | "article">;
+  let nounsInList: { of: readonly StarterWord[]; byKey: Map<string, ListedNoun> } | undefined;
+  async function listedNouns(): Promise<ReadonlyMap<string, ListedNoun>> {
     const of = (await deps.starter?.words()) ?? [];
     if (nounsInList?.of !== of)
       nounsInList = {
         of,
-        byKey: new Map(of.flatMap((w) => (w.pos === "noun" ? [[starterKey(w), w] as const] : []))),
+        byKey: new Map(
+          of.flatMap((w) => {
+            const [key, second] = starterKeys(w);
+            const nouns: [string, ListedNoun][] = w.pos === "noun" ? [[key!, w]] : [];
+            if (second && w.second?.article) nouns.push([second, w.second]);
+            return nouns;
+          }),
+        ),
       };
     return nounsInList.byKey;
   }
   /** Another word that is written the same ("arm", poor) has another meaning on its card. */
-  const isListed = (w: StarterWord, info: WordInfo | null) =>
-    !info?.gloss ||
-    info.gloss === w.gloss ||
-    info.gloss === w.second?.gloss ||
-    (!!info.article && info.article === w.article);
+  const isListed = (w: ListedNoun, info: WordInfo | null) =>
+    !info?.gloss || info.gloss === w.gloss || (!!info.article && info.article === w.article);
 
   /**
    * Words with their lemma, part of speech, meanings and article: from the texts, then the
@@ -1324,18 +1339,28 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ) {
     // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
     // with the meaning's own English first (the card's gloss).
-    const [dict, listed] = await Promise.all([
+    const [dict, listed, list] = await Promise.all([
       look([...new Set(entries.map((e) => wordOf(e.key, occ)))]),
       listedNouns(),
+      deps.starter?.words() ?? [],
     ]);
-    return entries.map(({ key, info }) => {
+    return entries.map(({ key, info: stored }) => {
+      const info = stored && withListedArticle(list, stored);
       const o = occ.get(key);
       const lemma = wordOf(key, occ);
       const dictEntries = dict[lemma];
-      const inList = listed.get(normalizeKey(lemma));
-      const noun = inList && isListed(inList, info) ? inList : undefined;
-      const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? (noun ? "NOUN" : "X");
-      const { glosses, article } = deps.composeGlosses(info, dictEntries, pos);
+      // Another meaning of a noun can be of another gender ("het blik") or no noun ("stuk"), so the
+      // word's own article and part of speech are not said of it.
+      const meaning = isMeaningKey(key);
+      const inList = listed.get(meaning ? key : normalizeKey(lemma));
+      const noun = inList && (meaning || isListed(inList, info)) ? inList : undefined;
+      const pos =
+        UPOS[entryOfMeaning(key, dictEntries)?.pos ?? ""] ??
+        (meaning && noun ? "NOUN" : undefined) ??
+        o?.pos ??
+        UPOS[dictEntries?.[0]?.pos ?? ""] ??
+        (noun ? "NOUN" : "X");
+      const { glosses, article } = deps.composeGlosses(info, dictEntries, pos, key);
       return {
         key,
         info,
@@ -2113,7 +2138,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * the starter list says that it means.
    */
   async function markFromList(words: WordData[], infos: readonly WordInfo[]): Promise<void> {
-    const starters = ((await deps.starter?.words()) ?? []).map((w) => ({
+    const list = (await deps.starter?.words()) ?? [];
+    const starters = list.map((w) => ({
       word: w.article && !w.article.includes("/") ? `${w.article} ${w.word}` : w.word,
       ...(UPOS[w.pos] ? { pos: UPOS[w.pos] } : {}),
       glosses: [w.gloss, ...(w.second ? [w.second.gloss] : [])],
@@ -2123,11 +2149,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const sortIn = (lemma: string, known?: string) =>
       known && known !== "X" ? known : sorts.get(normalizeKey(lemma));
     const meansIn = new Map(starters.map((s) => [nameIn(s.word), s.glosses]));
-    const own = infos.flatMap((w) => {
+    // Apart, with its own article: "stuk" is broken, "het stuk" is not.
+    const meanings = list.flatMap((w) => {
+      if (!w.second) return [];
+      const { article, gloss } = w.second;
+      const pos = article || w.pos !== "noun" ? UPOS[article ? "noun" : w.pos] : undefined;
+      return [
+        {
+          word: article ? `${article} ${w.word}` : w.word,
+          ...(pos ? { pos } : {}),
+          glosses: [gloss],
+        },
+      ];
+    });
+    const own = infos.flatMap((stored) => {
+      const w = withListedArticle(list, stored);
       if (!w.gloss) return [];
-      const { lemma } = splitMeaningKey(w.key);
+      const { lemma, sense } = splitMeaningKey(w.key);
       const article = w.article === "de" || w.article === "het" ? w.article : null;
-      const pos = sortIn(lemma) ?? (article ? "NOUN" : undefined);
+      const pos = (sense === null ? sortIn(lemma) : undefined) ?? (article ? "NOUN" : undefined);
       return [
         {
           word: article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
@@ -2136,7 +2176,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
         },
       ];
     });
-    const others = sameAnswers([...starters, ...own]);
+    const others = sameAnswers([
+      ...starters.map((s) => ({ ...s, glosses: s.glosses.slice(0, 1) })),
+      ...meanings,
+      ...own,
+    ]);
     words.forEach((w, i) => {
       const same = w.glosses[0]
         ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, w.glosses[0])
@@ -3272,9 +3316,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ),
     ]);
     const infoByKey = new Map(infos.map((w) => [w.key, w]));
+    const list = (await deps.starter?.words()) ?? [];
     const words: WordData[] = entries.map(([key, w]) => {
-      const info = infoByKey.get(key) ?? null;
-      const { glosses, article } = deps.composeGlosses(info, dict[w.lemma], w.pos);
+      const stored = infoByKey.get(key) ?? null;
+      const info = stored && withListedArticle(list, stored);
+      const { glosses, article } = deps.composeGlosses(info, dict[w.lemma], w.pos, key);
       const word: WordData = {
         key,
         lemma: w.lemma,

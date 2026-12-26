@@ -178,6 +178,8 @@ export function furtherContent(keep: NativeNote, others: readonly NativeNote[]):
 export interface KeyedMeaning {
   key: string;
   gloss: string;
+  /** The article the dictionary gives this meaning. */
+  article?: string;
 }
 
 const plainEnglish = (s: string) =>
@@ -251,7 +253,8 @@ export async function convertWordNote(
   const gloss = meaning?.gloss ?? dict?.gloss;
   if (!gloss || !key) return null;
   const word = splitMeaningKey(key).lemma;
-  const article = starter?.article ?? dict?.article;
+  // Another meaning can be of another gender, or no noun.
+  const article = meaning ? meaning.article : (starter?.article ?? dict?.article);
   const made: NativeNote = {
     id: note.id,
     notetypeId: VUURTOREN_NOTETYPE.id,

@@ -2,6 +2,7 @@
  * Exercise generators. Each returns an Exercise or null when the word lacks the data the
  * kind needs. Pure: all randomness comes from the injected rng.
  */
+import { isMeaningKey } from "../meaning.js";
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
 import { countsInWrite, triesAgain } from "./inBlank.js";
@@ -319,10 +320,12 @@ function genderExplanation(word: WordData): string {
  * sign on a screen), weblog (as blog), schilderij, eigendom, personage and label take both
  * articles: nl.wiktionary gives blog m/n, figuur and tablet m/f/n, omslag m/n, schilderij n/f,
  * eigendom and label m/n and personage f/n. They were not checked in the Woordenlijst, whose service
- * gave no gender. The others have a plural only.
+ * gave no gender. opzet is "de" for a design and "het" for an intention, by the English Wiktionary
+ * alone. The others have a plural only.
  */
 export const NOT_ASKED: ReadonlySet<string> = new Set([
   "blog",
+  "opzet",
   "figuur",
   "tablet",
   "omslag",
@@ -344,13 +347,26 @@ export const NOT_ASKED: ReadonlySet<string> = new Set([
   "strijdkrachten",
 ]);
 
+/** Nouns with one article for each of two meanings: the question says which meaning it asks. */
+const TWO_GENDERS: ReadonlySet<string> = new Set([
+  "blik",
+  "cv",
+  "golf",
+  "jacht",
+  "koper",
+  "port",
+  "stof",
+]);
+
 /** gender: de or het? */
 const gender: Generator = (word, _pool, rng) => {
   if (word.pos !== "NOUN" || !word.article) return null;
   if (NOT_ASKED.has(word.lemma.toLowerCase())) return null;
+  const says = isMeaningKey(word.key) || TWO_GENDERS.has(word.lemma.toLowerCase());
+  const hint = says ? word.glosses[0] : undefined;
   return base("gender", word, rng, {
     instruction: "de or het?",
-    prompt: { text: word.lemma },
+    prompt: { text: word.lemma, ...(hint ? { hint } : {}) },
     choices: ["de", "het"],
     answer: word.article,
     explanation: genderExplanation(word),
