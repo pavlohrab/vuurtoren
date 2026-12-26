@@ -25,13 +25,9 @@ import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import type { AddSource } from "../../services/profileTypes.js";
 import { useWordActions } from "../useWordActions.js";
 import { useCredited } from "./useCredited.js";
+import { useCardPress } from "./useCardPress.js";
 import { type FormSaid, WordPeek, WordTab } from "./WordTab.js";
 import { YourCardTab } from "./YourCardTab.js";
-
-/** A second press this soon after the first is the end of a double tap. */
-const DOUBLE_TAP_MS = 300;
-/** A press this soon after Undo went was meant for Undo, not for the button in its place. */
-const LATE_UNDO_MS = 500;
 
 /**
  * Esc for the card that opened last. It listens from the start, so it hears the key before a
@@ -104,7 +100,6 @@ export function WordCardBody(p: WordCardBodyProps) {
     return () => void (shows.current = null);
   }, [entry]);
   const isOpen = () => !!mark.current && !mark.current.closest("[inert]");
-  const pressed = useRef(-Infinity);
   const actions = useWordActions(p.source, p.refresh, p.changed, {
     quiet: useCallback((k: string) => isOpen() && shows.current === splitMeaningKey(k).lemma, []),
     onDone: (k, act) => p.onDone?.(act, k),
@@ -116,35 +111,7 @@ export function WordCardBody(p: WordCardBodyProps) {
   const study = actions.senseStudy(entry);
   const { addDeck } = actions.deckChoice;
 
-  /** False for the second press of a double tap. */
-  const undoWent = useRef(-Infinity);
-  const canUndo = !!does.onUndo;
-  useLayoutEffect(() => {
-    if (!canUndo) return;
-    return () => void (undoWent.current = performance.now());
-  }, [canUndo]);
-  const take = (): boolean => {
-    const now = performance.now();
-    if (now - pressed.current < DOUBLE_TAP_MS) return false;
-    pressed.current = now;
-    return true;
-  };
-  const onAct = (act: CardAct) => {
-    if (!take()) return;
-    if (act === "relearn" && performance.now() - undoWent.current < LATE_UNDO_MS) return;
-    if (act === "retry") return p.onRetry();
-    const run = {
-      add: does.onAddToAnki,
-      learn: does.onLearnNext,
-      know: does.onMarkKnown,
-      relearn: does.onRelearn,
-      undo: does.onUndo,
-      unignore: does.onReset,
-      followPractice: does.onReset,
-      followAnki: does.onReset,
-    }[act];
-    run?.();
-  };
+  const { take, onAct } = useCardPress(does, p.onRetry);
 
   // Learn on a meaning goes once it is learned. The focus then stays at the meaning.
   const studied = useRef<{ button: Element; row: HTMLElement | null } | null>(null);

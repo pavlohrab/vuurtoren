@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { CARD } from "../reader.js";
 import { type Screen, h1, nav, openLibrary, openTextMenu } from "./shared.js";
 
 /** The first word "bel" of the demo's Utrecht story, open in the word card. */
@@ -7,7 +8,8 @@ async function openWordCard(page: Page): Promise<void> {
   await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
   await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
-  await expect(page.locator(".inspector-panel")).toContainText("bel");
+  // The column of a computer, or the sheet of a phone.
+  await expect(page.locator(CARD)).toContainText("bel");
 }
 
 async function openSettings(page: Page, phone: boolean, section: string | null): Promise<void> {
@@ -26,6 +28,8 @@ async function openSettings(page: Page, phone: boolean, section: string | null):
 export const SCREENS: Screen[] = [
   {
     id: "words",
+    // All words are on the page: longer than the tallest still.
+    grow: false,
     open: async (page, phone) => {
       await nav(page, phone, "Words");
       await h1(page, "Words");
@@ -33,6 +37,7 @@ export const SCREENS: Screen[] = [
   },
   {
     id: "words-all",
+    grow: false,
     open: async (page) => {
       // An address of 0.4.
       await page.goto("/words/all?layout=list");
@@ -46,7 +51,7 @@ export const SCREENS: Screen[] = [
       await expect(
         page
           .locator("#content")
-          .getByRole("button", { name: /^Keep learning/ })
+          .getByRole("button", { name: /^(Keep learning|Learn it)/ })
           .first(),
       ).toBeVisible();
     },
@@ -100,19 +105,20 @@ export const SCREENS: Screen[] = [
   },
   {
     id: "course",
-    open: async (page, phone) => {
-      await nav(page, phone, "Courses");
-      await page.getByRole("link", { name: "All units of Nederlands voor beginners" }).click();
+    open: async (page) => {
+      // A computer lists the units on Courses itself, with no link to this page.
+      await page.goto("/courses/demo-course");
       await h1(page, "Nederlands voor beginners");
     },
   },
   {
     id: "course-unit",
-    open: async (page, phone) => {
-      await nav(page, phone, "Courses");
-      await page.getByRole("link", { name: "All units of Nederlands voor beginners" }).click();
+    open: async (page) => {
+      // A computer lists the units on Courses itself, with no link to this page.
+      await page.goto("/courses/demo-course");
+      await h1(page, "Nederlands voor beginners");
       await page
-        .getByRole("link", { name: /^Thema 1 Kennismaken/ })
+        .getByRole("link", { name: /^(Unit 1 )?Thema 1 Kennismaken/ })
         .first()
         .click();
       await h1(page, /Kennismaken/);
@@ -120,12 +126,12 @@ export const SCREENS: Screen[] = [
   },
   {
     id: "course-edit",
-    open: async (page, phone) => {
-      await nav(page, phone, "Courses");
-      await page.getByRole("link", { name: "All units of Nederlands voor beginners" }).click();
+    open: async (page) => {
+      // A computer lists the units on Courses itself, with no link to this page.
+      await page.goto("/courses/demo-course");
+      await h1(page, "Nederlands voor beginners");
       await page.getByRole("button", { name: "Menu of Nederlands voor beginners" }).click();
-      // On a phone the menu is a sheet of buttons.
-      await page.getByRole(phone ? "button" : "menuitem", { name: "Edit outline" }).click();
+      await page.getByRole("menuitem", { name: "Edit outline" }).click();
       await expect(page).toHaveURL(/\/edit$/);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     },

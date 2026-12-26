@@ -3,6 +3,7 @@ import { studyDayStart } from "@app/core";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { layout } from "../../shell/testLayout.js";
 import { Postcard } from "./Postcard.js";
 import { postcardClosed } from "./usePostcard.js";
 import { demo, renderApp } from "./testKit.js";
@@ -29,6 +30,7 @@ const reopen = (services = demo({ day: "monday" })) => {
 beforeEach(() => localStorage.setItem("vuurtoren.note050", "seen"));
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   postcardClosed();
   localStorage.clear();
 });
@@ -79,6 +81,7 @@ describe("the card", () => {
 
 describe("on Today", () => {
   it("stands over the lesson, closes for good, and gives the focus to the title", async () => {
+    layout("phone");
     renderApp("/", demo({ day: "monday" }));
     const go = await start();
     expect(region()).toHaveTextContent("6days that count212words practiced1story finished");

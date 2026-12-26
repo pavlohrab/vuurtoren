@@ -1,4 +1,4 @@
-/** Under the list of Settings: the theme, the links out of the app, and its version. */
+/** This app, a page of Settings on a computer and under the list on a phone: the theme, the links out of the app, and its version. */
 import { ExternalLink } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef } from "react";
@@ -7,6 +7,7 @@ import { FeedbackRow } from "../../feedback/FeedbackSheet.js";
 import { PRIVACY_URL, SUPPORT_URL } from "../../support.js";
 import { type ThemeChoice, useTheme } from "../../theme.js";
 import { APP_VERSION } from "../../version.js";
+import { PAGE_NAMES } from "./places.js";
 import { Segment } from "./Segment.js";
 
 const THEMES: readonly { value: ThemeChoice; label: string }[] = [
@@ -15,15 +16,21 @@ const THEMES: readonly { value: ThemeChoice; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
+const NAME = PAGE_NAMES.app;
+
 const out = <ExternalLink size={16} aria-hidden />;
 
-export function ThisApp() {
+/** `page`: it is a page, whose head has the name. */
+export function ThisApp({ page = false }: { page?: boolean }) {
   const [theme, setTheme] = useTheme();
   const head = useId();
   const themeName = useId();
   return (
-    <section className="settings-app" aria-labelledby={head}>
-      <SectionHead id={head} title="This app" />
+    <section
+      className="settings-app"
+      {...(page ? { "aria-label": NAME } : { "aria-labelledby": head })}
+    >
+      {page ? null : <SectionHead id={head} title={NAME} />}
       <ul className="k-list">
         <li data-setting="theme">
           <SettingRow

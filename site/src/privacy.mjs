@@ -36,8 +36,8 @@ export function privacy(live = NEW_FEEDBACK_SERVER) {
   const at = top.rows.findIndex((r) => r.id === "V2");
   return `<div class="v" id="privacy" data-page="privacy">${header("privacy")}${main(
     "privacy",
-    `<div class="v-in v-pv"><div class="v-pv-h"><h1>Privacy</h1><p>${html(top.rows.slice(0, at))}</p></div>
-<div class="v-pv-o"><p class="v-lead" id="pv-out">${html(top.rows.slice(at))}</p><div><ul aria-labelledby="pv-out">${parts
+    `<div class="v-top"><div class="v-in v-pv-h"><h1>Privacy</h1><p>${html(top.rows.slice(0, at))}</p></div></div>
+<div class="v-in v-pv"><div class="v-pv-o"><p class="v-lead" id="pv-out">${html(top.rows.slice(at))}</p><div><ul aria-labelledby="pv-out">${parts
       .filter((p) => p.where)
       .map(line)
       .join(

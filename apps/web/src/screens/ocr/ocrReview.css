@@ -900,11 +900,17 @@ s.ocr-change[data-state="pending"][data-active] {
 /* A computer: the page fills the window, and the photo and the text scroll by themselves. */
 @media (min-width: 900px) and ((min-height: 560px) or (pointer: fine)) {
   :root [data-look="0.5"].check-page {
-    display: flex;
-    flex-direction: column;
+    /* The sheet, a note when there is one, and the review in what is left. */
+    grid-template-rows: auto auto minmax(480px, 1fr);
     box-sizing: border-box;
     height: 100%;
     padding-bottom: var(--s-4);
+  }
+  .check-page > .k-psheet ~ .k-hint {
+    grid-row: 2;
+  }
+  .check-page > .k-psheet ~ .ocr-review {
+    grid-row: 3;
   }
   :root [data-look="0.5"] {
     /* A low window or large text: the page scrolls too. */

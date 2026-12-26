@@ -4,7 +4,7 @@
  */
 import { useBlocker } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   type ListeningFragment,
   type McGroup,
@@ -16,7 +16,7 @@ import {
   scoreMc,
 } from "@app/content";
 import { normalizeKey } from "@app/core";
-import { Button, Chip, Dialog, SectionHead, cn } from "@app/ui";
+import { Button, Chip, Dialog, Mark, PhoneSheet, SectionHead, cn } from "@app/ui";
 import {
   type McPart,
   type OpenExam,
@@ -33,6 +33,7 @@ import { RATES, speakLines } from "../../exam/tts.js";
 import { buzz, play as playSound, useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable } from "../../practice/speech.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 import { useNoMenus } from "../../shell/pages.js";
 import { pct } from "../../format.js";
 import { SessionFrame } from "./SessionFrame.js";
@@ -89,6 +90,43 @@ export function McSession(p: McSessionProps) {
   );
 }
 
+/**
+ * The text and the questions each scroll by themselves on a computer (exam.css). `data-more` says
+ * that there is more under the edge, for the fade that shows it.
+ */
+function marksMore(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === "undefined") return;
+  const mark = () =>
+    el.toggleAttribute("data-more", el.scrollHeight - el.clientHeight - el.scrollTop > 6);
+  const size = new ResizeObserver(mark);
+  size.observe(el);
+  const words = new MutationObserver(mark);
+  words.observe(el, { childList: true, subtree: true });
+  el.addEventListener("scroll", mark, { passive: true });
+  return () => {
+    size.disconnect();
+    words.disconnect();
+    el.removeEventListener("scroll", mark);
+  };
+}
+
+/** A text has nothing in it to focus, so the keyboard scrolls the text itself where it is cut off. */
+function scrollsByKey(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === "undefined") return;
+  const stop = marksMore(el);
+  const size = new ResizeObserver(() => {
+    const cut =
+      el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== "visible";
+    if (cut) el.tabIndex = 0;
+    else if (el !== document.activeElement) el.removeAttribute("tabindex");
+  });
+  size.observe(el);
+  return () => {
+    stop?.();
+    size.disconnect();
+  };
+}
+
 /** Under 5 seconds with the clock's own tick, so a closed app loses no more than that. */
 const SAVE_EVERY = 4500;
 
@@ -111,9 +149,11 @@ function Round({
   onRestart: () => void;
 }) {
   const exam = mode === "exam";
+  const computer = useIsComputer(false);
   // Practice sounds like a lesson. A mock exam says nothing before its end, so it has no sounds.
   useSoundUnlock(!exam);
   const screens = useMemo(() => screensOf(groups), [groups]);
+  // In the order of the screens, so a question's place here is its number in the set.
   const questions = useMemo(() => groupQuestions(groups), [groups]);
   const [seed] = useState(() => open?.seed ?? newId());
   const [at, setAt] = useState({
@@ -282,8 +322,9 @@ function Round({
   const screenDone = screen.questions.every((q) => answers[q.id] !== undefined);
   const last = index === screens.length - 1;
   const unit = part === "knm" ? "Question" : part === "lezen" ? "Text" : "Fragment";
-  // Play is the filled button of a fragment.
-  const filled = part === "luisteren" ? "secondary" : "primary";
+  // Play is the filled button of a fragment. On a computer it stands beside the questions, and
+  // Next is the filled one on every screen.
+  const filled = part === "luisteren" && !computer ? "secondary" : "primary";
 
   return (
     <>
@@ -295,11 +336,21 @@ function Round({
         onClose={close}
         onEsc={guarded ? close : undefined}
         clock={{ ...clock, minutes: exam && !timed }}
-        handIn={exam ? `Hand in (${answered}/${questions.length})` : "Finish"}
+        handIn={
+          exam
+            ? `Hand in (${answered}${computer ? " of " : "/"}${questions.length})`
+            : "See results"
+        }
         onHandIn={handIn}
       >
         {screen.group.kind === "text" ? (
-          <article className="exam-paper" aria-label={screen.group.item.title} lang="nl">
+          <article
+            key={screen.key}
+            ref={scrollsByKey}
+            className="exam-paper"
+            aria-label={screen.group.item.title}
+            lang="nl"
+          >
             <h2 className="exam-paper-title">{screen.group.item.title}</h2>
             <div className="exam-paper-body">{screen.group.item.text}</div>
           </article>
@@ -313,22 +364,29 @@ function Round({
               if (exam) change({ plays: { ...now.current.plays, [screen.key]: n } });
             }}
             showTranscript={!exam && screenDone}
+            computer={computer}
           />
+        ) : computer ? (
+          <h2 className="exam-theme k-section-title" lang="nl">
+            {screen.group.theme.title}
+          </h2>
         ) : (
           <p className="exam-theme">
             <Chip>{screen.group.theme.title}</Chip>
           </p>
         )}
 
-        <div className="exam-questions">
-          {screen.questions.map((q, i) => (
+        <div className="exam-questions" key={`q-${screen.key}`} ref={marksMore}>
+          {screen.questions.map((q) => (
             <QuestionBlock
               key={q.id}
-              n={part === "knm" ? index + 1 : i + 1}
+              n={questions.indexOf(q) + 1}
               question={q}
               order={optionOrder(q, seed)}
               chosen={answers[q.id]}
               reveal={!exam && answers[q.id] !== undefined}
+              practice={!exam}
+              computer={computer}
               onChoose={(opt) => {
                 if (!exam && now.current.answers[q.id] !== undefined) return;
                 change({ answers: { ...now.current.answers, [q.id]: opt } });
@@ -355,7 +413,7 @@ function Round({
             </Button>
           ) : (
             <Button
-              variant={exam ? "ghost" : screenDone ? filled : "secondary"}
+              variant={computer ? "primary" : exam ? "ghost" : screenDone ? filled : "secondary"}
               onClick={() => change({ index: index + 1 })}
             >
               Next <ChevronRight size={16} aria-hidden />
@@ -417,6 +475,8 @@ function QuestionBlock({
   order,
   chosen,
   reveal,
+  practice,
+  computer,
   onChoose,
 }: {
   n: number;
@@ -424,15 +484,30 @@ function QuestionBlock({
   order: number[];
   chosen: number | undefined;
   reveal: boolean;
+  /** An answer is final at once. */
+  practice: boolean;
+  computer: boolean;
   onChoose: (option: number) => void;
 }) {
   const name = `q-${question.id}`;
+  // The questions scroll by themselves on a computer: the explanation of this answer comes into view.
+  const why = useRef<HTMLParagraphElement>(null);
+  const shown = useRef(reveal);
+  useEffect(() => {
+    if (reveal && !shown.current && computer) why.current?.scrollIntoView?.({ block: "nearest" });
+    shown.current = reveal;
+  }, [reveal, computer]);
   return (
     <fieldset className="exam-q">
       <legend className="exam-q-text" lang="nl">
         {n}. {question.q}
       </legend>
-      <div className="ex-choices" role="radiogroup" aria-label={question.q}>
+      <div
+        className="ex-choices"
+        role="radiogroup"
+        aria-label={question.q}
+        onKeyDown={practice ? walkOptions : undefined}
+      >
         {order.map((opt, k) => (
           <label
             key={opt}
@@ -448,22 +523,46 @@ function QuestionBlock({
               name={name}
               checked={chosen === opt}
               onChange={() => onChoose(opt)}
-              disabled={reveal}
+              // Not `disabled`: the focus stays where the answer was given.
+              aria-disabled={reveal || undefined}
             />
             <span className="exam-letter" aria-hidden>
               {"ABCD"[k]}
             </span>
             <span lang="nl">{question.options[opt]}</span>
+            {reveal && (opt === question.answer || opt === chosen) ? (
+              <>
+                <span className="k-sr">, {opt === question.answer ? "right" : "wrong"} answer</span>
+                {computer ? <Mark right={opt === question.answer} /> : null}
+              </>
+            ) : null}
           </label>
         ))}
       </div>
       {reveal ? (
-        <p className="exam-explain" role="status">
+        <p className="exam-explain" role="status" ref={why}>
           <strong>{chosen === question.answer ? "Right." : "Not quite."}</strong> {question.explain}
         </p>
       ) : null}
     </fieldset>
   );
+}
+
+const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+
+/**
+ * A radio group answers on an arrow key, and an answer in practice is final. Here the arrows only
+ * move between the options, and Space, Enter or a click answers.
+ */
+function walkOptions(e: KeyboardEvent<HTMLDivElement>) {
+  const radios = [...e.currentTarget.querySelectorAll("input")];
+  const at = radios.indexOf(e.target as HTMLInputElement);
+  if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const step = STEPS[e.key];
+  if (step === undefined && e.key !== "Enter") return;
+  e.preventDefault();
+  if (step === undefined) radios[at]!.click();
+  else radios[(at + step + radios.length) % radios.length]!.focus();
 }
 
 /** Plays a fragment with the Dutch voice; exam mode allows `limit` plays. */
@@ -473,6 +572,7 @@ function ListeningPlayer({
   played,
   onPlayed,
   showTranscript,
+  computer,
 }: {
   fragment: ListeningFragment;
   limit: number | null;
@@ -480,6 +580,7 @@ function ListeningPlayer({
   played: number;
   onPlayed: (plays: number) => void;
   showTranscript: boolean;
+  computer: boolean;
 }) {
   const [plays, setPlays] = useState(played);
   const [playing, setPlaying] = useState(false);
@@ -518,7 +619,7 @@ function ListeningPlayer({
   };
 
   return (
-    <section className="exam-listen" aria-label="Listening fragment">
+    <section className="exam-listen" ref={marksMore} aria-label="Listening fragment">
       <p className="exam-listen-context" lang="nl">
         {fragment.context}
       </p>
@@ -529,7 +630,7 @@ function ListeningPlayer({
       ) : (
         <div className="exam-listen-controls">
           <Button
-            variant="primary"
+            variant={computer ? "secondary" : "primary"}
             onClick={play}
             disabled={voice === null || (!playing && left !== null && left <= 0)}
             aria-label={playing ? "Stop" : plays ? "Play again" : "Play"}
@@ -623,124 +724,130 @@ function McResults({
         )
       : [];
   return (
-    <div className="page page--narrow exam" data-look="0.5">
-      <div className="ld exam-results">
-        <h1 className="page-title" tabIndex={-1} ref={head}>
-          {score.passed ? "Likely pass" : "Not there yet"}
-        </h1>
-        <p className="exam-line">
-          {label.startsWith(nl) ? (
-            <>
-              <span lang="nl">{nl}</span>
-              {label.slice(nl.length)}
-            </>
-          ) : (
-            label
-          )}
-        </p>
-        <div className="ld-nums">
-          <div>
-            <b>{pct(score.ratio)}</b>
-            <span>
-              your score, {score.correct} of {score.total} right
-            </span>
-          </div>
-          <div>
-            <b>{pct(score.total ? score.passMark / score.total : 0)}</b>
-            <span>
-              the pass mark, about{" "}
-              <span className="exam-nw">
-                {score.passMark} of {score.total}
-              </span>
-            </span>
-          </div>
-        </div>
-        <p className="ld-small">
-          The pass mark is an estimate. The official pass marks are not published.
-          {mode === "practice" ? " Practice rounds are easier than the timed exam." : ""}
-        </p>
-        <div className="ld-acts">
-          <Button size="lg" onClick={onExit}>
-            <span>
-              Back to <span lang="nl">{nl}</span>
-            </span>
-          </Button>
-          <Button size="lg" variant="primary" onClick={onRestart}>
-            Try again
-          </Button>
-        </div>
-
-        {themes.length > 1 ? (
-          <section aria-labelledby="exam-themes-h" className="exam-section">
-            <SectionHead id="exam-themes-h" title="By theme" />
-            <ul className="exam-theme-list">
-              {themes.map((t) => (
-                <li key={t.id} data-weak={t.right / t.total < 0.6 || undefined}>
-                  <span lang="nl">{t.title}</span>
-                  <span className="exam-muted">
-                    {t.right} / {t.total}
+    <div className="page page--narrow exam" data-look="0.5" data-end="">
+      <div className="ld ld--sheet exam-results">
+        <PhoneSheet>
+          <div className="ld-top">
+            <h1 className="page-title" tabIndex={-1} ref={head}>
+              {score.passed ? "Likely pass" : "Not there yet"}
+            </h1>
+            <p className="exam-line">
+              {label.startsWith(nl) ? (
+                <>
+                  <span lang="nl">{nl}</span>
+                  {label.slice(nl.length)}
+                </>
+              ) : (
+                label
+              )}
+            </p>
+            <div className="ld-nums">
+              <div>
+                <b>{pct(score.ratio)}</b>
+                <span>
+                  your score, {score.correct} of {score.total} right
+                </span>
+              </div>
+              <div>
+                <b>{pct(score.total ? score.passMark / score.total : 0)}</b>
+                <span>
+                  the pass mark, about{" "}
+                  <span className="exam-nw">
+                    {score.passMark} of {score.total}
                   </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+                </span>
+              </div>
+            </div>
+            <p className="ld-small">
+              The pass mark is an estimate. The official pass marks are not published.
+              {mode === "practice" ? " Practice rounds are easier than the timed exam." : ""}
+            </p>
+          </div>
+          <div className="ld-acts">
+            <Button size="lg" onClick={onExit}>
+              <span>
+                Back to <span lang="nl">{nl}</span>
+              </span>
+            </Button>
+            <Button size="lg" variant="primary" onClick={onRestart}>
+              Try again
+            </Button>
+          </div>
+        </PhoneSheet>
 
-        <Fold title="Your answers" line="Each question with the right answer">
-          <ol className="exam-review">
-            {groups.map((g) => {
-              const qs = g.kind === "knm" ? g.questions : g.item.questions;
-              return (
-                <li key={g.kind === "knm" ? g.theme.id : g.item.id} className="exam-review-group">
-                  <Fold
-                    open={qs.some((q) => wrong.has(q.id))}
-                    title={
-                      <span lang="nl">
-                        {g.kind === "knm"
-                          ? g.theme.title
-                          : g.kind === "text"
-                            ? g.item.title
-                            : g.item.context}
-                      </span>
-                    }
-                    line={`${qs.filter((q) => !wrong.has(q.id)).length} / ${qs.length}`}
-                  >
-                    {g.kind === "fragment" ? <Transcript fragment={g.item} /> : null}
-                    {g.kind === "text" ? (
-                      <div className="exam-paper-body exam-review-text" lang="nl">
-                        {g.item.text}
-                      </div>
-                    ) : null}
-                    <ul className="exam-review-qs">
-                      {qs.map((q) => (
-                        <li key={q.id} data-wrong={wrong.has(q.id) || undefined}>
-                          <p lang="nl">{q.q}</p>
-                          <p>
-                            <span className="exam-muted">Your answer: </span>
-                            {answers[q.id] === undefined ? (
-                              "No answer"
-                            ) : (
-                              <span lang="nl">{q.options[answers[q.id]!]}</span>
-                            )}
-                          </p>
-                          {wrong.has(q.id) ? (
+        <div className="ld-under">
+          {themes.length > 1 ? (
+            <section aria-labelledby="exam-themes-h" className="exam-section">
+              <SectionHead id="exam-themes-h" title="By theme" />
+              <ul className="exam-theme-list">
+                {themes.map((t) => (
+                  <li key={t.id} data-weak={t.right / t.total < 0.6 || undefined}>
+                    <span lang="nl">{t.title}</span>
+                    <span className="exam-muted">
+                      {t.right} / {t.total}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <Fold title="Your answers" line="Each question with the right answer">
+            <ol className="exam-review">
+              {groups.map((g) => {
+                const qs = g.kind === "knm" ? g.questions : g.item.questions;
+                return (
+                  <li key={g.kind === "knm" ? g.theme.id : g.item.id} className="exam-review-group">
+                    <Fold
+                      open={qs.some((q) => wrong.has(q.id))}
+                      title={
+                        <span lang="nl">
+                          {g.kind === "knm"
+                            ? g.theme.title
+                            : g.kind === "text"
+                              ? g.item.title
+                              : g.item.context}
+                        </span>
+                      }
+                      line={`${qs.filter((q) => !wrong.has(q.id)).length} / ${qs.length}`}
+                    >
+                      {g.kind === "fragment" ? <Transcript fragment={g.item} /> : null}
+                      {g.kind === "text" ? (
+                        <div className="exam-paper-body exam-review-text" lang="nl">
+                          {g.item.text}
+                        </div>
+                      ) : null}
+                      <ul className="exam-review-qs">
+                        {qs.map((q) => (
+                          <li key={q.id} data-wrong={wrong.has(q.id) || undefined}>
+                            <p lang="nl">{q.q}</p>
                             <p>
-                              <span className="exam-muted">Right answer: </span>
-                              <span lang="nl">{q.options[q.answer]}</span>
+                              <span className="exam-muted">Your answer: </span>
+                              {answers[q.id] === undefined ? (
+                                "No answer"
+                              ) : (
+                                <span lang="nl">{q.options[answers[q.id]!]}</span>
+                              )}
                             </p>
-                          ) : null}
-                          <p className="exam-muted">{q.explain}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </Fold>
-                </li>
-              );
-            })}
-          </ol>
-        </Fold>
+                            {wrong.has(q.id) ? (
+                              <p>
+                                <span className="exam-muted">Right answer: </span>
+                                <span lang="nl">{q.options[q.answer]}</span>
+                              </p>
+                            ) : null}
+                            <p className="exam-muted">{q.explain}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </Fold>
+                  </li>
+                );
+              })}
+            </ol>
+          </Fold>
 
-        <WordsToLearn words={words} />
+          <WordsToLearn words={words} />
+        </div>
       </div>
     </div>
   );

@@ -32,6 +32,9 @@ function later<T>() {
   return { promise, give: (value: T) => act(async () => give(value)) };
 }
 
+const realNow = performance.now.bind(performance);
+let rested = 0;
+
 /** Answers `n` exercises of the demo's lesson right: the right choice moves by one each time. */
 async function answer(n: number, from = 0) {
   for (let i = from; i < from + n; i++) {
@@ -39,16 +42,20 @@ async function answer(n: number, from = 0) {
     const before = document.querySelector(".practice-card")!.textContent;
     await userEvent.keyboard(String((i % 4) + 1));
     await screen.findByRole("button", { name: /^(Continue|Finish)/ });
+    // The result rests for 400 ms before Enter goes on.
+    rested += 401;
+    vi.spyOn(performance, "now").mockImplementation(() => realNow() + rested);
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(document.querySelector(".practice-card")?.textContent).not.toBe(before),
     );
   }
 }
+/** The end of a lesson takes no tap in its first moment. */
+const endRested = () => act(() => new Promise((done) => setTimeout(done, 450)));
 const backToToday = async () => {
   const back = await link("Back to Today");
-  // The end of a lesson takes no tap in its first moment.
-  await act(() => new Promise((done) => setTimeout(done, 450)));
+  await endRested();
   await userEvent.click(back);
 };
 
@@ -280,9 +287,9 @@ describe("the way through a finished day", () => {
   it("the end of a due lesson has the next ones, until none is left", async () => {
     renderApp("/lesson?due=1&from=today", demo({ day: "done" }));
     await answer(10);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Practice 3 more words that are due" }),
-    );
+    const more = await screen.findByRole("button", { name: "Practice 3 more words that are due" });
+    await endRested();
+    await userEvent.click(more);
     await answer(3);
     expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeVisible();
     await act(() => new Promise((done) => setTimeout(done, 50)));

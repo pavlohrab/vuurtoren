@@ -15,3 +15,9 @@ export const useNativeMode = (): boolean => useContext(NativeModeContext);
 export const NativeModeKnownContext = createContext(true);
 
 export const useNativeModeKnown = (): boolean => useContext(NativeModeKnownContext);
+
+/**
+ * True in the computer's layout, as `data-frame="computer"` says in the stylesheets. Provided by
+ * the app shell. A page without the shell has the phone's head.
+ */
+export const ComputerFrameContext = createContext(false);

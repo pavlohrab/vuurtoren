@@ -1,0 +1,466 @@
+{
+  "about": "Entries of the dictionary pack 2026.12.1 (Wiktionary via Kaikki, CC BY-SA 4.0).",
+  "entries": {
+    "fiets": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["bicycle", "motorbike"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of fietsen: first-person singular present indicative",
+          "inflection of fietsen: second-person singular present indicative",
+          "inflection of fietsen: imperative"
+        ]
+      }
+    ],
+    "huis": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "a house, home; residence",
+          "an adjoining building with a separate function",
+          "a genealogical house, such as a dynasty",
+          "a house or chamber in a legislative assembly",
+          "a housing structure, casing"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of huizen: first-person singular present indicative",
+          "inflection of huizen: second-person singular present indicative",
+          "inflection of huizen: imperative"
+        ]
+      }
+    ],
+    "soort": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["sort, kind"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["species"]
+      }
+    ],
+    "commentaar": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": [
+          "commentary, comment (act or result of commenting)",
+          "comment (message or speech act in which comment is given)",
+          "commentary (text genre commenting on something, e.g. another text)",
+          "criticism"
+        ]
+      }
+    ],
+    "schilderij": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": ["painting"]
+      }
+    ],
+    "blog": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": ["blog"]
+      }
+    ],
+    "tablet": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": [
+          "tablet, pill (piece of medicine in solid state)",
+          "flat, rectangular piece or slab"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["tablet computer"]
+      }
+    ],
+    "omslag": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": [
+          "cover (of a book)",
+          "sudden change, turnaround, reversal",
+          "pro rata tax",
+          "cuff on a trouser leg, turnup"
+        ]
+      }
+    ],
+    "figuur": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": ["figure, shape", "figure, person"]
+      }
+    ],
+    "weblog": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": ["a weblog"]
+      }
+    ],
+    "school": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": [
+          "a school, educational institution that provides education, whether combined with research or not",
+          "a thematic educational institute within a larger one, such as in a university for a single research field",
+          "any organisation providing instruction",
+          "a movement or stylistic trend"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a crowd, group"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "singular past indicative of schuilen",
+          "inflection of scholen: first-person singular present indicative",
+          "inflection of scholen: second-person singular present indicative",
+          "inflection of scholen: imperative"
+        ]
+      }
+    ],
+    "hart": [
+      {
+        "pos": "noun",
+        "article": "de/het",
+        "glosses": [
+          "heart, main muscle pumping blood through the body",
+          "the center point or zone of an object, image etc.",
+          "the core or essence of some thing, reasoning etc.",
+          "compassionate or similar feelings"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["archaic form of hert (“deer”)"]
+      }
+    ],
+    "leven": [
+      {
+        "pos": "verb",
+        "glosses": ["to live"]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "life (act or duration of living)",
+          "life, biography (particularly, but not necessarily a hagiography)",
+          "a life (a chance to play)",
+          "health (the amount of damage a character can withstand)"
+        ]
+      }
+    ],
+    "recht": [
+      {
+        "pos": "adj",
+        "glosses": ["straight"]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "a right, competence, authority, privilege",
+          "justice",
+          "jurisprudence, the law",
+          "a formal fee, custom, duty to be paid"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of rechten: first/second/third-person singular present indicative",
+          "inflection of rechten: imperative"
+        ]
+      }
+    ],
+    "licht": [
+      {
+        "pos": "adj",
+        "glosses": ["light, of little weight", "easy, mild"]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": [
+          "light, illumination",
+          "light source",
+          "inspiration (in z'n licht opsteken); a bright mind"
+        ]
+      },
+      {
+        "pos": "adj",
+        "glosses": ["light, bright"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of lichten: first/second/third-person singular present indicative",
+          "inflection of lichten: imperative"
+        ]
+      }
+    ],
+    "handel": [
+      {
+        "pos": "name",
+        "glosses": ["a village in Gemert-Bakel, North Brabant, Netherlands"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "trade (activity of trading)",
+          "business, company (commercial entity)",
+          "shop, store (merchant's business)",
+          "goods, things",
+          "any collective or collection; stuff, lot, crowd, whole shebang"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of handelen: first-person singular present indicative",
+          "inflection of handelen: second-person singular present indicative",
+          "inflection of handelen: imperative"
+        ]
+      }
+    ],
+    "boer": [
+      {
+        "pos": "name",
+        "glosses": ["a surname, Boer"]
+      },
+      {
+        "pos": "name",
+        "glosses": ["a village in Waadhoeke, Friesland, Netherlands"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": [
+          "a (male) farmer, peasant",
+          "a boor, yokel, ruffian, rustic",
+          "a merchant (and sometimes producer) of a certain product group, mainly foods, often named after it, e.g. melkboer 'milkman', groenteboer '(male) greengrocer'",
+          "a jack (playing card)"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a belch, a burp"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of boeren: first-person singular present indicative",
+          "inflection of boeren: second-person singular present indicative",
+          "inflection of boeren: imperative"
+        ]
+      }
+    ],
+    "AI": [
+      {
+        "pos": "intj",
+        "glosses": ["expression of pain, grief or pity: ay"]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["pale-throated three-toed sloth (Bradypus tridactylus)"]
+      }
+    ],
+    "Halloween": [
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["Halloween (October 31st)"]
+      }
+    ],
+    "Pasen": [
+      {
+        "pos": "verb",
+        "glosses": ["to give, to pass"]
+      },
+      {
+        "pos": "name",
+        "glosses": ["Easter, the major Christian feast commemorating the Resurrection of Christ"]
+      }
+    ],
+    "oost": [
+      {
+        "pos": "adv",
+        "glosses": ["east", "eastwards"]
+      },
+      {
+        "pos": "name",
+        "glosses": [
+          "a village in Texel, North Holland, Netherlands",
+          "a former municipality of Limburg, Netherlands"
+        ]
+      }
+    ],
+    "schrijver": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["writer, author"]
+      }
+    ],
+    "lopen": [
+      {
+        "pos": "verb",
+        "glosses": [
+          "to run, go fast on one's own legs",
+          "to run, cover distance, follow a track etc.",
+          "to walk, go somewhere regardless of speed",
+          "to walk in general",
+          "to stretch, to run (to extend in space or through a range) (often of relatively elongated objects or constructs)"
+        ]
+      },
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["a dry measure of content", "an apparently larger land measure"]
+      },
+      {
+        "pos": "noun",
+        "glosses": ["plural of loop"]
+      }
+    ],
+    "komen": [
+      {
+        "pos": "name",
+        "glosses": ["Comines (a city in Belgium)"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "to come",
+          "to happen, to arise, to come to be, to be caused",
+          "to become",
+          "synonym of klaarkomen (“to orgasm, come”)"
+        ]
+      }
+    ],
+    "druk": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["pressure", "edition, printing (of a publication)"]
+      },
+      {
+        "pos": "adj",
+        "glosses": [
+          "busy, crowded, hectic (of a place)",
+          "busy, preoccupied (of a person)",
+          "restless, uneasy",
+          "gaudy, messy, restless"
+        ]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of drukken: first-person singular present indicative",
+          "inflection of drukken: second-person singular present indicative",
+          "inflection of drukken: imperative"
+        ]
+      }
+    ],
+    "trots": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["pride"]
+      },
+      {
+        "pos": "adj",
+        "glosses": ["proud"]
+      },
+      {
+        "pos": "prep",
+        "glosses": ["despite"]
+      }
+    ],
+    "politiek": [
+      {
+        "pos": "noun",
+        "article": "de",
+        "glosses": ["politics"]
+      },
+      {
+        "pos": "adj",
+        "glosses": ["political"]
+      }
+    ],
+    "goed": [
+      {
+        "pos": "adj",
+        "glosses": [
+          "good (not bad)",
+          "correct, right (factually or morally)",
+          "all right, fine",
+          "considerable (in amount or size)",
+          "at least as much as"
+        ]
+      },
+      {
+        "pos": "adv",
+        "glosses": ["well", "correct", "pretty, quite"]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["goods, wares, commodities, assets", "clothes, clothing, outfit"]
+      },
+      {
+        "pos": "verb",
+        "glosses": [
+          "inflection of goeden: first-person singular present indicative",
+          "inflection of goeden: second-person singular present indicative",
+          "inflection of goeden: imperative"
+        ]
+      }
+    ],
+    "eten": [
+      {
+        "pos": "verb",
+        "glosses": ["to eat"]
+      },
+      {
+        "pos": "noun",
+        "article": "het",
+        "glosses": ["food", "dinner"]
+      }
+    ],
+    "kleren": [
+      {
+        "pos": "noun",
+        "glosses": ["clothes"]
+      }
+    ]
+  }
+}

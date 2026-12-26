@@ -1,8 +1,27 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import type { Exercise, ExerciseItem } from "@app/core";
-import { LOW_CONFIDENCE } from "@app/core";
+import { LOW_CONFIDENCE, checkBookItem } from "@app/core";
 import { Info, Pencil } from "lucide-react";
-import { Button, Chip, Mark, Textarea, Tooltip, cn } from "@app/ui";
+import {
+  Button,
+  Chip,
+  ComputerFrameContext,
+  Mark,
+  RESULT_RESTS,
+  Textarea,
+  Tooltip,
+  cn,
+  fitBlank,
+} from "@app/ui";
 import { buzz, play as playSound, useHere, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
@@ -69,9 +88,77 @@ function SourceNote({ item }: { item: ExerciseItem }) {
   );
 }
 
+/** A column of an item on a computer. A phone has its parts after each other in one line. */
+function Part({
+  on,
+  children,
+  ...rest
+}: {
+  on: boolean;
+  className: string;
+  tabIndex?: number;
+  children: ReactNode;
+}) {
+  return on ? <div {...rest}>{children}</div> : children;
+}
+
+/**
+ * Puts the focus on the next place to answer: over exercises that have none, and over answers that
+ * were checked before. After the last one it leaves a `checked` answer for the row's result, so
+ * what is typed next does not get into it.
+ */
+function goOn(row: HTMLElement, checked: boolean) {
+  const page = row.closest(".cs-tabpanel") ?? document.body;
+  const all = [...page.querySelectorAll<HTMLElement>(".cs-ex :is(.cs-item, textarea)")];
+  const field = all
+    .slice(all.indexOf(row) + 1)
+    .filter((next) => !next.matches("[data-checked]"))
+    .map((next) =>
+      next.matches("textarea")
+        ? next
+        : [".ex-blank-field, :checked", "[type=radio], .ex-piece:not(:disabled)", ".ex-built"]
+            .map((at) => next.querySelector<HTMLElement>(at))
+            .find(Boolean),
+    )
+    .find(Boolean);
+  if (field) field.focus();
+  else if (checked) row.querySelector<HTMLElement>(".cs-said")?.focus();
+  // As Tab does, so a new answer takes the place of the old one.
+  if (field instanceof HTMLInputElement && field.type !== "radio") field.select();
+  if (field?.matches("textarea")) {
+    // The rest of a held press writes no lines in the notes.
+    const held = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Enter" && e.repeat) e.preventDefault();
+    };
+    field.addEventListener("keydown", held);
+    window.addEventListener("keyup", () => field.removeEventListener("keydown", held), {
+      once: true,
+    });
+  }
+}
+
+/** The places of the words that make this sentence, or none when they can't. */
+function placesOf(sentence: string, chunks: readonly string[], used: number[] = []): number[] {
+  if (!sentence) return used;
+  for (const [i, chunk] of chunks.entries()) {
+    if (!chunk || used.includes(i)) continue;
+    const rest = sentence === chunk ? "" : sentence.slice(chunk.length + 1);
+    if (rest ? !sentence.startsWith(`${chunk} `) : sentence !== chunk) continue;
+    const found = placesOf(rest, chunks, [...used, i]);
+    if (found.length) return found;
+  }
+  return [];
+}
+
+/** The answers of several blanks are stored with a line between them. */
+const readable = (answer: string) => answer.split("|").join(", ");
+
+/** A check shows that it is on its way when it takes longer than this. */
+const SLOW_MS = 300;
+
 /** One typed or chosen item; the exercise's one Check checks it, Fix answer is in its menu. */
 function Item({
-  props: { courseId, unitN, exercise, onChanged },
+  props: { courseId, unitN, exercise, onChanged, generated = false },
   index,
   register,
   here,
@@ -84,6 +171,7 @@ function Item({
   here: { readonly current: boolean };
 }) {
   const services = useServices();
+  const computer = useContext(ComputerFrameContext);
   const item = exercise.items[index]!;
   const prior = exercise.answers[index];
   const blanks = item.prompt.split("____");
@@ -91,27 +179,46 @@ function Item({
   const [values, setValues] = useState<string[]>(() =>
     (prior?.answer ?? "").split("|").concat(Array(count).fill("")).slice(0, count),
   );
-  const [used, setUsed] = useState<number[]>([]);
+  const building = exercise.type === "sentence-building";
+  const [used, setUsed] = useState<number[]>(() =>
+    building ? placesOf(prior?.answer ?? "", item.chunks ?? []) : [],
+  );
   const pieces = used.map((i) => item.chunks?.[i] ?? "");
   const [result, setResult] = useState<(BookCheckResult & { answer: string }) | null>(null);
   const [fixing, setFixing] = useState(false);
-  const [fix, setFix] = useState("");
+  const [fix, setFix] = useState<string[]>([]);
+  const [fixError, setFixError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const building = exercise.type === "sentence-building";
   const answer = building ? pieces.join(" ") : values.join("|");
+
+  /** The answer that is being checked, and whether that takes long. */
+  const [asked, setAsked] = useState<{ answer: string; slow: boolean } | null>(null);
+  // Only the newest check counts: an older reply that comes later changes nothing.
+  const newest = useRef(0);
+  const [toldAt, setToldAt] = useState(0);
 
   /** Whether it is right, or null: nothing filled in, or nothing to compare with. */
   const check = async (refresh = true): Promise<boolean | null> => {
     if (!answer.replace(/\|/g, "").trim()) return null;
     setError(null);
+    const mine = ++newest.current;
+    setAsked({ answer, slow: false });
+    const slow = setTimeout(() => {
+      if (mine === newest.current) setAsked({ answer, slow: true });
+    }, SLOW_MS);
     try {
       const r = await services.checkBookItem(courseId, unitN, exercise.number, index, answer);
-      setResult({ ...r, answer });
       if (refresh) onChanged();
+      if (mine !== newest.current) return null;
+      setResult({ ...r, answer });
+      setToldAt(mine);
       return r.correct;
     } catch (e) {
-      setError(errorText(e, "The answer could not be checked."));
+      if (mine === newest.current) setError(errorText(e, "The answer could not be checked."));
       return null;
+    } finally {
+      clearTimeout(slow);
+      if (mine === newest.current) setAsked(null);
     }
   };
   // The exercise's Check calls the latest version of this item's check.
@@ -125,22 +232,48 @@ function Item({
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!fixing) return;
-    // After the menu has put the focus back on its button.
-    const at = setTimeout(() => field.current?.focus(), 50);
+    // After the menu has put the focus back on its button. Who is in the fix already stays there.
+    const at = setTimeout(() => {
+      const first = field.current;
+      if (!first?.parentElement?.contains(document.activeElement)) first?.focus();
+    }, 50);
     return () => clearTimeout(at);
   }, [fixing]);
+  const openFix = (from: string) => {
+    const parts = from.split("|");
+    setFix(Array.from({ length: Math.max(count, parts.length) }, (_, i) => parts[i] ?? ""));
+    setFixError(null);
+    setFixing(true);
+  };
+  const fixed = fix.every((v) => v.trim());
   const closeFix = () => {
     setFixing(false);
     row.current?.querySelector<HTMLElement>(".cs-item-menu")?.focus();
   };
   const saveFix = async () => {
-    await services.setBookAnswer(courseId, unitN, exercise.number, index, fix);
+    setFixError(null);
+    try {
+      await services.setBookAnswer(courseId, unitN, exercise.number, index, fix.join("|"));
+    } catch {
+      setFixError("The answer could not be saved. Press Save to try again.");
+      return;
+    }
     closeFix();
+    // A check from before this compared with the old answer.
+    newest.current++;
+    setAsked(null);
     setResult(null);
     onChanged();
   };
   const verdict: (Pick<BookCheckResult, "note"> & { correct: boolean | null }) | null =
-    result ?? (prior?.answer !== undefined ? { correct: prior.correct ?? null } : null);
+    result ??
+    (prior?.answer !== undefined
+      ? {
+          // An answer that had nothing to compare with is stored as not correct.
+          correct: prior.correct || checkBookItem(exercise.type, item, prior.answer).correct,
+        }
+      : null);
+  const checked = answer !== "" && answer === (asked?.answer ?? result?.answer ?? prior?.answer);
   // The mark stands on what was checked, not on what is typed or chosen since.
   const right = answer === (result?.answer ?? prior?.answer) ? verdict?.correct : undefined;
   // The note stays on the line of the sentence's last word. A sentence that ends in its blank, one
@@ -150,160 +283,240 @@ function Item({
   const lastWord = { at: from < 0 ? -1 : blanks.length - 1, from };
   const mark = right === true ? "right" : right === false ? "wrong" : undefined;
 
+  const checkAlone = () => void check().then((ok) => here.current && soundOf([ok]));
+  const place = (i: number, tile: HTMLElement) => {
+    if (computer) {
+      // A placed word is disabled and would lose the focus.
+      const tiles = [...tile.parentElement!.children] as HTMLButtonElement[];
+      const free = [...tiles.slice(i + 1), ...tiles.slice(0, i)].find((t) => !t.disabled);
+      (free ?? row.current?.querySelector<HTMLElement>(".ex-built"))?.focus();
+    }
+    setUsed((u) => [...u, i]);
+  };
+  const takeBack = () => {
+    const last = used.at(-1);
+    if (last === undefined) return;
+    flushSync(() => setUsed((u) => u.slice(0, -1)));
+    // Undo keeps the focus while there is a word to take back.
+    if (used.length === 1 || !document.activeElement?.matches(".cs-build > .k-btn"))
+      row.current?.querySelectorAll<HTMLElement>(".ex-piece")[last]?.focus();
+  };
+  /** On a computer Enter checks the item and goes on to the next one, down the page of the book. */
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    const at = e.target as HTMLElement;
+    if (e.nativeEvent.isComposing) return;
+    // A held Enter is one press, also where the focus has gone on to.
+    if (e.key === "Enter" && e.repeat) return e.preventDefault();
+    if (at.matches(".cs-fix input")) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeFix();
+      } else if (e.key === "Enter" && fixed) {
+        e.preventDefault();
+        void saveFix();
+      }
+    } else if (e.key === "Backspace" && used.length && at.closest(".cs-build")) {
+      e.preventDefault();
+      takeBack();
+    } else if (e.key === "Enter" && at.matches(".ex-blank-field, [type=radio], .ex-built")) {
+      e.preventDefault();
+      const fields = [...e.currentTarget.querySelectorAll<HTMLInputElement>(".ex-blank-field")];
+      const next = fields[fields.indexOf(at as HTMLInputElement) + 1];
+      if (next && !values.every((v) => v.trim())) {
+        next.focus();
+        next.select();
+      } else {
+        goOn(e.currentTarget, answer.replace(/\|/g, "").trim() !== "");
+        checkAlone();
+      }
+    }
+  };
+  // Said once: what was just told below is not read a second time where it is seen.
+  const told = result !== null && !asked;
+  const says =
+    verdict?.correct === true
+      ? `Correct${verdict.note ? `. ${verdict.note}` : ""}`
+      : verdict?.correct === false
+        ? `Not quite${result?.expected ? `. Expected: ${readable(result.expected)}` : ""}`
+        : "No answer to compare with.";
+
   return (
-    <li ref={row} className="cs-item" style={{ listStyle: "none" }}>
-      {building ? (
-        <div className="ex-scramble cs-build">
-          <p className="ex-built ex-dutch" lang="nl">
-            {pieces.length ? (
-              pieces.join(" ")
-            ) : (
-              <span className="cs-hint" lang="en">
-                Tap the words in order.
-              </span>
-            )}
-          </p>
-          <div className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words to place">
-            {(item.chunks ?? []).map((c, i) => (
-              <button
-                key={`${c}-${i}`}
-                type="button"
-                className={cn("ex-piece", used.includes(i) && "ex-piece--gone")}
-                disabled={used.includes(i)}
-                onClick={() => setUsed((u) => [...u, i])}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setUsed((u) => u.slice(0, -1))}
-            disabled={!used.length}
-          >
-            Undo
-          </Button>
-        </div>
-      ) : exercise.type === "choice" && item.options ? (
-        <>
-          <span lang="nl">{item.prompt}</span>
-          <div className="ex-choices" role="radiogroup" aria-label={item.prompt}>
-            {item.options.map((o) => {
-              const state = values[0] === o ? mark : undefined;
-              return (
-                <label
-                  key={o}
-                  className={cn("ex-choice cs-option", state && `ex-choice--${state}`)}
-                  data-chosen={values[0] === o || undefined}
+    <li
+      ref={row}
+      className="cs-item"
+      style={{ listStyle: "none" }}
+      data-checked={checked || undefined}
+      onKeyDown={computer ? keys : undefined}
+    >
+      <Part on={computer} className="cs-line">
+        {building ? (
+          <div className="ex-scramble cs-build">
+            <p className="ex-built ex-dutch" lang="nl" tabIndex={computer ? -1 : undefined}>
+              {pieces.length ? (
+                pieces.join(" ")
+              ) : (
+                <span className="cs-hint" lang="en">
+                  Put the words in order.
+                </span>
+              )}
+            </p>
+            <div className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words to place">
+              {(item.chunks ?? []).map((c, i) => (
+                <button
+                  key={`${c}-${i}`}
+                  type="button"
+                  className={cn("ex-piece", used.includes(i) && "ex-piece--gone")}
+                  disabled={used.includes(i)}
+                  onClick={(e) => place(i, e.currentTarget)}
                 >
-                  <input
-                    type="radio"
-                    name={`ex-${exercise.number}-${index}`}
-                    checked={values[0] === o}
-                    onChange={() => setValues([o])}
-                  />
-                  <span className="ex-dutch" lang="nl">
-                    {o}
-                  </span>
-                  {state ? (
-                    <span className="ex-mark-place">
-                      <Mark right={state === "right"} />
-                    </span>
-                  ) : null}
-                </label>
-              );
-            })}
+                  {c}
+                </button>
+              ))}
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={computer ? takeBack : () => setUsed((u) => u.slice(0, -1))}
+              disabled={!used.length}
+            >
+              Undo
+            </Button>
           </div>
-        </>
-      ) : (
-        blanks.map((part, i) => (
-          <span key={i} lang="nl">
-            {i === lastWord.at ? part.slice(0, lastWord.from) : part}
-            {i === lastWord.at ? (
-              <span className="cs-last">
-                {part.slice(lastWord.from)}
-                <SourceNote item={item} />
-              </span>
-            ) : null}
-            {i < blanks.length - 1 ? (
-              <input
-                className="k-input ex-input ex-blank-field ex-dutch"
-                style={{ "--typed": `${(values[i] ?? "").length}ch` } as CSSProperties}
-                data-s={mark}
-                aria-label={`Answer ${index + 1}${count > 1 ? `, blank ${i + 1}` : ""}`}
-                value={values[i] ?? ""}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" || e.repeat) return;
-                  void check().then((right) => here.current && soundOf([right]));
-                }}
-              />
-            ) : null}
+        ) : exercise.type === "choice" && item.options ? (
+          <>
+            <span lang="nl">{item.prompt}</span>
+            <div className="ex-choices" role="radiogroup" aria-label={item.prompt}>
+              {item.options.map((o) => {
+                const state = values[0] === o ? mark : undefined;
+                return (
+                  <label
+                    key={o}
+                    className={cn("ex-choice cs-option", state && `ex-choice--${state}`)}
+                    data-chosen={values[0] === o || undefined}
+                  >
+                    <input
+                      type="radio"
+                      name={`ex-${exercise.number}-${index}`}
+                      checked={values[0] === o}
+                      onChange={() => setValues([o])}
+                    />
+                    <span className="ex-dutch" lang="nl">
+                      {o}
+                    </span>
+                    {state ? (
+                      <span className="ex-mark-place">
+                        <Mark right={state === "right"} />
+                      </span>
+                    ) : null}
+                  </label>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          blanks.map((part, i) => (
+            <span key={i} lang="nl">
+              {i === lastWord.at ? part.slice(0, lastWord.from) : part}
+              {i === lastWord.at ? (
+                <span className="cs-last">
+                  {part.slice(lastWord.from)}
+                  <SourceNote item={item} />
+                </span>
+              ) : null}
+              {i < blanks.length - 1 ? (
+                <input
+                  className="k-input ex-input ex-blank-field ex-dutch"
+                  // As wide as the letters in it. A new function each time, so it is asked again.
+                  ref={(field) => fitBlank(field)}
+                  data-s={mark}
+                  aria-label={`Answer ${index + 1}${count > 1 ? `, blank ${i + 1}` : ""}`}
+                  value={values[i] ?? ""}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  onChange={(e) =>
+                    setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.repeat && !computer) checkAlone();
+                  }}
+                />
+              ) : null}
+            </span>
+          ))
+        )}
+        {lastWord.at < 0 && computer ? <SourceNote item={item} /> : null}
+      </Part>
+      <Part on={computer} className="cs-said" tabIndex={-1}>
+        {computer && asked?.slow ? (
+          <span className="cs-hint">Checking…</span>
+        ) : verdict?.correct === true ? (
+          <span className="cs-ok" aria-hidden={told || undefined}>
+            <Mark right />
+            {says}
           </span>
-        ))
-      )}
-      {verdict?.correct === true ? (
-        <span className="cs-ok" role="status">
-          <Mark right />
-          Correct{verdict.note ? `. ${verdict.note}` : ""}
-        </span>
-      ) : null}
-      {verdict?.correct === false ? (
-        <span className="cs-bad" role="status">
-          <Mark right={false} />
-          Not quite{result?.expected ? `. Expected: ${result.expected}` : ""}
-        </span>
-      ) : null}
-      {verdict?.correct === null ? (
-        <span className="cs-hint" role="status">
-          No answer to compare with.{" "}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              setFix(answer);
-              setFixing(true);
-            }}
-          >
-            Use mine as the answer
-          </button>
-        </span>
-      ) : null}
-      {lastWord.at < 0 ? <SourceNote item={item} /> : null}
-      <MenuButton
-        className="cs-item-menu"
-        label={`Menu of item ${index + 1}`}
-        items={[
-          {
-            label: "Fix answer…",
-            icon: <Pencil size={16} aria-hidden />,
-            onSelect: () => {
-              setFix(item.answer ?? "");
-              setFixing(true);
+        ) : verdict?.correct === false ? (
+          <span className="cs-bad" aria-hidden={told || undefined}>
+            <Mark right={false} />
+            {says}
+          </span>
+        ) : verdict ? (
+          <span className="cs-hint">
+            <span aria-hidden={told || undefined}>{says}</span>
+            {generated ? null : (
+              <>
+                {" "}
+                <button type="button" className="link-button" onClick={() => openFix(answer)}>
+                  Use mine as the answer
+                </button>
+              </>
+            )}
+          </span>
+        ) : null}
+      </Part>
+      {/* Stays in the page, so a screen reader hears what comes into it. A new check is a new text. */}
+      <span className="k-sr" role="status">
+        {told ? <span key={toldAt}>{`Answer ${index + 1}: ${says}`}</span> : null}
+      </span>
+      {lastWord.at < 0 && !computer ? <SourceNote item={item} /> : null}
+      {/* Only the answers of a book can be changed. */}
+      {generated ? null : (
+        <MenuButton
+          className="cs-item-menu"
+          label={`Menu of item ${index + 1}`}
+          items={[
+            {
+              label: "Fix answer…",
+              icon: <Pencil size={16} aria-hidden />,
+              onSelect: () => openFix(item.answer ?? ""),
             },
-          },
-        ]}
-      />
+          ]}
+        />
+      )}
       {fixing ? (
-        <span className="row">
-          <input
-            ref={field}
-            className="k-input ex-input ex-dutch"
-            lang="nl"
-            aria-label="Correct answer"
-            value={fix}
-            onChange={(e) => setFix(e.target.value)}
-          />
-          <Button size="sm" variant="primary" disabled={!fix.trim()} onClick={() => void saveFix()}>
+        <span className="row cs-fix">
+          {fix.map((value, i) => (
+            <input
+              key={i}
+              ref={i === 0 ? field : undefined}
+              className="k-input ex-input ex-dutch"
+              lang="nl"
+              aria-label={`Correct answer${fix.length > 1 ? `, blank ${i + 1}` : ""}`}
+              value={value}
+              onChange={(e) => setFix((f) => f.map((x, j) => (j === i ? e.target.value : x)))}
+            />
+          ))}
+          <Button size="sm" variant="primary" disabled={!fixed} onClick={() => void saveFix()}>
             Save
           </Button>
           <Button size="sm" variant="ghost" onClick={closeFix}>
             Cancel
           </Button>
+          {fixError ? (
+            <span className="error-text" role="alert">
+              {fixError}
+            </span>
+          ) : null}
         </span>
       ) : null}
       {error ? (
@@ -327,6 +540,8 @@ export function BookExercise(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const article = useRef<HTMLElement>(null);
+  /** When the last practice was left. */
+  const leftAt = useRef(-Infinity);
   const interactive = INTERACTIVE.has(exercise.type) && exercise.items.length > 0;
   // One Check for the whole exercise: every item hands over its check.
   const checks = useRef(new Map<number, () => Promise<boolean | null>>());
@@ -422,7 +637,18 @@ export function BookExercise(props: Props) {
             </Button>
           ) : null}
           {canMore ? (
-            <Button size="sm" variant="ghost" data-more="" busy={busy} onClick={() => void more()}>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-more=""
+              busy={busy}
+              onClick={() => void more()}
+              // A second Enter that was meant for the end of the last practice starts no new one.
+              onKeyDown={(e) => {
+                const rests = performance.now() < leftAt.current + RESULT_RESTS;
+                if (e.key === "Enter" && (e.repeat || rests)) e.preventDefault();
+              }}
+            >
               {busy ? "Preparing…" : "More practice like this"}
             </Button>
           ) : null}
@@ -439,6 +665,7 @@ export function BookExercise(props: Props) {
           exercises={generated}
           onDone={(c, t) => {
             setGenerated(null);
+            leftAt.current = performance.now();
             setSummary(`${c} of ${t} correct.`);
             // Back where the lesson was started, once the page takes the focus again.
             requestAnimationFrame(() =>

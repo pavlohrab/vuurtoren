@@ -25,8 +25,34 @@ import "./optional.css";
 /** Set when the last shelf had no cover: then no room is kept for one. */
 const NO_SHELF_KEY = "vuurtoren.today.noShelf";
 
-/** `known`: the day has been read, also as one without a list. */
-export function Optional({ view, known }: { view: TodayView | null; known: boolean }) {
+const useLastPart = () => {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["lastPart"],
+    queryFn: () => services.lastPart(),
+    refetchOnMount: "always",
+  });
+};
+
+/** The part used last, under Continue reading on a computer. */
+export function LastUsed() {
+  const { data } = useLastPart();
+  return data ? <LastRow part={data} /> : null;
+}
+
+/**
+ * `known`: the day has been read, also as one without a list. `desk`: on a computer the part used
+ * last stands under Continue reading, and the words you met are in Practice and Words (269).
+ */
+export function Optional({
+  view,
+  known,
+  desk = false,
+}: {
+  view: TodayView | null;
+  known: boolean;
+  desk?: boolean;
+}) {
   const services = useServices();
   const [{ daily }] = useReaderPrefs();
   const voice = useDutchVoice();
@@ -43,11 +69,7 @@ export function Optional({ view, known }: { view: TodayView | null; known: boole
     enabled: known && voice !== undefined,
     refetchOnMount: "always",
   });
-  const last = useQuery({
-    queryKey: ["lastPart"],
-    queryFn: () => services.lastPart(),
-    refetchOnMount: "always",
-  });
+  const last = useLastPart();
   const none = shelf.isError || shelf.data?.length === 0;
   useEffect(() => {
     if (none || shelf.data) writeLocal(NO_SHELF_KEY, none ? "1" : null);
@@ -57,9 +79,13 @@ export function Optional({ view, known }: { view: TodayView | null; known: boole
   if (slips.isPending || last.isPending) return null;
   // A finished day has the button on its card, and a day back starts with few new words.
   const over = view !== null && !view.counting && !view.next;
-  const chips = slipsOf(slips.data, over || (view !== null && awayLine(view) !== null));
+  const chips = slipsOf(
+    desk && slips.data ? { ...slips.data, met: null } : slips.data,
+    over || (view !== null && awayLine(view) !== null),
+  );
+  const row = desk ? null : last.data;
   const covers = daily ? (shelf.data ?? []) : [];
-  if (!chips.length && !last.data && !covers.length) return null;
+  if (!chips.length && !row && !covers.length) return null;
   const keep = daily && shelf.isPending && readLocal(NO_SHELF_KEY) === null;
   return (
     <section className="opt" aria-labelledby="opt-title">
@@ -80,7 +106,7 @@ export function Optional({ view, known }: { view: TodayView | null; known: boole
         </div>
       ) : null}
       {chips.length ? <div className="k-slips">{chips}</div> : null}
-      {last.data ? <LastRow part={last.data} /> : null}
+      {row ? <LastRow part={row} /> : null}
     </section>
   );
 }

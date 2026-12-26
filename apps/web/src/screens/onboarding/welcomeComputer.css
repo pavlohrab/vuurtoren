@@ -1,0 +1,172 @@
+/* The first questions on a computer: the question at the left, the coast at the right. The rules
+   hang on the frame that Welcome.tsx writes, so a tablet keeps them while its keyboard is up. */
+.ob-shell[data-frame="computer"] {
+  /* The intro's margin and the width of its text (stage.ts). */
+  --m: max(40px, 6vw);
+  --col: 440px;
+  /* The height without a tablet's keyboard, which Welcome.tsx writes while it is up. */
+  --vh: var(--full, 100vh);
+  --top: clamp(112px, 0.2 * var(--vh), 220px);
+  /* A title of two lines with one line under it, and the whole step in most cases. */
+  --head: 108px;
+  --step: 448px;
+  /* One unit of the intro's map, with the numbers of poses.ts. */
+  --kk: min((var(--vh) - 90px) / 469, (94vw - var(--m) - var(--col) - 92px) / 388);
+  display: block;
+  padding: 0;
+  background: var(--sheet);
+}
+@media (max-width: 999px) {
+  .ob-shell[data-frame="computer"] {
+    --col: 360px;
+    --head: 132px;
+    --step: 510px;
+  }
+}
+/* The map's own box is where the intro's last picture has the same land. Its south runs on below. */
+.ob-map {
+  position: fixed;
+  top: calc(var(--vh) - 24px - 494 * var(--kk));
+  /* From the left with 100vw, so a scroll bar that comes in a long step does not push it. */
+  left: calc(100vw - 24px - 479.1 * var(--kk));
+  width: calc(500 * var(--kk));
+  height: calc(420 * var(--kk));
+  view-transition-name: welcome-map;
+}
+/* A tablet held upright: beside the question, and not under it. */
+@media (max-aspect-ratio: 1/1) {
+  .ob-map {
+    top: calc(var(--top) - 24px);
+  }
+}
+/* With its keyboard up the window is wider than high. */
+[data-upright] > .ob-map {
+  top: calc(var(--top) - 24px);
+}
+.ob-map :is(.cm-ground, .cm-map) {
+  overflow: visible;
+}
+[data-frame="computer"] > .ob-card {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--col);
+  max-width: none;
+  min-height: var(--vh);
+  margin-left: calc(var(--m) + var(--safe-left, 0px));
+  padding: calc(var(--top) + var(--safe-top, 0px)) 0 calc(32px + var(--safe-bottom, 0px));
+}
+[data-frame="computer"] .ob-brand {
+  position: absolute;
+  top: calc(20px + var(--safe-top, 0px));
+  margin: 0;
+}
+/* The bar has one place in every step. Back stands over it, and its room is kept in the first. */
+[data-frame="computer"] .ob-top {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 56px;
+  margin: -52px 0 28px;
+}
+[data-frame="computer"] .ob-back {
+  margin-left: 0;
+}
+[data-frame="computer"] .ob-progress {
+  flex: none;
+  width: 120px;
+}
+/* So do the title, the answers under it and the button that goes on. */
+[data-frame="computer"] .ob-step {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(360px, calc(var(--vh) - var(--top) - 56px), var(--step));
+}
+[data-frame="computer"] .ob-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+[data-frame="computer"] .ob-form .mins {
+  margin-top: 20px;
+}
+[data-frame="computer"] .ob-step :is(.ob-go, .ob-form > button[type="submit"]) {
+  align-self: flex-start;
+  width: auto;
+  min-width: 170px;
+  margin-top: auto;
+}
+[data-frame="computer"] .ob-step :has(+ :is(.ob-go, button[type="submit"])) {
+  margin-bottom: 20px;
+}
+/* An answer that was not saved says so under the button, which stays under the pointer. It takes no
+   height, or the button would go up. */
+[data-frame="computer"] .ob-step .error-text:has(+ :is(.ob-go, button[type="submit"])) {
+  order: 1;
+  height: 0;
+  margin: 8px 0 -8px;
+  scroll-margin-bottom: 56px;
+}
+[data-frame="computer"] .ob-step :has(+ .error-text + :is(.ob-go, button[type="submit"])) {
+  margin-bottom: 20px;
+}
+/* Try a lesson: the question stands on the sheet itself, large as in a lesson, with the answers
+   under it. What the answer says comes under the lesson's line, and its button where the button of
+   every step stands: at the left. */
+[data-frame="computer"] .ob-practice {
+  .ex-card {
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ex-prompt--word {
+    font: 500 44px/1.1 var(--font-reading);
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  .ex-choices {
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .ex-choice {
+    border-color: var(--line-strong);
+    background: var(--sheet);
+  }
+  .ex-choice--right {
+    border-color: var(--success);
+    background: color-mix(in srgb, var(--known) 14%, var(--sheet));
+  }
+  .ex-choice--wrong {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 9%, var(--sheet));
+  }
+  .ex-choice--idle {
+    color: var(--ink-muted);
+    opacity: 1;
+  }
+  .k-result {
+    margin: 4px 0 0;
+    padding: 14px 0 0;
+    border: 0;
+    border-top: 2px solid var(--tower);
+    background: none;
+  }
+  .ex-continue {
+    width: auto;
+    min-width: 170px;
+    scroll-margin-bottom: 24px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-frame="computer"] .ob-practice .ex-choice:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+/* A low window: the answers stand beside each other, so the button is in view. */
+@media (max-height: 760px) {
+  [data-frame="computer"] .ob-practice .ex-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}

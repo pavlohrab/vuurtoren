@@ -36,6 +36,9 @@ function without(d: Draft, added: Added): Draft {
   const next = { ...d };
   if ("content" in added && d.content.trim() === added.content.trim()) next.content = "";
   if ("url" in added && d.url.trim() === added.url.trim()) next.url = "";
+  // The one field of a computer keeps a link in the text's place while the link's holds another.
+  if ("url" in added && d.content.trim() === added.url.trim()) next.content = "";
+  if ("content" in added && d.url.trim() === added.content.trim()) next.url = "";
   if ("file" in added && d.pdfFile === added.file) next.pdfFile = null;
   if ("file" in added && d.imageFile === added.file) next.imageFile = null;
   if (d.title.trim() === added.title?.trim()) next.title = "";

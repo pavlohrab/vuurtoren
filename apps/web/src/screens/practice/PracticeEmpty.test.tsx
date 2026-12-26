@@ -1,13 +1,15 @@
 /** Practice before there is anything to practice. */
 import { cleanup, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "../../services/mock.js";
 import { readStartLevel, storyToStart } from "../../services/stories.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "../today/testKit.js";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -70,6 +72,7 @@ describe("Practice with nothing to practice", () => {
   });
 
   it("on a day without exercises it has no row for the day and no sentence about it", async () => {
+    layout("phone");
     const { base, services } = empty();
     const view = (await base.today())!;
     renderApp("/practice", {

@@ -37,8 +37,12 @@
 /* The head's rule is the line above it. */
 .dev-page > .k-noteline:first-child,
 .dev-own-page > .k-noteline {
-  margin-top: -20px;
+  margin-top: -28px;
   border-top: 0;
+}
+/* It opens with its sheet whole, from the top of the screen. */
+.shell[data-frame="phone"] .dev-own-page {
+  scroll-margin-top: 28px;
 }
 .dev-page p,
 .dev-own-page form p {
@@ -181,4 +185,16 @@
 /* Under Advanced the other places are a part of their own, above the language server. */
 .settings-stack > :is(.dev-connect, .stack):has(~ [data-setting="nlpUrl"]) {
   margin-bottom: 16px;
+}
+/* On a computer the page's head has no rule: what stands right under it brings its own line. */
+.settings-layout {
+  .dev-pair {
+    margin-top: 0;
+    border-top: 1px solid var(--hairline);
+  }
+  .dev-page > .k-noteline:first-child,
+  .dev-own-page > .k-noteline {
+    margin-top: 0;
+    border-top: 1px solid var(--hairline);
+  }
 }

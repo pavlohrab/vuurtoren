@@ -144,7 +144,8 @@ export function createWordsIn(deps: WordsInDeps) {
     for (const n of col.notes) {
       if (!isOwn(n) || !n.key || !n.gloss) continue;
       const list = held.get(lemmaOf(n)) ?? [];
-      list.push({ key: n.key, gloss: n.gloss });
+      const { article } = composeGlosses(null, answer?.glosses[lemmaOf(n)], "", n.key);
+      list.push({ key: n.key, gloss: n.gloss, ...(article ? { article } : {}) });
       held.set(lemmaOf(n), list);
     }
     const facts = new Map(
@@ -172,7 +173,12 @@ export function createWordsIn(deps: WordsInDeps) {
         }
         const own = new Set(mainSenses(senses, main ? [main] : []));
         for (const sense of senses)
-          meanings.push({ key: own.has(sense) ? lemma : meaningKey(lemma, sense), gloss: sense });
+          if (own.has(sense)) meanings.push({ key: lemma, gloss: sense });
+          else {
+            const key = meaningKey(lemma, sense);
+            const { article } = composeGlosses(null, entries, "", key);
+            meanings.push({ key, gloss: sense, ...(article ? { article } : {}) });
+          }
         return [lemma, { known, meanings }];
       }),
     );

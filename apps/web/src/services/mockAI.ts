@@ -226,13 +226,13 @@ export function createMockAI(
     async getConversation(id) {
       return convs.get(id) ?? null;
     },
-    async startConversation({ topic, targetWords = [] }) {
+    async startConversation({ topic, targetWords = [], opening }) {
       await wait();
       const c: ConversationView = {
         id: `c${convs.size + 1}`,
         topic,
         targetWords,
-        messages: [reply(0)],
+        messages: [opening ? { ...reply(0), text: opening, newWords: [] } : reply(0)],
       };
       convs.set(c.id, c);
       return c;

@@ -100,9 +100,17 @@ export function contextGloss(t: AnalyzedToken, tokens?: readonly AnalyzedToken[]
   return { notTheCard: false };
 }
 
-/** A card or dictionary meaning without a leading article: "a garden, yard" → "garden, yard". */
+const ARTICLE = /^(?:an?|the)\s+(?=\p{L})/iu;
+/** Here the article is part of the meaning: "few" is "weinig", and "a few" is "een paar". */
+const NEEDS_ARTICLE =
+  /^(?:a (?:few|little|lot|bit|couple|while|number|great deal|good deal)|the (?:same|one|ones|other|others|past|present|press))(?!\p{L})/iu;
+
+/**
+ * A card or dictionary meaning without a leading article: "a garden, yard" → "garden, yard". One
+ * that is part of the meaning stays: "a few", "the same".
+ */
 export function withoutArticle(gloss: string): string {
-  return gloss.replace(/^(?:an?|the)\s+(?=\p{L})/iu, "");
+  return NEEDS_ARTICLE.test(gloss) ? gloss : gloss.replace(ARTICLE, "");
 }
 
 /** Parts of speech the sentence's alignment speaks for (layer 1). */
@@ -139,7 +147,7 @@ function alternatives(meaning: string): string[] {
   return meaning
     .replace(/\([^)]*\)/g, " ")
     .split(/[,;:]/)
-    .map((p) => withoutArticle(p.trim()))
+    .map((p) => p.trim().replace(ARTICLE, ""))
     .filter(Boolean);
 }
 
@@ -152,7 +160,10 @@ function says(english: string, alternative: string): boolean {
 
 /** All the words of a meaning, stemmed, without its leading "to" or article ("to be" → b). */
 function wholeWords(text: string): string[] {
-  return withoutArticle(text.trim().replace(/^to\s+(?=\p{L})/iu, ""))
+  return text
+    .trim()
+    .replace(/^to\s+(?=\p{L})/iu, "")
+    .replace(ARTICLE, "")
     .split(/[^\p{L}]+/u)
     .filter(Boolean)
     .map(stem);
@@ -289,7 +300,12 @@ export function separableInSentence(opts: {
  * "to say, to tell" → "to say"). The word sheet still shows them all.
  */
 export function oneMeaning(meaning: string): string {
-  return alternatives(meaning)[0] ?? meaning;
+  const first = meaning
+    .replace(/\([^)]*\)/g, " ")
+    .split(/[,;:]/)
+    .map((p) => withoutArticle(p.trim()))
+    .find(Boolean);
+  return first ?? meaning;
 }
 
 /** "Children" at the start of the English sentence → "children" (not "TV" or "I"). */

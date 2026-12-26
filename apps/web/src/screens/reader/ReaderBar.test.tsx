@@ -163,15 +163,18 @@ describe("the reader's own bar", () => {
     vi.restoreAllMocks();
   });
 
-  it("on the end screen the bar has the title, the page's one h1", async () => {
+  it("on the end screen the sheet has the way back and the title, the page's one h1", async () => {
     await open("/read/t-utrecht?done=1");
     expect(document.querySelector(".topbar")).toBeNull();
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(namesIn(document.querySelector(".rbar")!)).toEqual([
-      "Collapse the sidebar",
-      "Library",
-      "Een dag in Utrecht",
-    ]);
+    expect(document.querySelector(".rbar")).toBeNull();
+    const title = screen.getAllByRole("heading", { level: 1 });
+    expect(title).toHaveLength(1);
+    const sheet = document.querySelector<HTMLElement>(".k-psheet")!;
+    expect(sheet).toContainElement(title[0]!);
+    expect(within(sheet).getByRole("link", { name: "Library" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
   });
 });
 

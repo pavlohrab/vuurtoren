@@ -68,6 +68,6 @@ key, it also gives feedback on your writing and speaking. On a phone, Exam is un
 | D, H      | **de** or **het**           |
 | Enter     | check, then go on           |
 | Space     | hear the Dutch again        |
-| ?         | a hint                      |
+| ?         | a hint for the tiles        |
 | Backspace | take back the last tile     |
 | Esc       | stop the lesson             |

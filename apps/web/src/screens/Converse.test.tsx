@@ -1,11 +1,12 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockAI, MOCK_NEW_WORD } from "../services/mockAI.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices } from "../services/types.js";
+import { layout } from "../shell/testLayout.js";
 
 /** A message bubble by its whole text (its words are separate, clickable spans). */
 const bubble = (text: string) =>
@@ -21,7 +22,10 @@ function setup(path: string, configured = true, patch: Partial<AppServices> = {}
   return { ai, user: userEvent.setup() };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 const offline = () => vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
 
 describe("Converse", () => {
@@ -53,7 +57,7 @@ describe("Converse", () => {
     // The new card, which says its new state itself.
     expect(await within(panel).findByText("Known")).toBeInTheDocument();
     expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
-    expect(screen.queryByText("Marked as known")).toBeNull();
+    expect(screen.queryByText(/^Marked as known/)).toBeNull();
   });
 
   it("starts a chat, shows coverage and shows corrections", async () => {
@@ -65,7 +69,8 @@ describe("Converse", () => {
     await user.click(screen.getByRole("button", { name: "Start conversation" }));
 
     const hoi = await bubble("Hoi! Drink je graag koffie?");
-    expect(screen.getByText("You know 98% of the words in this talk.")).toBeInTheDocument();
+    const side = screen.getByRole("complementary", { name: "About this talk" });
+    expect(side).toHaveTextContent("You know 98% of the words in this talk.");
     // Every word opens the inspector, as in the reader.
     await user.click(within(hoi).getByRole("button", { name: "koffie" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
@@ -82,7 +87,7 @@ describe("Converse", () => {
     expect(screen.getByText(/Simplified once/)).toBeInTheDocument();
     expect(screen.getByText("coffee shop", { exact: false })).toBeInTheDocument();
     // One line for the whole talk, weighted by the words of each reply.
-    expect(screen.getByText("You know 95% of the words in this talk.")).toBeInTheDocument();
+    expect(side).toHaveTextContent("You know 95% of the words in this talk.");
   });
 });
 
@@ -124,7 +129,7 @@ describe.each([
         return { ...c, messages: [{ ...c.messages[0]!, text, newWords: [NEW] }] };
       },
     });
-    await user.click(await screen.findByRole("button", { name: /At the bakery/ }));
+    await user.click(await screen.findByRole("button", { name: "Start" }));
     return { user, addToAnki, addConversationWord, said: await bubble(text) };
   }
 
@@ -134,7 +139,7 @@ describe.each([
     expect(word).toHaveAttribute("data-new", "true");
     expect(within(said).getByRole("button", { name: "Hoi" })).not.toHaveAttribute("data-new");
     // Nothing under the bubble for it.
-    expect(screen.queryByText("snug")).toBeNull();
+    expect(within(screen.getByRole("log")).queryByText("snug")).toBeNull();
     expect(screen.queryByRole("button", { name: /knus to Anki|Add to Anki: knus/ })).toBeNull();
 
     word.focus();
@@ -183,6 +188,7 @@ describe.each([
 
 describe("Talk entry points and Your texts", () => {
   it("offers suggested starts and starts one in a click", async () => {
+    layout("phone");
     const started: unknown[] = [];
     const base = createMockAI(() => Promise.resolve(), { configured: true });
     const { user } = setup("/talk", true, {
@@ -211,7 +217,7 @@ describe("Talk entry points and Your texts", () => {
     }));
     try {
       const { user } = setup("/talk");
-      await user.click(await screen.findByRole("button", { name: /^At the bakery/ }));
+      await user.click(await screen.findByRole("button", { name: "Start" }));
       const field = await screen.findByRole("textbox", { name: "Your message" });
       expect(document.activeElement === field).toBe(mouse);
     } finally {
@@ -274,10 +280,25 @@ describe("Earlier talks", () => {
 });
 
 describe("Talk in the new look", () => {
+  beforeEach(() => layout("phone"));
+
+  it("the bakery opens with the line that a computer has", async () => {
+    const base = createMockAI(() => Promise.resolve(), { configured: true });
+    const start = vi.fn(base.startConversation);
+    const { user } = setup("/talk", true, { ...base, startConversation: start });
+    await user.click(await screen.findByRole("button", { name: /At the bakery/ }));
+    expect(await bubble("Goedemorgen! Wat mag het zijn?")).toBeInTheDocument();
+    expect(start).toHaveBeenCalledWith({
+      topic: "at the bakery",
+      targetWords: [],
+      opening: "Goedemorgen! Wat mag het zijn?",
+    });
+  });
+
   async function talking() {
     const run = setup("/talk");
     await run.user.click(await screen.findByRole("button", { name: /At the bakery/ }));
-    await bubble("Hoi! Drink je graag koffie?");
+    await bubble("Goedemorgen! Wat mag het zijn?");
     return run;
   }
 
@@ -345,13 +366,83 @@ describe("Talk in the new look", () => {
     await waitFor(() => expect(sent).toHaveBeenCalledWith(expect.any(String), "Ik ben\nblij"));
   });
 
+  it("a long answer shows its start", async () => {
+    const { user } = await talking();
+    const page = document.querySelector("main")!;
+    Object.defineProperties(page, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 560 },
+    });
+    // The page is 560 px high, and 100 px of it are under the message field.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(".cv-compose") ? 100 : 500;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, this === page ? 100 : 20, 400, 500);
+    });
+    const field = screen.getByLabelText("Your message");
+    await user.type(field, "Ja{Enter}");
+    await bubble("Wat leuk. Waar drink je koffie?");
+    await waitFor(() => expect(page.scrollTop).toBe(920));
+  });
+
   it("has a way back to the starts and adds all new words with one link", async () => {
-    const { ai, user } = await talking();
+    const { ai, user } = setup("/talk");
+    await user.click(await screen.findByRole("button", { name: /Talk with your new words/ }));
+    await bubble("Hoi! Drink je graag koffie?");
     await user.click(screen.getByRole("button", { name: "Add the new words" }));
     await waitFor(() => expect(ai.added).toEqual([MOCK_NEW_WORD]));
     expect(screen.queryByRole("button", { name: "Add the new words" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Talk" }));
     expect(await screen.findByRole("list", { name: "Ways to start" })).toBeInTheDocument();
+  });
+});
+
+describe.each([
+  { kind: "phone", mouse: false },
+  { kind: "computer", mouse: true },
+] as const)("The focus after a button of the talk is done, $kind", ({ kind, mouse }) => {
+  beforeEach(() => {
+    layout(kind);
+    const plain = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) =>
+      q === "(hover: hover) and (pointer: fine)" ? { ...plain(q), matches: mouse } : plain(q),
+    );
+  });
+  /** A browser takes the focus from a button that is disabled. jsdom does not. */
+  const press = async (name: string) => {
+    const button = await screen.findByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+    button.blur();
+  };
+  async function talk() {
+    const { user } = setup("/talk");
+    await user.click(await screen.findByRole("button", { name: /Talk with your new words/ }));
+    await bubble("Hoi! Drink je graag koffie?");
+  }
+
+  it("goes to the field after the new words, or without a mouse to the button beside", async () => {
+    await talk();
+    await press("Add the new words");
+    await waitFor(() => expect(screen.queryByText("Add the new words")).toBeNull());
+    await waitFor(() =>
+      expect(
+        mouse
+          ? screen.getByLabelText("Your message")
+          : screen.getByRole("button", { name: "Save to my texts" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("goes to Read it now after Save to my texts", async () => {
+    await talk();
+    await press("Save to my texts");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Read it now" })).toHaveFocus());
   });
 });
 
@@ -385,7 +476,8 @@ describe("AI settings and reader helpers", () => {
   });
 });
 
-describe("An answer belongs to its own talk", () => {
+describe.each(["phone", "computer"] as const)("An answer belongs to its own talk, %s", (kind) => {
+  beforeEach(() => layout(kind));
   /** Talk with two earlier talks and a send that waits until the test answers or fails it. */
   async function twoTalks() {
     const ai = createMockAI(() => Promise.resolve(), { configured: true });
@@ -442,7 +534,7 @@ describe("An answer belongs to its own talk", () => {
     const t = await twoTalks();
     await t.open(/De markt/);
     await t.send("Ik koop kaas");
-    await t.user.click(screen.getByRole("button", { name: "New" }));
+    await t.user.click(screen.getByRole("button", { name: kind === "phone" ? "New" : "New talk" }));
     await act(async () => t.held[0]!.fail());
     await t.open(/De tuin/);
     expect(t.field()).toHaveValue("");
@@ -457,6 +549,28 @@ describe("An answer belongs to its own talk", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("a failed message stands before what was typed meanwhile", async () => {
+    const t = await twoTalks();
+    await t.open(/De markt/);
+    await t.send("Ik koop kaas");
+    await t.user.type(t.field(), "En brood");
+    await act(async () => t.held[0]!.fail());
+    expect(t.field()).toHaveValue("Ik koop kaas\nEn brood");
+    expect(screen.getByRole("alert")).toHaveTextContent("Your message is still in the box.");
+  });
+
+  it("the list counts the messages again after an answer", async () => {
+    const t = await twoTalks();
+    expect(await screen.findByRole("button", { name: /De markt/ })).toHaveTextContent("1 message");
+    await t.open(/De markt/);
+    await t.send("Ik koop kaas");
+    await act(() => t.held[0]!.answer());
+    await t.back();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /De markt/ })).toHaveTextContent("3 messages"),
+    );
+  });
+
   it("a talk that still waits shows its message when the person comes back", async () => {
     const t = await twoTalks();
     await t.open(/De markt/);
@@ -465,5 +579,239 @@ describe("An answer belongs to its own talk", () => {
     await t.open(/De markt/);
     expect(shown("Ik koop kaas")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("on a computer", () => {
+  beforeEach(() => layout("computer"));
+  const OPENING = "Goedemorgen! Wat mag het zijn?";
+  const title = () => screen.getByRole("heading", { level: 1 });
+  const field = () => screen.getByLabelText<HTMLTextAreaElement>("Your message");
+  const side = () => screen.getByRole("complementary", { name: "About this talk" });
+
+  /** The bakery, opened from the sheet. */
+  async function bakery(patch: Partial<AppServices> = {}) {
+    const run = setup("/talk", true, patch);
+    await run.user.click(await screen.findByRole("button", { name: "Start" }));
+    await screen.findByRole("heading", { level: 1, name: "At the bakery" });
+    return run;
+  }
+
+  it("the sheet has the bakery with its first line, and the other ways are rows", async () => {
+    const base = createMockAI(() => Promise.resolve(), { configured: true });
+    const start = vi.fn(base.startConversation);
+    const { user } = setup("/talk", true, { ...base, startConversation: start });
+    const go = await screen.findByRole("button", { name: "Start" });
+    const sheet = go.closest<HTMLElement>(".k-psheet")!;
+    expect(within(sheet).getByText(OPENING)).toHaveAttribute("lang", "nl");
+    const list = await screen.findByRole("list", { name: "Ways to start" });
+    await waitFor(() => expect(list).toHaveTextContent("Talk with your new words"));
+    expect(list).toHaveTextContent("Talk about what you read");
+    expect(list).not.toHaveTextContent("At the bakery");
+    await user.click(go);
+    // What the sheet showed is what the talk starts with.
+    expect(await bubble(OPENING)).toBeInTheDocument();
+    expect(start).toHaveBeenCalledWith({
+      topic: "at the bakery",
+      targetWords: [],
+      opening: OPENING,
+    });
+  });
+
+  it("a topic from another page stands on the sheet, with the one filled button", async () => {
+    setup("/talk?words=gracht,brug&topic=utrecht");
+    const topic = await screen.findByLabelText("Topic");
+    expect(topic).toHaveValue("utrecht");
+    expect(topic.closest(".k-psheet")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect(await screen.findByRole("list", { name: "Ways to start" })).toHaveTextContent(
+      "At the bakery",
+    );
+  });
+
+  it("without an AI key the sheet says what it needs", async () => {
+    setup("/talk", false);
+    const text = await screen.findByText(/Add an AI provider/);
+    expect(text.closest(".k-psheet")).not.toBeNull();
+    expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();
+  });
+
+  it("a start that fails says so on the sheet and can be tried again", async () => {
+    const { user } = setup("/talk", true, {
+      startConversation: () => Promise.reject(new Error("The line broke")),
+    });
+    const go = await screen.findByRole("button", { name: "Start" });
+    await user.click(go);
+    const alert = await screen.findByRole("alert");
+    expect(alert.closest(".k-psheet")).not.toBeNull();
+    expect(go).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offline Start waits and the earlier talks open", async () => {
+    offline();
+    const base = createMockAI(() => Promise.resolve(), { configured: true });
+    await base.startConversation({ topic: "de markt", targetWords: [] });
+    const { user } = setup("/talk", true, base);
+    expect(await screen.findByText(/Talk needs a connection/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: /De markt/ }));
+    expect(await bubble("Hoi! Drink je graag koffie?")).toBeInTheDocument();
+  });
+
+  it("the bakery offers three beginnings until the first message", async () => {
+    const { user } = await bakery();
+    await user.type(field(), "een brood");
+    await user.click(screen.getByRole("button", { name: "Mag ik … ?" }));
+    // What was typed stays, and another beginning takes the place of the first.
+    expect(field()).toHaveValue("Mag ik een brood");
+    expect(field()).toHaveFocus();
+    expect(field().selectionStart).toBe("Mag ik ".length);
+    await user.click(screen.getByRole("button", { name: "Ik wil graag …" }));
+    expect(field()).toHaveValue("Ik wil graag een brood");
+    await user.type(field(), "{Enter}");
+    expect(await bubble("Ik wil graag een brood")).toBeInTheDocument();
+    expect(screen.queryByText("You can start with")).toBeNull();
+  });
+
+  it("another talk has no beginnings", async () => {
+    const { user } = setup("/talk");
+    await user.click(await screen.findByRole("button", { name: /Talk with your new words/ }));
+    await bubble("Hoi! Drink je graag koffie?");
+    expect(screen.queryByText("You can start with")).toBeNull();
+  });
+
+  it("the side has the share, the words to practice, the new words and Save", async () => {
+    const { ai, user } = setup("/talk");
+    await user.click(await screen.findByRole("button", { name: /Talk with your new words/ }));
+    await bubble("Hoi! Drink je graag koffie?");
+    expect(side()).toHaveTextContent("You know 98% of the words in this talk.");
+    expect(side()).toHaveTextContent("Practicing gezellig, afspraak");
+    expect(within(side()).getByRole("heading", { name: "New words" })).toBeInTheDocument();
+    expect(side()).toHaveTextContent(MOCK_NEW_WORD.gloss);
+    await user.click(within(side()).getByRole("button", { name: "Add the new words" }));
+    await waitFor(() => expect(ai.added).toEqual([MOCK_NEW_WORD]));
+    expect(within(side()).queryByRole("heading", { name: "New words" })).toBeNull();
+    expect(within(side()).getByRole("button", { name: "Save to my texts" })).toBeEnabled();
+    await user.click(within(side()).getByRole("button", { name: "New talk" }));
+    expect(title()).toHaveTextContent("Talk");
+  });
+
+  it("leaving the talk closes the card of a word", async () => {
+    const { user } = await bakery();
+    await user.click(within(await bubble(OPENING)).getByRole("button", { name: "mag" }));
+    const panel = await screen.findByRole("complementary", { name: "Inspector" });
+    await user.click(screen.getByRole("button", { name: "New talk" }));
+    await waitFor(() => expect(panel).toHaveAttribute("inert"));
+  });
+
+  it("only the newest line is large, and none while an answer is on its way", async () => {
+    const base = createMockAI(() => Promise.resolve(), { configured: true });
+    let answer = () => {};
+    const { user } = await bakery({
+      ...base,
+      sendConversationMessage: async (id, text) => {
+        await new Promise<void>((r) => (answer = r));
+        return base.sendConversationMessage(id, text);
+      },
+    });
+    const large = () => [...document.querySelectorAll(".cv-msg--last")].map((m) => m.textContent);
+    expect(large()).toEqual([OPENING]);
+    await user.type(field(), "Ja{Enter}");
+    expect(large()).toEqual([]);
+    await act(async () => answer());
+    await bubble("Wat leuk. Waar drink je koffie?");
+    expect(large()).toHaveLength(1);
+    expect(large()[0]).toContain("Wat leuk.");
+  });
+
+  it("follows the talk at its end, and stays where the learner reads", async () => {
+    const base = createMockAI(() => Promise.resolve(), { configured: true });
+    let answer = () => {};
+    const { user } = await bakery({
+      ...base,
+      sendConversationMessage: async (id, text) => {
+        await new Promise<void>((r) => (answer = r));
+        return base.sendConversationMessage(id, text);
+      },
+    });
+    const log = screen.getByRole("log", { name: "The conversation" });
+    Object.defineProperties(log, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    // Your own message brings you to the end, and so does its answer while you stay there.
+    await user.type(field(), "Ja{Enter}");
+    expect(log.scrollTop).toBe(1000);
+    log.scrollTop = 600;
+    log.dispatchEvent(new Event("scroll"));
+    await act(async () => answer());
+    await bubble("Wat leuk. Waar drink je koffie?");
+    expect(log.scrollTop).toBe(1000);
+    // Scrolled up while it waits: the answer moves nothing.
+    await user.type(field(), "Nee{Enter}");
+    log.scrollTop = 100;
+    log.dispatchEvent(new Event("scroll"));
+    await act(async () => answer());
+    await waitFor(() => expect(log.querySelectorAll(".cv-bubble")).toHaveLength(5));
+    expect(log.scrollTop).toBe(100);
+  });
+
+  it("an answer higher than the list shows its start", async () => {
+    const { user } = await bakery();
+    const log = screen.getByRole("log", { name: "The conversation" });
+    Object.defineProperties(log, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(500);
+    // At the end the answer begins 80 px above the top of the list.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, this === log ? 100 : 20, 600, 400);
+    });
+    await user.type(field(), "Ja{Enter}");
+    await bubble("Wat leuk. Waar drink je koffie?");
+    await waitFor(() => expect(log.scrollTop).toBe(920));
+    // A shorter one is followed to its end.
+    height.mockReturnValue(300);
+    await user.type(field(), "Nee{Enter}");
+    await waitFor(() => expect(log.querySelectorAll(".cv-bubble")).toHaveLength(5));
+    await waitFor(() => expect(log.scrollTop).toBe(1000));
+  });
+
+  it("the beginnings are for our own first line, not for one of the AI", async () => {
+    const ai = createMockAI(() => Promise.resolve(), { configured: true });
+    await ai.startConversation({ topic: "at the bakery" });
+    const { user } = setup("/talk", true, ai);
+    await user.click(await screen.findByRole("button", { name: /^At the bakery/ }));
+    await bubble("Hoi! Drink je graag koffie?");
+    expect(screen.queryByText("You can start with")).toBeNull();
+  });
+
+  it("a send that fails keeps the message, and so does another window size", async () => {
+    const changed = new Set<() => void>();
+    const plain = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      ...plain(q),
+      addEventListener: (_: string, f: () => void) => changed.add(f),
+    }));
+    const { user } = await bakery({
+      sendConversationMessage: () => Promise.reject(new Error("The line broke")),
+    });
+    await user.type(field(), "Een brood{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your message is still in the box.");
+    const before = field();
+    // The width goes to a phone's and back.
+    layout("phone");
+    act(() => changed.forEach((f) => f()));
+    expect(screen.queryByRole("complementary", { name: "About this talk" })).toBeNull();
+    expect(field()).toBe(before);
+    expect(field()).toHaveValue("Een brood");
+    layout("computer");
+    act(() => changed.forEach((f) => f()));
+    expect(side()).toBeInTheDocument();
+    expect(field()).toBe(before);
+    expect(field()).toHaveValue("Een brood");
   });
 });

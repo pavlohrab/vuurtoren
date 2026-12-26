@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { CourseImportScreen } from "./CourseImport.js";
 import { CourseRoute } from "./CoursePage.js";
 import { UnitRoute } from "./UnitPage.js";
@@ -17,5 +17,6 @@ export function CourseRouteScreen() {
 }
 export function UnitRouteScreen() {
   const { courseId, unit } = useParams({ from: "/courses/$courseId/$unit" });
-  return <UnitRoute courseId={courseId} n={Number(unit)} />;
+  const { tab } = useSearch({ from: "/courses/$courseId/$unit" });
+  return <UnitRoute courseId={courseId} n={Number(unit)} asked={tab} />;
 }

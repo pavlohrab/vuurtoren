@@ -2,7 +2,7 @@
  * One thing, one number: the screens that show the same count show the same value.
  */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { levelKnown } from "@app/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
@@ -13,16 +13,24 @@ import { minutesFor } from "./screens/reader/bookMath.js";
 import { loadLevels, loadStarterIndex } from "./screens/words/levelData.js";
 import { bandName } from "./screens/words/levels.js";
 
+/**
+ * Today's card of the text you read, by its title. Asked for again each time: a computer draws it
+ * anew when it moves onto the sheet, so an element from the time it was loading is gone.
+ */
+const readingCard = (name: string) => within(screen.getByRole("region", { name }));
+
 function open(url: string, services: AppServices) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
 }
 
 /** A computer window: Words is the desk with the folders. */
-function wide() {
+const wide = () => windowOf("min-width");
+const phone = () => windowOf("max-width: 699px");
+function windowOf(size: string) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((q: string) => ({
-      matches: q.includes("min-width"),
+      matches: q.includes(size),
       media: q,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -76,8 +84,13 @@ describe("today's cards", () => {
 
   it("with Anki, Today has nothing that opens a review of other cards", async () => {
     open("/", createMockServices({ latencyMs: 0, synced: true }));
-    const reading = await screen.findByRole("region", { name: "Continue reading" });
-    expect(await within(reading).findByRole("link", { name: /^(Continue|Start)/ })).toBeVisible();
+    // The title while the text loads; the loaded card's says that it is not started.
+    await screen.findByRole("region", { name: "Continue reading" });
+    await waitFor(() =>
+      expect(
+        readingCard("Next to read").getByRole("link", { name: /^(Continue|Start)/ }),
+      ).toBeVisible(),
+    );
     expect(document.querySelector('a[href^="/review"]')).toBeNull();
   });
 });
@@ -104,6 +117,7 @@ describe("your level", () => {
   it("the phone's level chips name each level as the computer's level list does", async () => {
     const index = await loadStarterIndex();
     const last = index.levels.at(-1)!;
+    phone();
     open("/words/sort", createMockServices({ latencyMs: 0, synced: true }));
     expect(await screen.findByRole("radio", { name: bandName(index, last.level) })).toBeVisible();
   });
@@ -132,8 +146,10 @@ describe("how far you are in a text", () => {
     localStorage.setItem("vuurtoren.library.view", "all");
     const s = createMockServices({ latencyMs: 0, synced: true });
     open("/", { ...s, listTexts: async () => [book] });
-    const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(await within(today).findByText(/17 minutes left/)).toBeVisible();
+    await screen.findByRole("region", { name: "Continue reading" });
+    await waitFor(() =>
+      expect(readingCard("Continue reading").getByText(/17 minutes left/)).toBeVisible(),
+    );
     expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
     cleanup();
     open("/library", { ...s, listTexts: async () => [book] });

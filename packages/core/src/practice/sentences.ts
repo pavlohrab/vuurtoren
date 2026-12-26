@@ -14,7 +14,7 @@ export function wordCount(text: string): number {
 }
 
 /** True when `target` is a non-empty, in-range span of `text`. */
-function validSpan(s: ExampleSentence): boolean {
+export function validSpan(s: ExampleSentence): boolean {
   const [a, b] = s.target;
   return Number.isInteger(a) && Number.isInteger(b) && a >= 0 && a < b && b <= s.text.length;
 }

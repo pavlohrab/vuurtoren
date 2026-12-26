@@ -100,6 +100,6 @@ export function triesAgain(word: WordData, other: SameWord): boolean {
   return other.pos !== undefined && sortOf(other.pos) === sortOf(word.pos);
 }
 
-/** One name for the sorts that the English does not tell apart. */
+/** One name for the sorts that the English does not tell apart: "Christmas" is Kerstmis and de kerst. */
 export const sortOf = (pos: string): string =>
-  pos === "AUX" ? "VERB" : pos === "SCONJ" ? "CCONJ" : pos;
+  pos === "AUX" ? "VERB" : pos === "SCONJ" ? "CCONJ" : pos === "PROPN" ? "NOUN" : pos;

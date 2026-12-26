@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import { screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouteView } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "./testKit.js";
 
-afterEach(() => localStorage.clear());
+// The coast of a computer is TodayRoute.tsx.
+beforeEach(() => layout("phone"));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const routeView = () => demo({ day: "normal" }).route();
 const coast = () => screen.findByRole("link", { name: /Grammar.*Open Progress/ });

@@ -55,7 +55,7 @@ it("a page of Settings opens at its top, and the search of a page moves nothing"
   await screen.findByRole("navigation", { name: "Settings sections" }, slow);
   content().scrollTop = 120;
   act(() => history.push("/settings?section=data"));
-  await screen.findByRole("region", { name: "This app" }, slow);
+  await title("Data");
   await waitFor(() => expect(content().scrollTop).toBe(0));
 
   act(() => history.push("/progress"));

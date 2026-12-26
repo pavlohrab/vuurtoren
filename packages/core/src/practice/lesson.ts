@@ -4,6 +4,8 @@
  * the end, one step easier (`comeBack`). FSRS decides when, Elo decides how hard.
  * Deterministic for a given rng.
  */
+import { withArticle } from "./articles.js";
+import { askedEnglish } from "./askedEnglish.js";
 import { generate, meaningAmongAll, metIn, withoutMetSentence } from "./generate.js";
 import { replay, type EloAnswer, type GripStart } from "./elo.js";
 import {
@@ -19,6 +21,7 @@ import {
 import { sharesMeaning } from "./distractors.js";
 import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
+import { validSpan } from "./sentences.js";
 import { createRng, type Rng } from "./rng.js";
 import {
   SKILL_OF,
@@ -370,7 +373,7 @@ function meetCard(word: WordData): Exercise | null {
   const meaning = word.glosses[0];
   if (!meaning) return null;
   const s = word.sentences.find((x) => x.translation) ?? word.sentences[0];
-  const shown = word.article ? `${word.article} ${word.lemma}` : word.lemma;
+  const shown = withArticle(word);
   return {
     id: `meet-${word.key}`,
     kind: "meet",
@@ -382,6 +385,7 @@ function meetCard(word: WordData): Exercise | null {
       speak: shown,
       hint: meaning,
       ...(s ? { sentence: s.text } : {}),
+      ...(s && validSpan(s) ? { blank: s.target } : {}),
       ...(s?.translation ? { translation: s.translation } : {}),
     },
     answer: shown,
@@ -402,8 +406,8 @@ export function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null
   for (const w of words)
     if (w.glosses[0] && fit.length < 5 && !fit.some((x) => samePair(x, w))) fit.push(w);
   const pairs = fit.map((w) => ({
-    nl: w.article ? `${w.article} ${w.lemma}` : w.lemma,
-    en: w.glosses[0]!,
+    nl: withArticle(w),
+    en: askedEnglish(w)!,
   }));
   if (pairs.length < 3) return null;
   return {

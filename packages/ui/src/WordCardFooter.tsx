@@ -59,11 +59,14 @@ export function WordCardFooter({
   stateKey,
   onAct,
   deck,
+  quiet,
 }: {
   state: CardFooterState;
   stateKey: string;
   onAct: (act: CardAct) => void;
   deck?: ReactNode;
+  /** The line is not said when it changes: what has the focus says it already. */
+  quiet?: boolean;
 }) {
   const { line, word, acts, hint } = state;
   const motion = useMotion();
@@ -109,7 +112,7 @@ export function WordCardFooter({
       {details ? HELD_DETAILS : HELD}
       <div className="k-card-cell">
         <div className="k-card-line">
-          <p className="k-card-state" role="status">
+          <p className="k-card-state" role="status" aria-live={quiet ? "off" : undefined}>
             {word ? (
               <>
                 <span

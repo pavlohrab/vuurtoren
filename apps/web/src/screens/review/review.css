@@ -100,7 +100,7 @@
 .review-own figcaption > span {
   font-family: var(--font-reading);
 }
-.review-sentence mark,
+.review-sentence mark:not(.k-lit),
 .review-own mark {
   background: none;
   color: inherit;
@@ -155,6 +155,9 @@
   font: 800 34px/0.95 var(--font-title);
   letter-spacing: -0.02em;
 }
+.review-end-title:focus {
+  outline: none;
+}
 .review-end-lede,
 .review-end-hint,
 .review-none-line {
@@ -177,18 +180,220 @@
 .review-none .review-end-actions {
   margin-top: 0;
 }
+.review-end-more {
+  display: contents;
+}
 .review-end-hint {
   flex-basis: 100%;
 }
 :where(.shell[data-frame="phone"]) {
-  .review-end-actions > * {
+  .review-end-actions > *,
+  .review-end-more > * {
     flex: 1 1 100%;
     min-height: 48px;
   }
 }
+/* A phone has the end's title and its main button on the sheet, which is so high that they stand in
+   the middle of the screen, where the last card stood. */
+.k-lesson[data-end] .review-end {
+  padding: 0 0 40px;
+  gap: 0;
+}
+.review-end > .k-psheet-phone {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  min-height: calc(64dvh - 100px - var(--safe-top));
+  width: 100%;
+}
+.review-end > .k-psheet-phone > .ld-top {
+  display: grid;
+  gap: var(--s-3);
+  margin-bottom: 12px;
+}
+.review-end > .k-psheet-phone ~ .review-end-actions {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0;
+  padding-inline: var(--lesson-start) var(--lesson-end);
+}
+.review-none .k-psheet-phone .review-none-line {
+  margin-bottom: 16px;
+}
 /* A phone on its side: the buttons of the empty page are as wide as their words. */
 @media (orientation: landscape) and (max-height: 559px) {
-  .review-none .review-end-actions > a {
+  .review-none :is(.review-end-actions, .review-end-more) > a {
     flex: 0 0 auto;
+  }
+}
+
+/* ---------- On a computer ---------- */
+/* The card lies open on the lesson's sheet (@app/ui exercise/parts.css): the question on it, the
+   meaning under its line and the answers in the band. The sheet lies still under a swipe. */
+.k-lesson[data-parts] .review-card {
+  position: relative;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.review-q,
+.review-a {
+  box-sizing: border-box;
+  min-width: 0;
+  padding-inline: var(--lesson-side);
+}
+.review-q {
+  min-height: calc(100dvh - var(--lesson-under) - var(--lesson-head-h));
+  padding-bottom: 32px;
+}
+/* The room over the question has one height, with "New" and the deck in it, so every card starts at
+   the same place. */
+.review-over {
+  display: flex;
+  align-items: flex-end;
+  min-height: clamp(24px, 12vh, 112px);
+  box-sizing: border-box;
+  padding-bottom: 12px;
+}
+.review-over .review-meta {
+  flex-flow: row wrap;
+  gap: 0 16px;
+}
+.review-front {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+/* The speaker stands after the Dutch. */
+.review-front .review-said {
+  gap: 20px;
+}
+.review-front .review-said > button {
+  order: 1;
+}
+.review-front .review-word {
+  font-size: 26px;
+}
+.review-front > .review-said:only-child .review-word {
+  font-size: 60px;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+}
+.review-front .review-sentence {
+  font: 500 44px/1.22 var(--font-reading);
+  letter-spacing: -0.02em;
+  hyphens: none;
+}
+.review-front .review-sentence[data-long] {
+  font-size: 32px;
+  line-height: 1.3;
+}
+.review-a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  column-gap: 56px;
+  padding-block: 32px 14px;
+}
+.review-a > .review-back:only-child {
+  grid-column: 1 / -1;
+}
+.review-a > .review-own {
+  grid-column: 2;
+}
+.review-a > :is(.review-back, .review-own) {
+  padding-top: 0;
+  border-top: 0;
+}
+.review-a :is(.review-gloss, .review-translation) {
+  hyphens: manual;
+}
+.review-a .review-gloss {
+  font-size: 24px;
+  line-height: 1.35;
+}
+.review-a .review-translation {
+  margin-top: 4px;
+  font-size: 17px;
+}
+.review-a .review-own blockquote {
+  font-style: normal;
+  font-size: 18px;
+}
+/* A card with its own template is a column of 640 px. Nothing of it reaches out of that: a wide
+   table scrolls in it. */
+.k-lesson[data-parts] .review-card:not([data-layout="vocab"]) :is(.review-over, .review-front) {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}
+.review-front .review-html {
+  contain: layout paint;
+  max-width: none;
+  overflow-x: auto;
+}
+.review-front .review-html img {
+  width: auto;
+  max-height: 44vh;
+}
+/* While a swipe points at an answer the card shows its edge in that answer's color. The copy that
+   flies off is a card too, so its words don't run through those of the next one. */
+.k-lesson[data-parts] .review-card[data-swipe] {
+  outline: 2px solid var(--swipe);
+  outline-offset: -2px;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--swipe) 20%, transparent);
+}
+.k-lesson[data-parts] > .review-card.k-swipe-copy {
+  display: block;
+  outline: 2px solid var(--tower);
+  outline-offset: -2px;
+  background: var(--sheet);
+}
+.k-lesson[data-parts] > .k-lesson-pinned:has(> :is(.k-rates, .k-btn)) {
+  align-items: center;
+  padding-block: 0 var(--safe-bottom);
+}
+.k-lesson[data-parts] > .k-lesson-pinned > .review-error {
+  flex: 1;
+  margin: 0;
+  text-align: left;
+}
+.k-lesson[data-parts] > .k-lesson-pinned > .k-rates {
+  flex: 0 1 720px;
+}
+.k-lesson[data-parts] > .k-lesson-pinned > .k-btn--block {
+  flex: none;
+  width: auto;
+  min-width: 220px;
+}
+@media (max-height: 660px) {
+  .review-q {
+    padding-bottom: 20px;
+  }
+  .review-front {
+    gap: 14px;
+  }
+  .review-front .review-sentence:not([data-long]) {
+    font-size: 36px;
+  }
+  .review-a {
+    padding-block: 22px 10px;
+  }
+}
+@container lesson (max-width: 959px) {
+  .review-front .review-sentence:not([data-long]),
+  .review-front > .review-said:only-child .review-word {
+    font-size: 40px;
+  }
+  .review-a {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
+  .review-a > .review-own {
+    grid-column: 1;
   }
 }

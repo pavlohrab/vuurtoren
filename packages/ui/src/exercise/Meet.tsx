@@ -4,7 +4,10 @@ import type { Exercise } from "@app/core";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
-import { SpeakButton, useFoot } from "./shared.js";
+import { Lit } from "../Lit.js";
+import { type LessonParts, Parts } from "./Parts.js";
+import { lettersStyle, SpeakButton, useFoot } from "./shared.js";
+import { Wire } from "./Wire.js";
 
 interface MeetProps {
   e: Exercise;
@@ -17,9 +20,19 @@ interface MeetProps {
   onKnown: ExerciseCardProps["onKnown"];
   onContinue: () => void;
   onFoot: ExerciseCardProps["onFoot"];
+  parts: LessonParts | null;
 }
 
-/** A new word's card. */
+/** Where the word stands in its sentence, with its article when that stands before it. */
+function placeOf({ text, sentence = "", blank }: Exercise["prompt"]): [number, number][] {
+  if (!blank) return [];
+  const [from, to] = blank;
+  const article = /^(de|het) /.exec(text)?.[0];
+  const before = /(?<!\p{L})(de|het) $/iu.exec(sentence.slice(0, from))?.[0];
+  return [[before && before.toLowerCase() === article ? from - before.length : from, to]];
+}
+
+/** A new word's card. On a computer a line leads from the word to its meaning. */
 export function Meet({
   e,
   saying,
@@ -31,10 +44,31 @@ export function Meet({
   onKnown,
   onContinue,
   onFoot,
+  parts,
 }: MeetProps) {
+  const two = parts === "computer";
   const foot = useFoot(
     onFoot,
     <MeetFoot known={known} checking={checking} onKnown={onKnown} onContinue={onContinue} />,
+  );
+  const word = (
+    <p className="ex-prompt-row">
+      {onSpeak ? <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} /> : null}
+      <span className="ex-meet-word ex-dutch" lang="nl" style={lettersStyle(e.prompt.text)}>
+        {two ? <mark className="k-lit">{e.prompt.text}</mark> : e.prompt.text}
+      </span>
+    </p>
+  );
+  const meaning = (
+    <>
+      {e.prompt.hint ? <p className="ex-meet-meaning">{e.prompt.hint}</p> : null}
+      {e.prompt.sentence ? (
+        <p className="ex-dutch ex-meet-sentence" lang="nl">
+          {two ? <Lit text={e.prompt.sentence} spans={placeOf(e.prompt)} /> : e.prompt.sentence}
+        </p>
+      ) : null}
+      {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
+    </>
   );
   return (
     <section
@@ -42,25 +76,23 @@ export function Meet({
       aria-label="Exercise"
       ref={cardRef}
     >
-      <h2 className="ex-ask">{e.instruction}</h2>
-      <div className="ex-meet">
-        <p className="ex-prompt-row">
-          {onSpeak ? (
-            <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
-          ) : null}
-          <span className="ex-meet-word ex-dutch" lang="nl">
-            {e.prompt.text}
-          </span>
-        </p>
-        {e.prompt.hint ? <p className="ex-meet-meaning">{e.prompt.hint}</p> : null}
-        {e.prompt.sentence ? (
-          <p className="ex-dutch ex-meet-sentence" lang="nl">
-            {e.prompt.sentence}
-          </p>
-        ) : null}
-        {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
-      </div>
-      {foot}
+      <Parts
+        parts={parts}
+        ask={<h2 className="ex-ask">{e.instruction}</h2>}
+        question={parts ? <div className="ex-meet">{word}</div> : undefined}
+        answers={
+          <>
+            <div className="ex-meet">
+              {parts ? null : word}
+              {meaning}
+            </div>
+            {two && e.prompt.hint ? (
+              <Wire from=".ex-q .k-lit" to=".ex-meet-meaning" tone="word" />
+            ) : null}
+            {foot}
+          </>
+        }
+      />
     </section>
   );
 }

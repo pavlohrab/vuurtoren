@@ -170,6 +170,13 @@ const sortRoute = searchScreen(
   "SortWords",
   ["pile", "word"],
 );
+/** /words/map?word=<key>: the 5,000 words as a picture, on a computer. */
+const wordMapRoute = searchScreen(
+  "/words/map",
+  () => import("./screens/words/WordMap.js"),
+  "WordMap",
+  ["word"],
+);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
  * &rung=2 (ask these words at Build; 1 Understand, 3 Write)
@@ -218,7 +225,7 @@ const progressRoute = searchScreen(
 /** /route: Your route, opened from Progress. */
 const yourRoute = screen("/route", () => import("./screens/route/RoutePage.js"), "RoutePage");
 /**
- * /settings?section=words|reading|devices|ai|data&fold=advanced|schedule|claude (older names:
+ * /settings?section=words|reading|devices|ai|data|app&fold=advanced|schedule|claude (older names:
  * language, sync, account, advanced; screens/settings/places.ts)
  */
 const settingsRoute = searchScreen(
@@ -259,10 +266,12 @@ const courseRoute = screen(
   () => import("./screens/courses/routes.js"),
   "CourseRouteScreen",
 );
-const unitRoute = screen(
+/** /courses/<id>/<n>?tab=read|words|exercises|grammar */
+const unitRoute = searchScreen(
   "/courses/$courseId/$unit",
   () => import("./screens/courses/routes.js"),
   "UnitRouteScreen",
+  ["tab"],
 );
 
 /**
@@ -286,6 +295,7 @@ const routeTree = rootRoute.addChildren([
   wordsRoute,
   oldWordsRoute,
   sortRoute,
+  wordMapRoute,
   practiceRoute,
   talkRoute,
   converseAlias,

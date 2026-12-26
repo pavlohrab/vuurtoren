@@ -573,7 +573,9 @@ export class Painter {
   ): void {
     const { cx } = this;
     const { W, H, still } = view;
-    const { cur, now: t } = story;
+    const { cur } = story;
+    // With reduced motion the waves stand still, whatever moment is drawn.
+    const time = still ? 0 : story.now;
     const hor = cur.hor;
     // From high up the waves are fainter and smaller, and lie closer together.
     const high = 1 - 0.6 * clamp((base - 0.1 * H - hor) / H);
@@ -595,14 +597,14 @@ export class Painter {
       const phase = i * 2.4;
       cx.lineWidth = 0.9 + 0.8 * q;
       cx.setLineDash([wl * (1 + (i % 3) * 0.45), wl * (0.4 + (i % 4) * 0.24)]);
-      cx.lineDashOffset = (still ? 0 : -t * 7 * speed * (i % 2 ? 1 : -1)) - i * 31;
+      cx.lineDashOffset = -time * 7 * speed * (i % 2 ? 1 : -1) - i * 31;
       cx.beginPath();
       for (let x = -10; x <= W + 16; x += 9) {
         const v =
           y +
           amp *
-            (0.6 * Math.sin((x / wl) * 6.28 + phase + t * speed * 1.5) +
-              0.4 * Math.sin((x / wl) * 2.3 - phase + t * speed));
+            (0.6 * Math.sin((x / wl) * 6.28 + phase + time * speed * 1.5) +
+              0.4 * Math.sin((x / wl) * 2.3 - phase + time * speed));
         if (x < 0) cx.moveTo(x, v);
         else cx.lineTo(x, v);
       }

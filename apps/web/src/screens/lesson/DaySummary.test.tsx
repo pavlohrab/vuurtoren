@@ -3,6 +3,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RESULT_RESTS } from "@app/ui";
 import type { Exercise } from "@app/core";
 import { App } from "../../App.js";
 import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
@@ -21,6 +22,7 @@ afterEach(() => {
   clearLesson();
   localStorage.clear();
   sessionStorage.clear();
+  vi.restoreAllMocks();
 });
 
 const questions = (n: number, topic?: string): Exercise[] =>
@@ -41,6 +43,8 @@ const questions = (n: number, topic?: string): Exercise[] =>
   );
 
 interface Lesson {
+  /** Lets the result rest before Enter. */
+  rest?: () => void;
   items?: number;
   /** How many of the first ones are answered wrong. */
   wrong?: number;
@@ -62,6 +66,14 @@ interface Lesson {
   at?: string;
 }
 
+const realNow = performance.now.bind(performance);
+let later = 0;
+/** The result on the screen has rested for 400 ms, so Enter goes on. */
+function resultRested() {
+  later += 401;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+}
+
 /** Start the day's lesson and answer all of it. */
 async function finish({
   items = 2,
@@ -78,6 +90,7 @@ async function finish({
   day,
   today = day,
   at = "/words",
+  rest = resultRested,
 }: Lesson = {}) {
   const mock = createMockServices({ latencyMs: 0, native: true });
   delete mock.comeBack;
@@ -146,8 +159,10 @@ async function finish({
       // Enter would check again: the way on is its button, once the panel has arrived.
       await act(() => new Promise<void>((r) => setTimeout(r, 450)));
       await user.click(go);
-    } else if (go) await user.keyboard("{Enter}");
-    else await user.keyboard(answered++ < wrong ? "2" : "1");
+    } else if (go) {
+      rest();
+      await user.keyboard("{Enter}");
+    } else await user.keyboard(answered++ < wrong ? "2" : "1");
     // A wrong choice comes back at the end with the same words.
     // A press that moved nothing (the answer is still out) is not an error here.
     await waitFor(() => expect(done() || shown() !== before).toBe(true), { timeout: 500 }).catch(
@@ -252,24 +267,25 @@ describe("the end of a day's lesson", () => {
   });
 
   it("a button takes no press that came with the last Continue, and Enter does the filled one", async () => {
-    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     const { user, history } = await finish({
       lesson: 4,
+      rest: () => (now += 401),
       more: { listTexts: async () => [] },
     });
     await user.click(screen.getByRole("link", { name: "Back to Today" }));
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/lesson");
-    clock.mockReturnValue(1320);
+    now += RESULT_RESTS + 20;
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/"));
-    clock.mockRestore();
   });
 
   it("with an open text Enter goes on reading", async () => {
     const { user, history } = await finish({ lesson: 4 });
     await screen.findByRole("link", { name: /^(Continue|Start) reading/ });
-    await act(() => new Promise<void>((r) => setTimeout(r, 320)));
+    await act(() => new Promise<void>((r) => setTimeout(r, RESULT_RESTS + 20)));
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
@@ -295,6 +311,18 @@ describe("the end of a day's lesson", () => {
     ).toBeVisible();
     expect(number("words practiced")).toHaveTextContent("2");
     expect(number("right the first time")).toHaveTextContent("2");
+  });
+
+  it("without a checked answer it does not say that there were no mistakes", async () => {
+    await finish({
+      more: {
+        answerExercise: async () => {
+          throw new AICheckError("The AI could not check your sentence.");
+        },
+      },
+    });
+    expect(screen.getByText("The AI could not check 2 sentences.")).toBeVisible();
+    expect(screen.queryByText(/You made no mistakes/)).toBeNull();
   });
 
   it("a study day that turned keeps the lesson's own end, and leads only back to Today", async () => {
@@ -377,7 +405,7 @@ describe("the end of a day's lesson", () => {
 
   it("Next lesson starts the next one", async () => {
     const { user } = await finish();
-    await act(() => new Promise<void>((r) => setTimeout(r, 320)));
+    await act(() => new Promise<void>((r) => setTimeout(r, RESULT_RESTS + 20)));
     await user.click(screen.getByRole("link", { name: "Next lesson" }));
     expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
   });
@@ -540,7 +568,7 @@ describe("the buttons of the end don't change under the finger", () => {
     const back = link("Back to Today")!;
     expect(primary()).toBeNull();
     expect(document.querySelector(".ld-acts .ld-place")).not.toBeNull();
-    await act(() => new Promise<void>((r) => setTimeout(r, 320)));
+    await act(() => new Promise<void>((r) => setTimeout(r, RESULT_RESTS + 20)));
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/lesson");
     await act(async () => day.give(next));

@@ -8,13 +8,12 @@ import type { ReaderPrefs } from "../reader/readerPrefs.js";
 /** The id of the row with the level that new words start from, for a link to it. */
 export const LEVEL_ROW = "starter-h";
 
-/** The pages, by their name in an address (`?section=`). */
-export type SettingsSection = "words" | "reading" | "devices" | "ai" | "data";
+/** The pages, by their name in an address (`?section=`). A phone has "app" under its list. */
+export type SettingsSection = "words" | "reading" | "devices" | "ai" | "data" | "app";
 /** The parts that are folded away; `?fold=` opens one. */
 export type SettingsFold = "advanced" | "schedule" | "claude";
-/** "app" is This app, under the list. */
 export interface SettingPlace {
-  section: SettingsSection | "app";
+  section: SettingsSection;
   fold?: SettingsFold;
 }
 
@@ -24,6 +23,7 @@ export const PAGE_NAMES: Record<SettingsSection, string> = {
   devices: "Your devices",
   ai: "AI settings",
   data: "Data",
+  app: "This app",
 };
 
 /** `none`: why no page of Settings shows it. */

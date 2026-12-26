@@ -2,7 +2,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Exercise, UNGRADED } from "@app/core";
 import { App } from "../../App.js";
 import { demo, renderApp } from "../today/testKit.js";
@@ -28,8 +28,12 @@ import { NEW_TEXTS } from "../../texts050.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
 import { clearLesson } from "../practiceReturn.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 
+// The slips as a phone has them. PracticeSheet.test.tsx has the sheet of a computer.
+beforeEach(() => layout("phone"));
 afterEach(async () => {
+  vi.unstubAllGlobals();
   cleanup();
   clearLesson();
   localStorage.clear();

@@ -1,13 +1,20 @@
 /** Today: the page the app opens on, with the day's lesson first. */
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { NoticeLine, PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
+import { Fragment, type ReactNode, useContext, useEffect, useState } from "react";
+import {
+  ComputerFrameContext,
+  NoticeLine,
+  PageSheet,
+  useNativeMode,
+  useNativeModeKnown,
+} from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { TodayView } from "../../services/types.js";
 import { writeLocal } from "../../storage/local.js";
 import { previousHref } from "../../shell/viewTransition.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { CoastLink } from "../route/CoastLink.js";
 import { GoalsDoneSheet } from "../route/GoalsDoneSheet.js";
 import { Coast } from "./Coast.js";
 import { ContinueReading } from "./ContinueReading.js";
@@ -15,12 +22,13 @@ import { DoneCard } from "./DoneCard.js";
 import { LessonPlate } from "./LessonPlate.js";
 import { MoveWords } from "./MoveWords.js";
 import { NothingToday } from "./NothingToday.js";
-import { Optional } from "./Optional.js";
+import { LastUsed, Optional } from "./Optional.js";
 import { Bar } from "./PlateRows.js";
 import { SetupCard } from "./SetupCard.js";
 import { playOf } from "./beamPlay.js";
 import { useMinutesNotice } from "./notes.js";
-import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
+import { LateNotes, TodayNotes, WeekCard, useLateNotes, useOneNote } from "./TodayNotes.js";
+import { TodayGoals } from "./TodayRoute.js";
 import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
@@ -58,6 +66,7 @@ export function sectionsOf(
 
 export function Today() {
   const services = useServices();
+  const desk = useContext(ComputerFrameContext);
   const { history } = useRouter();
   // The app opens here: then the first Tab is the link to the page's content.
   const [fromAnother] = useState(() => previousHref(history) !== undefined);
@@ -99,6 +108,13 @@ export function Today() {
   const stop = route.data?.state.place ?? view?.plan.stop;
   const stands = !today.loading && notesKnown && today.first !== null;
   const late = useLateNotes(stands);
+  const note = useOneNote(postcard, desk);
+  // No book stands under the line and then goes to the sheet, as with words in Anki. On a computer
+  // none is pushed down by the postcard over it.
+  const bookWaits =
+    today.first === null ||
+    (!view && !unset && !today.failed && !known) ||
+    (desk && !postcard.known);
   useStartAhead(view, stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
@@ -128,43 +144,55 @@ export function Today() {
   // After a lesson the beam lights in the weather as it is now.
   const lights = playOf(view) !== null;
   const parts: Record<SectionName, () => ReactNode> = {
-    TodayNotes: () => <TodayNotes late={late} postcard={postcard} />,
+    TodayNotes: () => <TodayNotes late={late} note={note} desk={desk} stands={stands} />,
     LessonPlate: () =>
       card(view && <LessonPlate view={view} quiet={!lessonFirst} />, lastLayer || lights),
     DoneCard: () => card(view && <DoneCard view={view} />, true),
     NothingToday: () => card(<NothingToday />),
     SetupCard: () => card(<SetupCard view={view} />),
     ContinueReading: () => (
-      <ContinueReading main={anki || !lessonFilled} waiting={!anki && today.first === null} />
+      <ContinueReading main={anki || !lessonFilled} waiting={!anki && bookWaits} />
     ),
     MoveWords: () => <MoveWords />,
     Coast: () => <Coast />,
-    Optional: () => <Optional view={view} known={!today.loading} />,
+    Optional: () => <Optional view={view} known={!today.loading} desk={desk} />,
   };
+  const lateNotes = <LateNotes late={late} />;
+  // The notes and the first card stand on the sheet. A computer has the coast beside them.
+  const rest = sections.slice(2).filter((name) => !desk || name !== "Coast");
+  const first = (
+    <>
+      {parts.TodayNotes()}
+      {parts[under!]()}
+    </>
+  );
   return (
     <div className="page td-page" data-look="0.5">
-      <PageHead
+      <PageSheet
         title="Today"
         focusOnOpen={fromAnother}
         // A bar says the line is coming; when nothing can tell it any more, the line stays out.
         line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
         action={today.loading ? <WeekWait /> : <WeekMarks view={today.view} />}
-      />
-      <WeatherNote weather={weather} />
-      <div className="td-cols">
-        <div>
-          {sections.map((name) =>
-            name === "Optional" ? null : (
-              <Fragment key={name}>
-                {parts[name]()}
-                {name === under ? <LateNotes late={late} /> : null}
-              </Fragment>
-            ),
-          )}
+        next={first}
+        phone={first}
+        aside={<CoastLink />}
+      >
+        {desk ? <TodayGoals /> : null}
+        <WeatherNote weather={weather} />
+        <div className="td-cols">
+          <div>
+            {lateNotes}
+            {desk ? <WeekCard note={note} /> : null}
+            {rest.map((name) =>
+              name === "Optional" ? null : <Fragment key={name}>{parts[name]()}</Fragment>,
+            )}
+            {desk ? <LastUsed /> : null}
+          </div>
+          <div>{parts.Optional()}</div>
         </div>
-        <div>{parts.Optional()}</div>
-      </div>
-      <GoalsDoneSheet route={route.data} ready={stands && settled} />
+        <GoalsDoneSheet route={route.data} ready={stands && settled} />
+      </PageSheet>
     </div>
   );
 }

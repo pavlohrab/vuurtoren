@@ -41,6 +41,8 @@ vi.mock("../../audio/play.js", async (importOriginal) => {
 /** What `Element.animate` played, in order: jsdom has none, so a recorder stands in. */
 let played: { el: Element; keyframes: Keyframe[]; timing: KeyframeAnimationOptions }[] = [];
 beforeEach(() => {
+  // jsdom has no layout, and no range knows its place.
+  Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, height: 0 }) as DOMRect;
   said.length = 0;
   wordMs.value = 0;
   played = [];
@@ -132,7 +134,7 @@ describe("Review", () => {
     await user.keyboard(" ");
     await user.keyboard("1");
     expect(await screen.findByText("Checking for more cards…")).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Done for today" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your review is done" })).toBeNull();
     finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
     expect(await screen.findByText("1 answered, 8 cards to go")).toBeVisible();
   });
@@ -314,7 +316,7 @@ describe("Review", () => {
     await screen.findByText("de fiets");
     await user.keyboard(" ");
     await user.keyboard("3");
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Continue with new words" }));
     await waitFor(() => expect(document.querySelector(".review-card")).not.toBeNull());
     expect(document.querySelector(".review-card")).not.toHaveAttribute("data-enter");
@@ -1141,6 +1143,23 @@ describe("Review", () => {
     expect(await services.lastReview()).toBeNull();
   });
 
+  it("Z held down takes back one answer", async () => {
+    const { user, services } = setup();
+    const undone = vi.spyOn(services, "undoReview");
+    for (let i = 0; i < 2; i++) {
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      await user.keyboard("3");
+    }
+    fireEvent.keyDown(window, { key: "z" });
+    // The browser does nothing with the held key either.
+    for (let i = 0; i < 5; i++)
+      expect(fireEvent.keyDown(window, { key: "z", repeat: true })).toBe(false);
+    await waitFor(() => expect(undone).toHaveBeenCalled());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(undone).toHaveBeenCalledTimes(1);
+  });
+
   it("renders clozes and other templates sanitised", async () => {
     const { user } = setup();
     for (let i = 0; i < 2; i++) {
@@ -1171,6 +1190,89 @@ describe("Review", () => {
     expect(sanitizeCardHtml(html, { "a.png": "blob:1" })).toBe(
       '<div>a<img src="blob:1"><b>b</b></div>',
     );
+  });
+
+  it("keeps no name of the deck's own but the cloze's and the answer's", () => {
+    const names =
+      '<div class="k-lesson k-overlay" id="root">a<span class="k-sr cloze big">b</span></div>';
+    expect(sanitizeCardHtml(names)).toBe('<div>a<span class="cloze">b</span></div>');
+    expect(sanitizeCardHtml('<p class="k-sr" title="t">a</p><hr id="answer" class="x">b')).toBe(
+      '<p title="t">a</p><hr id="answer">b',
+    );
+  });
+
+  describe("the meaning after the turn", () => {
+    /** A room of 300 px. Each thing on the card stands where `at` says, less what is scrolled. */
+    const room = (at: (el: Element | string) => [top: number, height: number] | undefined) => {
+      const scrolled = () => document.querySelector(".k-lesson-scroll")?.scrollTop ?? 0;
+      const rect = ([top, height]: [number, number], by = 0) =>
+        ({
+          top: top - by,
+          bottom: top - by + height,
+          height,
+          left: 0,
+          right: 0,
+          width: 9,
+        }) as DOMRect;
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: Element,
+      ) {
+        if (this.matches(".k-lesson-scroll")) return rect([0, 300]);
+        return rect(at(this) ?? [0, 0], scrolled());
+      });
+      Range.prototype.getBoundingClientRect = function () {
+        return rect(at(this.toString().trim()) ?? [0, 0], scrolled());
+      };
+      return scrolled;
+    };
+    afterEach(() => void vi.restoreAllMocks());
+    const template = async (back: string) => {
+      const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+      const queue = await base.reviewQueue();
+      const card = { ...queue.cards[0]!, layout: "template" as const, front: "vraag", back };
+      return setup("/review", { reviewQueue: async () => ({ ...queue, cards: [card] }) });
+    };
+
+    it.each([
+      ["in sight stays where it is", [200, 40], 0],
+      ["under the answers comes into sight, no further", [320, 40], 72],
+      ["higher than the room starts at its top", [320, 400], 308],
+    ] as const)("%s", async (_, where, wanted) => {
+      const scrolled = room((el) =>
+        el instanceof Element && el.matches(".review-gloss") ? [...where] : undefined,
+      );
+      const { user } = setup();
+      await screen.findByRole("button", { name: /Show answer/ });
+      expect(scrolled()).toBe(0);
+      await user.keyboard(" ");
+      expect(scrolled()).toBe(wanted);
+    });
+
+    it.each([
+      ["after the line", 'vraag<hr id="answer"> <div>het antwoord</div>en meer'],
+      ["in the element", 'vraag<div id="answer"><b>het antwoord</b></div>'],
+    ])("on a card with its own template is what stands %s", async (_, back) => {
+      const scrolled = room((el) => (el === "het antwoord" ? [400, 30] : undefined));
+      const { user } = await template(back);
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      expect(scrolled()).toBe(142);
+    });
+
+    it("comes into sight again when a picture over it has loaded, unless the learner scrolled", async () => {
+      let top = 200;
+      const scrolled = room((el) => (el === "het antwoord" ? [top, 30] : undefined));
+      const { user } = await template('<b>vraag</b><hr id="answer">het antwoord');
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      expect(scrolled()).toBe(0);
+      top = 400;
+      fireEvent.load(document.querySelector(".review-html b")!);
+      expect(scrolled()).toBe(142);
+      document.querySelector(".k-lesson-scroll")!.scrollTop = 20;
+      fireEvent.load(document.querySelector(".review-html b")!);
+      expect(scrolled()).toBe(20);
+    });
   });
 
   it("shows a picture whose name has a % in it, as it is or encoded", () => {
@@ -1485,6 +1587,8 @@ describe("Review in the frame", () => {
     await user.keyboard(" ");
     expect(screen.getByText("bicycle")).toBeVisible();
     await user.click(speaker);
+    // Space turned the card, so it says Good only after the rest.
+    await pastArming();
     await user.keyboard(" ");
     await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
     expect(answerReview.mock.calls[0]![1]).toBe(3);
@@ -1600,5 +1704,98 @@ describe("Review in the frame", () => {
     await screen.findByText("gezellig");
     await user.click(screen.getByRole("button", { name: "Show answer" }));
     expect(screen.getByText("cosy, pleasant")).toBeVisible();
+  });
+
+  it.each([" ", "{Enter}"])(
+    "a double press of %j only shows the answer, and a later one says Good",
+    async (key) => {
+      const { user, services } = setup();
+      const answerReview = vi.spyOn(services, "answerReview");
+      await screen.findByText("de fiets");
+      await user.keyboard(key);
+      await user.keyboard(key);
+      expect(screen.getByText("bicycle")).toBeVisible();
+      expect(answerReview).not.toHaveBeenCalled();
+      await pastArming();
+      await user.keyboard(key);
+      await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
+      expect(answerReview.mock.calls[0]![1]).toBe(3);
+      expect(await screen.findByText("gezellig")).toBeVisible();
+      expect(screen.queryByText("cosy, pleasant")).toBeNull();
+    },
+  );
+
+  it("a key that is held down shows one answer and gives none", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await pastArming();
+    for (const key of [" ", "Enter", "3"]) fireEvent.keyDown(document.body, { key, repeat: true });
+    expect(answerReview).not.toHaveBeenCalled();
+    expect(screen.getByText("bicycle")).toBeVisible();
+  });
+
+  describe("on a computer and on a phone", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("a computer has the question on the sheet, the meaning under its line and the word lit", async () => {
+      layout("computer");
+      const { user } = setup();
+      await screen.findByText("de fiets");
+      const sheet = card().querySelector<HTMLElement>(".review-q")!;
+      const under = card().querySelector<HTMLElement>(".review-a")!;
+      expect(card().closest(".k-lesson")).toHaveAttribute("data-parts");
+      expect(within(sheet).getByText("de fiets")).toBeVisible();
+      expect(sheet.querySelector(".review-sentence .k-lit")).toBeNull();
+      expect(under).toBeEmptyDOMElement();
+      await user.keyboard(" ");
+      expect(within(under).getByText("bicycle")).toBeVisible();
+      expect(within(under).getByText(/From your texts/)).toBeVisible();
+      expect(within(sheet).queryByText("bicycle")).toBeNull();
+    });
+
+    it("a computer lights the card's word in its sentence", async () => {
+      layout("computer");
+      const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+      setup("/review", {
+        reviewQueue: async (...args) => {
+          const queue = await base.reviewQueue(...args);
+          const [first, ...rest] = queue.cards;
+          return { ...queue, cards: [{ ...first!, sentenceHighlight: [13, 18] }, ...rest] };
+        },
+      });
+      await screen.findByText("de fiets");
+      expect(card().querySelector(".review-sentence .k-lit")).toHaveTextContent(/^fiets$/);
+    });
+
+    it("a card with its own template stands on the sheet with its answer", async () => {
+      layout("computer");
+      const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+      const { user } = setup("/review", {
+        reviewQueue: async (...args) => {
+          const queue = await base.reviewQueue(...args);
+          return { ...queue, cards: queue.cards.filter((c) => c.layout !== "vocab") };
+        },
+      });
+      expect(await screen.findByText(/elke dag naar school/)).toBeVisible();
+      await user.keyboard(" ");
+      const sheet = card().querySelector<HTMLElement>(".review-q")!;
+      expect(within(sheet).getByText(/We walk to school/)).toBeVisible();
+    });
+
+    it("a phone has the card as one piece, with nothing of the sheet", async () => {
+      layout("phone");
+      const { user } = setup();
+      await screen.findByText("de fiets");
+      await user.keyboard(" ");
+      expect(card().closest(".k-lesson")).not.toHaveAttribute("data-parts");
+      expect([...card().children].map((c) => c.className.split(" ")[0])).toEqual([
+        "review-said",
+        "review-said",
+        "review-back",
+        "review-own",
+      ]);
+    });
   });
 });

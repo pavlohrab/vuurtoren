@@ -186,4 +186,73 @@ describe("sentence translations in the session", () => {
     const word = { sentence, start: 13, end: 18 };
     expect((await dictionary.alignWords([word])).get(dictionary.alignKey(word))?.text).toBe("were");
   });
+
+  // Recorded from our server: it reads "woont" off its own new English as "She lives", and off the
+  // same English given to it as "lives", which is what a text's extras hold.
+  describe("a word tapped before the text's extras are there", () => {
+    const sentence = "Ze woont in Utrecht.";
+    const english = "She lives in Utrecht.";
+    const word = { sentence, start: 3, end: 8 };
+    const server = async (
+      items: { text: string; spans: [number, number][]; translation?: string }[],
+    ): Promise<AlignedText[]> =>
+      items.map(({ text, translation }) => ({
+        text,
+        translation: english,
+        source: translation ? "given" : "mt",
+        words: [
+          translation
+            ? { start: 3, end: 8, text: "lives", confidence: 0.991 }
+            : { start: 3, end: 8, text: "She lives", confidence: 0.766 },
+        ],
+      }));
+    const extras = (text: string) => [
+      { sentence, english, words: [{ start: 3, end: 8, text, confidence: 0.991 }] },
+    ];
+    const said = async (d: ReturnType<typeof setup>["dictionary"]) =>
+      (await d.alignWords([word])).get(d.alignKey(word))?.text;
+
+    it("gets the English that the extras give it, whichever comes first", async () => {
+      const before = setup({ align: server });
+      expect(await said(before.dictionary)).toBe("lives");
+      before.dictionary.seedSentences(extras("lives"));
+      expect(await said(before.dictionary)).toBe("lives");
+
+      const after = setup({ align: server });
+      after.dictionary.seedSentences(extras("lives"));
+      expect(await said(after.dictionary)).toBe("lives");
+      expect(after.align).not.toHaveBeenCalled();
+    });
+
+    it("a second question that fails leaves the first answer for that tap, and it is not kept", async () => {
+      let fails = true;
+      const { dictionary, align } = setup({
+        align: async (items) => {
+          if (items[0]!.translation && fails) throw new Error("away");
+          return server(items);
+        },
+      });
+      expect(await said(dictionary)).toBe("She lives");
+      expect(align).toHaveBeenCalledTimes(2);
+      fails = false;
+      expect(await said(dictionary)).toBe("lives");
+      expect(align).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps the extras' English when they come while the server answers", async () => {
+      let answer: (() => void) | undefined;
+      const { dictionary } = setup({
+        align: async (items) => {
+          await new Promise<void>((done) => (answer = done));
+          return server(items);
+        },
+      });
+      const asked = said(dictionary);
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      dictionary.seedSentences(extras("resides"));
+      answer!();
+      expect(await asked).toBe("resides");
+      expect(await said(dictionary)).toBe("resides");
+    });
+  });
 });

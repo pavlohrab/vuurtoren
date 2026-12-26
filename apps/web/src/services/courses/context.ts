@@ -1,5 +1,5 @@
 /** What every course module shares: the dependencies and a few lookups. */
-import { AnkiConnectClient } from "@app/anki";
+import { AnkiConnectClient, unitWordWithListedArticle } from "@app/anki";
 import {
   type Block,
   type LanguageProfile,
@@ -13,6 +13,7 @@ import {
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import { type NlpClient } from "@app/nlp-client";
 import type { Asked } from "../asked.js";
+import { loadStarterWords } from "../starterWords.js";
 import type { ImportInput, Settings } from "../types.js";
 
 export interface LiveCoursesDeps {
@@ -51,6 +52,8 @@ export interface CourseContext {
   clock: () => number;
   courseOrThrow: (courseId: string) => Promise<CourseRecord>;
   keyOf: (w: UnitWord) => string;
+  /** A unit's words as they are shown: a second meaning with its own article. */
+  shownWords: (courseId: string, n: number) => Promise<UnitWord[]>;
   /** The learner's words by key. */
   wordMap: () => Promise<Map<string, WordInfo>>;
   currentProfile: () => Promise<LanguageProfile>;
@@ -62,6 +65,11 @@ export function createCourseContext(deps: LiveCoursesDeps): CourseContext {
     const c = (await repo.courses()).find((x) => x.id === courseId);
     if (!c) throw new Error("This course no longer exists.");
     return c;
+  }
+
+  async function shownWords(courseId: string, n: number): Promise<UnitWord[]> {
+    const [words, list] = await Promise.all([repo.unitWords(courseId, n), loadStarterWords()]);
+    return words.map((w) => unitWordWithListedArticle(list, w));
   }
 
   async function wordMap(): Promise<Map<string, WordInfo>> {
@@ -80,6 +88,7 @@ export function createCourseContext(deps: LiveCoursesDeps): CourseContext {
     clock: deps.now ?? Date.now,
     courseOrThrow,
     keyOf: (w) => normalizeKey(w.lemma),
+    shownWords,
     wordMap,
     currentProfile,
   };

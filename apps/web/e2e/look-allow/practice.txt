@@ -1,0 +1,91 @@
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+practice-1440-dark the mistakes of this week stand on the sheet with their button, and Games, Words, Grammar and Exercises have three columns under it
+practice-1440-light the mistakes of this week stand on the sheet with their button, and Games, Words, Grammar and Exercises have three columns under it
+practice-412-dark the title stands on the sheet, and the number of a card is at its right
+practice-412-light the title stands on the sheet, and the number of a card is at its right
+practice-1024-light the mistakes of this week stand on the sheet with their button, and Games, Words, Grammar and Exercises have three columns under it
+practice-window-412-dark the title stands on the sheet, and the number of a card is at its right
+practice-window-412-light the title stands on the sheet, and the number of a card is at its right
+lesson-1440-dark the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-1440-light the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-1024-light the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-window-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-window-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-meet-1440-dark the word is large on the sheet, with a line down to its meaning, and lit in its sentence
+lesson-meet-1440-light the word is large on the sheet, with a line down to its meaning, and lit in its sentence
+lesson-meet-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-meet-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-meet-1024-light the word is large on the sheet, with a line down to its meaning, and lit in its sentence
+lesson-meet-window-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-meet-window-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-meaning-1440-dark the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-meaning-1440-light the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-meaning-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-meaning-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-meaning-1024-light the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-meaning-window-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-meaning-window-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-gender-1440-dark the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-gender-1440-light the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-gender-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-gender-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-gender-1024-light the question stands on the sheet with a larger word, and the answer under its line, side by side
+lesson-gender-window-412-dark the question stands on the sheet with a larger word, and the answer under its line
+lesson-gender-window-412-light the question stands on the sheet with a larger word, and the answer under its line
+lesson-pairs-1440-dark the Dutch words stand on the sheet, and the English under its line
+lesson-pairs-1440-light the Dutch words stand on the sheet, and the English under its line
+lesson-pairs-412-dark the task stands on the sheet, and the pairs under its line
+lesson-pairs-412-light the task stands on the sheet, and the pairs under its line
+lesson-pairs-1024-light the Dutch words stand on the sheet, and the English under its line
+lesson-pairs-window-412-dark the task stands on the sheet, and the pairs under its line
+lesson-pairs-window-412-light the task stands on the sheet, and the pairs under its line
+lesson-order-1440-dark the sentence is built on the sheet, and the words to choose from are under its line
+lesson-order-1440-light the sentence is built on the sheet, and the words to choose from are under its line
+lesson-order-412-dark the English stands large on the sheet, and the words under its line
+lesson-order-412-light the English stands large on the sheet, and the words under its line
+lesson-order-1024-light the sentence is built on the sheet, and the words to choose from are under its line
+lesson-order-window-412-dark the English stands large on the sheet, and the words under its line
+lesson-order-window-412-light the English stands large on the sheet, and the words under its line
+lesson-fill-1440-dark the word is typed in the large sentence on the sheet, and the English is under its line
+lesson-fill-1440-light the word is typed in the large sentence on the sheet, and the English is under its line
+lesson-fill-412-dark the sentence and its English stand on the sheet, larger and upright
+lesson-fill-412-light the sentence and its English stand on the sheet, larger and upright
+lesson-fill-1024-light the word is typed in the large sentence on the sheet, and the English is under its line
+lesson-fill-window-412-dark the sentence and its English stand on the sheet, larger and upright
+lesson-fill-window-412-light the sentence and its English stand on the sheet, larger and upright
+lesson-dictation-1440-dark the sentence is typed on the sheet, and Play slowly is under its line
+lesson-dictation-1440-light the sentence is typed on the sheet, and Play slowly is under its line
+lesson-dictation-412-dark the speaker stands on the sheet, and the field under its line
+lesson-dictation-412-light the speaker stands on the sheet, and the field under its line
+lesson-dictation-1024-light the sentence is typed on the sheet, and Play slowly is under its line
+lesson-dictation-window-412-dark the speaker stands on the sheet, and the field under its line
+lesson-dictation-window-412-light the speaker stands on the sheet, and the field under its line
+lesson-hear-order-1440-dark the sentence is built on the sheet, and the speaker and the words are under its line
+lesson-hear-order-1440-light the sentence is built on the sheet, and the speaker and the words are under its line
+lesson-hear-order-412-dark the speaker stands on the sheet, and the words under its line
+lesson-hear-order-412-light the speaker stands on the sheet, and the words under its line
+lesson-hear-order-1024-light the sentence is built on the sheet, and the speaker and the words are under its line
+lesson-hear-order-window-412-dark the speaker stands on the sheet, and the words under its line
+lesson-hear-order-window-412-light the speaker stands on the sheet, and the words under its line
+lesson-own-1440-dark the sentence is typed on the sheet, and the word is under its line
+lesson-own-1440-light the sentence is typed on the sheet, and the word is under its line
+lesson-own-412-dark the word stands large on the sheet, and the field under its line
+lesson-own-412-light the word stands large on the sheet, and the field under its line
+lesson-own-1024-light the sentence is typed on the sheet, and the word is under its line
+lesson-own-window-412-dark the word stands large on the sheet, and the field under its line
+lesson-own-window-412-light the word stands large on the sheet, and the field under its line
+lesson-say-1440-dark the sentence stands large on the sheet, its English under the line, and all buttons in one row
+lesson-say-1440-light the sentence stands large on the sheet, its English under the line, and all buttons in one row
+lesson-say-412-dark the sentence and its English stand on the sheet, larger and upright
+lesson-say-412-light the sentence and its English stand on the sheet, larger and upright
+lesson-say-1024-light the sentence stands large on the sheet, its English under the line, and all buttons in one row
+lesson-say-window-412-dark the sentence and its English stand on the sheet, larger and upright
+lesson-say-window-412-light the sentence and its English stand on the sheet, larger and upright
+review-1440-dark the card stands open on the sheet, without its frame
+review-1440-light the card stands open on the sheet, without its frame
+review-1024-light the card stands open on the sheet, without its frame
+review-answer-1440-dark the card stands open on the sheet, the answer is under its line, and the four grades are at the right
+review-answer-1440-light the card stands open on the sheet, the answer is under its line, and the four grades are at the right
+review-answer-1024-light the card stands open on the sheet, the answer is under its line, and the four grades are at the right

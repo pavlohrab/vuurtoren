@@ -118,8 +118,8 @@
   box-sizing: content-box;
   height: 2lh;
   /* 8 px over the button also where the words are higher than the cover. */
-  margin: 4px 0 8px;
-  font: italic 400 16px/1.45 var(--font-reading);
+  margin: 3px 0 8px;
+  font: 400 17px/1.4 var(--font-reading);
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
@@ -149,4 +149,8 @@
   .cr-cover .k-cover-title {
     display: none;
   }
+}
+/* A press on the loading bars is nothing. */
+.cr[data-waiting] {
+  pointer-events: none;
 }

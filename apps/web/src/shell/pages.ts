@@ -40,6 +40,7 @@ const MOVED: readonly string[] = [
   TEXT_WORDS,
   "/words",
   "/words/sort",
+  "/words/map",
   "/practice",
   // With nothing due; while it has cards it has no menus and no bar.
   "/review",

@@ -364,7 +364,8 @@
   align-items: flex-start;
   gap: 12px;
 }
-.k-wc[data-closes] .k-wc-head {
+/* In the panel the × stands in the row of the tabs, so the speaker goes to the edge. */
+.k-wc[data-closes]:not(.k-wc--region) .k-wc-head {
   padding-right: 44px;
 }
 .k-wc-head > :not(.k-wc-word) {

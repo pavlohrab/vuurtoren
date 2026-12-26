@@ -353,6 +353,19 @@ describe("the sheet (R6)", () => {
   it("is part of the app's styles", () => {
     expect(css).toMatch(/@import "\.\/sheet\.css";/);
   });
+  it("the word card's low height stands in one place", () => {
+    const web = "../../apps/web/src";
+    const code = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, "");
+    // The same number is also a server's answer to a refused sign-in.
+    const at = [...CSS_FILES, ...TS_FILES, ...files(web, [".css", ".ts", ".tsx"])].filter((f) =>
+      code(f)
+        .split("\n")
+        .some((line) => /(?<![\w.])401(px)?\b(?!\.\d)/.test(line) && !line.includes("status")),
+    );
+    expect(at).toEqual(["src/styles.css"]);
+    // The phone's home bar comes under it, and takes nothing of the sentence and its English.
+    expect(css).toMatch(/--card-peek:\s*calc\(min\(401px, 50dvh\) \+ var\(--safe-bottom\)\);/);
+  });
   it("the sheet's look and size hold at large text and with the keyboard", () => {
     const sheet = rule(".k-sheet");
     expect(sheet).toMatch(/background:\s*var\(--sheet\)/);
@@ -497,6 +510,30 @@ describe("menus (R7)", () => {
     expect(find('.k-menu[data-rm-fade][data-state="closed"]', true)).toMatch(
       /animation-name:\s*k-fade-out-plain/,
     );
+  });
+});
+
+describe("what opens over the page on a computer", () => {
+  const all = CSS_FILES.flatMap((f) => cssRules(read(f)));
+  it("menus, lists and popovers are one sheet in the tower's line, with no shadow", () => {
+    const pop = cssRules(read("src/menu.css")).filter((r) =>
+      r.selector.endsWith(":is(.k-popover, .k-select-content)"),
+    );
+    expect(pop).toHaveLength(1);
+    expect(pop[0]!.at.join()).toMatch(/min-width: 700px/);
+    expect(pop[0]!.body).toMatch(/border:\s*2px solid var\(--tower\)/);
+    expect(pop[0]!.body).toMatch(/background:\s*var\(--sheet\)/);
+    expect(pop[0]!.body).toMatch(/box-shadow:\s*none/);
+  });
+  it("in forced colors a word to learn is underlined, thinner when it comes again", () => {
+    const forced = (selector: string) =>
+      all
+        .filter((r) => r.selector === selector && r.at.includes("@media (forced-colors: active)"))
+        .map((r) => r.body)
+        .join(" ");
+    const word = '.k-tok[data-label="introduce"]';
+    expect(forced(word)).toMatch(/text-decoration:\s*underline 2px/);
+    expect(forced(`${word}[data-repeat]`)).toMatch(/text-decoration-thickness:\s*1px/);
   });
 });
 

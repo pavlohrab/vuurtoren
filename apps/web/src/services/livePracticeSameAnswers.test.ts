@@ -68,7 +68,26 @@ it("a noun of the learner's own counts with its article", async () => {
   )!;
   expect(checkAnswer(letter, "het epistel").correct).toBe(true);
   expect(checkAnswer(letter, "epistel").correct).toBe(true);
-  expect(checkAnswer(letter, "brief")).toEqual({ correct: true });
+  // Its own article is known from the list, so the answer without it still counts, with a note.
+  expect(checkAnswer(letter, "brief")).toEqual({
+    correct: true,
+    note: "With its article: de brief",
+  });
+});
+
+it("a card with the list's English and an article has the list's article", async () => {
+  const EVENING = [{ rank: 1, word: "avond", article: "de", pos: "noun", gloss: "evening" }];
+  const added = cards([{ key: "avond", id: 900, position: 1 }]);
+  if (added.type !== "NativeNotesAdded") throw new Error("no notes");
+  const kit = await todaySetup({
+    starter: LETTER,
+    events: [...usedApp(), { ...added, notes: [{ ...added.notes[0]!, gloss: "the evening" }] }],
+    practice: {
+      ...bare(["avond", ...LETTER.map((w) => w.word)]),
+      starter: { words: async () => EVENING, stop: async () => "A2" },
+    },
+  });
+  expect(await kit.practice.wordNames(["avond"])).toEqual(["de avond"]);
 });
 
 it("a blank gives another try after the other word, also in a lesson of one kind", async () => {
@@ -99,7 +118,13 @@ it("a blank gives another try after the other word, also in a lesson of one kind
 // At A1 "erg" is asked for its meaning among words of other sorts; the starter list says that it
 // can be "bad" too. At A2 it is typed.
 const VERY = [
-  { rank: 1, word: "erg", pos: "adverb", gloss: "very", second: { gloss: "bad, awful" } },
+  {
+    rank: 1,
+    word: "erg",
+    pos: "adverb",
+    gloss: "very",
+    second: { gloss: "bad, awful", sense: "bad, awful" },
+  },
   { rank: 2, word: "slecht", pos: "adjective", gloss: "bad" },
   { rank: 3, word: "huis", pos: "noun", gloss: "house" },
   { rank: 4, word: "hond", pos: "noun", gloss: "dog" },

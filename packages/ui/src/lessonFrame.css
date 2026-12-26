@@ -78,6 +78,58 @@
 .k-lesson[data-place="center"] .k-lesson-body {
   justify-content: center;
 }
+/* A phone's lesson (`data-sheet`): the frame's top is one sheet with the question under it, from edge
+   to edge, and the line closes it (exercise/parts.css). The column's room is in what stands in it.
+   At the end (`data-end`) the sheet is PhoneSheet's, and the head over it has its paper. */
+.k-lesson:is([data-sheet], [data-end]) {
+  --lesson-start: max(var(--lesson-side-l), (100% - 608px) / 2);
+  --lesson-end: max(var(--lesson-side-r), (100% - 608px) / 2);
+  /* From the frame's top to the task, and what stands on both sides of the sheet's line. */
+  --lesson-room: 228px;
+  --lesson-gap: 24px;
+}
+@media (max-height: 559px) {
+  .k-lesson[data-sheet] {
+    --lesson-gap: 14px;
+  }
+}
+/* The line and its two gaps take height that a low phone needs for the result. */
+@media (min-height: 560px) and (max-height: 699px) {
+  .k-lesson[data-sheet] {
+    --lesson-room: 188px;
+    --lesson-gap: 16px;
+  }
+}
+@media (min-height: 560px) and (max-height: 619px) {
+  .k-lesson[data-sheet] {
+    --lesson-room: 164px;
+    --lesson-gap: 14px;
+  }
+}
+.k-lesson:is([data-sheet], [data-end]) .k-lesson-column.k-lesson-column {
+  max-width: none;
+  padding: 0;
+}
+.k-lesson[data-sheet] .k-lesson-head {
+  min-height: calc(var(--lesson-room) + var(--safe-top));
+  padding: calc(var(--lesson-top) + var(--safe-top)) var(--lesson-end) 24px var(--lesson-start);
+  background: var(--sheet);
+}
+.k-lesson[data-end] .k-lesson-head.k-lesson-head {
+  min-height: 0;
+  padding: calc(var(--lesson-top) + var(--safe-top)) var(--lesson-end) 0 var(--lesson-start);
+  background: var(--sheet);
+}
+.k-lesson[data-end] .k-lesson-body.k-lesson-body {
+  justify-content: flex-start;
+}
+/* A lesson that is being made. The line stands where a word's line will. */
+.k-lesson[data-sheet] .k-lesson-body:not(:has(.ex-q)) {
+  box-sizing: border-box;
+  flex: none;
+  min-height: calc(82px + var(--lesson-gap));
+  padding: 0 var(--lesson-end) var(--lesson-gap) var(--lesson-start);
+}
 /* The answer is in: LessonFrame.tsx sets the card's top. */
 .k-lesson[data-held] .k-lesson-body {
   justify-content: flex-start;
@@ -379,7 +431,7 @@ kbd.k-key {
 }
 /* A phone on its side has no room to keep above the task. */
 @media (max-height: 559px) and (pointer: coarse) {
-  .k-lesson-head {
+  .k-lesson .k-lesson-head.k-lesson-head {
     min-height: 0;
   }
 }
@@ -399,6 +451,13 @@ kbd.k-key {
         margin-top: calc(-8px - var(--safe-top));
         padding-block: calc(8px + var(--safe-top)) 8px;
         background: var(--bg);
+      }
+      &[data-sheet] .k-lesson-head {
+        /* 12 px of the room over × scroll away. */
+        top: -12px;
+        margin-top: 0;
+        padding-top: calc(var(--lesson-top) + var(--safe-top));
+        background: var(--sheet);
       }
       /* A field or a word reached by key is scrolled to under it. */
       .k-lesson-scroll {
@@ -423,6 +482,19 @@ kbd.k-key {
     }
     .k-lesson-counts {
       margin-bottom: 24px;
+    }
+    /* What the head holds has the sheet and its room itself. */
+    &[data-sheet] .k-lesson-head > * {
+      margin: 0;
+      padding-inline: var(--lesson-start) var(--lesson-end);
+      background: var(--sheet);
+    }
+    &[data-sheet] .k-lesson-line {
+      top: calc(-1 * var(--lesson-top));
+      padding-top: calc(var(--lesson-top) + var(--safe-top));
+    }
+    &[data-sheet] .k-lesson-counts {
+      padding-bottom: 24px;
     }
     .k-lesson-scroll {
       scroll-padding-top: calc(52px + var(--safe-top));

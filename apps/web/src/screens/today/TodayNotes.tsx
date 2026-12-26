@@ -103,17 +103,9 @@ function Keeps({ on, children }: { on: boolean; children: ReactNode }) {
   return tall === undefined ? null : <div className="td-held" style={{ height: tall }} />;
 }
 
-export function TodayNotes({
-  late,
-  postcard,
-}: {
-  late: Late;
-  postcard: ReturnType<typeof useWeekPostcard>;
-}) {
+/** The one more line of this open, or the postcard, and what closes it. */
+export function useOneNote(postcard: ReturnType<typeof useWeekPostcard>, desk: boolean) {
   const services = useServices();
-  const queries = useQueryClient();
-  const stopped = useStoppedAt() !== null;
-  const newer = useNewer();
   const profile = useQuery({
     queryKey: ["languageProfile"],
     queryFn: () => services.languageProfile(),
@@ -141,17 +133,55 @@ export function TodayNotes({
     const { week } = postcard;
     setOne({ week, name, minutes: minutes.data ?? null, lastWeek: postcard.lastWeek });
   }
-  // The note that was closed had the focus: it goes to the page's title, not to nowhere.
+  // The note that was closed had the focus: it goes to the page's title, not to nowhere. On a
+  // computer the postcard stands lower on the page, which then does not scroll up.
   const gone = () => {
     setOne({ week: postcard.week, name: null, minutes: null });
-    document.querySelector<HTMLElement>(".td-page .k-pagehead-title")?.focus();
+    document
+      .querySelector<HTMLElement>(".td-page .k-pagehead-title")
+      ?.focus({ preventScroll: desk });
   };
+  return { one, gone, week: postcard.week };
+}
+
+type OneNote = ReturnType<typeof useOneNote>;
+
+/** The postcard of this open. On a phone it is over the lesson, on a computer under the line. */
+export function WeekCard({ note: { one, gone, week } }: { note: OneNote }) {
+  return one?.name === "postcard" && one.lastWeek ? (
+    <LastWeekCard week={week} {...one.lastWeek} onClosed={gone} />
+  ) : null;
+}
+
+/** How high the notes on a computer's sheet were at the last look: their room while they load. */
+const ROOM_KEY = "vuurtoren.today.notesRoom";
+
+export function TodayNotes({
+  late,
+  note,
+  desk,
+  stands,
+}: {
+  late: Late;
+  note: OneNote;
+  desk: boolean;
+  /** The card under them stands, so all that comes in time is here. */
+  stands: boolean;
+}) {
+  const services = useServices();
+  const queries = useQueryClient();
+  const stopped = useStoppedAt() !== null;
+  const newer = useNewer();
+  const { one, gone } = note;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (desk && stands) writeLocal(ROOM_KEY, String(box.current?.offsetHeight || "") || null);
+  });
+  const room = desk && !stands ? Number(readLocal(ROOM_KEY)) : 0;
 
   return (
-    <div className="td-notes">
-      {one?.name === "postcard" && one.lastWeek ? (
-        <LastWeekCard week={postcard.week} {...one.lastWeek} onClosed={gone} />
-      ) : null}
+    <div ref={box} className="td-notes" style={room > 0 ? { minHeight: room } : undefined}>
+      {desk ? null : <WeekCard note={note} />}
       <Keeps on={!late.stopped && stopped}>
         <SyncStopped />
       </Keeps>
@@ -198,6 +228,10 @@ export function TodayNotes({
   );
 }
 
+/** The parts of the page that move up when a note goes; some stand on the sheet. */
+const PARTS =
+  ".td-cols > div > *, .td-cols > div:last-child, :is(.k-psheet-next, .k-psheet-phone-on) > *, .td-page > .td-goals";
+
 /**
  * A note that is closed fades where it was, and the page under it moves up, by transform and
  * opacity only. Returns the box of the note and what closes it.
@@ -209,7 +243,7 @@ function useLeaving(onClosed: () => void) {
     const el = box.current;
     const page = el?.closest(".td-page");
     if (!el?.animate || !page || !moves) return onClosed();
-    const places = [...page.querySelectorAll(".td-cols > div > *, .td-cols > div:last-child")]
+    const places = [...page.querySelectorAll(PARTS)]
       .filter((part) => !part.contains(el))
       .map((part) => ({ part, was: part.getBoundingClientRect() }));
     const ghost = el.cloneNode(true) as HTMLElement;

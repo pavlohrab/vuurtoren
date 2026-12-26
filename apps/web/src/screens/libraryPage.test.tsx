@@ -9,17 +9,24 @@ import { reportDegraded, resetDegraded } from "../services/degraded.js";
 import { createMockServices } from "../services/mock.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
+import { layout } from "../shell/testLayout.js";
 import { writeSupport } from "../support.js";
+import { writeUpdates } from "../updates.js";
 
 vi.mock("../platform/index.js", async (load) => {
   const real = await load<typeof import("../platform/index.js")>();
   return { ...real, currentDevice: vi.fn(real.currentDevice) };
 });
 
-beforeEach(() => resetDegraded());
+beforeEach(() => {
+  resetDegraded();
+  // Asked a moment ago: no request to GitHub, whose answer could come in the next test.
+  writeUpdates({ checkedAt: Date.now() });
+});
 afterEach(() => {
   resetDegraded();
   vi.mocked(currentDevice).mockReset();
+  vi.unstubAllGlobals();
   localStorage.clear();
   for (const j of textImports.list()) textImports.remove(j.id);
 });
@@ -135,6 +142,7 @@ describe("Library's page", () => {
 
   it("has the away line under the head when the last sync did not finish", async () => {
     phone();
+    layout("phone");
     show({}, SERVER, "no answer");
     const line = await screen.findByText(AWAY_SERVER);
     const stories = await screen.findByRole("heading", { name: "Stories for you" });
@@ -165,7 +173,18 @@ describe("Library's page", () => {
     expect(await screen.findByText(EMPTY_CAN)).toBeVisible();
     const links = screen.getAllByRole("link", { name: "Add text" });
     expect(links).toHaveLength(1);
+    // On a computer the band over it has the filled button.
+    expect(links[0]).toHaveClass("k-btn--secondary");
+  });
+
+  it("an empty Library on a phone has one Add text, the filled one", async () => {
+    layout("phone");
+    show({ listTexts: async () => [] });
+    await screen.findByText(EMPTY_CAN);
+    const links = screen.getAllByRole("link", { name: "Add text" });
+    expect(links).toHaveLength(1);
     expect(links[0]).toHaveClass("k-btn--primary");
+    vi.unstubAllGlobals();
   });
 
   it("says on a phone alone how to add texts, with no Add text", async () => {
@@ -239,6 +258,7 @@ describe("Library's page", () => {
 
   it("hears a start sync that reached the server again, and keeps the line's room", async () => {
     phone();
+    layout("phone");
     const server = syncServer(true).atStart(false);
     show(server.patch);
     const line = await screen.findByText(AWAY_SERVER);
@@ -297,6 +317,7 @@ describe("Library's page", () => {
 
   it("puts Connect Anki under the head when it is known before the page is drawn", async () => {
     phone();
+    layout("phone");
     const base = createMockServices({ latencyMs: 0 });
     show({
       learnerSummary: needsAnki,
@@ -321,6 +342,81 @@ describe("Library's page", () => {
     expect(follows(screen.getByRole("heading", { name: "Your texts" }), line)).toBe(true);
   });
 
+  describe("on a computer", () => {
+    /** Known before the page is drawn, on a tablet, whose page waits for the last sync. */
+    const early = async (patch: Partial<AppServices> = {}) => {
+      const base = createMockServices({ latencyMs: 0 });
+      phone();
+      show({
+        learnerSummary: needsAnki,
+        syncStatus: async () => {
+          await new Promise((r) => setTimeout(r, 200));
+          return { ...(await base.syncStatus()), place: SERVER, stopped: null } as never;
+        },
+        ...patch,
+      });
+      await screen.findByRole("heading", { name: "Stories for you" });
+      return within(screen.getByRole("region", { name: "Your texts" }));
+    };
+
+    it("has the notes in Your texts, under its head", async () => {
+      writeSupport({ opens: 10, askedAt: null, never: false });
+      const own = await early();
+      const head = own.getByRole("heading", { name: "Your texts" });
+      expect(follows(head, own.getByText(ANKI))).toBe(true);
+      expect(follows(head, own.getByText("Vuurtoren is made by one person."))).toBe(true);
+      expect(screen.getAllByText(ANKI)).toHaveLength(1);
+    });
+
+    it("has the update over the stories, where it is seen", async () => {
+      writeUpdates({ checkedAt: Date.now(), latest: "99.0.0" });
+      const own = await early();
+      const card = screen.getByText("Vuurtoren 99.0.0 is out.");
+      expect(follows(card, screen.getByRole("heading", { name: "Stories for you" }))).toBe(true);
+      expect(own.getByText(ANKI)).toBeVisible();
+    });
+
+    it("has the away line there, and its room when the server is back", async () => {
+      phone();
+      const server = syncServer(true).atStart(false);
+      show(server.patch);
+      const line = await screen.findByText(AWAY_SERVER);
+      expect(screen.getByRole("region", { name: "Your texts" })).toContainElement(line);
+      await settle();
+      expect(line).toBeInTheDocument();
+      expect(line).not.toBeVisible();
+    });
+
+    it("does not scroll up when a note is closed", async () => {
+      writeSupport({ opens: 10, askedAt: null, never: false });
+      const { user } = show();
+      const not = await screen.findByRole("button", { name: "Not now" });
+      const title = screen.getByRole("heading", { level: 2, name: "Your texts" });
+      const focus = vi.spyOn(title, "focus");
+      await user.click(not);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    it("puts the focus on Your texts, where the closed note stood", async () => {
+      writeSupport({ opens: 10, askedAt: null, never: false });
+      const { user } = show();
+      await user.click(await screen.findByRole("button", { name: "Not now" }));
+      expect(screen.getByRole("heading", { level: 2, name: "Your texts" })).toHaveFocus();
+    });
+
+    it("keeps the room of the earlier days until they come", async () => {
+      const base = createMockServices({ latencyMs: 0 });
+      let come = () => {};
+      const wait = new Promise<void>((r) => (come = r));
+      show({ newsShelf: () => wait.then(() => base.newsShelf()) });
+      await screen.findByRole("heading", { name: "Your texts" });
+      await waitFor(() => expect(document.querySelector(".daily-room")).not.toBeNull());
+      act(come);
+      await screen.findByText("Stories and news from earlier days");
+      expect(document.querySelector(".daily-room")).toBeNull();
+    });
+  });
+
   it("draws no Add text in the head before the texts are read", async () => {
     show({ listTexts: () => new Promise(() => undefined) });
     await screen.findByRole("heading", { name: "Your texts" });
@@ -337,7 +433,8 @@ describe("Library's page", () => {
     expect(await screen.findByRole("link", { name: "Add text" })).toHaveClass("k-btn--secondary");
   });
 
-  it("puts the focus on the page's title after Not now", async () => {
+  it("puts the focus on the page's title after Not now on a phone", async () => {
+    layout("phone");
     writeSupport({ opens: 10, askedAt: null, never: false });
     const { user } = show();
     await user.click(await screen.findByRole("button", { name: "Not now" }));

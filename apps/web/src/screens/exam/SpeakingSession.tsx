@@ -8,7 +8,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Mic, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type SpeakingPrompt, examBank, scoreRubric } from "@app/content";
-import { Button, Checkbox, Textarea } from "@app/ui";
+import { Button, Checkbox, PhoneSheet, Textarea } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { ExamFeedback } from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
@@ -18,9 +18,20 @@ import {
   recordingSupported,
   startRecording,
 } from "../../exam/recorder.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 import { formatClock, useExamClock } from "../../exam/timer.js";
 import { SessionFrame } from "./SessionFrame.js";
-import { Fold, GrammarLinks, SaveScore, ScoreCard, useRecordAttempt } from "./shared.js";
+import {
+  CheckEnd,
+  CheckHead,
+  Fold,
+  GrammarLinks,
+  LeaveDialog,
+  ScoreCard,
+  useFocusKept,
+  useLeaveQuestion,
+  useRecordAttempt,
+} from "./shared.js";
 import { FeedbackView } from "./WritingSession.js";
 
 function speakingChecklist(p: SpeakingPrompt): string[] {
@@ -43,6 +54,7 @@ export function SpeakingSession({
   onExit: () => void;
   onResult: (shown: boolean) => void;
 }) {
+  const computer = useIsComputer(false);
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [audio, setAudio] = useState<Record<string, string>>({});
@@ -93,17 +105,29 @@ export function SpeakingSession({
   };
 
   const checking = review || !prompt;
+  // The answers live only here, so leaving asks from the first one until the score is saved.
+  const guarded =
+    !recordAttempt.isSuccess && (Object.keys(done).length > 0 || Object.keys(ticks).length > 0);
+  const leave = useLeaveQuestion(guarded, onExit);
   return (
     <SessionFrame
       label={label}
       place={checking ? "Check your answers" : `Question ${index + 1} of ${prompts.length}`}
       screenKey={checking ? "review" : prompt.id}
       share={checking ? 1 : index / prompts.length}
-      onClose={onExit}
+      onClose={leave.close}
+      onEsc={guarded ? leave.close : undefined}
+      checking={checking}
     >
       {checking ? (
         <>
-          <ScoreCard part="spreken" score={score} mode={mode} unit="checklist points" />
+          {computer ? (
+            <CheckHead label={label} />
+          ) : (
+            <PhoneSheet>
+              <ScoreCard part="spreken" score={score} mode={mode} unit="checklist points" />
+            </PhoneSheet>
+          )}
           {prompts.map((p, n) => (
             <PromptReview
               key={p.id}
@@ -117,9 +141,15 @@ export function SpeakingSession({
               }}
             />
           ))}
-          <div className="exam-nav exam-nav--end">
-            <SaveScore attempt={recordAttempt} score={score} onSave={save} />
-          </div>
+          <CheckEnd
+            part="spreken"
+            attempt={recordAttempt}
+            score={score}
+            mode={mode}
+            onSave={save}
+            onExit={onExit}
+            computer={computer}
+          />
         </>
       ) : (
         <>
@@ -168,6 +198,16 @@ export function SpeakingSession({
           ) : null}
         </>
       )}
+      <LeaveDialog
+        leave={leave}
+        mode={mode}
+        stay="Stay"
+        description={
+          checking
+            ? "If you leave now, your score and your answers are not saved."
+            : "This attempt ends without a score, and your answers are not saved."
+        }
+      />
     </SessionFrame>
   );
 }
@@ -230,52 +270,57 @@ function PromptRunner({
     onDone(blob);
   }
 
+  const answered = useFocusKept<HTMLSpanElement>(phase === "done");
   const left = clock.remaining ?? 0;
   return (
     <section className="exam-prompt" aria-labelledby={`${prompt.id}-h`}>
-      <p className="exam-eyebrow">Question {n}</p>
-      <p className="exam-task-situation" lang="nl">
-        {prompt.situation}
-      </p>
-      <h2 id={`${prompt.id}-h`} className="exam-prompt-q" lang="nl">
-        {prompt.question}
-      </h2>
-      <div className="exam-prompt-controls">
-        {phase === "ready" ? (
-          <Button variant="primary" onClick={() => void start()}>
-            <Mic size={16} aria-hidden /> Start answering ({prompt.seconds} s)
-          </Button>
-        ) : phase === "answering" ? (
-          <>
-            <span className="exam-clock" data-low={left < 10_000 || undefined} role="timer">
-              {formatClock(left)}
-            </span>
-            <span className="exam-rec" aria-live="polite">
-              {recording ? "Recording…" : "Speak now"}
-            </span>
-            <Button onClick={() => void stop()}>
-              <Square size={14} aria-hidden /> I'm done
-            </Button>
-          </>
-        ) : (
-          <span className="exam-saved">
-            <Check size={16} aria-hidden /> Answered
-          </span>
-        )}
-      </div>
-      <div
-        className="exam-meter"
-        aria-hidden
-        style={{
-          ["--fill" as string]:
-            phase === "answering" ? `${(left / (prompt.seconds * 1000)) * 100}%` : "0%",
-        }}
-      />
-      {micError ? (
-        <p className="exam-muted" role="status">
-          {micError}
+      <div className="exam-ask">
+        <p className="exam-eyebrow">Question {n}</p>
+        <p className="exam-task-situation" lang="nl">
+          {prompt.situation}
         </p>
-      ) : null}
+        <h2 id={`${prompt.id}-h`} className="exam-prompt-q" lang="nl">
+          {prompt.question}
+        </h2>
+      </div>
+      <div className="exam-answer">
+        <div className="exam-prompt-controls">
+          {phase === "ready" ? (
+            <Button variant="primary" onClick={() => void start()}>
+              <Mic size={16} aria-hidden /> Start answering ({prompt.seconds} s)
+            </Button>
+          ) : phase === "answering" ? (
+            <>
+              <span className="exam-clock" data-low={left < 10_000 || undefined} role="timer">
+                {formatClock(left)}
+              </span>
+              <span className="exam-rec" aria-live="polite">
+                {recording ? "Recording…" : "Speak now"}
+              </span>
+              <Button onClick={() => void stop()}>
+                <Square size={14} aria-hidden /> I'm done
+              </Button>
+            </>
+          ) : (
+            <span className="exam-saved" ref={answered} tabIndex={-1}>
+              <Check size={16} aria-hidden /> Answered
+            </span>
+          )}
+        </div>
+        <div
+          className="exam-meter"
+          aria-hidden
+          style={{
+            ["--fill" as string]:
+              phase === "answering" ? `${(left / (prompt.seconds * 1000)) * 100}%` : "0%",
+          }}
+        />
+        {micError ? (
+          <p className="exam-muted" role="status">
+            {micError}
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -323,19 +368,19 @@ function PromptReview({
   return (
     <section className="exam-task" aria-label={`Check question ${n}`}>
       {hideQuestion ? null : (
-        <>
+        <div className="exam-ask">
           <p className="exam-eyebrow">Question {n}</p>
           <p className="exam-task-situation" lang="nl">
             {prompt.situation} <strong>{prompt.question}</strong>
           </p>
-        </>
+        </div>
       )}
       {audio ? (
         <audio className="exam-audio" controls src={audio} aria-label="Your answer">
           <track kind="captions" />
         </audio>
       ) : (
-        <p className="exam-muted">No recording for this answer.</p>
+        <p className="exam-muted exam-audio-none">No recording for this answer.</p>
       )}
       <Fold className="exam-model" title="Model answer" open>
         <p className="exam-paper-body" lang="nl">

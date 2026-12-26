@@ -69,6 +69,18 @@
 .k-slip-n {
   font: 800 20px/1 var(--font-title);
 }
+/* On a phone, and on Today, the number stands at the right of the title, and under it only when
+   a word of it does not fit beside the number. */
+:where(.shell[data-frame="phone"], .opt) .k-slip-head {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+:where(.shell[data-frame="phone"], .opt) .k-slip-t {
+  flex: 1 1 min-content;
+  text-wrap: balance;
+}
 .k-slip-w {
   font: 400 16px/1.35 var(--font-reading);
 }
@@ -177,6 +189,83 @@
   flex: none;
   color: var(--ink-muted);
   font-size: 13px;
+}
+
+/* A wide row: the label takes what the columns leave, and the row reaches 12px out at both sides,
+   so that its text stays in line with the page and the lines between rows. A column is 11rem, and
+   a page sets `--k-col` on `.k-row-col:nth-child(n)` for another width. */
+.k-list:has(> li > .k-rowlink--cols) {
+  container: k-rows / inline-size;
+  align-self: stretch;
+  border-top: 0;
+}
+:root [data-look="0.5"] .k-row.k-rowlink.k-rowlink--cols {
+  box-sizing: border-box;
+  align-items: baseline;
+  gap: 4px 16px;
+  width: calc(100% + 24px);
+  min-height: 60px;
+  margin-inline: -12px;
+  /* The items stand on one baseline at the row's top: with a name's 26px line this makes 60px,
+     with the text in its middle. */
+  padding: 17px 12px;
+}
+.k-rowlink--cols .k-row-title {
+  font: 500 20px/1.3 var(--font-reading);
+}
+.k-rowlink--cols > :is(.k-row-ic, .k-row-go, .k-row-end, .k-spinner) {
+  align-self: center;
+}
+.k-row-cols {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 4px 24px;
+  font-size: 15px;
+  /* Their line stays inside the name's on the shared baseline. */
+  line-height: 1.2;
+}
+.k-row-col {
+  flex: 0 0 var(--k-col, 11rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A quiet fact, as a row's last one: `<span className="k-row-quiet">` in a column. */
+.k-row-quiet {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+/* A bar has no line of text to stand on. */
+.k-row-col:has(> .k-share) {
+  align-self: center;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root
+    [data-look="0.5"]
+    .k-row.k-rowlink.k-rowlink--cols:hover:is(a, button):not([aria-disabled="true"]) {
+    background: var(--accent-soft);
+  }
+}
+/* In rem, as the columns are: at large text they would leave the label nothing. */
+@container k-rows (width < 47.5rem) {
+  :root [data-look="0.5"] .k-row.k-rowlink.k-rowlink--cols {
+    flex-wrap: wrap;
+  }
+  .k-row-cols {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    order: 1;
+  }
+  .k-row-ic ~ .k-row-cols {
+    padding-left: 34px;
+  }
+  .k-row-col {
+    flex: 0 1 auto;
+    color: var(--ink-muted);
+  }
+  .k-row-col:has(> .k-share) {
+    flex: 0 1 8rem;
+  }
 }
 
 /* ---------- Setting row ---------- */

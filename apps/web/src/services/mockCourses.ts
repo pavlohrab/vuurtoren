@@ -652,11 +652,10 @@ export function createMockCourses(opts: { latencyMs?: number } = {}): CourseServ
       await wait(latency);
       const ex = (exercises.get(n) ?? []).find((e) => e.number === number);
       const it = ex?.items[i];
-      if (it) {
-        it.answer = answer;
-        it.answerSource = "user";
-        it.confidence = 1;
-      }
+      if (!it) throw new Error("This exercise item no longer exists.");
+      it.answer = answer;
+      it.answerSource = "user";
+      it.confidence = 1;
     },
     async editBookExercise(_id, n, number, patch) {
       await wait(latency);

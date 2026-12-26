@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { readerColumns, roomForBoth } from "./columns.js";
+import { sideMargin } from "./bookMath.js";
+import bookPages from "./BookPages.tsx?raw";
+import { SPREAD, bookAside, readerColumns, roomForBoth } from "./columns.js";
 
 /** The page (the text with its columns) beside the app's sidebar: 232 px, icons under 1200. */
 const page = (window: number) => window - (window < 1200 ? 56 : 232);
@@ -54,5 +56,35 @@ describe("readerColumns", () => {
     expect(roomForBoth(1100 - 232)).toBe(false);
     expect(roomForBoth(1100 - 56)).toBe(true);
     expect(roomForBoth(1100)).toBe(true);
+  });
+});
+
+describe("bookAside", () => {
+  const aside = (window: number, fontPx: number, contents: number, card: number) =>
+    bookAside({ page: page(window), contents, card, fontPx });
+
+  it("counts the word card while both pages keep a line of 16 ems", () => {
+    expect(aside(1440, 19.5, 0, 340)).toBe(340);
+    expect(aside(1440, 22, 0, 340)).toBe(340);
+    expect(aside(1920, 19.5, 330, 400)).toBe(730);
+  });
+
+  it("leaves the card out when the pages get too narrow for the text size", () => {
+    expect(aside(1440, 25, 0, 340)).toBe(0);
+    expect(aside(1280, 19.5, 0, 340)).toBe(0);
+    expect(aside(1440, 19.5, 0, 480)).toBe(0);
+  });
+
+  it("always counts Contents", () => {
+    expect(aside(1440, 19.5, 330, 0)).toBe(330);
+    expect(aside(1440, 19.5, 330, 340)).toBe(330);
+  });
+});
+
+describe("a spread's fold and margin", () => {
+  it("are the book's own on a computer", () => {
+    expect(bookPages).toMatch(new RegExp(`^const FOLD = ${SPREAD.fold};$`, "m"));
+    for (const margins of ["narrow", "normal", "wide"] as const)
+      expect(sideMargin(1440, 900, margins)).toBe(SPREAD.margin);
   });
 });

@@ -4,7 +4,6 @@
 import { readFileSync } from "node:fs";
 import { ART_CSS } from "./app/art.mjs";
 import { SPRING } from "./app/spring.mjs";
-import { LAYER_CSS } from "./app/weather.mjs";
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
 const app = (names) => names.map((n) => read(`./app/${n}.css`));
@@ -41,10 +40,9 @@ export const STYLES = [
   ...app(["app"]),
   ART_CSS,
   ...app(["app2", "app3", "app4", "card", "app5"]),
-  LAYER_CSS,
   // The app sets --lv on the element itself. The fallback is for a page whose pictures have no beam.
   ...app(["weather"]).map((css) => css.replace("var(--lv)", "var(--lv, 1)")),
-  ...app(["today", "lesson", "words", "counts", "library", "progress", "settings"]),
+  ...app(["lesson", "words", "counts", "library", "progress", "settings"]),
   ...app(["rest", "add", "reader", "computer", "answers"]),
   MOTION,
   read("./styles/site.css"),

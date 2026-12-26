@@ -1,0 +1,122 @@
+/* The band of the text to continue (ContinueBand.tsx), on a computer only. It goes from edge to
+   edge right under the title, and its colors are the four --cloth tokens. */
+.library > .k-psheet {
+  margin-bottom: 0;
+  padding-bottom: 18px;
+  /* The band closes the sheet. */
+  border-bottom: 0;
+}
+.library > .lib-now {
+  /* Two lines' room where the text's column is narrow, for a short line too. */
+  --now-lines: 2;
+  grid-column: sheet;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  /* What it is with a cover, so a line alone takes the same room. */
+  min-height: 249px;
+  margin-bottom: 28px;
+  padding: 26px max(var(--page-pad), 100cqi - 1440px - var(--page-pad)) 26px var(--page-pad);
+  background: var(--cloth);
+  color: var(--cloth-ink);
+}
+.lib-now-text {
+  display: grid;
+  justify-items: start;
+}
+.lib-now-text > * {
+  max-width: 100%;
+  margin: 0;
+}
+:root .lib-now-t {
+  display: -webkit-box;
+  overflow: hidden;
+  /* The clipped box reaches under the last line, for the tails of g and j. */
+  margin-bottom: -4px;
+  padding-bottom: 4px;
+  font: 800 32px/1.1 var(--font-title);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.lib-now-q {
+  display: -webkit-box;
+  overflow: hidden;
+  width: 100%;
+  height: calc(var(--now-lines) * 1lh);
+  margin-top: 10px;
+  font: 400 18px/1.45 var(--font-reading);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--now-lines);
+  line-clamp: var(--now-lines);
+}
+.lib-now-m {
+  min-height: 1lh;
+  margin-top: 8px;
+  color: var(--cloth-muted);
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.lib-now-m b {
+  font-weight: 600;
+}
+/* The one main button that is not --accent, which has too little contrast on the teal. */
+:root [data-look="0.5"] .lib-now-go.k-btn {
+  min-width: 170px;
+  max-width: 100%;
+  border-color: transparent;
+  background: var(--cloth-ink);
+  color: var(--cloth-on);
+}
+.lib-now-go {
+  margin-top: 20px;
+}
+@media (hover: hover) {
+  :root [data-look="0.5"] .lib-now-go.k-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--cloth-ink) 86%, var(--cloth));
+  }
+}
+.lib-now :focus-visible {
+  outline-color: var(--cloth-ink);
+}
+.lib-now-alone {
+  grid-column: 1 / -1;
+}
+.lib-now-alone > p {
+  max-width: 46ch;
+  margin: 0;
+  font: 400 18px/1.45 var(--font-ui);
+}
+.lib-now > .cr-cover {
+  align-self: center;
+}
+/* The loading bars, in the teal's own light. */
+.lib-now .k-skeleton {
+  --sk: color-mix(in srgb, var(--cloth-ink) 14%, var(--cloth));
+  --sk-hi: color-mix(in srgb, var(--cloth-ink) 20%, var(--cloth));
+  color: transparent;
+}
+.lib-now-go.k-skeleton {
+  width: 170px;
+  height: 48px;
+}
+@container page (min-width: 900px) {
+  .library > .lib-now {
+    --now-lines: 1;
+    gap: 40px;
+    min-height: 222px;
+  }
+}
+/* Its ground goes in forced colors, so two lines hold it. */
+@media (forced-colors: active) {
+  .library > .lib-now {
+    border-block: 1px solid;
+  }
+}

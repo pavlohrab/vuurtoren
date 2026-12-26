@@ -7,6 +7,7 @@ import {
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TextImport } from "../services/textImports.js";
+import { layout } from "../shell/testLayout.js";
 import { ImportStatus } from "./ImportStatus.js";
 
 const job: TextImport = {
@@ -56,7 +57,10 @@ describe("a text that failed", () => {
     state: "failed",
     error: "The server that prepares texts could not process it.",
   };
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
 
   it("does not name Send feedback where the app has none", () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "");
@@ -65,7 +69,12 @@ describe("a text that failed", () => {
     expect(document.body).not.toHaveTextContent("Send feedback");
   });
 
-  it("links the way to Send feedback to Settings", async () => {
+  it.each([
+    ["computer", "/settings?section=app"],
+    // Its list has This app under it.
+    ["phone", "/settings"],
+  ] as const)("links the way to Send feedback on a %s", async (kind, href) => {
+    layout(kind);
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const router = createRouter({
       routeTree: createRootRoute({ component: () => <ImportStatus job={failed} /> }),
@@ -73,7 +82,7 @@ describe("a text that failed", () => {
     });
     render(<RouterProvider router={router} />);
     const link = await screen.findByRole("link", { name: "Settings → This app → Send feedback" });
-    expect(link).toHaveAttribute("href", "/settings");
+    expect(link).toHaveAttribute("href", href);
     expect(link.parentElement).toHaveTextContent(
       "Press Try again. If it fails again, open Settings → This app → Send feedback and add the technical details below.",
     );

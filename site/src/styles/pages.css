@@ -1,12 +1,8 @@
 /* The four pages beside home. Only what the shared parts do not have. */
 
 /* ---------- Shared ---------- */
-/* The space between parts: as on home, but at most 104 px, because these pages have many short parts. */
-[data-page]:not(#home) {
-  --sec: clamp(72px, 9vw, 104px);
-}
 /* A title and its text: 20 px between them, wherever the text stands under the title. */
-:is(.v-les, .v-offd, .v-iph, .v-send, .v-let) h2 + .v-lead {
+:is(.v-les, .v-iph, .v-send, .v-let) h2 + .v-lead {
   margin-top: 20px;
 }
 @media (max-width: 860px) {
@@ -25,38 +21,13 @@
   overflow: hidden;
 }
 .v-big:not(.app *) {
-  font: 800 30px/1.1 var(--font-title) !important;
+  font: 800 var(--t-sub)/1.1 var(--font-title) !important;
   letter-spacing: -0.02em !important;
   text-wrap: balance;
-}
-.v-side {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 36px 64px;
-  align-items: center;
-}
-.v-side .v-lead {
-  margin-top: 18px;
-}
-.v-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 32px 64px;
-  margin-top: 48px;
 }
 .v-pairw .v-ph,
 .v-iph .v-ph {
   box-shadow: var(--shadow-pop);
-}
-@media (max-width: 860px) {
-  .v-side {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .v-pair {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-    margin-top: 32px;
-  }
 }
 /* A part of a phone screen, as a sheet. The screen keeps its own sizes, --zc times. */
 .v-crop {
@@ -82,7 +53,7 @@
   overflow: visible;
   background: none;
 }
-.v-crop :is(.tabbar, .sheet-more, .scrim) {
+.v-crop :is(.tabbar, .scrim) {
   display: none;
 }
 @media (max-width: 1100px) {
@@ -142,7 +113,7 @@
 .v-support--p::before {
   content: "";
   flex: 1 0 100%;
-  border-top: 2px solid var(--tower);
+  border-top: 1px solid var(--line-strong);
   margin-bottom: 14px;
 }
 .v-sec:has(> .v-cloth, > .v-band) + .v-support--p {
@@ -386,11 +357,6 @@
   font: 400 13px/1.4 var(--font-ui);
   color: var(--ink-muted);
 }
-.v-tbl .grp th {
-  font: 600 17px/1.3 var(--font-display);
-  padding-top: 28px;
-  border-bottom: 1.5px solid var(--tower);
-}
 .v-tbl svg {
   display: inline-block;
   vertical-align: -3px;
@@ -499,28 +465,51 @@
   .v-tbl thead small {
     white-space: normal;
   }
+  /* With large text the buttons stand under one another, and an answer stands under its name. */
+  .v-cmp {
+    container-type: inline-size;
+  }
+  @container (width < 14em) {
+    .v-ttabs {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .v-tbl :is(tr, th, td):not(.off) {
+      display: block;
+    }
+    .v-tbl tbody th {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+    .v-tbl :is(td, thead th):not(:first-child) {
+      padding-left: 0;
+      text-align: left;
+      white-space: normal;
+    }
+  }
+}
+
+/* With forced colors the chosen column has a line under its name. */
+@media (forced-colors: active) {
+  .v-ttabs button[aria-pressed="true"] {
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+  }
 }
 
 /* ---------- Phone ---------- */
 .v-ph-hero {
-  background: var(--cloth);
-  color: var(--cloth-ink);
   overflow: hidden;
   /* The second phone sticks out. With clip nothing can scroll this part sideways. */
   overflow: clip;
-}
-.v-ph-hero :focus-visible {
-  outline-color: var(--cloth-ink);
 }
 .v-ph-hero .v-in {
   display: grid;
   grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
   gap: 0 32px;
   align-items: start;
-  height: 780px;
 }
 .v-ph-t {
-  padding-top: 104px;
+  padding-block: 104px 40px;
 }
 .v-ph-t .v-lead {
   margin-top: 28px;
@@ -528,30 +517,10 @@
 .v-ph-t .v-act {
   margin-top: 28px;
 }
-.v-ph-hero .v-btn {
-  border-color: var(--cloth-ink);
-  color: var(--cloth-ink);
-}
-.v-ph-hero .v-btn--p {
-  background: var(--cloth-ink);
-  color: #17302f;
-}
-.v-ph-hero .v-plat {
-  color: var(--cloth-muted);
-}
-@media (hover: hover) {
-  .v-ph-hero .v-btn:hover {
-    background: color-mix(in srgb, var(--cloth-ink) 16%, var(--cloth));
-    color: var(--cloth-ink);
-    border-color: var(--cloth-ink);
-  }
-  .v-ph-hero .v-btn--p:hover {
-    background: #fff;
-    color: #17302f;
-  }
-}
+/* The phones go on under the line. With large text the first screen grows, so that nothing of it is cut off. */
 .v-ph-p {
   position: relative;
+  height: 780px;
   display: flex;
   justify-content: flex-end;
   gap: 30px;
@@ -570,7 +539,6 @@
 @media (min-width: 1001px) and (max-width: 1240px) {
   .v-ph-hero .v-in {
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    height: 640px;
   }
   .v-ph-t {
     padding-top: 72px;
@@ -580,6 +548,7 @@
   }
   .v-ph-p {
     --z: tan(atan2((100vw - 112px) * 6 / 11 - 42px, 824px));
+    height: 640px;
     gap: 18px;
   }
   .v-ph-b {
@@ -589,10 +558,9 @@
 @media (max-width: 1000px) {
   .v-ph-hero .v-in {
     grid-template-columns: minmax(0, 1fr);
-    height: auto;
   }
   .v-ph-t {
-    padding-top: 40px;
+    padding-block: 40px 0;
   }
   .v-ph-t .v-lead {
     max-width: 34em;
@@ -701,12 +669,23 @@
   }
 }
 
+/* With large text the four answers have no room in one row, so they stand two by two. */
+@media (min-width: 340px) and (max-width: 760px) {
+  .v-comp .v-foot .rv-bs {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .v-comp .v-foot .rv-b {
+    flex: 1 1 clamp(0px, (4.4em * 4 + 24px - 100%) * 999, calc(50% - 4px));
+  }
+}
+
 /* The stories around a phone in flight mode. The phone goes on under the line. */
 .v-wall {
   --cw: 203px;
   position: relative;
   padding-inline: 0;
-  border-bottom: 2px solid var(--tower);
+  border-bottom: 1px solid var(--line-strong);
 }
 .v-wall ul {
   display: grid;
@@ -741,6 +720,16 @@
 }
 .v-wall-p .v-ph {
   box-shadow: none;
+}
+/* The covers set how much of the story shows, so its last lines fade out and no line is cut in half. */
+.v-wall-p {
+  container-type: size;
+}
+.v-wall-p img {
+  mask-image: linear-gradient(
+    #000 calc((100cqh - 84px) / var(--z)),
+    transparent calc((100cqh - 36px) / var(--z))
+  );
 }
 .v-ph-fl {
   margin-left: auto;
@@ -823,18 +812,12 @@
     flex-wrap: wrap;
   }
 }
-/* What works offline, and what does not. */
+/* What works offline, and what does not: two lists of rows. */
 .v-off {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 36px 64px;
   margin-top: 44px;
-}
-.v-off > * {
-  padding-right: 32px;
-}
-.v-off > * + * {
-  padding: 0 0 0 32px;
-  border-left: 1px solid var(--line-strong);
 }
 .v-off h3 {
   display: flex;
@@ -843,10 +826,6 @@
 }
 .v-off h3 svg {
   color: var(--accent);
-}
-.v-off li {
-  padding: 12px 0;
-  border-top: 1px solid var(--line-strong);
 }
 .v-off ul {
   margin-top: 16px;
@@ -860,16 +839,17 @@
 }
 @media (max-width: 760px) {
   .v-off {
-    grid-template-columns: 1fr;
-    gap: 36px;
-  }
-  .v-off > *,
-  .v-off > * + * {
-    padding: 0;
-    border: 0;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
+/* Your own texts, on the cloth. The two sheets and the phone keep the app's paper. */
+#own :is(.v-head, .v-do, .v-pairw-p) {
+  --line-strong: color-mix(in srgb, var(--cloth-ink) 35%, transparent);
+}
+#own .v-pl {
+  color: var(--cloth-muted);
+}
 .v-prep {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -881,13 +861,14 @@
 }
 .v-prep > div {
   background: var(--sheet);
+  color: var(--ink);
   border: 1.5px solid var(--tower);
   padding: 22px 24px;
   min-width: 0;
 }
 .v-prep > div:first-child {
-  border: 1.5px dashed var(--tower);
-  background: none;
+  border-style: dashed;
+  background: var(--bg);
 }
 .v-prep b {
   font: 600 20px/1.3 var(--font-reading);
@@ -914,7 +895,7 @@
   flex: none;
 }
 .v-prep > svg {
-  color: var(--ink-muted);
+  color: var(--cloth-muted);
 }
 @media (max-width: 760px) {
   .v-prep {
@@ -940,7 +921,7 @@
   --cut: 525;
   display: flex;
   justify-content: center;
-  border-bottom: 2px solid var(--tower);
+  border-bottom: 1px solid var(--line-strong);
 }
 .v-pairw .v-ph {
   box-shadow: none;
@@ -958,16 +939,14 @@
 .v-do li {
   counter-increment: d;
   position: relative;
-  padding: 13px 0 13px 40px;
-  border-top: 1px solid var(--line-strong);
+  padding-left: 40px;
 }
 .v-do li::before {
   content: counter(d);
   position: absolute;
   left: 0;
-  top: 13px;
+  top: 14px;
   font: 800 22px/1.2 var(--font-title);
-  color: var(--accent);
 }
 @media (max-width: 860px) {
   .v-pairw {
@@ -977,21 +956,6 @@
   .v-pairw-p {
     order: 2;
   }
-}
-.v-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.v-steps li {
-  padding-inline: 28px;
-  border-left: 1px solid var(--line-strong);
-}
-.v-steps li:first-child {
-  padding-left: 0;
-  border-left: 0;
-}
-.v-steps li:last-child {
-  padding-right: 0;
 }
 .v-steps h3 {
   display: flex;
@@ -1012,20 +976,6 @@
 }
 .v-steps .v-act {
   margin-top: 18px;
-}
-@media (max-width: 860px) {
-  .v-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .v-steps li {
-    padding: 26px 0;
-    border-left: 0;
-    border-top: 1px solid var(--line-strong);
-  }
-  .v-steps li:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
 }
 /* The iPhone, open in Safari: its address bar stands at the foot. */
 .v-saf-st li span {
@@ -1055,12 +1005,7 @@
   align-items: center;
   gap: 18px;
   min-height: 68px;
-  padding-block: 8px;
-  border-top: 1px solid var(--line-strong);
   font: 600 22px/1.3 var(--font-display);
-}
-.v-saf-st li:last-child {
-  border-bottom: 1px solid var(--line-strong);
 }
 .v-saf-st svg {
   flex: none;
@@ -1152,34 +1097,18 @@
 }
 .v-dt-l .v-lap--xl {
   --lw: 1440;
-  --lh: 900;
   --s: calc(var(--u) * 0.786);
   margin-inline: auto;
 }
 .v-dt-l .v-base {
   box-shadow: 0 20px 30px -8px rgb(60 42 20 / 0.45);
 }
-.v-lap--xl .x-scr--s .rx-pg p {
-  font-size: 19px !important;
-  line-height: 1.55 !important;
-}
-.v-lap--xl .x-scr--l .rx-pg :is(p, h3) {
-  font-size: revert-layer !important;
-  line-height: revert-layer !important;
-}
 .v-caps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 56px;
-  border-top: 2px solid var(--tower);
+  margin-block: clamp(32px, 4vw, 48px);
+  border-top: 1px solid var(--line-strong);
 }
 .v-caps li {
-  padding: 24px 28px 0;
-  border-left: 1px solid var(--line-strong);
-}
-.v-caps li:first-child {
-  padding-left: 0;
-  border: 0;
+  padding-top: 24px;
 }
 .v-caps p {
   margin-top: 6px;
@@ -1188,48 +1117,45 @@
   .v-dt-t {
     grid-template-columns: minmax(0, 1fr);
   }
-  .v-caps {
-    grid-template-columns: 1fr;
-  }
-  .v-caps li {
-    padding: 18px 0;
-    border-left: 0;
-    border-top: 1px solid var(--line-strong);
+  .v-caps li:first-child {
+    padding-top: 24px;
   }
 }
-@media (max-width: 800px) {
-  .v-dt-l .v-lap--xl {
-    --lw: 780;
-    --lh: 498;
-    --s: tan(atan2(var(--c) - 28px, 780px));
-  }
-}
-/* The contents of the text, where the laptop shows the app's narrower window. */
-.v .v-crop--toc {
-  --zc: 1;
+/* The contents of the text, where the laptop shows a narrower window of the app. */
+.v-toc {
   display: none;
   margin-top: 18px;
   max-width: 440px;
+  border: 1.5px solid var(--tower);
 }
-@media (max-width: 800px) {
-  .v .v-crop--toc {
+@media (max-width: 1100px) {
+  .v-toc {
     display: block;
   }
 }
-.v .v-crop--toc :is(.rd, .rx-col) {
-  display: block;
-  height: auto;
-  padding: 0;
-  border: 0;
-}
-.v-crop--toc .rx-ptop {
-  display: none;
-}
-.v-crop--toc .rx-crow:last-child {
-  border-bottom: 0;
-}
-.v-crop--toc .rx-ct {
-  flex: 1;
+/* The three captions stand under each other beside that picture, as high as it is. */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .v-caps {
+    position: relative;
+    grid-auto-flow: row;
+    grid-auto-rows: 1fr;
+    min-height: 520px;
+    padding-right: 390px;
+  }
+  .v-caps > li {
+    padding-inline: 0;
+    border-left: 0;
+  }
+  .v-caps > li + li {
+    border-top: 1px solid var(--line-strong);
+  }
+  .v-toc {
+    position: absolute;
+    top: 24px;
+    right: 0;
+    width: 342px;
+    margin-top: 0;
+  }
 }
 @media (max-width: 600px) {
   .v-dt-t .v-lead {
@@ -1246,24 +1172,20 @@
     font-size: 15px;
   }
 }
-.v-add-h {
-  align-items: end;
-}
 .v-add {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
   gap: 40px 64px;
-  margin-top: 48px;
   align-items: start;
 }
 .v-srcs li {
   display: flex;
   gap: 18px;
-  padding: 16px 0;
-  border-top: 1px solid var(--line-strong);
 }
-.v-srcs li:last-child {
-  border-bottom: 1px solid var(--line-strong);
+/* The line of the title stands just above. */
+.v-srcs li:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 .v-srcs svg {
   flex: none;
@@ -1413,28 +1335,12 @@
     display: block;
   }
 }
-.v-offd {
-  align-items: center;
-}
-.v-has {
-  border-bottom: 1px solid var(--line-strong);
-}
-.v-has li {
-  display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
-  gap: 4px 24px;
-  align-items: baseline;
-  padding: 16px 0;
-  border-top: 1px solid var(--line-strong);
-}
 .v-has b {
   font: 800 26px/1.1 var(--font-title);
   letter-spacing: -0.02em;
 }
-@media (max-width: 480px) {
-  .v-has li {
-    grid-template-columns: 1fr;
-  }
+.v-has p {
+  margin-top: 6px;
 }
 /* The question at the first start, without the steps around it. */
 .v-crop--anki :is(.ob-brand, .ob-top, .ld-acts) {
@@ -1451,23 +1357,16 @@
   .v-anki > figure {
     display: none;
   }
-}
-.v-anki {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 36px 64px;
-  align-items: center;
+  .v-anki > div {
+    padding: 0;
+    border: 0;
+  }
 }
 .v-anki h3 + p {
   margin-top: 10px;
 }
 .v-anki p + h3 {
   margin-top: 36px !important;
-}
-@media (max-width: 860px) {
-  .v-anki {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 /* The letter as you add it, and on the phone. */
 .v-sec--flush {
@@ -1486,7 +1385,7 @@
   --z: var(--pz);
 }
 .v-send h3:not(.app *) {
-  font: 800 30px/1.1 var(--font-title);
+  font: 800 var(--t-sub)/1.1 var(--font-title);
   letter-spacing: -0.02em;
   margin-top: 36px;
 }
@@ -1572,23 +1471,17 @@
     margin-top: 8px !important;
   }
 }
+.v-data--2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+}
+@media (max-width: 860px) {
+  .v-data--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .v-data--2 p {
   margin-top: 12px;
-}
-.v-sys {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.v-sys li {
-  padding-inline: 32px;
-  border-left: 1px solid var(--line-strong);
-}
-.v-sys li:first-child {
-  padding-left: 0;
-  border: 0;
-}
-.v-sys li:last-child {
-  padding-right: 0;
 }
 .v-sys h3:not(.app *) {
   font: 800 clamp(34px, 3.8vw, 52px)/1 var(--font-title);
@@ -1623,24 +1516,9 @@
   flex: 1 1 22em;
   max-width: 40em;
 }
-@media (max-width: 860px) {
-  .v-sys {
-    grid-template-columns: 1fr;
-  }
-  .v-sys li {
-    padding: 28px 0;
-    border-left: 0;
-    border-top: 1px solid var(--line-strong);
-  }
-  .v-sys li:first-child {
-    padding-top: 0;
-  }
-}
 
 /* ---------- How it works ---------- */
 .v-hw {
-  background: var(--sheet);
-  border-bottom: 1px solid var(--line-strong);
   overflow: hidden;
 }
 .v-hw-t {
@@ -1652,15 +1530,18 @@
 }
 .v-hw-s {
   margin-top: clamp(36px, 5vw, 72px);
-  padding-bottom: 246px;
+  /* The room for the notes that hang under the sentence. It grows with the text. */
+  padding-bottom: calc(15.5em - 12px);
 }
 .v-hw-s > p {
   font: 400 clamp(60px, 8.9vw, 129px)/1.1 var(--font-reading);
   letter-spacing: -0.03em;
-  white-space: nowrap;
+  isolation: isolate;
 }
+/* The marks lie under the letters, also when large text gives the sentence more lines. */
 .v-an {
   position: relative;
+  z-index: -1;
   display: inline-block;
 }
 .v-an-w {
@@ -1680,9 +1561,6 @@
   width: 300px;
   display: grid;
   gap: 4px;
-  padding: 14px 18px 8px;
-  border: 1.5px solid var(--tower);
-  background: var(--bg);
   color: var(--ink);
   text-decoration: none;
   font: 400 16px/1.5 var(--font-ui);
@@ -1692,18 +1570,21 @@
 .v-an-n::before {
   content: "";
   position: absolute;
-  left: 24px;
-  bottom: calc(100% + 1px);
-  height: 40px;
-  border-left: 1.5px solid var(--tower);
+  left: 16px;
+  bottom: calc(100% + 6px);
+  height: 34px;
+  border-left: 1px solid var(--tower);
 }
 .v-an-n b {
   font: 600 20px/1.3 var(--font-display);
-} /* The third note is about the whole sentence, so it has no line to a word. */
+}
+/* The third note is about the whole sentence, so it has no line to a word but stands as a column of its own. */
 .v-an--c .v-an-n {
   left: auto;
   right: 0;
-  border-color: var(--line-strong);
+  width: 324px;
+  padding-left: 24px;
+  border-left: 1px solid var(--line-strong);
 }
 .v-an--c .v-an-n::before {
   display: none;
@@ -1711,7 +1592,7 @@
 .v-hw-l {
   display: none;
 }
-/* Below 1400 px the notes would touch each other, so they stand in a row under the sentence. */
+/* Below 1400 px the notes would touch each other, so they are open columns under the sentence (.v-cols). */
 @media (max-width: 1399px) {
   .v-hw-s {
     padding-bottom: 56px;
@@ -1721,28 +1602,47 @@
   }
   .v-hw-l {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 32px;
     margin-top: 36px;
   }
   .v-hw-l li {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 14px 0 0;
-    border-top: 3px solid var(--accent);
-  }
-  .v-hw-l .v-hw-l--b {
-    border-color: var(--learn);
-  }
-  .v-hw-l .v-hw-l--c {
-    border-color: var(--line-strong);
   }
   .v-hw-l b {
     font: 600 20px/1.3 var(--font-display);
   }
   .v-hw-l .v-link {
     margin-top: auto;
+  }
+}
+/* The same where large text leaves no room for them. The room is counted in letters. */
+.v-hw > .v-in {
+  container-type: inline-size;
+}
+@media (min-width: 1400px) {
+  @container (width < 68em) {
+    .v-hw-s {
+      padding-bottom: 56px;
+    }
+    .v-an-n {
+      display: none;
+    }
+    .v-hw-l {
+      display: grid;
+      margin-top: 36px;
+    }
+    .v-hw-l li {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .v-hw-l .v-link {
+      margin-top: auto;
+    }
+    .v-hw-l b {
+      font: 600 20px/1.3 var(--font-display);
+    }
   }
 }
 @media (max-width: 860px) {
@@ -1752,7 +1652,9 @@
   .v-hw-s {
     padding-bottom: 40px;
   }
+  /* The full stop may stand a little in the edge, so that the sentence keeps its one line on the smallest phones. */
   .v-hw-s > p {
+    margin-right: -8px;
     font-size: 9.9vw;
   }
   .v-an-w {
@@ -1762,17 +1664,43 @@
     box-shadow: inset 0 -3px 0 var(--learn);
   }
   .v-hw-l {
-    grid-template-columns: minmax(0, 1fr);
     margin-top: 24px;
   }
-  .v-hw-l li,
-  .v-hw-l .v-hw-l--b {
-    padding-bottom: 6px;
-    border-top: 1px solid var(--line-strong);
+  .v-hw-l li {
+    padding-block: 14px 6px;
   }
 }
-/* The line under the header: the parts of the page, where you are and how far. It is a row of plain links, so any page
-   with headings can use it. --lh: its height. Where it stands, a title lands under it. */
+/* With forced colors the fills and shadows are gone, so the marks are lines: whole under the two parts of the verb,
+   dotted under the word. The words to learn have a thick line, as their key has. */
+@media (forced-colors: active) {
+  .v-an {
+    z-index: auto;
+  }
+  .v-an-w {
+    text-decoration: underline 0.04em;
+    text-underline-offset: 0.12em;
+  }
+  .v-an--b .v-an-w {
+    text-decoration-style: dotted;
+  }
+  .v-150-p .tok--new {
+    text-decoration-thickness: 4px;
+  }
+  /* The second class outweighs the rule of the page below, which takes the line away. */
+  .v-150-p p .tok--gl {
+    text-decoration: underline 1px;
+    text-underline-offset: 1px;
+  }
+  .v-tk-w[data-k] b {
+    text-decoration: underline 0.04em;
+    text-underline-offset: 0.12em;
+  }
+  .v-150 figcaption .n::before {
+    background: CanvasText;
+  }
+}
+/* The line under the header: the parts of the page, where you are and how far. It is a row of plain links with a thin
+   line between them, so any page with headings can use it. --lh: its height. Where it stands, a title lands under it. */
 .v-how {
   --lh: 48px;
 }
@@ -1797,11 +1725,15 @@
   --read: 0;
   position: relative;
   display: flex;
-  justify-content: space-between;
-  gap: 28px;
   width: max-content;
   min-width: 100%;
   padding-inline: max(var(--gut), calc((100% - var(--max)) / 2));
+}
+.v-line li {
+  flex: 1 0 auto;
+}
+.v-line li + li {
+  border-left: 1px solid var(--line-strong);
 }
 .v-line ol::after {
   content: "";
@@ -1819,11 +1751,18 @@
   align-items: center;
   height: var(--lh);
   min-width: 44px;
+  padding-inline: 14px;
   color: var(--ink);
   font-size: 15px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
+}
+.v-line li:first-child a {
+  padding-left: 0;
+}
+.v-line li:last-child a {
+  padding-right: 0;
 }
 .v-line a:focus-visible {
   outline-offset: -4px;
@@ -1909,8 +1848,8 @@ html:has(#how:not([hidden])) {
   }
 }
 :is(.v-hp--words, .v-hp--text, .v-hp--daily) .v-hp-t {
-  padding-bottom: 32px;
-  border-bottom: 2px solid var(--tower);
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line-strong);
 }
 
 .v-refs {
@@ -1941,7 +1880,7 @@ html:has(#how:not([hidden])) {
 @media (min-width: 601px) {
   .v-refs {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-columns: max(64px, 3.7em) minmax(0, 1fr) auto;
     gap: 0 20px;
     align-items: baseline;
   }
@@ -1949,9 +1888,26 @@ html:has(#how:not([hidden])) {
     margin-top: 0 !important;
   }
 }
+@media (min-width: 601px) {
+  /* With large text the link goes under the sources. */
+  @container (width < 38em) {
+    .v-refs {
+      grid-template-columns: max(64px, 3.7em) minmax(0, 1fr);
+    }
+    .v-refs > .v-link {
+      grid-column: 2;
+      justify-self: start;
+    }
+  }
+  @container (width < 20em) {
+    .v-refs {
+      display: block;
+    }
+  }
+}
 @media (min-width: 601px) and (max-width: 760px) {
   .v-refs {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: max(64px, 3.7em) minmax(0, 1fr);
   }
   .v-refs > .v-link {
     grid-column: 2;
@@ -2027,6 +1983,11 @@ html:has(#how:not([hidden])) {
   display: grid;
   gap: 24px;
   margin-top: 28px;
+}
+/* A column that can shrink, so that the large number does not widen the story. */
+.v-150,
+.v-150 figcaption {
+  grid-template-columns: minmax(0, 1fr);
 }
 .v-150-p {
   padding: 26px 32px 30px;
@@ -2124,6 +2085,17 @@ html:has(#how:not([hidden])) {
     grid-column: 1 / -1;
   }
 }
+/* With large text the title, the story and the number stand in one column when two have no room. */
+.v-hp .v-in {
+  container-type: inline-size;
+}
+@media (min-width: 861px) {
+  @container (width < 42em) {
+    .v-hp--read :is(h2, .v-hp-t > div, .v-150-p, .v-150 figcaption) {
+      grid-area: auto / 1 / auto / -1;
+    }
+  }
+}
 @media (max-width: 860px) {
   .v-150 figcaption span {
     font-size: 17px;
@@ -2151,16 +2123,26 @@ html:has(#how:not([hidden])) {
     grid-row: 2;
     margin-top: 8px;
   }
+  /* With large text the lines go under the number. */
+  @container (width < 30em) {
+    .v-150 figcaption {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .v-150 figcaption :is(b, .k, .n, .h) {
+      grid-area: auto;
+    }
+  }
 }
 @media (max-width: 760px) {
   .v-150-p {
     padding: 20px 18px 24px;
   }
 }
-/* Reviews: four words and their bars over the full width. */
+/* Reviews: four words and their bars over the full width. With large text the column of the words is wider, so that no
+   word breaks. */
 .v-ch li {
   display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr) 158px;
+  grid-template-columns: minmax(0, max(300px, min(15em, 34vw))) minmax(0, 1fr) max(158px, 9em);
   gap: 32px;
   align-items: center;
   padding: 16px 0;
@@ -2195,7 +2177,7 @@ html:has(#how:not([hidden])) {
 }
 @media (max-width: 860px) {
   .v-ch li {
-    grid-template-columns: 170px minmax(0, 1fr) 100px;
+    grid-template-columns: max(170px, 7.4em) minmax(0, 1fr) max(100px, 5.8em);
     gap: 20px;
   }
   .v-ch i {
@@ -2216,6 +2198,15 @@ html:has(#how:not([hidden])) {
     grid-column: 1 / -1;
     height: 16px;
   }
+  /* With large text the word, the bar and the number stand under one another. */
+  @container (width < 14em) {
+    .v-ch li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .v-ch strong {
+      text-align: left;
+    }
+  }
 }
 /* Practice and AI: the text, and beside it what happens. */
 @media (min-width: 861px) {
@@ -2230,7 +2221,9 @@ html:has(#how:not([hidden])) {
     margin-top: 48px;
   }
   .v-hp--ai .v-hp-m {
-    margin-top: 4px;
+    margin: 0 0 0 -32px;
+    padding-left: 32px;
+    border-left: 1px solid var(--line-strong);
   }
 }
 @media (max-width: 860px) {
@@ -2246,17 +2239,16 @@ html:has(#how:not([hidden])) {
 }
 .v-flow {
   display: grid;
-  border: 1.5px solid var(--tower);
-  background: var(--sheet);
+  gap: 0 32px;
   counter-reset: f;
 }
-.v-flow li {
+.v .v-flow li {
   counter-increment: f;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  padding: 22px 28px 24px;
-}
-.v-flow li + li {
+  grid-template: auto 1fr / 34px minmax(0, 1fr);
+  gap: 0;
+  padding: 14px 0 16px;
+  border: 0;
   border-top: 1px solid var(--line-strong);
 }
 .v-flow li::before {
@@ -2273,11 +2265,16 @@ html:has(#how:not([hidden])) {
   font-size: 16px;
   line-height: 1.5;
 }
-@media (max-width: 600px) {
-  .v-flow li {
-    grid-template-columns: 34px minmax(0, 1fr);
-    padding: 14px 18px 16px;
+@media (min-width: 601px) {
+  .v-flow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+  .v .v-flow li {
+    grid-template-columns: 44px minmax(0, 1fr);
+    padding-block: 18px 20px;
+  }
+}
+@media (max-width: 600px) {
   .v-flow li::before,
   .v-num {
     font-size: 28px;
@@ -2297,7 +2294,7 @@ html:has(#how:not([hidden])) {
     grid-row: 1 / span 2;
   }
   .v-hp--grammar .v-refs {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: max(64px, 3.7em) minmax(0, 1fr);
     align-self: end;
     margin-bottom: 42px;
   }
@@ -2310,37 +2307,15 @@ html:has(#how:not([hidden])) {
     margin-top: 28px !important;
   }
 }
-.v-crop--gr {
-  display: none;
-}
-.v-crop--gr :is(.page > .gt-prose, .gt-prose > ul) ~ * {
-  display: none !important;
-}
-.v .v-crop--gr .page {
-  padding: 16px;
+/* A window of the app, without a device around it. */
+.v-shot-w {
+  border: 1.5px solid var(--tower);
+  box-shadow: var(--shadow-pop);
 }
 @media (max-width: 600px) {
-  .v-shot .v-pane {
-    display: none;
-  }
-  .v-crop--gr {
-    display: block;
-  }
   .v-tk tbody tr:last-child {
     padding-bottom: 0;
   }
-}
-/* The window ends after a paragraph, so that no width cuts a line. */
-.v-shot .v-pane :is(.page > .gt-prose, .gt-prose > ul + p) ~ * {
-  visibility: hidden;
-}
-.v-shot .gt-prose ul {
-  margin: 10px 0;
-  padding-left: 20px;
-  list-style: none;
-}
-.v-shot .gt-prose li {
-  margin-top: 4px;
 }
 /* A text: the sentence of the first screen, smaller, then what the two other tools make of it. */
 .v-tk {
@@ -2358,7 +2333,7 @@ html:has(#how:not([hidden])) {
 }
 .v-tk tbody tr {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: max(150px, 8.8em) minmax(0, 1fr);
   align-content: start;
   padding: 22px 0 32px;
 }
@@ -2438,6 +2413,19 @@ html:has(#how:not([hidden])) {
     padding-left: 32px;
     border-left: 1px solid var(--line-strong);
   }
+  /* With large text the two tools stand one under the other. */
+  @container (width < 48em) {
+    .v-tk tbody {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .v-tk .v-tk-t {
+      padding-right: 0;
+    }
+    .v-tk .v-tk-d {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
 }
 @media (max-width: 600px) {
   .v-tk tbody tr {
@@ -2475,28 +2463,6 @@ html:has(#how:not([hidden])) {
   grid-column: 1 / -1;
   margin-top: 8px;
 }
-.v .v-hp--daily .v-flow li {
-  grid-template-columns: 34px minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  gap: 0;
-  padding: 14px 18px 16px;
-  border-left: 0;
-}
-@media (min-width: 601px) {
-  .v .v-hp--daily .v-flow {
-    grid-template-columns: 1fr 1fr;
-  }
-  .v .v-hp--daily .v-flow li {
-    grid-template-columns: 44px minmax(0, 1fr);
-    padding: 18px 22px 20px;
-  }
-  .v .v-hp--daily .v-flow li:nth-child(2) {
-    border-top: 0;
-  }
-  .v .v-hp--daily .v-flow li:nth-child(even) {
-    border-left: 1px solid var(--line-strong);
-  }
-}
 @media (min-width: 601px) and (max-width: 1000px) {
   .v .v-hp--daily .v-day ul {
     grid-template-columns: minmax(0, 1fr);
@@ -2523,18 +2489,6 @@ html:has(#how:not([hidden])) {
   .v-hp--daily .v-day li:not(.v-flow li):first-child .v-day-c {
     width: 216px;
   }
-}
-/* AI: a line over it, because the news has the same paper. */
-.v-hp--ai {
-  padding-top: 0;
-}
-.v-hp--ai::before {
-  content: "";
-  display: block;
-  max-width: var(--max);
-  width: calc(100% - 2 * var(--gut));
-  margin: var(--sec) auto clamp(40px, 5vw, 64px);
-  border-top: 2px solid var(--tower);
 }
 #try {
   padding-top: var(--sec);
@@ -2573,7 +2527,6 @@ html:has(#how:not([hidden])) {
 .v-ab {
   position: relative;
   overflow: hidden;
-  border-bottom: 2px solid var(--tower);
 }
 .v-ab-sc {
   position: absolute;
@@ -2603,17 +2556,24 @@ html:has(#how:not([hidden])) {
   max-width: 34em;
 }
 .v-ways li {
-  display: grid;
-  grid-template-columns: 104px 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-height: 48px;
-  border-top: 1px solid color-mix(in srgb, var(--tower) 45%, transparent);
-}
-.v-ways li:last-child {
-  border-bottom: 1px solid color-mix(in srgb, var(--tower) 45%, transparent);
+  padding-block: 2px;
 }
 .v-ways span {
   font-weight: 600;
+}
+/* With large text the address goes under its name. */
+.v-ways li > :first-child {
+  flex: none;
+  min-width: 104px;
+  padding-right: 12px;
+}
+.v-ways li > :last-child {
+  flex: 1 1 7em;
+  min-width: 0;
 }
 .v-ways a {
   display: inline-flex;
@@ -2632,11 +2592,21 @@ html:has(#how:not([hidden])) {
   font-size: 15px;
 }
 @media (max-width: 360px) {
-  .v-ways li {
-    grid-template-columns: 84px 1fr;
+  .v-ways li > :first-child {
+    min-width: 84px;
   }
   .v-ways a {
     font-size: 16px;
+  }
+}
+/* The tower keeps its size when large text makes the section higher, and moves aside in a narrow window, so it stays
+   clear of the text. */
+@media (min-width: 861px) {
+  .v-ab-sc {
+    left: min(0px, 50vw - 530px);
+    width: max(100%, 1440px);
+    max-height: 700px;
+    overflow: visible;
   }
 }
 @media (max-width: 860px) {
@@ -2658,6 +2628,108 @@ html:has(#how:not([hidden])) {
   .v-ab-sc {
     height: 420px;
     clip-path: inset(0 0 120px);
+  }
+}
+/* The map of the coast beside "Why a lighthouse?", and under it where there is no room. Its sea is the paper of the page. */
+.v-coast-s {
+  position: relative;
+  overflow: hidden;
+  --sea: var(--bg);
+  --sea-line: color-mix(in srgb, var(--tower) 38%, var(--bg));
+  --land: color-mix(in srgb, var(--tower) 13%, var(--bg));
+  --abroad: color-mix(in srgb, var(--tower) 5%, var(--bg));
+}
+.v-coast-s + .v-sec {
+  padding-top: 0;
+}
+.v-map {
+  display: block;
+  width: min(100%, 560px);
+  margin: 24px 0 0 auto;
+  aspect-ratio: 1;
+}
+.v-map .cm-water {
+  font: italic 400 11px/1 var(--font-reading);
+  /* At full strength and on their own paper, so the rings of the sea don't run through the letters. */
+  opacity: 1;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.v-map .cm-lane {
+  stroke-width: 2;
+  opacity: 0.8;
+}
+.v-map .co-n {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.v-map .co-lv {
+  font: 700 15px/1 var(--font-ui);
+  fill: var(--accent);
+}
+.v-map .co-pl {
+  font: italic 500 13px/1 var(--font-reading);
+  fill: var(--ink);
+}
+/* Between the two layouts the texts stand one under the other, and the map beside both, on the closing line. */
+@media (min-width: 861px) and (max-width: 1179px) {
+  .v-coast-s .v-why {
+    position: relative;
+    z-index: 1;
+    grid-template-columns: minmax(0, 46%);
+    gap: 48px;
+    padding-bottom: var(--sec);
+  }
+  .v-map {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 54%;
+    margin: 0;
+  }
+}
+@media (min-width: 1180px) {
+  .v-coast-s .v-why {
+    position: relative;
+    z-index: 1;
+    grid-template-columns: minmax(0, 540px);
+    gap: 48px;
+    padding-bottom: var(--sec);
+  }
+  .v-map {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: min(54%, 900px);
+    height: 100%;
+    max-height: 960px;
+    margin: 0;
+    aspect-ratio: auto;
+  }
+}
+/* On a phone the map is small, so its names are drawn larger and keep off the edge. */
+@media (max-width: 600px) {
+  .v-map {
+    width: 100%;
+    margin-left: 12px;
+  }
+  .v-map .cm-water {
+    font-size: 14px;
+  }
+  .v-map .co-lv {
+    font-size: 17px;
+  }
+  .v-map .co-pl {
+    font-size: 15px;
+  }
+}
+@media (max-width: 360px) {
+  .v-map {
+    width: 118%;
   }
 }
 /* The route: today's light is near and lit, the next ones stand further along the coast. */
@@ -2758,9 +2830,6 @@ html:has(#how:not([hidden])) {
   }
 }
 @media (max-width: 1100px) {
-  .v-route > .v-coast {
-    display: none;
-  }
   .v-rt-bg {
     display: none;
   }
@@ -2809,7 +2878,7 @@ html:has(#how:not([hidden])) {
   margin-top: 16px;
 }
 .v-let h2:not(.app *) {
-  font-size: clamp(44px, 6vw, 80px);
+  font-size: var(--t-act);
   line-height: 0.95;
 }
 .v-let a {
@@ -2964,23 +3033,25 @@ html:has(#how:not([hidden])) {
   --x: calc(var(--fs) * 9.17);
   --in: 28px;
   --g: 36px;
+  /* The lines meet the word at the usual size of the text. With larger text they are not drawn. */
+  --ln: clamp(0px, (18px - 1em) * 999, 1.5px) solid var(--accent);
   position: relative;
-  margin-top: 48px;
+}
+.v-path .v-crop {
+  box-shadow: none;
 }
 .v-path::before {
   content: "";
   position: absolute;
   left: var(--x);
-  top: calc(54px + 1.35 * var(--fs));
-  height: 32px;
-  border-left: 1.5px solid var(--accent);
+  top: calc(31px + 1.35 * var(--fs));
+  height: 30px;
+  border-left: var(--ln);
 }
 .v-met-t {
   font: 600 16px/1.4 var(--font-reading);
   color: var(--ink-muted);
-  padding-bottom: 10px;
-  margin-bottom: 18px !important;
-  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: 6px !important;
 }
 .v-met-s {
   font: 400 var(--fs)/1.35 var(--font-reading);
@@ -3006,7 +3077,7 @@ html:has(#how:not([hidden])) {
   top: 32px;
   left: var(--in);
   right: calc((100% - 2 * var(--g)) / 3 - var(--in));
-  border-top: 1.5px solid var(--accent);
+  border-top: var(--ln);
 }
 .v-path-l > li {
   position: relative;
@@ -3021,7 +3092,7 @@ html:has(#how:not([hidden])) {
   left: var(--in);
   top: -40px;
   height: 40px;
-  border-left: 1.5px solid var(--accent);
+  border-left: var(--ln);
 }
 /* The app's bars for how far a word is. They stand on the exercise, beside the line. */
 .v-stage {
@@ -3205,7 +3276,6 @@ html:has(#how:not([hidden])) {
   .v-path {
     --fs: clamp(22px, 7vw, 30px);
     --in: 20px;
-    margin-top: 32px;
   }
   .v .v-crop--pc .ls-body {
     padding: 22px 20px 0 !important;
@@ -3236,6 +3306,11 @@ html:has(#how:not([hidden])) {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto 1fr;
   gap: 40px clamp(48px, 8vw, 120px);
+}
+/* The title over the thin line, as on the other parts. The phone stands beside both. */
+.v-les-t {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-strong);
 }
 .v-les-p {
   --z: var(--pz);

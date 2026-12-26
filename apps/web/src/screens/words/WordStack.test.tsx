@@ -233,7 +233,7 @@ describe("the word stack", () => {
     fireEvent.click(c);
     await waitFor(() => expect(sheet()).toBe("open"));
     // No answer: the only status is the word card's own line.
-    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
+    expect(screen.queryByText(/^(Marked as known|Marked to learn)/)).toBeNull();
   });
 
   it("the play button on the card plays and does not open the word", async () => {
@@ -257,7 +257,7 @@ describe("the word stack", () => {
     pointer(c, "pointerup", 120, 60, 100, "touch");
     await waitFor(() => expect(sheet()).toBe("open"));
     // No answer: the only status is the word card's own line.
-    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
+    expect(screen.queryByText(/^(Marked as known|Marked to learn)/)).toBeNull();
     // A browser that still sends the click sends it to the card: it opens nothing more.
     fireEvent.click(c);
     await wait(100);
@@ -425,7 +425,8 @@ describe("the word stack", () => {
     await waitFor(async () => expect(await wordOf()).toBe(first));
     expect(c.style.transform).toBe("");
     pointer(c, "pointerup", 230, 320);
-    expect(screen.queryByRole("status")).toBeNull();
+    // Only the word that is back is said.
+    expect(screen.getByRole("status").textContent).toBe(first.replace(/^(de|het) /, ""));
     expect(await wordOf()).toBe(first);
   });
 
@@ -479,11 +480,11 @@ describe("the word stack", () => {
     fakeTime();
     // A swipe left answers Keep learning; the next card rises for 200 ms.
     drag(c, -120, 100);
-    expect(screen.getByRole("status")).toHaveTextContent(/Kept for learning/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked to learn/);
     const known = screen.getByRole("button", { name: /I know it/ });
     act(() => void vi.advanceTimersByTime(150));
     press(known);
-    expect(screen.getByRole("status")).toHaveTextContent(/Kept for learning/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked to learn/);
     act(() => void vi.advanceTimersByTime(170));
     press(known);
     expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
@@ -653,14 +654,14 @@ describe("the word stack", () => {
   it("the buttons carry the arrow of their swipe, hidden from screen readers; no help line", async () => {
     setup();
     await card();
-    const keep = screen.getByRole("button", { name: "Keep learning" });
+    const keep = screen.getByRole("button", { name: "Learn it" });
     const known = screen.getByRole("button", { name: "I know it" });
     const arrow = (b: HTMLElement) => b.querySelector("svg.swipe-arrow");
     expect(arrow(keep)?.getAttribute("class")).toMatch(/lucide-arrow-left/);
     expect(arrow(known)?.getAttribute("class")).toMatch(/lucide-arrow-right/);
     expect(arrow(keep)).toHaveAttribute("aria-hidden", "true");
     expect(arrow(known)).toHaveAttribute("aria-hidden", "true");
-    // The arrow sits on the side its swipe goes: before Keep learning, after I know it.
+    // The arrow sits on the side its swipe goes: before Learn it, after I know it.
     expect(keep.firstElementChild).toBe(arrow(keep));
     expect(known.lastElementChild).toBe(arrow(known));
     expect(screen.queryByText(/Swipe right if you already know a word/)).toBeNull();
@@ -671,11 +672,12 @@ describe("the word stack", () => {
     const { markKnown, learnNext, addToAnki, user, view } = setup();
     const first = await wordOf();
     await pastFirstArming();
-    await user.click(screen.getByRole("button", { name: /Keep learning/ }));
-    expect(await screen.findByRole("status")).toHaveTextContent(/Kept for learning/);
+    await user.click(screen.getByRole("button", { name: /Learn it/ }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/Marked to learn/);
     await user.click(screen.getByRole("button", { name: /Undo/ }));
     await waitFor(async () => expect(await wordOf()).toBe(first));
-    expect(screen.queryByRole("status")).toBeNull();
+    // Only the word that is back is said.
+    expect(screen.getByRole("status").textContent).toBe(first.replace(/^(de|het) /, ""));
     view.unmount();
     expect(learnNext).not.toHaveBeenCalled();
     expect(addToAnki).not.toHaveBeenCalled();
@@ -686,7 +688,7 @@ describe("the word stack", () => {
     const { learnNext, addToAnki, user, view } = setup();
     await card();
     await pastFirstArming();
-    await user.click(screen.getByRole("button", { name: /Keep learning/ }));
+    await user.click(screen.getByRole("button", { name: /Learn it/ }));
     await screen.findByRole("status");
     view.unmount();
     await waitFor(() => expect(addToAnki.mock.calls.length + learnNext.mock.calls.length).toBe(2));
@@ -767,10 +769,10 @@ describe("a meaning met while reading, in the stack", () => {
     expect(markKnown.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
   });
 
-  it("Keep learning adds the meaning's own card with that sentence", async () => {
+  it("Learn it adds the meaning's own card with that sentence", async () => {
     const { addToAnki, view, user } = await meaningSetup();
     await pastFirstArming();
-    await user.click(screen.getByRole("button", { name: /Keep learning/ }));
+    await user.click(screen.getByRole("button", { name: /Learn it/ }));
     await screen.findByRole("status");
     view.unmount();
     await waitFor(() => expect(addToAnki).toHaveBeenCalledTimes(1));
@@ -827,7 +829,7 @@ describe("the word stack's first set and order", () => {
         history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
       />,
     );
-    await screen.findByRole("radio", { name: /^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/, checked: true });
+    await screen.findByRole("button", { name: /^Levels ?(A1|A2|B1|B2) [\d,]+ to [\d,]+$/ });
     expect(screen.getByRole("radio", { name: "Met while reading" })).not.toBeChecked();
   });
 
@@ -883,7 +885,8 @@ describe("the word stack's words left", () => {
     );
     const user = userEvent.setup();
     left.length = 0;
-    await user.click(await screen.findByRole("radio", { name: "A1 1 to 500" }));
+    await user.click(await screen.findByRole("button", { name: "Levels" }));
+    await user.click(await screen.findByRole("button", { name: /^A1 1 to 500 / }));
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     const start = left.at(-1)!;
     await ready();
@@ -967,13 +970,15 @@ describe("the word stack's words left", () => {
     left.length = 0;
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     const start = left.at(-1)!;
-    const level = screen.getByRole("radio", { checked: true }).textContent!;
+    const menu = () => screen.getByRole("button", { name: /^Levels/ });
+    const level = menu().textContent!.slice("Levels".length);
     await user.click(screen.getByRole("radio", { name: "Met while reading" }));
     await ready();
     await user.keyboard("{ArrowRight}");
     await screen.findByText(/Marked as known/);
     left.length = 0;
-    await user.click(screen.getByRole("radio", { name: level }));
+    await user.click(menu());
+    await user.click(await screen.findByRole("button", { name: new RegExp(`^${level} `) }));
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     expect(new Set(left)).toEqual(new Set([start]));
   });

@@ -14,9 +14,14 @@ import {
   type NativeCard,
   type NativeNote,
   type NativeNoteRevision,
+  SECOND_ID_BASE,
+  STARTER_ID_BASE,
+  type UnitWord,
   escapeHtml,
+  isMeaningKey,
   meaningKey,
   normalizeKey,
+  splitMeaningKey,
 } from "@app/core";
 import type { RecordEvent } from "./commands.js";
 import { type NativeWordAddedEvent, VUURTOREN_NOTETYPE } from "./native.js";
@@ -44,6 +49,8 @@ export interface StarterWord {
 
 /** A starter word's second meaning. */
 export interface StarterMeaning {
+  /** de or het, when the dictionary says it of this meaning: "de blik" (look), "het blik" (tin). */
+  article?: string;
   gloss: string;
   /** The dictionary's English for this meaning, as the reader lists it: its key's slug. */
   sense: string;
@@ -57,10 +64,6 @@ export const STARTER_LEVEL_SIZE = 500;
 export const STARTER_LEVELS = 10;
 /** Notes per event, as in a package import. */
 const NOTES_PER_EVENT = 300;
-/** Starter ids: rank × 2 (note) and + 1 (card) above this; Anki ids (ms since 2006) are larger. */
-const STARTER_ID_BASE = 1_000_000_000_000;
-/** Second meanings: the same scheme a billion higher, still below any Anki id. */
-const SECOND_ID_BASE = STARTER_ID_BASE + 1_000_000_000;
 const DECK_PREFIX = "Vuurtoren · Woorden ";
 
 /** The deck of a level (1-based): "Vuurtoren · Woorden 1–500". */
@@ -187,9 +190,67 @@ export async function starterSecondNote(w: StarterWord, tags: string[]): Promise
     translation: m.translation,
     mark: m.mark,
   };
-  if (w.article) meaning.article = w.article;
+  if (m.article) meaning.article = m.article;
   const note = await starterNote(meaning, tags);
   return { ...note, id: SECOND_ID_BASE + w.rank * 2, key: meaningKey(starterKey(w), m.sense) };
+}
+
+const articlesOf = new WeakMap<readonly StarterWord[], Map<string, string | undefined>>();
+/** The article of each second meaning in the list, by its key; undefined for one with none. */
+function secondArticles(words: readonly StarterWord[]): ReadonlyMap<string, string | undefined> {
+  let map = articlesOf.get(words);
+  if (!map) {
+    map = new Map(words.flatMap((w) => (w.second ? [[starterKeys(w)[1]!, w.second.article]] : [])));
+    articlesOf.set(words, map);
+  }
+  return map;
+}
+
+/**
+ * A second meaning with the article the list gives it, or without one. Its card, when it was made
+ * before the list said so, has the first meaning's ("het stuk" for broken) or none ("weer" for
+ * weather). Anything else is returned as it is.
+ */
+export function withListedArticle<T extends { key?: string; article?: string }>(
+  words: readonly StarterWord[],
+  item: T,
+): T {
+  if (!item.key || !isMeaningKey(item.key)) return item;
+  const articles = secondArticles(words);
+  if (!articles.has(item.key)) return item;
+  const article = articles.get(item.key);
+  if ((article ?? "") === (item.article ?? "")) return item;
+  const own = { ...item };
+  delete own.article;
+  if (article) own.article = article;
+  return own;
+}
+
+/** The same for a unit's word, whose lemma is the key when it came from a card. */
+export function unitWordWithListedArticle(words: readonly StarterWord[], word: UnitWord): UnitWord {
+  const { article } = word;
+  const right = withListedArticle(words, { key: word.lemma, ...(article ? { article } : {}) });
+  if (right.article === article) return word;
+  const own = { ...word };
+  delete own.article;
+  if (right.article) own.article = right.article;
+  return own;
+}
+
+/** The same for a note, with the word it shows and its recording. The stored note stays. */
+export async function noteWithListedArticle(
+  words: readonly StarterWord[],
+  note: NativeNote,
+): Promise<NativeNote> {
+  const right = withListedArticle(words, note);
+  if (right === note) return note;
+  const word = splitMeaningKey(note.key!).lemma;
+  const shown = note.fields[0]?.toLowerCase();
+  const before = note.article ? `${note.article} ` : "";
+  if (shown !== `${before}${word}`) return right;
+  const written = note.fields[0]!.slice(before.length);
+  const fields = [right.article ? `${right.article} ${written}` : written, ...note.fields.slice(1)];
+  return { ...right, fields, audio: await clipId("word", wordClipText(written, right.article)) };
 }
 
 /** A starter word whose card changed after it shipped (`content/starter/nl-5000-revisions.json`). */

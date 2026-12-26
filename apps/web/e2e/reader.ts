@@ -137,6 +137,16 @@ export const PARA =
 export const withHeadings = (n: number, para = PARA): string =>
   Array.from({ length: n }, (_, k) => `Hoofdstuk ${k + 1}\n\n${para}`).join("\n\n");
 
+/**
+ * On Add text: paste `text`, give it `title` and add it. The title comes after the text, since on a
+ * computer its field shows once there is a text. The caller waits for the text to open.
+ */
+export async function addText(page: Page, text: string, title: string): Promise<void> {
+  await page.getByLabel(/^Dutch text/).fill(text);
+  await page.getByLabel("Title (optional)").fill(title);
+  await page.getByRole("button", { name: "Add text" }).click();
+}
+
 /** Paste `text` in the demo with these reader prefs, and open it; a long text may take `wait` ms. */
 export async function openPasted(
   page: Page,
@@ -151,9 +161,7 @@ export async function openPasted(
   );
   await page.goto("/?demo");
   await page.goto("/import");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Dutch text", { exact: true }).fill(text);
-  await page.getByRole("button", { name: "Add text" }).click();
+  await addText(page, text, title);
   await page.waitForURL(/\/read\//, { timeout: wait });
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: wait });
   await page.evaluate(() => document.fonts.ready);
@@ -297,7 +305,7 @@ export async function pullSheetUpAndDown(page: Page): Promise<SheetPull> {
       const style = getComputedStyle(text);
       w.__pull.lifts.push(parseFloat(style.getPropertyValue("--book-lift")) || 0);
       w.__pull.moved.push(style.transform === "none" ? 0 : -new DOMMatrix(style.transform).m42);
-      w.__pull.peeks.push(Math.min(401, window.innerHeight / 2) * Number(!!sheet));
+      w.__pull.peeks.push(parseFloat(getComputedStyle(sheet).getPropertyValue("--sheet-peek")));
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);

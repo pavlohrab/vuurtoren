@@ -1,6 +1,7 @@
-import { type RefObject, type SetStateAction, useEffect } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import type { Exercise } from "@app/core";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
+import { RESULT_RESTS } from "../ResultSheet.js";
 import { type Mode, shortcutBlocked, useTabbed } from "./shared.js";
 
 interface ExerciseKeys {
@@ -8,6 +9,7 @@ interface ExerciseKeys {
   e: Exercise;
   mode: Mode;
   answered: boolean;
+  right: boolean;
   checking: boolean;
   cardRef: RefObject<HTMLElement | null>;
   onContinue: () => void;
@@ -19,21 +21,26 @@ interface ExerciseKeys {
   choices: readonly string[];
   pieces: readonly string[];
   picked: number[];
-  moveTiles: (next: SetStateAction<number[]>) => void;
+  placeTile: (i: number) => void;
   nextTile: () => void;
   takeBack: (at: number | "last") => void;
   scrambleAnswer: () => string;
 }
 
-/** The card's keys (ExerciseCard says which). */
+const stopUp = (up: KeyboardEvent) => up.preventDefault();
+/** Firefox presses the button when Space comes up. */
+const stopNextUp = () => window.addEventListener("keyup", stopUp, { capture: true, once: true });
+
 const isField = (at: EventTarget | null) =>
   at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement;
 
+/** The card's keys (ExerciseCard says which). */
 export function useExerciseKeys({
   on,
   e,
   mode,
   answered,
+  right,
   checking,
   cardRef,
   onContinue,
@@ -45,32 +52,50 @@ export function useExerciseKeys({
   choices,
   pieces,
   picked,
-  moveTiles,
+  placeTile,
   nextTile,
   takeBack,
   scrambleAnswer,
 }: ExerciseKeys) {
   const ownsEnter = useTabbed();
+  // "I said it right" makes a new result of a miss, which rests as the first one did.
+  const cameAt = useRef(0);
+  useLayoutEffect(() => {
+    cameAt.current = performance.now();
+  }, [e.id, answered, right]);
   // Keyboard: window-level so it works without focusing a control first.
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const at = ev.target;
+      const onResult = answered && at instanceof Element && !!at.closest(".k-result");
+      const rests = answered && performance.now() <= cameAt.current + RESULT_RESTS;
+      const plays = on && !!onSpeak && !!resultSpeech && !ownsEnter(ev);
+      // A result that has just come is not passed, by a button that has the focus either. Space on
+      // Continue may still play the Dutch.
+      if (
+        onResult &&
+        ((ev.key === "Enter" && rests) || (ev.key === " " && !plays && (rests || ev.repeat)))
+      ) {
+        ev.preventDefault();
+        if (ev.key === " " && rests) stopNextUp();
+        return;
+      }
       // A held Enter would click the button that gets the focus: Continue after an answer, and
-      // after "I know it" or Undo.
+      // after "I know it" or Undo, and the next word after one that is placed.
       if (
         ev.repeat &&
         ev.key === "Enter" &&
-        (mode === "meet" || answered) &&
+        (mode === "meet" || mode === "scramble" || answered) &&
         // The buttons of a new word and of the result stand under the card in a lesson.
-        (cardRef.current?.contains(ev.target as Node) ||
-          (ev.target instanceof Element && ev.target.closest(".k-lesson-pinned, .k-result")))
+        (cardRef.current?.contains(at as Node) ||
+          (at instanceof Element && at.closest(".k-lesson-pinned, .k-result")))
       )
         ev.preventDefault();
       if (ev.repeat || !on) return;
       if (shortcutBlocked(ev, cardRef.current)) return;
       // In a lesson: a button outside its frame (a toast, the word panel) has its own keys.
       const frame = cardRef.current?.closest(".k-lesson");
-      const at = ev.target;
       if (frame && at instanceof HTMLElement && at !== document.body && !frame.contains(at)) return;
       if (checking) return;
       if (mode === "meet") {
@@ -106,11 +131,7 @@ export function useExerciseKeys({
         const text = answered ? resultSpeech : before;
         if (text) {
           ev.preventDefault();
-          // Firefox presses the button when the key comes up.
-          window.addEventListener("keyup", (up) => up.preventDefault(), {
-            capture: true,
-            once: true,
-          });
+          stopNextUp();
           onSpeak(text);
           return;
         }
@@ -126,7 +147,7 @@ export function useExerciseKeys({
         // only kept focus after a click, or went disabled, leaves Enter to Continue.
         if (ev.key === "Enter" && !ownsEnter(ev)) {
           ev.preventDefault();
-          onContinue();
+          if (!rests) onContinue();
         }
         return;
       }
@@ -158,7 +179,7 @@ export function useExerciseKeys({
           const i = Number(ev.key) - 1;
           if (i < pieces.length && !picked.includes(i)) {
             ev.preventDefault();
-            moveTiles((p) => [...p, i]);
+            placeTile(i);
           }
         } else if (ev.key === "?") {
           ev.preventDefault();

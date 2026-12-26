@@ -11,6 +11,7 @@ export * from "./DropdownMenu.js";
 export * from "./Switch.js";
 export * from "./Checkbox.js";
 export * from "./PageHead.js";
+export * from "./PageSheet.js";
 export * from "./LessonFrame.js";
 export * from "./LessonTop.js";
 export * from "./ResultSheet.js";
@@ -20,8 +21,11 @@ export * from "./Plate.js";
 export * from "./Slip.js";
 export * from "./SectionHead.js";
 export * from "./RowLink.js";
+export * from "./Lit.js";
+export * from "./NextUp.js";
 export * from "./SettingRow.js";
 export * from "./Meter.js";
+export * from "./Goals.js";
 export * from "./NoticeLine.js";
 export * from "./Toast.js";
 export * from "./Chip.js";
@@ -46,6 +50,7 @@ export * from "./springTo.js";
 export * from "./useSwipeCard.js";
 export * from "./useArmed.js";
 export {
+  ComputerFrameContext,
   NativeModeContext,
   NativeModeKnownContext,
   useNativeMode,
@@ -59,9 +64,11 @@ export { WordCardFooter } from "./WordCardFooter.js";
 export { WordCard, WordCardSentence, type CardTab, type WordCardProps } from "./WordCard.js";
 export { WordCardSheet } from "./WordCardSheet.js";
 export { RouteStrip, type StopLook } from "./route/RouteStrip.js";
-export { CoastMap, type MapStop } from "./route/CoastMap.js";
+export { type CoastGroundProps, CoastMap, type MapStop } from "./route/CoastMap.js";
 export * from "./ItemMenu.js";
 export * from "./SelectBar.js";
 export * from "./Radio.js";
 export { makeInert, tabFrom } from "./sheetFocus.js";
 export { Mark } from "./exercise/shared.js";
+export { fitBlank } from "./exercise/Typed.js";
+export { Wire } from "./exercise/Wire.js";

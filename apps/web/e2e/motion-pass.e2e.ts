@@ -611,23 +611,67 @@ const animationsOn = (page: Page, selector: string) =>
     selector,
   );
 
+/**
+ * Watches every frame from the start of the page for covers that cascade in, and holds the first wave
+ * 60 ms in. The shelves come at different moments, and the one in sight is not always the first.
+ */
+async function watchCascade(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __waves: Set<Animation>; __held: number };
+    w.__waves = new Set();
+    w.__held = 0;
+    const look = () => {
+      for (const a of document.getAnimations()) {
+        const el = (a.effect as KeyframeEffect | null)?.target;
+        if (el?.matches(".lib-row > *")) w.__waves.add(a);
+      }
+      if (!w.__held && w.__waves.size) {
+        w.__held = [...w.__waves].filter((a) => {
+          const box = (a.effect as KeyframeEffect).target!.getBoundingClientRect();
+          return box.bottom > 0 && box.top < innerHeight;
+        }).length;
+        for (const a of document.getAnimations()) {
+          a.pause();
+          a.currentTime = 60;
+        }
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  type Watch = { __waves: Set<Animation>; __held: number };
+  return {
+    held: () => page.evaluate(() => (window as unknown as Watch).__held),
+    forget: () => page.evaluate(() => (window as unknown as Watch).__waves.clear()),
+    seen: () => page.evaluate(() => (window as unknown as Watch).__waves.size),
+  };
+}
+
 for (const w of WIDTHS) {
   test(`E9: covers cascade on the first visit only (${w})`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    const cascade = await watchCascade(page);
     await page.goto("/library?demo");
-    const covers = page.locator(".lib-row[data-first] > .lib-item");
-    await expect(covers.first()).toBeAttached({ timeout: 20000 });
-    expect(await animationsOn(page, ".lib-row > *")).toBeGreaterThan(0);
-    await freezeAt(page, 60);
+    await expect.poll(cascade.held, { timeout: 20000 }).toBeGreaterThan(1);
+    const covers = page.locator(".lib-row[data-first] > .lib-item:not([data-still])");
     await covers.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
     await still(page, info, `e9-first-${w}`);
     await finishAll(page);
+    // Every shelf is there, the stories too, which come last.
+    await expect(
+      page.locator(".lib-stories .lib-row:not([aria-busy]) > .lib-item"),
+    ).not.toHaveCount(0);
+    const all = await page.locator(".lib-row > .lib-item").count();
     await page.locator(".nav-link", { hasText: "Words" }).first().click();
     await expect(page).toHaveURL(/\/words/);
+    // The address changes before the page does, and the covers of the first visit are still there then.
+    await expect(page.locator(".lib-row")).toHaveCount(0);
+    await cascade.forget();
     await page.locator(".nav-link", { hasText: "Library" }).first().click();
     await expect(page.locator(".lib-row > .lib-item").first()).toBeVisible();
+    await expect(page.locator(".lib-row > .lib-item")).toHaveCount(all);
     await expect(page.locator(".lib-row[data-first]")).toHaveCount(0);
-    expect(await animationsOn(page, ".lib-row > *")).toBe(0);
+    expect(await cascade.seen()).toBe(0);
   });
 }
 
@@ -651,8 +695,8 @@ for (const w of WIDTHS) {
   test(`I13 R10: a finished text moves to its place and its band unrolls once (${w})`, async ({
     page,
   }, info) => {
-    // Tall enough for both shelves.
-    await page.setViewportSize({ width: w, height: 2400 });
+    // Tall enough for both shelves, also while the lower one still moves up.
+    await page.setViewportSize({ width: w, height: 2800 });
     await finishText(page);
     await holdNext(page, ".lib-flights", 120, () => page.goBack().then(() => {}));
     await still(page, info, `i13-${w}`);
@@ -857,6 +901,9 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
   const row = rows.first();
   const key = await row.getAttribute("data-key");
   await row.locator(".wl-open").click();
+  // The card stands: a press on a card that still comes in makes Playwright scroll the page.
+  await expect(page.getByRole("button", { name: "I know it" })).toBeVisible();
+  await finishAll(page);
   const leaving = page.locator(`.wl-row[data-key="${key}"]`);
   await holdNext(page, ".wl-rows", 60, () =>
     page.getByRole("button", { name: "I know it" }).click(),

@@ -61,12 +61,14 @@ test("a setting changed on each page is there after a reload", async ({ page }) 
   await list(page).getByRole("link", { name: "AI settings" }).click();
   await provider.click();
   await page.getByRole("option", { name: "OpenAI", exact: true }).click();
+  await list(page).getByRole("link", { name: "This app" }).click();
   await page.getByText("Dark", { exact: true }).click();
   await expect(dark).toBeChecked();
 
   await page.reload();
-  await expect(provider).toHaveText("OpenAI");
   await expect(dark).toBeChecked();
+  await page.goto("/settings?section=ai");
+  await expect(provider).toHaveText("OpenAI");
   await page.goto("/settings?section=words");
   await expect(daysInARow).toBeChecked({ checked: !days });
   await page.goto("/settings?section=reading");
@@ -133,7 +135,7 @@ test("an error's link opens the page with the setting", async ({ page }) => {
   await start(page);
   await page.route("**/nlp/analyze**", (route) => route.fulfill({ status: 502, body: "" }));
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: /^Add/ }).last().click();
   const error = page.getByRole("alert").filter({ hasText: "This text could not be added." });
   await error.getByRole("link", { name: "Your devices →" }).click({ timeout: 15_000 });

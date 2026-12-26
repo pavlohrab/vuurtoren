@@ -4,8 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { holdsLine } from "@app/core";
-import { Count, RowLink, shortcutBlocked } from "@app/ui";
-import { plural } from "../../format.js";
+import { Count, PhoneSheet, RESULT_RESTS, RowLink, shortcutBlocked } from "@app/ui";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
@@ -16,7 +15,7 @@ import { writeLocalJSON } from "../../storage/local.js";
 import { pickContinue } from "../../textPages.js";
 import { doneLine, tomorrowLine } from "../../todayText.js";
 import { answersSaved } from "../answerSaves.js";
-import { lessonCounts, rightFirst } from "../lessonCounts.js";
+import { lessonCounts, rightFirst, uncheckedLine } from "../lessonCounts.js";
 import type { SessionState } from "../practiceSession.js";
 import { useFirstWeek } from "../today/useMoreToday.js";
 import { useKeysThatFit } from "./keysThatFit.js";
@@ -28,8 +27,6 @@ import { OPENED } from "../../shell/pages.js";
 // 0.4 counted the lessons of a day on the device. The day's plan says it now.
 writeLocalJSON("vuurtoren.practice.today", null);
 
-/** From here on a press or a key counts, after the lesson's last Continue (ms). */
-const RESTS = 300;
 /** After this the page stops waiting for the day and the next story (ms). */
 const GIVES_UP = 2000;
 
@@ -168,7 +165,7 @@ export function DaySummary({
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Enter" && e.key !== "Escape") return;
       if (e.repeat || shortcutBlocked(e)) return;
-      if (e.key === "Enter" && performance.now() < cameAt + RESTS) e.preventDefault();
+      if (e.key === "Enter" && performance.now() < cameAt + RESULT_RESTS) e.preventDefault();
       else if (e.key === "Escape") {
         e.preventDefault();
         goUp("/");
@@ -197,122 +194,130 @@ export function DaySummary({
   );
 
   return (
-    <Arriving meet={false} className="ld" data-look="0.5">
-      <h1 className="page-title" tabIndex={-1} ref={headRef}>
-        Lesson {index} of {of} is done
-      </h1>
-      {countedNow && next ? (
-        <p className="ld-count">Today counts, even if you stop here.</p>
-      ) : waited && !counted && !expectsLast ? (
-        <p className="ld-count ld-room" aria-hidden>
-          Today counts, even if you stop here.
-        </p>
-      ) : null}
-      <div className="ld-nums">
-        {number(words, 0, lesson.lesson.step === "grammar" ? "exercises done" : "words practiced")}
-        {number(right, 80, "right the first time")}
-      </div>
-      {line ? (
-        <p>{line}</p>
-      ) : room ? (
-        <p className="ld-room" aria-hidden>
-          {room}
-        </p>
-      ) : null}
-      {state.unchecked > 0 && right === words ? (
-        <p>
-          You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}.
-        </p>
-      ) : null}
-      {tomorrowSays ? (
-        <p className="ld-small">{tomorrowSays}</p>
-      ) : waited && expectsLast && firstWeek ? (
-        <p className="ld-small ld-room" aria-hidden>
-          Tomorrow: 8 words come back.
-        </p>
-      ) : null}
-      {state.skipped > 0 ? (
-        <p className="ld-small">
-          {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
-          skipped, because this device has no Dutch voice.
-        </p>
-      ) : null}
-      <div className="ld-acts" ref={actions}>
-        {/* One element in every state, so that it stays where it is. */}
-        <UpLink to="/" className={button(!!settled && !next && !reading)}>
-          {next ? "Stop here" : "Back to Today"} {settled && !next && !reading ? enter : null}
-        </UpLink>
-        {next ? (
-          <Link
-            to="/lesson"
-            search={{}}
-            replace
-            className={button(true)}
-            onClick={(e) => {
-              e.preventDefault();
-              onNext();
-            }}
-          >
-            Next lesson {enter}
-          </Link>
-        ) : reading ? (
-          <Link
-            to="/read/$textId"
-            params={{ textId: reading.text.id }}
-            replace
-            className={button(true)}
-          >
-            {reading.started ? "Continue reading" : "Start reading"} {enter}
-          </Link>
-        ) : waited ? (
-          <span className="ld-place" aria-hidden />
-        ) : null}
-      </div>
+    <Arriving meet={false} className="ld ld--sheet" data-look="0.5">
+      <PhoneSheet>
+        <div className="ld-top">
+          <h1 className="page-title" tabIndex={-1} ref={headRef}>
+            Lesson {index} of {of} is done
+          </h1>
+          {countedNow && next ? (
+            <p className="ld-count">Today counts, even if you stop here.</p>
+          ) : waited && !counted && !expectsLast ? (
+            <p className="ld-count ld-room" aria-hidden>
+              Today counts, even if you stop here.
+            </p>
+          ) : null}
+          <div className="ld-nums">
+            {number(
+              words,
+              0,
+              lesson.lesson.step === "grammar" ? "exercises done" : "words practiced",
+            )}
+            {number(right, 80, "right the first time")}
+          </div>
+          {line ? (
+            <p>{line}</p>
+          ) : room ? (
+            <p className="ld-room" aria-hidden>
+              {room}
+            </p>
+          ) : null}
+          {state.unchecked > 0 && right === words ? (
+            <p>{uncheckedLine(state.unchecked, words > 0)}</p>
+          ) : null}
+          {tomorrowSays ? (
+            <p className="ld-small">{tomorrowSays}</p>
+          ) : waited && expectsLast && firstWeek ? (
+            <p className="ld-small ld-room" aria-hidden>
+              Tomorrow: 8 words come back.
+            </p>
+          ) : null}
+          {state.skipped > 0 ? (
+            <p className="ld-small">
+              {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
+              skipped, because this device has no Dutch voice.
+            </p>
+          ) : null}
+        </div>
+        <div className="ld-acts" ref={actions}>
+          {/* One element in every state, so that it stays where it is. */}
+          <UpLink to="/" className={button(!!settled && !next && !reading)}>
+            {next ? "Stop here" : "Back to Today"} {settled && !next && !reading ? enter : null}
+          </UpLink>
+          {next ? (
+            <Link
+              to="/lesson"
+              search={{}}
+              replace
+              className={button(true)}
+              onClick={(e) => {
+                e.preventDefault();
+                onNext();
+              }}
+            >
+              Next lesson {enter}
+            </Link>
+          ) : reading ? (
+            <Link
+              to="/read/$textId"
+              params={{ textId: reading.text.id }}
+              replace
+              className={button(true)}
+            >
+              {reading.started ? "Continue reading" : "Start reading"} {enter}
+            </Link>
+          ) : waited ? (
+            <span className="ld-place" aria-hidden />
+          ) : null}
+        </div>
+      </PhoneSheet>
       {hadWords || weak || talks || firstWeek ? (
-        <ul className="k-list">
-          {weak ? (
-            <li>
-              <RowLink
-                label="Read about it"
-                line={`${weak.title}: ${weakMisses} missed`}
-                link={<Link to="/grammar/$topic" params={{ topic: weak.id }} />}
-              />
-            </li>
-          ) : null}
-          {hadWords ? (
-            <li>
-              <RowLink
-                label="See these words in Words"
-                link={
-                  <Link
-                    to="/words"
-                    search={missed.length ? { source: "practice-again" } : { state: "learning" }}
-                    state={OPENED}
-                    replace
-                  />
-                }
-              />
-            </li>
-          ) : null}
-          {talks ? (
-            <li>
-              <RowLink
-                label="Talk about these words"
-                link={<Link to="/talk" search={{ words: talk.join(",") }} replace />}
-              />
-            </li>
-          ) : null}
-          {firstWeek ? (
-            <li>
-              <RowLink
-                label="Change my level"
-                link={
-                  <Link to="/settings" search={{ section: "words" }} hash={LEVEL_ROW} replace />
-                }
-              />
-            </li>
-          ) : null}
-        </ul>
+        <div className="ld-under">
+          <ul className="k-list">
+            {weak ? (
+              <li>
+                <RowLink
+                  label="Read about it"
+                  line={`${weak.title}: ${weakMisses} missed`}
+                  link={<Link to="/grammar/$topic" params={{ topic: weak.id }} />}
+                />
+              </li>
+            ) : null}
+            {hadWords ? (
+              <li>
+                <RowLink
+                  label="See these words in Words"
+                  link={
+                    <Link
+                      to="/words"
+                      search={missed.length ? { source: "practice-again" } : { state: "learning" }}
+                      state={OPENED}
+                      replace
+                    />
+                  }
+                />
+              </li>
+            ) : null}
+            {talks ? (
+              <li>
+                <RowLink
+                  label="Talk about these words"
+                  link={<Link to="/talk" search={{ words: talk.join(",") }} replace />}
+                />
+              </li>
+            ) : null}
+            {firstWeek ? (
+              <li>
+                <RowLink
+                  label="Change my level"
+                  link={
+                    <Link to="/settings" search={{ section: "words" }} hash={LEVEL_ROW} replace />
+                  }
+                />
+              </li>
+            ) : null}
+          </ul>
+        </div>
       ) : null}
     </Arriving>
   );

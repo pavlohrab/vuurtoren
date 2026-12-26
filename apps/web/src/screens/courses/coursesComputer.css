@@ -1,0 +1,292 @@
+/* Courses on a computer (0.5.1): a course and a unit on the sheet, wide rows, a unit's four tabs. */
+
+.courses > .k-psheet > .error-notice {
+  margin-top: 20px;
+}
+
+/* ---------- Units and courses in wide rows ---------- */
+.k-psheet ~ .cs-lede,
+.k-psheet ~ section .cs-lede {
+  margin: 0 0 var(--s-3);
+}
+.cs-all {
+  display: flex;
+  gap: var(--s-4);
+  align-items: center;
+  justify-content: space-between;
+}
+.cs-all > h2,
+.cs-others > h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cs-others {
+  margin-top: 40px;
+}
+.k-psheet ~ section > .banner,
+.k-psheet ~ .banner {
+  margin: var(--s-3) 0;
+}
+.courses:has(> .k-psheet) .cs-units {
+  > li {
+    border-color: var(--line-strong);
+  }
+  .k-row-col {
+    font-variant-numeric: tabular-nums;
+    &:nth-child(1) {
+      --k-col: 19rem;
+      /* A long name needs the width more than the bar. */
+      @container k-rows (width < 68rem) {
+        --k-col: 9rem;
+      }
+    }
+    &:nth-child(2) {
+      --k-col: 7rem;
+    }
+    &:nth-child(3) {
+      --k-col: 8.5rem;
+    }
+  }
+  /* The unit that Continue opens. */
+  > [data-current] .k-rowlink {
+    box-shadow: inset 3px 0 0 var(--accent);
+    background: var(--sheet);
+  }
+}
+@media (forced-colors: active) {
+  /* No shadow and no ground here. The bar is part of the row's 12px, so the text stays in line. */
+  .courses:has(> .k-psheet) .cs-units > [data-current] .k-rowlink {
+    padding-inline-start: 8px;
+    border-inline-start: 4px solid Highlight;
+  }
+}
+/* Under the name a missing fact leaves no gap. */
+@container k-rows (width < 47.5rem) {
+  .cs-units .k-row-col:empty {
+    display: none;
+  }
+}
+.cs-unit-name {
+  display: flex;
+  gap: 0 16px;
+  align-items: baseline;
+}
+.cs-unit-name > [dir] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* As wide as "Unit 88". */
+.cs-unit-n {
+  flex: none;
+  min-width: 4.25em;
+  font: 400 15px/1.2 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- A unit ---------- */
+.cs-done {
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+  font-size: 15px;
+}
+.cs-unit-next > .cs-links {
+  /* The links are 44px high, most of it empty. */
+  margin: var(--s-2) 0 -12px;
+}
+
+.courses:has(> .k-psheet) .cs-tabs {
+  margin-top: -12px;
+  .cs-tabpanel {
+    padding-top: var(--s-4);
+  }
+}
+/* The text's own width for reading. */
+.cs-start {
+  max-width: 600px;
+  margin-bottom: var(--s-6);
+}
+.cs-start p {
+  margin: 0 0 var(--s-4);
+  font-family: var(--font-reading);
+  overflow-wrap: break-word;
+}
+.cs-start .cs-start-first {
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.cs-start .cs-start-more {
+  font-size: 20px;
+  line-height: 1.45;
+}
+.courses:has(> .k-psheet) .cs-texts {
+  margin: 0;
+  li {
+    gap: 4px 20px;
+    align-items: baseline;
+    min-height: 60px;
+    box-sizing: border-box;
+    padding: 16px 0;
+    border-color: var(--line-strong);
+    font-size: 15px;
+  }
+  li > :first-child {
+    flex: 1 1 16rem;
+    font: 500 20px/1.3 var(--font-reading);
+    overflow-wrap: anywhere;
+  }
+}
+
+.courses:has(> .k-psheet) .cs-texts a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.courses:has(> .k-psheet) .cs-grammar-list {
+  margin: 0;
+  > li {
+    border-color: var(--line-strong);
+  }
+  .cs-unit-title {
+    font-weight: 600;
+    font-size: 17px;
+  }
+}
+
+/* ---------- The exercises of a unit ---------- */
+/* A page of the book: the sentence at the left, and what the check says in a column of its own, so
+   no row moves while the next one is typed. */
+.courses:has(> .k-psheet) .cs-booknotes {
+  max-width: 860px;
+}
+.courses:has(> .k-psheet) .cs-ex {
+  .cs-ex-head h3 {
+    font-size: 20px;
+  }
+  .cs-instruction {
+    max-width: 760px;
+    margin: 8px 0 4px;
+    font-size: 18px;
+    line-height: 1.45;
+  }
+  .cs-example {
+    max-width: 760px;
+    font-size: 15px;
+  }
+  .cs-passage {
+    max-width: 760px;
+  }
+  :is(.cs-raw, textarea) {
+    box-sizing: border-box;
+    max-width: 860px;
+  }
+  /* Enter goes to the next one, which then stands clear of the window's edge. */
+  :is(.ex-blank-field, .cs-option input, .ex-piece, .ex-built, textarea) {
+    scroll-margin-block: 96px;
+  }
+  .cs-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px 32px;
+    gap: 0 24px;
+    align-items: baseline;
+    padding: 8px 0;
+    font-size: 20px;
+    line-height: 44px;
+  }
+  .cs-item-menu {
+    position: static;
+    grid-area: 1 / 3;
+    align-self: start;
+    margin-top: 6px;
+  }
+  .cs-said {
+    grid-area: 1 / 2;
+    min-width: 0;
+    line-height: 1.4;
+    /* Holds the focus after the last answer of the page: a place to go on from, not a control. */
+    &:focus {
+      outline: none;
+    }
+    > * {
+      font-size: 15px;
+    }
+    > .error-text {
+      display: block;
+    }
+  }
+  .cs-line > .cs-info {
+    vertical-align: middle;
+  }
+  .cs-line > :is(.ex-choices, .cs-build) {
+    line-height: 1.3;
+  }
+  /* Beside each other while they fit, as in a lesson. */
+  .cs-line > .ex-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    margin: 4px 0 8px;
+  }
+  .cs-build.cs-build .ex-built {
+    /* One line of the wide column holds the sentences of most books. */
+    min-height: 44px;
+    font-size: 20px;
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+    }
+  }
+  .cs-fix {
+    grid-column: 1 / 3;
+    padding: 4px 0 8px;
+    line-height: 1.3;
+    > .error-text {
+      font-size: 15px;
+    }
+  }
+}
+/* No room for the third column: what the check says stands under its sentence. */
+@container page (max-width: 760px) {
+  .courses:has(> .k-psheet) .cs-ex {
+    .cs-item {
+      grid-template-columns: minmax(0, 1fr) 32px;
+    }
+    .cs-item-menu {
+      grid-column: 2;
+      /* The button is wider than its column, and there is no margin beside it here. */
+      justify-self: end;
+    }
+    .cs-said {
+      grid-area: auto / 1;
+    }
+    .cs-fix {
+      grid-column: 1;
+    }
+  }
+}
+@container page (min-width: 1080px) {
+  .courses:has(> .k-psheet) .cs-grammar-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 48px;
+  }
+}
+@media (forced-colors: active) {
+  /* The field's room to tap is a clear border, which is drawn here, over the words beside it. */
+  .courses:has(> .k-psheet) .cs-ex.cs-ex .ex-blank-field {
+    margin: 0;
+    border-width: 1px;
+  }
+}
+
+/* ---------- Add a course and Edit outline ---------- */
+.k-psheet ~ .cs-progress {
+  margin-top: 0;
+}
+/* Forms and steps keep the width of a list. The outline and the check have two columns. */
+.page--list.courses > .k-psheet ~ .cs-progress,
+.cs-import.page--list > .k-psheet ~ * {
+  max-width: var(--w-list);
+}

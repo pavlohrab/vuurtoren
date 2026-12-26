@@ -4,7 +4,7 @@
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   type DropdownMenuEntry,
@@ -120,6 +120,7 @@ export function WordSelection({
   chosen,
   deck,
   desk,
+  menu,
   onDone,
 }: {
   chosen: WordRow[];
@@ -127,6 +128,8 @@ export function WordSelection({
   deck: string | undefined;
   /** A computer has I know them beside Add. */
   desk: boolean;
+  /** The menu of the list, where the bar has room for it. */
+  menu: ReactNode;
   /** These words are done, or Cancel without any. What was chosen meanwhile stays chosen. */
   onDone: (done?: string[]) => void;
 }) {
@@ -246,6 +249,7 @@ export function WordSelection({
       }
       onCancel={() => onDone()}
     >
+      {menu}
       {desk ? (
         <Button
           variant="secondary"

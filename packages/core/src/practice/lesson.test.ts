@@ -383,6 +383,21 @@ describe("a lesson (5.7)", () => {
     expect(lesson[0]).toMatchObject({ kind: "meet", key: "kat" });
   });
 
+  it("a new word's card says where the word stands in its sentence", () => {
+    const met = (target?: [number, number]) => {
+      const s = sentence("Zij heeft twee katten thuis.", "katten", target ? { target } : {});
+      const kat = word("kat", { state: "seen", pKnown: 0.2, article: "de", sentences: [s] });
+      const signals = [sig("kat", { state: "seen", hasCard: false, pKnown: 0.2, taps: 2 })];
+      const input = { words: [kat, ...pool], signals, states: [], answers: [], now: NOW };
+      return buildLesson(input, createRng(10)).find((e) => e.kind === "meet")!.prompt;
+    };
+    const { sentence: text, blank } = met();
+    expect(text!.slice(...blank!)).toBe("katten");
+    // A sentence without a known place still shows.
+    expect(met([0, 0])).toMatchObject({ sentence: text });
+    expect(met([0, 0]).blank).toBeUndefined();
+  });
+
   it("shows new words first and warms up with pairs when three or more words start at step 1", () => {
     const fresh = ["kat", "hond", "vis"].map((w, i) =>
       word(w, { state: "seen", pKnown: 0.2, glosses: [`animal ${i}`], article: "de" }),

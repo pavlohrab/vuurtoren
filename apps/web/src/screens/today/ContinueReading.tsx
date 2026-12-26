@@ -2,100 +2,35 @@
  * The text you are reading, under the lesson card: its cover, how much is left, its first unread
  * line and the way on. Without an open text the next story stands in the same place.
  */
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 import { Button, NoticeLine, SectionHead } from "@app/ui";
-import { readLastText, readLastTextAt } from "../../lastText.js";
-import { useServices } from "../../services/context.js";
-import { nextStory, readStartLevel, shelfLevel, storyToStart } from "../../services/stories.js";
-import type { TextListItem } from "../../services/types.js";
-import { minutesLeft, pickContinue, pickOpened, readShare, readingWpm } from "../../textPages.js";
-import { readLocal, writeLocal } from "../../storage/local.js";
 import { NEW_TEXTS } from "../../texts050.js";
-import { LibraryTextCover, StoryCover } from "../library/LibraryTextCover.js";
-import { useOpenStory, useStoryShelf } from "../library/StoriesShelf.js";
-import { minutesFor } from "../reader/bookMath.js";
+import { ContinueCover } from "./ContinueCover.js";
 import { Bar } from "./PlateRows.js";
+import { type Continue, useContinue } from "./useContinue.js";
 import "./continueReading.css";
-
-/** The sentence that starts at `at`, or that `at` stands in. */
-function lineAt(content: string, at: number): string {
-  for (const s of new Intl.Segmenter("nl", { granularity: "sentence" }).segment(content)) {
-    for (const line of s.segment.split("\n")) {
-      if (line.trim() && s.index + s.segment.indexOf(line) + line.trimEnd().length > at)
-        return line.trim();
-    }
-  }
-  return "";
-}
-
-/** The title shown last, whose lines the loading card keeps room for. */
-const TITLE_KEY = "vuurtoren.today.title";
-
-const minutes = (n: number) => `${n} ${n === 1 ? "minute" : "minutes"}`;
 
 /**
  * `main`: its button is the page's filled one. `waiting`: its place on the page is not known yet,
  * so it shows as loading.
  */
 export function ContinueReading({ main, waiting }: { main: boolean; waiting: boolean }) {
-  const services = useServices();
-  const texts = useQuery({
-    queryKey: ["texts"],
-    queryFn: () => services.listTexts(),
-    // Plans of older texts follow in the background: ask again until they are all there.
-    refetchInterval: (q) => (q.state.data?.some((t) => t.planning) ? 1500 : false),
-  });
-  // Until the list's reading plans are made: titles and page counts, which is all a book in
-  // progress needs. It came last on a phone otherwise, and the page jumped.
-  const quick = useQuery({
-    queryKey: ["texts", "quick"],
-    queryFn: () => services.listTexts({ quick: true }),
-    enabled: texts.data === undefined,
-  });
-  const stories = useStoryShelf();
-  const cont = texts.data
-    ? pickContinue(texts.data, readLastText(), readLastTextAt())
-    : // Without the plans, all but the text known best (which the plans tell): wait for those.
-      quick.data
-      ? pickOpened(quick.data, readLastText(), readLastTextAt())
-      : null;
-
+  const next = useContinue("today", waiting);
   // One section all along, so that nothing is made anew as the text comes.
-  let title = "Continue reading";
-  let body: ReactNode = <Waiting />;
-  if (waiting || (!cont && (texts.isPending || stories.isPending))) {
-    // Still loading.
-  } else if (cont) {
-    if (!cont.started) title = "Next to read";
-    body = <Open {...cont} main={main} />;
-  } else if (stories.isError) {
+  let body: ReactNode;
+  if (next.kind === "waiting") body = <Waiting last={next.last} />;
+  else if (next.kind === "book") body = <Open next={next} main={main} />;
+  else if (next.kind === "story") body = <Story next={next} main={main} />;
+  else if (next.kind === "failed")
     body = (
-      <NoticeLine
-        tone="problem"
-        action={{ label: "Try again", onAct: () => void stories.refetch() }}
-      >
+      <NoticeLine tone="problem" action={{ label: "Try again", onAct: next.retry }}>
         {NEW_TEXTS.storiesFailed}
       </NoticeLine>
     );
-  } else {
-    // Nothing was ever opened or added.
-    const story = stories.data
-      ? (storyToStart(stories.data, readStartLevel()) ?? nextStory(stories.data, readStartLevel()))
-      : null;
-    // With no story to show the heading stays "Continue reading".
-    if (story)
-      title =
-        texts.data?.length === 0
-          ? "Your first story"
-          : story.level === shelfLevel(stories.data!, readStartLevel())
-            ? "A story at your level"
-            : "Next to read";
-    body = story ? (
-      <Story story={story} main={main} />
-    ) : (
+  else
+    body = (
       <div className="cr-none">
         <p>{NEW_TEXTS.noStory}</p>
         <Link to="/library" className="k-link">
@@ -103,10 +38,9 @@ export function ContinueReading({ main, waiting }: { main: boolean; waiting: boo
         </Link>
       </div>
     );
-  }
   return (
     <section className="td-reading" aria-labelledby="td-reading-title">
-      <SectionHead id="td-reading-title" title={title} />
+      <SectionHead id="td-reading-title" title={next.title} />
       {body}
     </section>
   );
@@ -140,41 +74,21 @@ function Line({ text }: { text: string | undefined }) {
   );
 }
 
-function Open({ text: t, started, main }: { text: TextListItem; started: boolean; main: boolean }) {
-  useEffect(() => writeLocal(TITLE_KEY, t.title), [t.title]);
-  const services = useServices();
-  const line = useQuery({
-    queryKey: ["firstLine", t.id, t.lastSegment, t.place?.char],
-    queryFn: async () => {
-      const view = await services.getReading(t.id);
-      if (!view) return "";
-      const page = view.plans[Math.min(t.lastSegment, view.plans.length - 1)];
-      return lineAt(view.text.content, view.text.place?.char ?? page?.segment.charStart ?? 0);
-    },
-  });
-  const left = minutes(minutesLeft(t, readingWpm()));
-  const to = { to: "/read/$textId", params: { textId: t.id } } as const;
+function Open({ next, main }: { next: Extract<Continue, { kind: "book" }>; main: boolean }) {
+  const to = { to: "/read/$textId", params: { textId: next.text.id } } as const;
   return (
     <div className="cr">
       <Link {...to} className="cr-cover" tabIndex={-1} aria-hidden>
-        {/* The line on this cover says how far you are, not how many words you know. */}
-        <LibraryTextCover text={{ ...t, coverage: null }} showLabel={false} size="sm" />
-        {started ? (
-          <span
-            className="cr-line"
-            style={{ "--done": `${Math.round(readShare(t) * 100)}%` } as CSSProperties}
-          />
-        ) : null}
+        <ContinueCover next={next} />
       </Link>
       <div className="cr-text">
         <h3 className="cr-t" lang="nl">
-          {t.title}
+          {next.text.title}
         </h3>
-        {/* Minutes, as the reader says them: its pages are screens, not the plan's pages. */}
-        <Meta level={t.level ?? t.roughLevel} time={started ? `${left} left` : left} />
-        <Line text={line.isError ? "" : line.data} />
+        <Meta level={next.level} time={next.time} />
+        <Line text={next.line} />
         <Link {...to} className={main ? "k-btn k-btn--primary cr-go" : "k-link cr-go"}>
-          {started ? "Continue" : "Start reading"}
+          {next.started ? "Continue" : "Start reading"}
           {main ? null : <ArrowRight size={14} aria-hidden />}
         </Link>
       </div>
@@ -182,37 +96,19 @@ function Open({ text: t, started, main }: { text: TextListItem; started: boolean
   );
 }
 
-function Story({
-  story,
-  main,
-}: {
-  story: NonNullable<ReturnType<typeof storyToStart>>;
-  main: boolean;
-}) {
-  const openStory = useOpenStory();
-  useEffect(() => writeLocal(TITLE_KEY, story.title), [story.title]);
-  const act = {
-    disabled: openStory.isPending,
-    onClick: () => openStory.mutate(story.slug),
-  };
+function Story({ next, main }: { next: Extract<Continue, { kind: "story" }>; main: boolean }) {
+  const act = { disabled: next.opening, onClick: next.open };
   return (
     <div className="cr">
       <span className="cr-cover" aria-hidden>
-        <StoryCover
-          slug={story.slug}
-          textId={story.textId}
-          title={story.title}
-          kind="story"
-          showLabel={false}
-          size="sm"
-        />
+        <ContinueCover next={next} />
       </span>
       <div className="cr-text">
         <h3 className="cr-t" lang="nl">
-          {story.title}
+          {next.story.title}
         </h3>
-        <Meta level={story.level} time={minutes(minutesFor(story.words, readingWpm()))} />
-        <Line text={story.line} />
+        <Meta level={next.level} time={next.time} />
+        <Line text={next.line} />
         {main ? (
           <Button variant="primary" className="cr-go" {...act}>
             Start reading
@@ -228,15 +124,15 @@ function Story({
 }
 
 /** The card while its text loads: the card's own lines, so nothing under it moves when it comes. */
-function Waiting() {
+function Waiting({ last }: { last: string | null }) {
   return (
     <div className="cr" aria-hidden data-waiting="">
       <span className="cr-cover k-skeleton" />
       <div className="cr-text">
         <div className="cr-t">
-          {readLocal(TITLE_KEY) ? (
+          {last ? (
             <span className="k-skeleton" lang="nl">
-              {readLocal(TITLE_KEY)}
+              {last}
             </span>
           ) : (
             <Bar width="70%" />

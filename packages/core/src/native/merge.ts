@@ -13,6 +13,15 @@ export type MoreContent = NonNullable<NativeNote["more"]>;
 /** Says how a note came in, not what the learner calls it: it makes a new word count as not met. */
 export const STARTER_TAG = "vuurtoren::starter";
 
+/**
+ * Starter ids: rank × 2 (note) and + 1 (card) above this; Anki ids (ms since 2006) are larger.
+ * Second meanings have the same scheme a billion higher.
+ */
+export const STARTER_ID_BASE = 1_000_000_000_000;
+export const SECOND_ID_BASE = STARTER_ID_BASE + 1_000_000_000;
+/** No starter note has an id from here on. */
+export const STARTER_ID_END = SECOND_ID_BASE + 1_000_000_000;
+
 const secondOf = (at: number) => Math.floor(at / 1000);
 
 /** Two answers with the same id are one answer that came in twice. */

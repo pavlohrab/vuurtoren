@@ -1,0 +1,289 @@
+/* Add text on a computer (AddSheet.tsx): the head on the page's paper, one light sheet between two
+   lines, and the foot with the title and the button. The page is as high as the window. */
+.page.import-desk:has(> .k-psheet) {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  min-height: 100%;
+  padding-bottom: 0;
+}
+.import-desk > .k-psheet:has(+ .ax) {
+  margin-bottom: 0;
+  padding-bottom: 18px;
+  background: none;
+}
+.import-desk > .k-psheet > :is(.import-needs-server, .import-alone) {
+  max-width: var(--w-read);
+  margin: 12px 0 0;
+}
+.import-desk > .ax {
+  grid-column: sheet;
+  display: flex;
+  flex-direction: column;
+}
+.ax-sheet {
+  position: relative;
+  flex: 1;
+  display: flex;
+  background: var(--sheet);
+}
+.ax-main {
+  /* The same over a text, a link and a file, so the first character moves nothing. */
+  --ax-top: clamp(28px, 5vh, 48px);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ax textarea:not(.k-input) {
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 160px;
+  padding: var(--ax-top) max(var(--page-pad), 100% - 860px - var(--page-pad)) 32px var(--page-pad);
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--accent);
+  font: 400 24px/1.5 var(--font-reading);
+  resize: none;
+}
+.ax textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+.ax[data-long] textarea {
+  font-size: 23px;
+  line-height: 1.65;
+}
+/* The smaller letters stand on the same line as the larger ones of an empty field. */
+.ax[data-holds="text"] textarea {
+  padding-top: calc(var(--ax-top) + 3px);
+}
+.ax:is([data-holds="nothing"], [data-holds="link"]) textarea {
+  font: 500 30px/1.25 var(--font-reading);
+  letter-spacing: -0.015em;
+}
+/* A link is as high as it is long, with its site right under it. */
+.ax[data-holds="link"] textarea {
+  flex: none;
+  min-height: 0;
+  field-sizing: content;
+  padding-bottom: 0;
+}
+.ax[data-holds="nothing"] textarea {
+  flex: 0 1 46%;
+  min-height: 130px;
+}
+.ax-site {
+  margin: 24px var(--page-pad) 40px;
+  font-size: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ax-ways {
+  padding: 0 var(--page-pad) 32px;
+  font-size: 18px;
+}
+.ax-ways > p {
+  margin: 0 0 20px;
+}
+.ax-ways .row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+/* Quiet at the bottom of the sheet, under a text or a link. */
+.ax:not([data-holds="nothing"]) .ax-ways {
+  margin-top: auto;
+  padding-bottom: 12px;
+}
+.ax:not([data-holds="nothing"]) .ax-ways > .row {
+  gap: 4px 24px;
+}
+.ax:not([data-holds="nothing"]) .ax-ways > .row > .k-btn {
+  color: var(--ink-muted);
+}
+.ax-scans {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 640px;
+  margin-top: 20px;
+  font-size: 15px;
+}
+.ax-scans .saved-scans {
+  justify-self: stretch;
+}
+.ax-file {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 860px;
+  padding: var(--ax-top) var(--page-pad) 32px;
+}
+.ax-file > h2 {
+  margin: 0;
+  font: 800 clamp(30px, 4cqi, 56px)/1.05 var(--font-title);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.ax-file > img {
+  max-width: 100%;
+  max-height: 38vh;
+  border: 1px solid var(--line-strong);
+}
+.ax :is(.ax-file, .ax-story-head) > h2:focus {
+  outline: none;
+}
+.ax-story {
+  flex: 1;
+  min-width: 0;
+  padding: 32px var(--page-pad) 12px;
+}
+.ax-story-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  max-width: 640px;
+  margin-bottom: 20px;
+}
+.ax-story-head > h2 {
+  margin: 0;
+  font: 800 32px/1.1 var(--font-title);
+  letter-spacing: -0.03em;
+}
+.ax-story-head > .k-btn {
+  margin-left: -12px;
+}
+.ax-story .story-form {
+  max-width: 640px;
+}
+/* The story's button stays in view too, in a low window. */
+.ax-story .story-write {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: 12px;
+  background: var(--sheet);
+}
+.ax-story .story-write > .k-btn {
+  align-self: flex-start;
+  min-width: 180px;
+}
+.ax-story-said > p {
+  max-width: 640px;
+  margin: 0 0 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+/* The texts that are being added stand beside the field, which takes another one meanwhile. */
+.ax-adding {
+  flex: 0 0 min(400px, 38%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px var(--page-pad) 28px 28px;
+  border-left: 1px solid var(--line-strong);
+}
+.ax-adding .import-status {
+  padding: 0;
+  border: 0;
+}
+.ax-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: var(--cloth);
+  color: var(--cloth-ink);
+  font: 800 clamp(48px, 7cqi, 96px)/1 var(--font-title);
+  letter-spacing: -0.04em;
+  text-align: center;
+  pointer-events: none;
+}
+/* The button stays in view under a long file or a list of scans. */
+.ax-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  min-height: 72px;
+  padding: 18px var(--page-pad) 22px;
+  border-top: 2px solid var(--tower);
+  background: var(--bg);
+}
+.ax-said {
+  flex: 1 1 160px;
+  align-self: center;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.ax-said p {
+  margin: 0;
+}
+.ax-said .ax-why {
+  color: var(--ink-muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+.ax-said .k-link {
+  display: inline;
+  min-height: 0;
+}
+.ax-title {
+  flex: 1 1 200px;
+  max-width: 380px;
+}
+.ax-title .k-input {
+  height: 48px;
+}
+.ax-foot .import-submit {
+  min-width: 180px;
+  margin-left: auto;
+}
+@container page (max-width: 760px) {
+  .ax-sheet {
+    flex-direction: column;
+  }
+  .ax-adding {
+    flex: none;
+    padding: 20px var(--page-pad);
+    border-top: 1px solid var(--line-strong);
+    border-left: 0;
+  }
+}
+@media (max-height: 700px) {
+  .ax-ways {
+    padding-bottom: 20px;
+  }
+  .ax-foot {
+    padding-block: 12px;
+  }
+}
+/* A very low window, as at 200% zoom: a button that stays in view would cover what has the focus,
+   so both come after what stands over them. */
+@media (max-height: 600px) {
+  .ax-foot,
+  .ax-story .story-write {
+    position: static;
+  }
+}
+.ax-sheet:has(> .ax-main > textarea:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .ax-sheet:has(> .ax-main > textarea:focus-visible) {
+    outline-color: Highlight;
+  }
+}

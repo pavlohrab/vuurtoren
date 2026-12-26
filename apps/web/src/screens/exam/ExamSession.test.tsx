@@ -7,6 +7,8 @@ import { App } from "../../App.js";
 import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import { systemBack } from "../../shell/backStack.js";
+import { PHONE } from "../../shell/isComputer.js";
+import { layout } from "../../shell/testLayout.js";
 import type { AppServices } from "../../services/types.js";
 
 vi.mock("../../practice/feel.js", async (load) => ({
@@ -102,6 +104,23 @@ describe("a mock exam", () => {
     expect(got.durationMs).toBeGreaterThanOrEqual(90_000);
     expect(got.durationMs).toBeLessThan(100_000);
   });
+
+  it.each(["computer", "phone"] as const)(
+    "numbers the questions through the whole set, and says the count (%s)",
+    async (kind) => {
+      layout(kind);
+      const { user } = open("/exam/lezen?mode=exam&set=1");
+      await screen.findByRole("timer");
+      const numbers = () =>
+        [...document.querySelectorAll(".exam-q-text")].map((e) => Number.parseInt(e.textContent!));
+      const first = lezen[0]!.questions.length;
+      expect(numbers()).toEqual(lezen[0]!.questions.map((_, i) => i + 1));
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      expect(numbers()).toEqual(lezen[1]!.questions.map((_, i) => first + i + 1));
+      const count = kind === "computer" ? "0 of 25" : "0/25";
+      expect(screen.getByRole("button", { name: `Hand in (${count})` })).toBeVisible();
+    },
+  );
 
   it("Hand in asks while questions have no answer", async () => {
     const { user, record } = open("/exam/lezen?mode=exam&set=1");
@@ -484,7 +503,7 @@ describe("a page with a result", () => {
     await screen.findByRole("timer");
     await user.click(option(first.options[0]!));
     if (mode === "exam") await handInOpen(user);
-    else await user.click(screen.getAllByRole("button", { name: "Finish" })[0]!);
+    else await user.click(screen.getAllByRole("button", { name: "See results" })[0]!);
     await screen.findByRole("button", { name: "Try again" });
     cleanup();
     render(<App services={services} history={history} />);
@@ -497,7 +516,7 @@ describe("a page with a result", () => {
   it("after Try again a reload stays in the new round", async () => {
     const { user, history, services } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await screen.findByRole("timer");
     cleanup();
@@ -507,6 +526,55 @@ describe("a page with a result", () => {
 });
 
 describe("practice", () => {
+  it("an arrow only moves between the options, and one answer is given", async () => {
+    const { user } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByText(`Text 1 of ${lezen.length}`);
+    const group = screen.getAllByRole("radiogroup")[0]!;
+    const radios = within(group).getAllByRole<HTMLInputElement>("radio");
+    const none = () => radios.every((r) => !r.checked);
+    radios[0]!.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(radios[1]).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(radios[2 % radios.length]).toHaveFocus();
+    await user.keyboard("{ArrowUp}{ArrowLeft}");
+    expect(radios[0]).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(radios.at(-1)).toHaveFocus();
+    expect(none()).toBe(true);
+
+    await user.keyboard("{Enter}");
+    const chosen = radios.at(-1)!;
+    expect(chosen).toBeChecked();
+    expect(chosen).toHaveFocus();
+    for (const r of radios) {
+      expect(r).not.toBeDisabled();
+      expect(r).toHaveAttribute("aria-disabled", "true");
+    }
+    // The names say which is right and which was wrong.
+    const q = lezen[0]!.questions[0]!;
+    expect(option(q.options[q.answer]!)).toHaveAccessibleName(/right answer$/);
+    if (!chosen.closest("label")!.textContent.includes(q.options[q.answer]!))
+      expect(chosen).toHaveAccessibleName(/wrong answer$/);
+
+    await user.keyboard("{ArrowDown}");
+    expect(radios[0]).toHaveFocus();
+    await user.keyboard(" {Enter}");
+    await user.click(radios[0]!);
+    expect(chosen).toBeChecked();
+    expect(radios[0]).not.toBeChecked();
+  });
+
+  it("Space answers too", async () => {
+    const { user } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByText(`Text 1 of ${lezen.length}`);
+    const first = screen.getAllByRole("radio")[0]!;
+    first.focus();
+    await user.keyboard(" ");
+    expect(first).toBeChecked();
+    expect(first).toHaveFocus();
+  });
+
   it.each(["practice", "exam"])(
     "the sounds of a lesson in practice, none in a mock (%s)",
     async (mode) => {
@@ -517,7 +585,7 @@ describe("practice", () => {
       await user.click(option(right));
       if (mode === "exam") return expect(play).not.toHaveBeenCalled();
       expect(vi.mocked(play).mock.calls).toEqual([["right"]]);
-      await user.click(screen.getByRole("button", { name: "Finish" }));
+      await user.click(screen.getByRole("button", { name: "See results" }));
       expect(vi.mocked(play).mock.calls).toEqual([["right"], ["done"]]);
     },
   );
@@ -526,20 +594,20 @@ describe("practice", () => {
     const { user, record } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
     tick(60_000);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await screen.findByRole("timer");
     tick(20_000);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
     expect(record.mock.calls[1]![0].durationMs).toBeGreaterThanOrEqual(20_000);
     expect(record.mock.calls[1]![0].durationMs).toBeLessThan(30_000);
   });
 
-  it("Finish pressed twice is one attempt", async () => {
+  it("See results pressed twice is one attempt", async () => {
     const { record } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
-    const button = screen.getByRole("button", { name: "Finish" });
+    const button = screen.getByRole("button", { name: "See results" });
     act(() => {
       button.click();
       button.click();
@@ -656,6 +724,50 @@ describe("Spreken keeps nothing after leaving", () => {
     expect(stopped).toHaveBeenCalled();
   });
 
+  it("an answered question asks before it goes, by Close and by an address", async () => {
+    mic();
+    const { user, history } = open("/exam/spreken?mode=exam&set=1");
+    await startAnswer(user);
+    await user.click(await screen.findByRole("button", { name: /I'm done/ }));
+    await screen.findByText(/^Question 2 of/);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Leave the mock exam?" });
+    expect(ask).toHaveTextContent(
+      "This attempt ends without a score, and your answers are not saved.",
+    );
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
+    expect(screen.getByText(/^Question 2 of/)).toBeVisible();
+    act(() => history.push("/exam/spreken"));
+    await user.click(within(await dialog()).getByRole("button", { name: "Leave" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeVisible();
+  });
+
+  it("asks before the score goes when the learner checks the answers", async () => {
+    mic();
+    const { user } = open("/exam/spreken?mode=practice&set=1");
+    const prompts = bank.spreken.prompts.filter((p) => p.set === 1);
+    await startAnswer(user);
+    await user.click(await screen.findByRole("button", { name: /I'm done/ }));
+    for (let i = 1; i < prompts.length; i++)
+      await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
+    await user.click((await screen.findAllByRole("checkbox"))[0]!);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "If you leave now, your score and your answers are not saved.",
+    );
+  });
+
+  it("in practice the question is about the practice, and after I'm done the focus stays", async () => {
+    mic();
+    const { user } = open("/exam/spreken?mode=practice&set=1");
+    await startAnswer(user);
+    await user.click(await screen.findByRole("button", { name: /I'm done/ }));
+    expect(await screen.findByText("Answered")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("alertdialog", { name: "Leave the practice?" })).toBeVisible();
+  });
+
   it("a recorded answer is released", async () => {
     const { made, revoked } = mic();
     const { user } = open("/exam/spreken?mode=practice&set=1");
@@ -663,6 +775,279 @@ describe("Spreken keeps nothing after leaving", () => {
     await user.click(await screen.findByRole("button", { name: /I'm done/ }));
     await waitFor(() => expect(made).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(revoked).not.toHaveBeenCalled();
+    const ask = await dialog("Leave the practice?");
+    await user.click(within(ask).getByRole("button", { name: "Leave" }));
     await waitFor(() => expect(revoked).toHaveBeenCalledWith("blob:answer"));
+  });
+});
+
+describe("the self-check of Schrijven", () => {
+  const task = bank.schrijven.tasks.find((t) => t.kind === "email")!;
+  const PRACTICE = `/exam/schrijven?mode=practice&theme=${task.id}`;
+  const EXAM_SET = "/exam/schrijven?mode=exam&set=1";
+  const save = () => screen.findByRole("button", { name: /^Save my score/ });
+
+  it("Save pressed twice at once is one result", async () => {
+    const { user, record } = open(PRACTICE);
+    await user.type(await screen.findByLabelText("Your text"), "Beste meneer");
+    await user.click(screen.getAllByRole("button", { name: "Check my answer" })[0]!);
+    const button = await save();
+    button.focus();
+    act(() => {
+      button.click();
+      button.click();
+    });
+    const saved = await screen.findByText("Result saved");
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveFocus();
+  });
+
+  it("asks before the points go, and not once the score is saved", async () => {
+    const { user, history } = open(EXAM_SET);
+    await user.type((await screen.findAllByRole("textbox"))[0]!, "Olena");
+    await handInOpen(user);
+    const point = (await screen.findAllByRole("checkbox"))[0]!;
+    await user.click(point);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Leave the mock exam?" });
+    expect(ask).toHaveTextContent(
+      "Your score is not saved yet. Your answers stay here as a draft for next time.",
+    );
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
+    expect(point).toBeChecked();
+    act(() => history.push("/grammar/modal-verbs"));
+    await user.click(within(await dialog()).getByRole("button", { name: "Stay" }));
+    await user.click(await save());
+    await screen.findByText("Result saved");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeVisible();
+  });
+
+  it("a practice asks only once a point was ticked", async () => {
+    const { user } = open(PRACTICE);
+    const check = async () =>
+      user.click((await screen.findAllByRole("button", { name: "Check my answer" }))[0]!);
+    await check();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeVisible();
+    cleanup();
+    const again = open(PRACTICE);
+    await check();
+    await again.user.click(screen.getAllByRole("checkbox")[0]!);
+    await again.user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("alertdialog", { name: "Leave the practice?" })).toBeVisible();
+  });
+
+  it.each(["phone", "computer"] as const)("says that the time is up (%s)", async (kind) => {
+    const line = "The time is up, so your answers were handed in.";
+    layout(kind);
+    const { user } = open(EXAM_SET);
+    await screen.findAllByRole("textbox");
+    tick(41 * 60_000);
+    expect(await screen.findByText(line)).toBeVisible();
+    expect(document.activeElement).toHaveAccessibleDescription(line);
+    cleanup();
+    open(EXAM_SET);
+    await screen.findAllByRole("textbox");
+    if (kind === "phone") await user.click(handIn());
+    else await handInOpen(user);
+    await save();
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("the time that is left is said while a question is open", async () => {
+    const { user } = open(EXAM_SET);
+    await user.type((await screen.findAllByRole("textbox"))[0]!, "Ik");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await dialog();
+    tick(36 * 60_000);
+    const said = await screen.findByText(/^Time left: \d/);
+    expect(said.closest("[aria-hidden='true']")).toBeNull();
+  });
+});
+
+describe("a window that changes size", () => {
+  /** A window that starts as a phone or a computer, and a way to make it the other. */
+  function sized(start: "phone" | "computer") {
+    let phone = start === "phone";
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      get matches() {
+        return phone && (q === PHONE || q === "(max-width: 699px)");
+      },
+      media: q,
+      addEventListener: (_: string, l: () => void) => void listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => void listeners.delete(l),
+    }));
+    return (to: "phone" | "computer") =>
+      act(() => {
+        phone = to === "phone";
+        listeners.forEach((l) => l());
+      });
+  }
+
+  it("wider while typing: the task stays, with its keyboard", async () => {
+    const resize = sized("phone");
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText("4 tasks");
+    const field = screen.getAllByRole("textbox").at(-1)!;
+    await user.type(field, "Hoi Sanne");
+    resize("computer");
+    expect(await screen.findByText("Task 4 of 4")).toBeVisible();
+    expect(field).toHaveFocus();
+    await user.keyboard(", bedankt");
+    expect(field).toHaveValue("Hoi Sanne, bedankt");
+  });
+
+  it("narrower: the task comes into view, with the field that has the focus", async () => {
+    const resize = sized("computer");
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText("Task 1 of 4");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    const seen: Element[] = [];
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element,
+    ) {
+      seen.push(this);
+      return undefined as never;
+    });
+    const field = screen.getByRole("textbox");
+    resize("phone");
+    expect(seen).toEqual([field.closest("section")]);
+    resize("computer");
+    await user.type(field, "Beste");
+    seen.length = 0;
+    resize("phone");
+    expect(field).toHaveFocus();
+    expect(seen).toEqual([field]);
+    scroll.mockRestore();
+  });
+});
+
+describe("on a computer", () => {
+  beforeEach(() => layout("computer"));
+  const tasks = bank.schrijven.tasks.filter((t) => t.set === 1);
+  const heading = (n: number) => screen.queryByRole("heading", { level: 2, name: tasks[n]!.title });
+
+  it("a mark stands with the right answer and the wrong one, in practice only", async () => {
+    const { user } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByRole("timer");
+    await user.click(option(first.options[(first.answer + 1) % first.options.length]!));
+    expect(document.querySelectorAll(".exam-option .ex-mark--right")).toHaveLength(1);
+    expect(document.querySelectorAll(".exam-option .ex-mark--wrong")).toHaveLength(1);
+    cleanup();
+    const mock = open(EXAM);
+    await screen.findByRole("timer");
+    await mock.user.click(option(first.options[0]!));
+    expect(document.querySelector(".exam-option .ex-mark")).toBeNull();
+  });
+
+  it("Schrijven shows one task at a time and keeps what was typed in each", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    expect(heading(0)).toBeVisible();
+    expect(heading(1)).toBeNull();
+    await user.type(screen.getAllByRole("textbox")[0]!, "Olena");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(heading(0)).toBeNull();
+    expect(heading(1)).toBeVisible();
+    await user.type(screen.getAllByRole("textbox")[0]!, "Beste buren");
+    expect(screen.getByText(/^2 words, at least/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getAllByRole("textbox")[0]).toHaveValue("Olena");
+    // A closed window: both are still there.
+    cleanup();
+    open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByRole("button", { name: `Hand in (1 of ${tasks.length})` });
+    expect(screen.getAllByRole("textbox")[0]).toHaveValue("Olena");
+  });
+
+  it("Schrijven asks before Hand in while a task is empty, and not when the time is up", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await user.click(handIn());
+    const ask = await screen.findByRole("alertdialog", { name: "Hand in your answers?" });
+    expect(ask).toHaveTextContent(`${tasks.length} tasks have no answer yet.`);
+    await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.click(handIn());
+    await screen.findByRole("alertdialog");
+    tick(41 * 60_000);
+    expect(await screen.findByRole("heading", { name: "Check your answers" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("a practice set asks before it checks a task that is empty", async () => {
+    const { user } = open("/exam/schrijven?mode=practice&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await user.type(screen.getAllByRole("textbox")[0]!, "Olena");
+    await user.click(screen.getByRole("button", { name: "Check my answers" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Check all tasks now?" });
+    // One field of six is no answer yet.
+    expect(ask).toHaveTextContent("Task 1 still has empty fields. 3 tasks have no answer yet.");
+    await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
+    for (const field of screen.getAllByRole("textbox").slice(1)) await user.type(field, "x");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByRole("textbox"), "Beste buren");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByRole("textbox"), "Hoi");
+    await user.click(screen.getAllByRole("button", { name: "Check my answers" })[0]!);
+    const one = await screen.findByRole("alertdialog", { name: "Check all tasks now?" });
+    expect(one).toHaveTextContent("Task 3 has no answer yet.");
+    await user.click(within(one).getByRole("button", { name: "Check my answers" }));
+    expect(await screen.findByRole("heading", { name: "Check your answers" })).toHaveFocus();
+  });
+
+  it("a form with an empty field is not counted as an answer", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    const fields = screen.getAllByRole("textbox");
+    await user.type(fields[0]!, "Olena");
+    expect(screen.getByRole("button", { name: `Hand in (0 of ${tasks.length})` })).toBeVisible();
+    for (const field of fields.slice(1)) await user.type(field, "x");
+    expect(screen.getByRole("button", { name: `Hand in (1 of ${tasks.length})` })).toBeVisible();
+  });
+
+  it("AI feedback that fails says so and keeps the points", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1", {
+      examFeedback: () => Promise.reject(new Error("no answer from the provider")),
+    });
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await handInOpen(user);
+    const point = (await screen.findAllByRole("checkbox"))[0]!;
+    await user.click(point);
+    await user.click(screen.getAllByRole("button", { name: /Get AI feedback/ })[0]!);
+    expect(await screen.findByText(/no answer from the provider/)).toBeVisible();
+    expect(point).toBeChecked();
+  });
+
+  it("the check has every task with its model answer, and a way back once the score is saved", async () => {
+    const { user, record } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await handInOpen(user);
+    await screen.findByRole("heading", { name: "Check your answers" });
+    for (let i = 0; i < tasks.length; i++) expect(heading(i)).toBeVisible();
+    expect(screen.getAllByText("Model answer")).toHaveLength(tasks.length);
+    expect(screen.queryByRole("button", { name: "Back to Schrijven" })).toBeNull();
+    await user.click(screen.getAllByRole("checkbox")[0]!);
+    await user.click(screen.getByRole("button", { name: /^Save my score \(1\// }));
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    await user.click(await screen.findByRole("button", { name: "Back to Schrijven" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
+  });
+
+  it("a score that could not be saved can be saved again", async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error("disk full")).mockResolvedValue(undefined);
+    const { user } = open("/exam/schrijven?mode=exam&set=1", { recordExamAttempt: save });
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await handInOpen(user);
+    await user.click(await screen.findByRole("button", { name: /^Save my score/ }));
+    expect(await screen.findByText("Not saved yet.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Back to Schrijven" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Result saved")).toBeVisible();
   });
 });

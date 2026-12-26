@@ -397,6 +397,33 @@
 .page--narrow {
   --page-w: var(--w-list);
 }
+/* A page on a computer's sheet (PageSheet) has the whole width. The sheet reaches both edges and
+   the rest stands on the page's side space, at most 1440px wide. It is a grid, so a page needs no
+   box of its own around its body. A page asks for columns by its own width: `@container page`. */
+.page:has(> .k-psheet) {
+  container: page / inline-size;
+  /* The side space, for what stands under the sheet and reaches its edges too. Its cqi is worked
+     out where it is used, so it is of this page only outside another container. */
+  --page-pad: clamp(28px, 4cqi, 56px);
+  display: grid;
+  grid-template-columns:
+    [sheet-start] clamp(28px, 4%, 56px) [body-start] minmax(0, 1440px)
+    [body-end] minmax(clamp(28px, 4%, 56px), 1fr) [sheet-end];
+  align-content: start;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 48px;
+}
+/* The sheet is the page's first child. No `:has() > *` here: with it each page turn in Book gives
+   every word of the text its style again (e2e/book-turn-cost.e2e.ts). */
+.page > .k-psheet ~ * {
+  grid-column: body;
+  min-width: 0;
+}
+.page > .k-psheet {
+  grid-column: sheet;
+  min-width: 0;
+}
 .page h1 {
   font-size: 28px;
   line-height: 1.15;
@@ -487,14 +514,48 @@
   padding: 16px;
   min-width: 0;
 }
+/* On a computer it is a sheet beside the page, as the card in Words is. Hover shades are mixed into
+   the sheet: in dark --surface-2 is almost the sheet's own color. */
+@media (min-width: 700px) and (min-height: 560px), (min-width: 700px) and (pointer: fine) {
+  .inspector-panel {
+    --surface-2: color-mix(in srgb, var(--ink) 8%, var(--sheet));
+    background: var(--sheet);
+    border-left-color: var(--tower);
+  }
+  /* 2px, as the card in Words. The panel keeps its width, so the text beside it does not move. */
+  .shell[data-inspector="open"] .inspector-panel {
+    border-left-width: 2px;
+  }
+  .inspector-panel > * {
+    min-width: calc(var(--inspector-w) - 2px);
+  }
+  .inspector-scroll,
+  .inspector-panel .k-wc--region .k-card-foot {
+    background: var(--sheet);
+  }
+  .inspector-panel .k-wc--region {
+    --wc-paper: var(--sheet);
+  }
+}
 /* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). The
    reader lifts its text instead: its page keeps its height, or the lines would be cut again. */
 :root:not([data-book]) body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
-  padding-bottom: calc(min(401px, 50dvh) + 48px);
+  padding-bottom: calc(var(--card-peek) + 48px);
 }
-/* A lesson's frame ends at the card's peek, so the result stands above it. */
+/* A lesson's frame ends at the card's peek, so the result stands above it. The home bar is under
+   the card then, and the frame's own foot leaves it no room a second time. */
 body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
-  padding-bottom: min(401px, 50dvh);
+  --safe-bottom: 0px;
+  padding-bottom: var(--card-peek);
+}
+/* The larger word needs 8 px more over the card. They come from the room above the task, so × stays
+   whole. */
+@media (max-width: 699px) and (min-height: 560px) {
+  body:has(> .k-sheet[data-live="page"][data-state="open"])
+    .k-lesson[data-sheet]:has(.practice-card)
+    .k-lesson-head {
+    min-height: calc(var(--lesson-room) - 16px + var(--safe-top));
+  }
 }
 /* No menus: a lesson and Review have the page alone. */
 .shell[data-menus="off"],
@@ -531,7 +592,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     white-space: nowrap;
     opacity: 0;
   }
-  .shell:where([data-frame="computer"]:not([data-over])) .beta-tag,
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar .beta-tag,
   .shell:where([data-frame="computer"]:not([data-over])) .side-foot .topbar-kbd,
   .shell:where([data-frame="computer"]:not([data-over])) .side-foot .palette-mac {
     display: none;
@@ -705,6 +766,18 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 :where(.shell[data-frame="phone"]) {
   .page {
     padding: 28px 16px 40px;
+  }
+  /* The status bar lies on the page's sheet, until the sheet has scrolled away. */
+  .main[data-sheet]::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--safe-top);
+    background: var(--sheet);
+  }
+  /* A line of the app between them has the same paper, or it would be a stripe. */
+  .main[data-sheet] > .shell-notices {
+    background: var(--sheet);
   }
   /* The top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
@@ -1113,8 +1186,12 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice-about {
   margin: 0;
 }
-.practice > * {
+.practice > :not(.k-psheet-phone) {
   max-width: 100%;
+}
+/* Its own gap is a part of the room under the sheet. */
+.practice > .k-psheet-phone {
+  margin-bottom: 12px;
 }
 /* The end of a lesson: the ring and its count. */
 .done-ring {
@@ -1166,49 +1243,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   border-radius: 0;
   background: var(--accent-soft);
   color: var(--accent);
-}
-/* The start page on a computer: lessons, and a side column. */
-.practice-start {
-  display: grid;
-  gap: 28px;
-  align-items: start;
-  /* Full width from the start: a page that only grew when Options opened. */
-  width: 100%;
-}
-@media (min-width: 1100px) {
-  .practice-start {
-    grid-template-columns: minmax(0, 1fr) 300px;
-    width: 100%;
-    max-width: 1000px;
-  }
-  .practice-start .lessons {
-    grid-template-columns: 1fr 1fr;
-    max-width: none;
-    align-self: stretch;
-  }
-}
-.practice-box {
-  display: grid;
-  gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-}
-.practice-box-h {
-  margin: 0;
-  font: 600 13px var(--font-display);
-}
-.practice-keys {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 10px;
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-.practice-keys dd {
-  margin: 0;
 }
 /* A lesson stands in the frame (@app/ui LessonFrame): the task at the same height on every kind of
    exercise, and the band with Check and the result at the bottom. */
@@ -1314,11 +1348,8 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 @media (min-width: 700px) and (max-height: 399px) and (pointer: coarse) {
   :root .k-lesson:has(.practice-card) {
-    & .ex-card {
+    & :is(.ex-q, .ex-q-main, .ex-a) {
       gap: var(--s-2);
-    }
-    & .ex-card > .ex-en {
-      margin-top: -6px;
     }
     & .ex-input.ex-input--tall {
       min-height: 72px;
@@ -1338,11 +1369,8 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     & .k-lesson-pinned {
       padding-block: 6px calc(8px + var(--safe-bottom));
     }
-    & .ex-card {
+    & :is(.ex-q, .ex-q-main, .ex-a) {
       gap: var(--s-2);
-    }
-    & .ex-card > .ex-en {
-      margin-top: -6px;
     }
     & .ex-input {
       scroll-margin-block: 4px;
@@ -1394,7 +1422,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     animation: practice-pop var(--spring-pop-d) var(--spring-pop);
   }
   /* The speaker pulses while the Dutch is said (not the one in the panel). */
-  .practice-move .ex-card--saying .ex-say {
+  .practice-move .ex-card--saying .ex-say:not([data-quiet]) {
     animation: practice-pulse var(--dur-slow) var(--ease-in-out) 2;
   }
 }
@@ -1411,6 +1439,26 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     opacity: 0;
     transform: translateX(32px);
   }
+}
+/* The sheet and its line stay, and what stands on them comes and goes. */
+@media (prefers-reduced-motion: no-preference) {
+  .practice-move:not(.practice-first) .ex-card:has(> .ex-q) {
+    animation: none;
+  }
+  .practice-move:not(.practice-first) :is(.ex-q, .ex-a) > :not(.ex-wire) {
+    animation: practice-in var(--dur) var(--ease-out);
+  }
+}
+.practice-leaving .ex-card:has(> .ex-q) {
+  transform: none;
+  opacity: 1;
+}
+.practice-leaving :is(.ex-q, .ex-a) > * {
+  transition:
+    transform var(--leave-ms) var(--ease-out),
+    opacity var(--leave-ms) var(--ease-out);
+  transform: translateX(-40px);
+  opacity: 0;
 }
 /* One shake, from rest. */
 @keyframes practice-shake {

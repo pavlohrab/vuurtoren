@@ -909,7 +909,7 @@ for (const size of SIZES)
         mode,
       );
       await page.goto("/import?demo");
-      await page.getByLabel("Dutch text", { exact: true }).fill(BLANKS);
+      await page.getByLabel(/^Dutch text/).fill(BLANKS);
       await page.getByRole("button", { name: "Add text" }).click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
       await tab(page, "Cloze");
@@ -962,7 +962,7 @@ async function openLong(page: Page, pages: Mode = "scroll"): Promise<void> {
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(LONG);
+  await page.getByLabel(/^Dutch text/).fill(LONG);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();

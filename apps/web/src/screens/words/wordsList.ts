@@ -106,6 +106,9 @@ export interface WordRow {
   /** A meaning met while reading: the sentence it was met in, and where the word stands. */
   sentence?: string;
   sentenceHighlight?: [number, number];
+  /** The sentence on the word's card or in the course book, and the place marked there: `sentenceOf` reads it. */
+  cardSentence?: string;
+  cardHighlight?: [number, number];
   /** Known by its rung while its card still comes back. */
   comesBack?: boolean;
 }
@@ -200,6 +203,8 @@ const rowOf = (w: WordInfo): WordRow => ({
   gloss: w.gloss,
   decks: w.decks,
   hasCard: w.noteIds.length > 0,
+  ...(w.sentence ? { cardSentence: w.sentence } : {}),
+  ...(w.sentence && w.sentenceHighlight ? { cardHighlight: w.sentenceHighlight } : {}),
 });
 
 /** A row of "Met while reading": a meaning there carries the sentence it was met in. */
@@ -270,6 +275,7 @@ async function loadRowsAsListed(
         gloss: w.gloss ?? undefined,
         decks: w.decks,
         hasCard: w.state !== "absent",
+        ...(w.example ? { cardSentence: w.example } : {}),
       }))
       .filter(keep)
       .map(withDue);

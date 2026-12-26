@@ -19,6 +19,7 @@ import {
   correctPage,
   readsImages,
   clearKey,
+  coverageReport,
   createProvider,
   examFeedback,
   askAboutSentence,
@@ -78,6 +79,7 @@ import type { ExamServices } from "./examTypes.js";
 import type { GenerateUnitResult, UnitGrammarTopic } from "./courseTypes.js";
 import type { Settings } from "./types.js";
 import { TALK_SOURCE } from "./profileTypes.js";
+import { timeLimit } from "./timeLimit.js";
 
 export interface LiveAIDeps {
   repo: VuurtorenRepository;
@@ -191,6 +193,9 @@ async function checkInTime(
     if (leave) left?.removeEventListener("abort", leave);
   }
 }
+
+/** So long a talk waits for the share of our own first line. */
+const OWN_LINE_MS = 2000;
 
 export function createLiveAI(deps: LiveAIDeps): AIServices &
   Pick<ExamServices, "generateExamItem" | "examFeedback"> & {
@@ -472,6 +477,26 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       },
     ]);
     return view(id);
+  }
+
+  /** A first line of our own, with the share of its words the learner knows, as on a reply. */
+  async function ownLine(conversationId: string, text: string): Promise<AppEvent> {
+    // Without the language server the line has no share, and the talk starts all the same.
+    const limit = timeLimit(OWN_LINE_MS);
+    const tokens = await limit.wait(() => analyze(text).catch(() => null), null);
+    const report = tokens ? coverageReport(tokens, await deps.model()) : null;
+    const unknown = report?.unknown ?? [];
+    const glosses = unknown.length
+      ? await limit.wait(() => deps.glossLemmas(unknown).catch(() => ({})), {})
+      : {};
+    return {
+      type: "MessageAdded",
+      conversationId,
+      messageId: crypto.randomUUID(),
+      role: "assistant",
+      text,
+      meta: { coverage: report?.coverage ?? null, unknown, glosses },
+    };
   }
 
   /** Book exercise types -> the generated kinds that imitate them. */
@@ -830,7 +855,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       const c = await loadConversation(id);
       return c ? toConversationView(c) : null;
     },
-    async startConversation({ topic, targetWords = [] }) {
+    async startConversation({ topic, targetWords = [], opening }) {
       const id = crypto.randomUUID();
       // Fail early (no key, locked) before anything is stored.
       await provider();
@@ -848,6 +873,10 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
         targetWords: started.targetWords,
         messages: [],
       };
+      if (opening) {
+        await repo.appendAll([started, await ownLine(id, opening)]);
+        return view(id);
+      }
       try {
         // The conversation is stored with its opening, so a failed opening stores nothing.
         return await turn(c, "", started);

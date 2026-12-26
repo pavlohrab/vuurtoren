@@ -20,7 +20,9 @@ speech, a short English meaning and an example sentence. One entry of `words`:
 `gloss` is the word's main meaning, and the sentence shows it. A word with a second common
 meaning has `second`, with its English, its dictionary sense (`sense`, also the key of its card,
 e.g. `bank~a-bank-financial-institution`), and its own sentence, translation and `mark`. It gets a
-card of its own one level after the word. When Wiktionary does not have that sense, it is added to
+card of its own one level after the word. A `second` that is a noun has its own `article`
+(_de blik_, look, but _het blik_, tin). It has none when the dictionary gives that meaning no single
+article, and a meaning that is no noun never has one (_stuk_, broken). When Wiktionary does not have that sense, it is added to
 the dictionary (`server/nlp/src/vuurtoren_nlp/added-senses-nl.json`). `mark` is where the word
 stands in the sentence (UTF-16 offsets), `tatoeba` the sentence's id on tatoeba.org (none for
 sentences written for the list). How the list is made (ranking, filters, glosses, sentences) is in

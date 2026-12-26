@@ -187,7 +187,8 @@ describe("one lesson step (G5, G6, G9)", () => {
     const rules = cssRules(indexCss);
     expect(rules.filter((r) => /ex-strip|k-result/.test(r.selector))).toEqual([]);
     expect(
-      rules.find((r) => r.selector.endsWith(".ex-say") && r.selector.includes(".practice-move"))!
+      // Only the speaker that sounds: the others are quiet.
+      rules.find((r) => r.selector === ".practice-move .ex-card--saying .ex-say:not([data-quiet])")!
         .body,
     ).toMatch(/animation:\s*practice-pulse var\(--dur-slow\) var\(--ease-in-out\) 2/);
   });
@@ -284,12 +285,25 @@ describe("the page's edge", () => {
     );
     expect(phone.map((r) => r.at)).toEqual([[]]);
   });
-  it.each(["progress", "route"])("%s has the wide column on a computer", (name) => {
-    const css = cssRules(read(`src/screens/${name}/${name}.css`));
-    const wide = css.find(
-      (r) => r.selector === `:root :where(.shell[data-frame="computer"]) .${name}`,
+  it.each([
+    // On a phone its sheet has the whole width too, and what is under it a column of 704 - 2 x 16.
+    ["progress", "Progress", ".k-psheet-phone ~ .progress-cols", 672],
+    ["route", "RoutePage", ".route-stops", 672],
+  ])("%s has the whole width on a computer, from the page's sheet", (name, page, column, wide) => {
+    const sheet = of(indexCss, ".page:has(> .k-psheet)")[0]!.body;
+    expect(sheet).toMatch(/max-width:\s*none/);
+    expect(sheet).toMatch(/minmax\(0, 1440px\)/);
+    expect(read(`src/screens/${name}/${page}.tsx`)).toMatch(
+      new RegExp(`className="page ${name}"[^>]*>\\s*<PageSheet`),
     );
-    expect(wide!.body).toMatch(/max-width:\s*1200px/);
+    // The page's own column, for a phone, is weaker than the sheet's.
+    const own = cssRules(read(`src/screens/${name}/${name}.css`)).filter((r) =>
+      /max-width/.test(r.body),
+    );
+    expect(own.find((r) => r.selector.split(/,\s*/).includes(column))!.body).toMatch(
+      new RegExp(`max-width:\\s*${wide}px`),
+    );
+    for (const r of own) expect(r.selector).not.toMatch(new RegExp(`\\S\\.${name}(?![\\w-])`));
   });
   it("comes from one place", () => {
     for (const f of CSS_FILES.filter((f) => !f.endsWith("index.css")))

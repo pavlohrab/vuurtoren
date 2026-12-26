@@ -1,0 +1,31 @@
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+library-1440-dark the book to go on with has a green band under the title, and the shelves stand beside Your texts
+library-1440-light the book to go on with has a green band under the title, and the shelves stand beside Your texts
+library-412-dark the title stands on the sheet over the whole width, closed by one line
+library-412-light the title stands on the sheet over the whole width, closed by one line
+library-1024-light the book to go on with has a green band under the title, and the shelves stand beside Your texts
+library-window-412-dark the title stands on the sheet over the whole width, closed by one line
+library-window-412-light the title stands on the sheet over the whole width, closed by one line
+add-text-1440-dark one sheet takes a text, a link, a file and a story, where there were five tabs
+add-text-1440-light one sheet takes a text, a link, a file and a story, where there were five tabs
+add-text-412-dark the title stands on the sheet over the whole width, closed by one line
+add-text-412-light the title stands on the sheet over the whole width, closed by one line
+add-text-1024-light one sheet takes a text, a link, a file and a story, where there were five tabs
+add-text-window-412-dark the title stands on the sheet over the whole width, closed by one line
+add-text-window-412-light the title stands on the sheet over the whole width, closed by one line
+delete-dialog-1440-dark the Library under the dialog has the green band; the dialog is the same
+delete-dialog-1440-light the Library under the dialog has the green band; the dialog is the same
+delete-dialog-412-dark the Library under the dialog is a few pixels lower because its title is on the sheet; the dialog is the same
+delete-dialog-412-light the Library under the dialog is a few pixels lower because its title is on the sheet; the dialog is the same
+delete-dialog-1024-light the Library under the dialog has the green band; the dialog is the same
+menu-text-page-1440-dark the Library behind the menu has the green band
+menu-text-page-1440-light the Library behind the menu has the green band
+menu-text-page-412-dark the Library under the menu is a few pixels lower because its title is on the sheet; the menu is the same
+menu-text-page-412-light the Library under the menu is a few pixels lower because its title is on the sheet; the menu is the same
+menu-text-page-1024-light the Library behind the menu has the green band
+menu-text-content-1440-dark the menu has the color and the edge of the sheet
+menu-text-content-1440-light the menu has the color and the edge of the sheet
+menu-text-content-1024-light the menu has the color and the edge of the sheet
+menu-text-alone-1440-dark the menu has the color and the edge of the sheet
+menu-text-alone-1440-light the menu has the color and the edge of the sheet
+menu-text-alone-1024-light the menu has the color and the edge of the sheet

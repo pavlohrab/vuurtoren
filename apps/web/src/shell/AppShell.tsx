@@ -29,11 +29,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
   Chip,
+  ComputerFrameContext,
   NativeModeContext,
   NativeModeKnownContext,
   CommandPalette,
@@ -44,7 +46,7 @@ import {
 import { useServices } from "../services/context.js";
 import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
-import { useTheme, type ThemeChoice } from "../theme.js";
+import { useSheetBars, useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
@@ -66,6 +68,7 @@ import { useBackClose } from "./backStack.js";
 import { useIsComputer, useNarrow } from "./isComputer.js";
 import { useKeepPlace } from "./keepPlace.js";
 import { useOpenAtTop } from "./openAtTop.js";
+import { InShellContext } from "./PageFrame.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
@@ -84,6 +87,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/import": "Add text",
   "/words": "Words",
   "/words/sort": "Sort new words",
+  "/words/map": "The 5,000 words",
   "/practice": "Practice",
   "/review": "Review",
   "/courses": "Courses",
@@ -182,6 +186,10 @@ export function AppShell() {
   const [contentsColumn, setContentsColumn] = useState(false);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
+  // Not watched in the reader, where each page turn changes the content.
+  const watchesSheet = phone && !inReader;
+  const pageOnSheet = usePhoneSheet(watchesSheet ? contentEl : null) && watchesSheet;
+  useSheetBars(pageOnSheet);
   useKeepPlace(contentEl, phone && !inReader);
   useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
@@ -271,7 +279,7 @@ export function AppShell() {
   const bothFit = roomForBoth(room.page);
   const columnsWith = (card: boolean) =>
     readerColumns({ ...room, contents: contentsColumn, card, cardWidth: inspectorSize.width });
-  const contentsWidth = columnsWith(showInspector).contents;
+  const { contents: contentsWidth, card: openCardWidth } = columnsWith(showInspector);
   // The card's own width also while it slides out.
   const { card: cardWidth, cardMax } = columnsWith(true);
   const cardSize = {
@@ -297,6 +305,8 @@ export function AppShell() {
       setInspectorOpen,
       contentsWidth,
       setContentsColumn,
+      cardWidth: openCardWidth,
+      readerRoom: room.page,
       bothFit,
     }),
     [
@@ -309,6 +319,8 @@ export function AppShell() {
       inspectorEl,
       inspectorOpen,
       contentsWidth,
+      openCardWidth,
+      room.page,
       bothFit,
     ],
   );
@@ -402,6 +414,7 @@ export function AppShell() {
           id: to,
           label,
           icon,
+          first: true,
           onSelect: () => goto(to),
         })),
       },
@@ -515,7 +528,12 @@ export function AppShell() {
 
               {over === "closed" ? null : <div className="side-scrim" onClick={closeOver} />}
 
-              <div className="main" inert={covered} {...(bare ? { "data-bare": "" } : {})}>
+              <div
+                className="main"
+                inert={covered}
+                {...(bare ? { "data-bare": "" } : {})}
+                {...(pageOnSheet ? { "data-sheet": "" } : {})}
+              >
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
@@ -612,7 +630,11 @@ export function AppShell() {
                 )}
                 <div className="main-body" ref={bodyRef}>
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
-                    <Outlet />
+                    <InShellContext.Provider value={true}>
+                      <ComputerFrameContext.Provider value={!phone}>
+                        <Outlet />
+                      </ComputerFrameContext.Provider>
+                    </InShellContext.Provider>
                   </main>
                   {/* A computer: the word card's column beside the page. Closed it takes no space. */}
                   <aside
@@ -681,32 +703,87 @@ function useRoom(ref: RefObject<HTMLElement | null>, on: boolean) {
 function usePageTitleInView(contentEl: HTMLElement | null): boolean {
   const [inView, setInView] = useState(false);
   useEffect(() => {
-    if (!contentEl || typeof IntersectionObserver === "undefined") return;
-    let watched: Element | null = null;
-    const io = new IntersectionObserver(
-      (entries) => {
-        const last = entries.at(-1);
-        if (last) setInView(last.isIntersecting);
-      },
-      { root: contentEl },
-    );
-    const attach = () => {
-      const h = contentEl.querySelector(".page-title, .k-pagehead-title");
-      if (h === watched) return;
-      if (watched) io.unobserve(watched);
-      watched = h;
-      if (h) io.observe(h);
-      else setInView(false);
-    };
-    attach();
-    const mo = new MutationObserver(attach);
-    mo.observe(contentEl, { childList: true, subtree: true });
-    return () => {
-      mo.disconnect();
-      io.disconnect();
-    };
+    if (!contentEl) return;
+    return watchInPage(contentEl, ".page-title, .k-pagehead-title", (el, seen) => {
+      // A new title keeps what was known until it is looked at.
+      if (!el || seen !== undefined) setInView(seen === true);
+    });
   }, [contentEl]);
   return inView;
+}
+
+/**
+ * Whether a phone's page has its sheet at the top of the screen. It is the first thing on its
+ * page, so it is there until its end has scrolled away.
+ */
+function usePhoneSheet(contentEl: HTMLElement | null): boolean {
+  const [there, setThere] = useState(false);
+  useLayoutEffect(() => {
+    if (!contentEl) return;
+    let mounted = false;
+    let sheet: Element | null = null;
+    let last: boolean | undefined;
+    // Measured before it is painted, so the status bar has its color in the same frame, and a
+    // page that comes back scrolled does not have it.
+    const look = () => {
+      const now =
+        !!sheet && sheet.getBoundingClientRect().bottom > contentEl.getBoundingClientRect().top;
+      if (now === last) return;
+      last = now;
+      // A later page is found after React has drawn it, where only flushSync is in time.
+      if (mounted) flushSync(() => setThere(now));
+      else setThere(now);
+    };
+    const stop = watchInPage(contentEl, ".k-psheet-phone", (el, seen) => {
+      sheet = el;
+      if (seen === undefined) return look();
+      last = seen;
+      setThere(seen);
+    });
+    // The observer tells it a frame late: a page gets its place back after its sheet is there.
+    contentEl.addEventListener("scroll", look, { passive: true });
+    mounted = true;
+    return () => {
+      contentEl.removeEventListener("scroll", look);
+      stop?.();
+    };
+  }, [contentEl]);
+  return there;
+}
+
+/**
+ * Follows the first `selector` in the content. `tell` hears of each new one, or that there is
+ * none, and then whether it is in view.
+ */
+function watchInPage(
+  contentEl: HTMLElement,
+  selector: string,
+  tell: (el: Element | null, seen?: boolean) => void,
+): (() => void) | undefined {
+  if (typeof IntersectionObserver === "undefined") return;
+  let watched: Element | null = null;
+  const io = new IntersectionObserver(
+    (entries) => {
+      const last = entries.at(-1);
+      if (last) tell(last.target, last.isIntersecting);
+    },
+    { root: contentEl },
+  );
+  const attach = () => {
+    const el = contentEl.querySelector(selector);
+    if (el === watched) return;
+    if (watched) io.unobserve(watched);
+    watched = el;
+    if (el) io.observe(el);
+    tell(el);
+  };
+  attach();
+  const mo = new MutationObserver(attach);
+  mo.observe(contentEl, { childList: true, subtree: true });
+  return () => {
+    mo.disconnect();
+    io.disconnect();
+  };
 }
 
 /**

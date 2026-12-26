@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { go, title } from "./dayWalk.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { answerQuestions, passIntro } from "./onboarding.js";
+import { addText } from "./reader.js";
 
 const MORE = ["Grammar", "Exam", "Courses", "Settings"];
 const SECTIONS = ["Cards and new words", "Reading", "Your devices", "AI settings", "Data"];
@@ -30,10 +31,8 @@ for (const [width, height] of [
       await go(page, "Library");
       await page.locator("#content a[href^='/import']:visible").first().click();
       await expect(title(page, "Add text")).toBeVisible();
-      await page.getByRole("tab", { name: "Paste" }).click();
-      await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
-      await page.getByLabel("Title (optional)").fill("Op de markt");
-      await page.getByRole("button", { name: "Add text" }).click();
+      if (width < 700) await page.getByRole("tab", { name: "Paste" }).click();
+      await addText(page, SAMPLE_TEXT, "Op de markt");
       await expect(page).toHaveURL(/\/read\//);
       await expect(page.locator(".k-reader .k-tok", { hasText: /^buurvrouw$/ })).toBeVisible();
       await page.goto("/library");
@@ -64,7 +63,8 @@ for (const [width, height] of [
         .click();
       await page.getByRole("link", { name: "Continue the mock exam" }).click();
       await expect(page.getByText("Text 2 of 10")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Hand in (1/25)" })).toBeVisible();
+      const count = phone ? "1/25" : "1 of 25";
+      await expect(page.getByRole("button", { name: `Hand in (${count})` })).toBeVisible();
     });
 
     test("Back from every page of More", async ({ page }) => {

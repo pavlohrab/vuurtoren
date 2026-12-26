@@ -154,7 +154,7 @@ describe("the word card over the text", () => {
     await userEvent.click(await screen.findByRole("button", { name: "I know it" }, SLOW));
     await waitFor(() => expect(flowWord("grachten")).toHaveAttribute("data-label", "known"));
     expect(await screen.findByText(/, marked just now$/)).toBeInTheDocument();
-    expect(screen.queryByText("Marked as known")).toBeNull();
+    expect(screen.queryByText(/^Marked as known/)).toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
     expect(pulse).not.toHaveBeenCalled();
   });
@@ -191,8 +191,8 @@ describe("the word card over the text", () => {
   );
 
   it.each([
-    [/^(Add to|Learn)/, /^Could not add/],
-    [/^I know it$/, /^Could not mark the word as known$/],
+    [/^(Add to|Learn)/, /^Could not add .*: gracht$/],
+    [/^I know it$/, /^Could not mark the word as known: gracht$/],
   ])("a save that fails (%s) says so, and the word and its buttons stay", async (name, title) => {
     pulse.mockClear();
     const fail = () => Promise.reject(new Error("no connection"));
@@ -313,7 +313,7 @@ describe("the word card over the text", () => {
         await waitFor(() => expect(label()).toBe("known"));
         await press(name);
         expect(
-          await screen.findByText(/^Could not (undo|change the word)$/, {}, SLOW),
+          await screen.findByText(/^Could not (undo|change the word): gracht$/, {}, SLOW),
         ).toBeVisible();
         expect(screen.getByRole("button", { name })).toBeEnabled();
         expect(label()).toBe("known");

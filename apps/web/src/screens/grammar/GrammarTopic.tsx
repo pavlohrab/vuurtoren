@@ -1,10 +1,17 @@
 import { useBrowserAppState } from "../../platform/canAddTexts.js";
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { type GrammarTopic, curriculum, grammarTopic } from "@app/content";
-import { EmptyState, PageHead, RowLink, SectionHead, Skeleton } from "@app/ui";
+import {
+  ComputerFrameContext,
+  EmptyState,
+  PageSheet,
+  RowLink,
+  SectionHead,
+  Skeleton,
+} from "@app/ui";
 import { WriteStoryLink, useAIReady } from "../StoryForm.js";
 import { useServices } from "../../services/context.js";
 import { rememberPart } from "../../services/todayFacts.js";
@@ -28,12 +35,16 @@ import { plural } from "../../format.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { readerReturnFor } from "../reader/readerReturn.js";
 import { practiceReturnFor } from "../practiceReturn.js";
+import { sheetExample } from "./topicExample.js";
+import { TopicNext } from "./TopicNext.js";
 import "./grammar.css";
+import "./topicComputer.css";
 import { UpLink } from "../../shell/UpLink.js";
 
-/** The Explanation without its `### Pattern` subsection (shown as a box instead). */
-function withoutPattern(md: string): string {
-  return md.replace(/^### Pattern[^\n]*\n[\s\S]*?(?=^### |(?![\s\S]))/m, "").trim();
+/** The Explanation before and after its `### Pattern` subsection (shown as a box instead). */
+function aroundPattern(md: string): [string, string] {
+  const [before = "", after = ""] = md.split(/^### Pattern[^\n]*\n[\s\S]*?(?=^### |(?![\s\S]))/m);
+  return [before.trim(), after.trim()];
 }
 
 /**
@@ -95,7 +106,9 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
     staleTime: 60_000,
   });
   const overview = useGrammarOverview();
-  const scores = useGrammarScores().data;
+  const scoresRead = useGrammarScores();
+  const scores = scoresRead.data;
+  const computer = useContext(ComputerFrameContext);
   const aiReady = useAIReady();
   const offer = topic ? practiceOffer(topic, aiReady) : null;
   // Practice only when the session would have its five exercises (the AI offer is unchanged).
@@ -104,23 +117,33 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   if (!topic) {
     return (
       <div className="page page--narrow" data-look="0.5">
-        <PageHead title="Grammar" />
-        <EmptyState
-          title="This topic was not found"
-          description="It may have been renamed."
-          action={
-            <Link to="/grammar" className="k-btn k-btn--primary">
-              All grammar topics
-            </Link>
-          }
-        />
+        <PageSheet title="Grammar">
+          <EmptyState
+            title="This topic was not found"
+            description="It may have been renamed."
+            action={
+              <Link to="/grammar" className="k-btn k-btn--primary">
+                All grammar topics
+              </Link>
+            }
+          />
+        </PageSheet>
       </div>
     );
   }
   const section = (id: string) => topic.sections.find((s) => s.id === id);
-  const explanation = withoutPattern(section("explanation")?.markdown ?? "");
+  const [before, after] = aroundPattern(section("explanation")?.markdown ?? "");
+  // The pattern comes last on a phone, and where the text has it on a computer.
+  const parts = computer ? [before, after] : [[before, after].filter(Boolean).join("\n\n"), ""];
   const mistakes = bullets(section("common-mistakes")?.markdown ?? "").map(splitMistake);
   const count = topicCount(topic, overview.data);
+  const seen =
+    count && count.hits > 0 && !frequent(topic)
+      ? `Seen ${plural(count.hits, "time")} in ${plural(count.texts, "text")} of yours`
+      : "";
+  // The one on a computer's sheet is not in the list again.
+  const onSheet = computer ? sheetExample(topic)?.at : undefined;
+  const listed = topic.examples.filter((_, i) => i !== onSheet);
   const related = topic.related.map((id) => grammarTopic(id)).filter((t): t is GrammarTopic => !!t);
   // Opened from the reader: its back link returns to the text.
   const fromReader = readerReturnFor(topic.id);
@@ -131,70 +154,42 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   const prev = at > 0 ? path[at - 1] : undefined;
   const next = at >= 0 ? path[at + 1] : undefined;
 
-  return (
-    <div className="page page--list grammar grammar-topic" data-look="0.5">
-      <PageHead
-        back={
-          fromReader ? (
-            <UpLink to="/read/$textId" params={{ textId: fromReader.textId }}>
-              <ArrowLeft size={16} aria-hidden /> Back to the text
-            </UpLink>
-          ) : fromPractice ? (
-            <UpLink to={fromPractice.to} search={fromPractice.search as never}>
-              <ArrowLeft size={16} aria-hidden /> Back to Practice
-            </UpLink>
-          ) : (
-            <UpLink to="/grammar">
-              <ArrowLeft size={16} aria-hidden /> Grammar
-            </UpLink>
-          )
-        }
-        title={topicName(topic.title)}
-        line={topicLine({
-          level: topic.level,
-          group: topic.group,
-          state: topicState(topic, scores),
-        })}
-      />
-      {count && count.hits > 0 && !frequent(topic) ? (
-        <p className="grammar-seen">
-          Seen {plural(count.hits, "time")} in {plural(count.texts, "text")} of yours
-        </p>
-      ) : null}
+  const back = fromReader ? (
+    <UpLink to="/read/$textId" params={{ textId: fromReader.textId }}>
+      <ArrowLeft size={16} aria-hidden /> Back to the text
+    </UpLink>
+  ) : fromPractice ? (
+    <UpLink to={fromPractice.to} search={fromPractice.search as never}>
+      <ArrowLeft size={16} aria-hidden /> Back to Practice
+    </UpLink>
+  ) : (
+    <UpLink to="/grammar">
+      <ArrowLeft size={16} aria-hidden /> Grammar
+    </UpLink>
+  );
+  const explained = (
+    <>
       <p className="grammar-summary">{inline(topic.summary)}</p>
 
-      {explanation || topic.pattern.length ? (
+      {before || topic.pattern.length ? (
         <section className="grammar-section grammar-prose" aria-labelledby="g-explanation">
           <h2 id="g-explanation" className="sr-only">
             Explanation
           </h2>
-          <Markdown source={explanation} />
+          <Markdown source={parts[0]!} />
           {topic.pattern.length ? <PatternBox lines={topic.pattern} /> : null}
+          {parts[1] ? <Markdown source={parts[1]} /> : null}
         </section>
       ) : null}
-
-      {/* One Practice: AI sentences fill it when the topic needs them. */}
-      {offer ? (
-        <div className="grammar-practice-slot">
-          {offer === "practise" && ready.data !== true ? (
-            <PracticeNotReady check={ready} label="Practice" variant="primary" />
-          ) : (
-            <Link
-              to="/grammar/$topic/practice"
-              params={{ topic: topic.id }}
-              className="k-btn k-btn--primary"
-            >
-              Practice
-            </Link>
-          )}
-        </div>
-      ) : null}
-
-      {topic.examples.length ? (
+    </>
+  );
+  const more = (
+    <>
+      {listed.length ? (
         <section className="grammar-section" aria-labelledby="g-examples">
           <SectionHead id="g-examples" title="Examples" />
           <ul className="grammar-examples">
-            {topic.examples.map((ex, i) => (
+            {listed.map((ex, i) => (
               <li key={i}>
                 <span className="grammar-example-nl" lang="nl">
                   {inline(ex.nl)}
@@ -278,39 +273,108 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
           ))}
         </p>
       ) : null}
+    </>
+  );
 
-      {prev || next ? (
-        <nav className="grammar-pager" aria-label="Learning path">
-          {prev ? (
-            <Link
-              to="/grammar/$topic"
-              params={{ topic: prev.id }}
-              className="grammar-pager-link"
-              rel="prev"
-            >
-              <span className="grammar-pager-dir">
-                <ArrowLeft size={14} aria-hidden /> Previous
-              </span>
-              <span className="grammar-pager-title">{topicName(prev.title)}</span>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {next ? (
-            <Link
-              to="/grammar/$topic"
-              params={{ topic: next.id }}
-              className="grammar-pager-link grammar-pager-link--next"
-              rel="next"
-            >
-              <span className="grammar-pager-dir">
-                Next <ArrowRight size={14} aria-hidden />
-              </span>
-              <span className="grammar-pager-title">{topicName(next.title)}</span>
-            </Link>
-          ) : null}
-        </nav>
-      ) : null}
+  return (
+    <div
+      className={`page page--list grammar grammar-topic${computer ? " grammar-topic--wide" : ""}`}
+      data-look="0.5"
+    >
+      <PageSheet
+        back={back}
+        title={topicName(topic.title)}
+        line={
+          computer
+            ? undefined
+            : topicLine({
+                level: topic.level,
+                group: topic.group,
+                state: topicState(topic, scores),
+              })
+        }
+        notice={
+          computer && scoresRead.isError ? (
+            <ErrorNotice
+              error={scoresRead.error}
+              title="Your grammar scores could not be loaded."
+              onRetry={() => void scoresRead.refetch()}
+            />
+          ) : undefined
+        }
+        next={
+          computer ? (
+            <TopicNext
+              topic={topic}
+              scores={scores}
+              seen={seen}
+              practice={offer === "practise" ? ready : null}
+            />
+          ) : null
+        }
+      >
+        {computer ? (
+          <div className="topic-cols">
+            <div>{explained}</div>
+            <div>{more}</div>
+          </div>
+        ) : (
+          <>
+            {seen ? <p className="grammar-seen">{seen}</p> : null}
+            {explained}
+            {/* One Practice: AI sentences fill it when the topic needs them. */}
+            {offer ? (
+              <div className="grammar-practice-slot">
+                {offer === "practise" && ready.data !== true ? (
+                  <PracticeNotReady check={ready} label="Practice" variant="primary" />
+                ) : (
+                  <Link
+                    to="/grammar/$topic/practice"
+                    params={{ topic: topic.id }}
+                    className="k-btn k-btn--primary"
+                  >
+                    Practice
+                  </Link>
+                )}
+              </div>
+            ) : null}
+            {more}
+          </>
+        )}
+
+        {prev || next ? (
+          <nav className="grammar-pager" aria-label="Learning path">
+            {prev ? (
+              <Link
+                to="/grammar/$topic"
+                params={{ topic: prev.id }}
+                className="grammar-pager-link"
+                rel="prev"
+              >
+                <span className="grammar-pager-dir">
+                  <ArrowLeft size={14} aria-hidden /> Previous
+                </span>
+                <span className="grammar-pager-title">{topicName(prev.title)}</span>
+              </Link>
+            ) : (
+              <span />
+            )}
+            {next ? (
+              <Link
+                to="/grammar/$topic"
+                params={{ topic: next.id }}
+                className="grammar-pager-link grammar-pager-link--next"
+                rel="next"
+              >
+                <span className="grammar-pager-dir">
+                  Next <ArrowRight size={14} aria-hidden />
+                </span>
+                <span className="grammar-pager-title">{topicName(next.title)}</span>
+              </Link>
+            ) : null}
+          </nav>
+        ) : null}
+      </PageSheet>
     </div>
   );
 }

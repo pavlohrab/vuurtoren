@@ -1,43 +1,103 @@
-# Today is the page of 0.5.0 with the day's lesson.
-today-window-412-light Today in the new frame, with words in Anki
-today-412-light Today in the new frame, with words in Anki
-today-1440-light Today in the new frame, with words in Anki
-today-window-412-dark Today in the new frame, with words in Anki
-today-412-dark Today in the new frame, with words in Anki
-today-1440-dark Today in the new frame, with words in Anki
-today-normal-window-412-light row T7: the lesson card of this kind of day
-today-normal-412-light row T7: the lesson card of this kind of day
-today-normal-1440-light row T7: the lesson card of this kind of day
-today-normal-window-412-dark row T7: the lesson card of this kind of day
-today-normal-412-dark row T7: the lesson card of this kind of day
-today-normal-1440-dark row T7: the lesson card of this kind of day
-today-half-window-412-light row T7: the lesson card of this kind of day
-today-half-412-light row T7: the lesson card of this kind of day
-today-half-1440-light row T7: the lesson card of this kind of day
-today-half-window-412-dark row T7: the lesson card of this kind of day
-today-half-412-dark row T7: the lesson card of this kind of day
-today-half-1440-dark row T7: the lesson card of this kind of day
-today-done-window-412-light row T7: the lesson card of this kind of day
-today-done-412-light row T7: the lesson card of this kind of day
-today-done-1440-light row T7: the lesson card of this kind of day
-today-done-window-412-dark row T7: the lesson card of this kind of day
-today-done-412-dark row T7: the lesson card of this kind of day
-today-done-1440-dark row T7: the lesson card of this kind of day
-today-first-window-412-light row T7: the lesson card of this kind of day
-today-first-412-light row T7: the lesson card of this kind of day
-today-first-1440-light row T7: the lesson card of this kind of day
-today-first-window-412-dark row T7: the lesson card of this kind of day
-today-first-412-dark row T7: the lesson card of this kind of day
-today-first-1440-dark row T7: the lesson card of this kind of day
-today-none-window-412-light row T7: the lesson card of this kind of day
-today-none-412-light row T7: the lesson card of this kind of day
-today-none-1440-light row T7: the lesson card of this kind of day
-today-none-window-412-dark row T7: the lesson card of this kind of day
-today-none-412-dark row T7: the lesson card of this kind of day
-today-none-1440-dark row T7: the lesson card of this kind of day
-today-back-window-412-light row T7: the lesson card of this kind of day
-today-back-412-light row T7: the lesson card of this kind of day
-today-back-1440-light row T7: the lesson card of this kind of day
-today-back-window-412-dark row T7: the lesson card of this kind of day
-today-back-412-dark row T7: the lesson card of this kind of day
-today-back-1440-dark row T7: the lesson card of this kind of day
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+today-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-normal-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-normal-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-normal-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-normal-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-normal-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-normal-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-normal-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-half-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-half-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-half-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-half-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-half-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-half-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-half-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-done-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-done-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-done-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-done-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-done-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-done-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-done-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-none-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-none-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-none-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-none-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-none-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-none-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-none-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-first-1440-dark the first lesson stands on the sheet beside the map, with the learner before Westkapelle and the goals in one row
+today-first-1440-light the first lesson stands on the sheet beside the map, with the learner before Westkapelle and the goals in one row
+today-first-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-first-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-first-1024-light the first lesson stands on the sheet beside the map, with the learner before Westkapelle and the goals in one row
+today-first-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-first-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-back-1440-dark the page under the note has the map and the row of goals; the note is the same
+today-back-1440-light the page under the note has the map and the row of goals; the note is the same
+today-back-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+today-back-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+today-back-1024-light the page under the note has the map and the row of goals; the note is the same
+today-back-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+today-back-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+today-coast-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-coast-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-coast-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-coast-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-coast-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only
+today-coast-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-coast-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-week-1440-dark the row of days, with the keyboard on it, stands on the sheet beside the map
+today-week-1440-light the row of days, with the keyboard on it, stands on the sheet beside the map
+today-week-412-dark the row of days, with the keyboard on it, stands on the sheet
+today-week-412-light the row of days, with the keyboard on it, stands on the sheet
+today-week-1024-light the row of days, with the keyboard on it, stands on the sheet beside the map
+today-week-window-412-dark the row of days, with the keyboard on it, stands on the sheet
+today-week-window-412-light the row of days, with the keyboard on it, stands on the sheet
+today-lighthouse-back1-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back1-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back1-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back1-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back1-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back1-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back1-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back2-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back2-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back2-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back2-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back2-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back2-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back2-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the note about the days away is beside the button
+today-lighthouse-back-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-back-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-lit-1440-dark the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the line about the lit lighthouse is under the button
+today-lighthouse-lit-1440-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the line about the lit lighthouse is under the button
+today-lighthouse-lit-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-lit-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-lit-1024-light the lesson stands on the sheet beside the map of the coast, the goals are one row under it, and the words met while reading are on Practice only; the line about the lit lighthouse is under the button
+today-lighthouse-lit-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-lit-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright
+today-lighthouse-note-1440-dark the page under the note has the map and the row of goals; the note is the same
+today-lighthouse-note-1440-light the page under the note has the map and the row of goals; the note is the same
+today-lighthouse-note-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+today-lighthouse-note-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+today-lighthouse-note-1024-light the page under the note has the map and the row of goals; the note is the same
+today-lighthouse-note-window-412-dark the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+today-lighthouse-note-window-412-light the title and Your words stand on the sheet without the double frame, the number of a card is at its right, the Dutch sentence is upright; the note over the page is the same
+more-sheet-412-dark Today under the sheet of More has its own sheet; More is the same
+more-sheet-412-light Today under the sheet of More has its own sheet; More is the same
+more-sheet-window-412-dark Today under the sheet of More has its own sheet; More is the same
+more-sheet-window-412-light Today under the sheet of More has its own sheet; More is the same

@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
+import { ComputerFrameContext, RESULT_RESTS } from "@app/ui";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import { RUNGS } from "../../shell/todayBadge.js";
@@ -105,5 +106,71 @@ describe("GeneratedSession", () => {
     // The save still counts.
     await waitFor(() => expect(client.getQueryState(RUNGS)?.isInvalidated).toBe(true));
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it("on a computer an answer that is not saved has the lesson's panel, and goes again", async () => {
+    const answerExercise = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The database is locked."))
+      .mockResolvedValue({ correct: true });
+    const services = { ...createMockServices({ latencyMs: 0 }), answerExercise };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services as never}>
+          <ComputerFrameContext.Provider value={true}>
+            <GeneratedSession
+              label="Exercise 1"
+              exercises={[{ id: "e1" } as Exercise]}
+              onDone={() => {}}
+            />
+          </ComputerFrameContext.Provider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    screen.getByRole("button", { name: "Answer" }).focus();
+    await user.keyboard("{Enter}");
+    const panel = await screen.findByTestId("not-saved");
+    expect(panel).toHaveTextContent("The answer could not be saved.");
+    expect(document.querySelector(".practice-card .error-text")).toBeNull();
+    const again = screen.getByRole("button", { name: /Try again/ });
+    await waitFor(() => expect(again).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(answerExercise).toHaveBeenCalledTimes(2));
+    expect(answerExercise.mock.calls[1]![1]).toMatchObject({ answer: "de straat", hintsUsed: 0 });
+    await waitFor(() => expect(screen.queryByTestId("not-saved")).toBeNull());
+  });
+
+  it("on a computer Enter leaves the end, but not in its first moment", async () => {
+    const services = {
+      ...createMockServices({ latencyMs: 0 }),
+      answerExercise: async () => ({ correct: true }),
+    };
+    const onDone = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services as never}>
+          <ComputerFrameContext.Provider value={true}>
+            <GeneratedSession
+              label="Exercise 1"
+              exercises={[{ id: "e1" } as Exercise]}
+              onDone={onDone}
+            />
+          </ComputerFrameContext.Provider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    screen.getByRole("button", { name: "Answer" }).focus();
+    await user.keyboard("{Enter}");
+    screen.getByRole("button", { name: "Go on" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { name: "Practice done" })).toHaveFocus();
+    expect(screen.getByText("exercise done")).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(onDone).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+    await user.keyboard("{Enter}");
+    expect(onDone).toHaveBeenCalledWith(1, 1);
   });
 });
