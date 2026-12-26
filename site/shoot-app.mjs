@@ -1,0 +1,247 @@
+// The website's still pictures of the app, taken from a running build in its demo (?demo), so
+// they hold only our own texts and made-up words.
+//
+// The build needs a feedback key, any word, or it has no Send feedback:
+//
+//   VITE_FEEDBACK_KEY=pictures pnpm build && pnpm --filter @app/web exec vite preview --port 4600
+//   node site/shoot-app.mjs http://localhost:4600 [name ...]
+//
+// Writes site/img/app/<name>-<light|dark>.webp at twice the size of the screen, for sharp screens.
+// Date, random numbers and motion are fixed, so a second run gives the same files.
+import { mkdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { pathToFileURL, fileURLToPath } from "node:url";
+
+const require = createRequire(new URL("../apps/web/package.json", import.meta.url));
+const { chromium, devices } = require("@playwright/test");
+
+export const OUT = fileURLToPath(new URL("img/app/", import.meta.url));
+export const THEMES = ["light", "dark"];
+/** The demo's "today", as in apps/web/e2e/screenshots.e2e.ts. */
+const TODAY = new Date("2026-11-18T13:30:00+01:00");
+
+// The screens the pages draw: the laptop's full window and its narrower one, a window beside a
+// text, the phone under Android's bars and the phone in Safari (parts.mjs, laptop, pane, phone).
+const FULL = { width: 1440, height: 900 };
+const WINDOW = { width: 1085, height: 678 };
+const NARROW = { width: 780, height: 498 };
+const PHONE = { width: 412, height: 842 };
+const SAFARI = { width: 412, height: 744 };
+
+const tok = (page, word) =>
+  page.locator(".k-reader .k-tok", { hasText: new RegExp(`^${word}$`) }).first();
+
+/** A story that comes with the app, opened from its level in Library. */
+const story = (title, level) => async (page, go) => {
+  await go("/library");
+  await page.getByRole("tab", { name: level, exact: true }).click();
+  await page.getByText(title).first().click();
+  await page.locator(".k-reader .k-tok").first().waitFor();
+};
+
+const card = (open, word) => async (page, go) => {
+  await open(page, go);
+  await tok(page, word).click();
+  // The phone has a sheet, the computer a column.
+  await page.locator(".inspector-panel, [role=dialog]").filter({ hasText: word }).first().waitFor();
+};
+
+const koe = card(story("De koe op de toren", "A1"), "burgemeester");
+const utrecht = card(async (page, go) => {
+  await go("/read/t-utrecht");
+  await page.locator(".k-reader .k-tok").first().waitFor();
+}, "woont");
+
+const topic = async (page, go) => {
+  await go("/grammar/separable-verbs");
+  await page.getByRole("heading", { level: 1, name: "Separable verbs" }).waitFor();
+};
+
+/** The first exercise of the day's lesson, the meaning of "de gracht", answered right. */
+const lesson = async (page, go) => {
+  await go("/lesson");
+  const answer = page.getByRole("button", { name: /the canal/ });
+  await answer.waitFor();
+  // The choices take no press while they arrive.
+  await page.waitForTimeout(800);
+  await answer.click();
+  await page.locator(".ex-continue").waitFor();
+};
+
+/** A card with its answer, held on its way to the right, for Good. */
+const review = async (page, go) => {
+  await go("/review");
+  await page.getByRole("button", { name: /Show answer/ }).click();
+  await page.getByRole("button", { name: /^Good/ }).waitFor();
+  const card = await page.locator("[data-swipe-card]").first().boundingBox();
+  const x = card.x + card.width / 2;
+  const y = card.y + card.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y - 6, { steps: 8 });
+  return "held";
+};
+
+const heading = (path, name) => async (page, go) => {
+  await go(path);
+  await page.getByRole("heading", { level: 1, name }).waitFor();
+};
+
+export const SHOTS = [
+  { name: "reader-full", size: FULL, open: koe },
+  { name: "reader-window", size: WINDOW, open: koe },
+  { name: "reader-narrow", size: NARROW, open: koe },
+  { name: "topic-full", size: FULL, open: topic },
+  { name: "topic-window", size: WINDOW, open: topic },
+  { name: "lesson-full", size: FULL, open: lesson },
+  { name: "lesson-window", size: WINDOW, open: lesson },
+  { name: "phone-reader", size: PHONE, open: utrecht },
+  {
+    name: "phone-story",
+    size: PHONE,
+    open: story("De laatste bakker", "A2"),
+  },
+  { name: "phone-review", size: PHONE, open: review },
+  { name: "phone-lesson", size: PHONE, open: lesson },
+  { name: "phone-library", size: PHONE, open: heading("/library", "Library") },
+  {
+    name: "phone-feedback",
+    size: PHONE,
+    open: async (page, go) => {
+      await go("/settings?section=app");
+      await page.getByRole("button", { name: "Send feedback" }).click();
+      // The picture of the screen is taken after the sheet opens.
+      await page.getByRole("button", { name: "Draw on it" }).waitFor();
+    },
+  },
+  {
+    name: "iphone-today",
+    size: SAFARI,
+    // Safari's line about the Home Screen would push Continue reading under the tabs.
+    open: async (page, go) => {
+      await heading("/", "Today")(page, go);
+      await page.getByRole("button", { name: "Not now" }).click();
+    },
+  },
+];
+
+/** What a real browser has and a headless one lacks, and the same random numbers every run. */
+function steady() {
+  let seed = 7;
+  Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const nl = { lang: "nl-NL", name: "Dutch", default: false, localService: true };
+  const synth = window.speechSynthesis;
+  if (synth) {
+    synth.getVoices = () => [nl];
+    synth.speak = () => {};
+  }
+  // The bar that says this is the demo.
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent =
+      ".shell-notice--demo, .shell-notices:not(:has(> :not(.shell-notice--demo))) { display: none !important }";
+    document.head.append(style);
+  });
+}
+
+/** The screen once two captures in a row are the same. */
+async function settled(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+  });
+  const still = () => page.screenshot({ animations: "disabled", caret: "hide" });
+  let before = await still();
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(300);
+    const now = await still();
+    if (now.equals(before)) return now;
+    before = now;
+  }
+  throw new Error("the screen never stood still");
+}
+
+/** Chromium writes WebP from a canvas; Playwright only writes PNG and JPEG. */
+async function toWebp(page, png) {
+  const url = await page.evaluate(async (src) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${src}`;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    return canvas.toDataURL("image/webp", 0.75);
+  }, png.toString("base64"));
+  return Buffer.from(url.split(",")[1], "base64");
+}
+
+async function take(browser, base, shot, theme) {
+  const phone = shot.size.width < 700;
+  const context = await browser.newContext({
+    viewport: shot.size,
+    deviceScaleFactor: 2,
+    isMobile: phone,
+    hasTouch: phone,
+    // What the feedback sheet names as the device, and what Safari is.
+    ...(phone && { userAgent: devices[shot.size === SAFARI ? "iPhone 15" : "Pixel 7"].userAgent }),
+    colorScheme: theme,
+    reducedMotion: "reduce",
+    locale: "en-US",
+    timezoneId: "Europe/Amsterdam",
+  });
+  try {
+    // Nothing from outside the build: no news of the day, no feedback answers.
+    await context.route(
+      (url) => url.protocol.startsWith("http") && url.origin !== new URL(base).origin,
+      (route) => route.abort(),
+    );
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.clock.setFixedTime(TODAY);
+    await page.addInitScript(steady);
+    await page.goto(`${base}/?demo`);
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    const held = await shot.open(page, (path) => page.goto(base + path));
+    if (!held) await page.mouse.move(0, shot.size.height - 1);
+    const png = await settled(page);
+    if (errors.length) throw new Error(errors.join("\n"));
+    return await toWebp(await context.newPage(), png);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Takes the named pictures (all without names) and returns what it wrote. */
+export async function shoot(base, { out = OUT, names = [], themes = THEMES } = {}) {
+  const unknown = names.filter((n) => !SHOTS.some((s) => s.name === n));
+  if (unknown.length) throw new Error(`no such picture: ${unknown.join(", ")}`);
+  await mkdir(out, { recursive: true });
+  const browser = await chromium.launch();
+  const done = [];
+  try {
+    for (const shot of SHOTS.filter((s) => !names.length || names.includes(s.name)))
+      for (const theme of themes) {
+        const file = `${shot.name}-${theme}.webp`;
+        try {
+          const data = await take(browser, base.replace(/\/$/, ""), shot, theme);
+          await writeFile(out + file, data);
+          done.push({ file, bytes: data.length });
+        } catch (e) {
+          throw new Error(`${file}: ${e.message}`, { cause: e });
+        }
+      }
+  } finally {
+    await browser.close();
+  }
+  return done;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const [base, ...names] = process.argv.slice(2);
+  if (!base)
+    throw new Error("usage: node site/shoot-app.mjs <address of a running build> [name ...]");
+  for (const { file, bytes } of await shoot(base, { names }))
+    console.log(`${file} ${Math.round(bytes / 1024)} KB`);
+}
