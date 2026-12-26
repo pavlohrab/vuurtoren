@@ -87,7 +87,12 @@ export function useCardsSearch(): Record<string, string> {
   return { pile: current ? `level:${current.level}` : OWN_LEVEL };
 }
 
-export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) => {
+export const WordLevels: FunctionComponent<
+  Shape & {
+    /** Only the levels, where one of them is picked as a set of words to sort. */
+    bandsOnly?: boolean;
+  }
+> = ({ params, setSearch, as, bandsOnly = false }) => {
   const index = useQuery({
     queryKey: ["starter-index"],
     queryFn: loadStarterIndex,
@@ -115,7 +120,7 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
       line={read.length ? `${num.format(known)} known in all` : ""}
       // A filter from the address has its band in sight.
       startOpen={typeof on === "number"}
-      act={link}
+      act={bandsOnly ? undefined : link}
     >
       <ul className="lv-list">
         {read.map((p) => (
@@ -129,7 +134,7 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
           </li>
         ))}
       </ul>
-      {index && rarer?.length ? (
+      {!bandsOnly && index && rarer?.length ? (
         <>
           <h3 className="lv-sub">Rarer words</h3>
           <ul className="lv-list">
@@ -145,7 +150,7 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
           </ul>
         </>
       ) : null}
-      {as === "column" ? (
+      {as === "column" && !bandsOnly ? (
         <button
           type="button"
           className="lv-text"

@@ -827,7 +827,7 @@ describe("the word stack's first set and order", () => {
         history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
       />,
     );
-    await screen.findByRole("radio", { name: /^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/, checked: true });
+    await screen.findByRole("button", { name: /^Levels ?(A1|A2|B1|B2) [\d,]+ to [\d,]+$/ });
     expect(screen.getByRole("radio", { name: "Met while reading" })).not.toBeChecked();
   });
 
@@ -883,7 +883,8 @@ describe("the word stack's words left", () => {
     );
     const user = userEvent.setup();
     left.length = 0;
-    await user.click(await screen.findByRole("radio", { name: "A1 1 to 500" }));
+    await user.click(await screen.findByRole("button", { name: "Levels" }));
+    await user.click(await screen.findByRole("button", { name: /^A1 1 to 500 / }));
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     const start = left.at(-1)!;
     await ready();
@@ -967,13 +968,15 @@ describe("the word stack's words left", () => {
     left.length = 0;
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     const start = left.at(-1)!;
-    const level = screen.getByRole("radio", { checked: true }).textContent!;
+    const menu = () => screen.getByRole("button", { name: /^Levels/ });
+    const level = menu().textContent!.slice("Levels".length);
     await user.click(screen.getByRole("radio", { name: "Met while reading" }));
     await ready();
     await user.keyboard("{ArrowRight}");
     await screen.findByText(/Marked as known/);
     left.length = 0;
-    await user.click(screen.getByRole("radio", { name: level }));
+    await user.click(menu());
+    await user.click(await screen.findByRole("button", { name: new RegExp(`^${level} `) }));
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     expect(new Set(left)).toEqual(new Set([start]));
   });

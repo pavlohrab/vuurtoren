@@ -15,22 +15,42 @@ import { MinutesPerDay, MinutesSlider } from "./MinutesPerDay.js";
 
 type Row = Partial<Settings> & {
   level?: StopLevel;
+  /** The level where the learner began. */
+  began?: StopLevel;
+  /** The goals of `level` are done. */
+  reached?: boolean;
   mode?: "native" | "connected";
   saveSettings?: (patch: Partial<Settings>) => Promise<void>;
 };
 
 /** The row over fake services that keep what is saved. */
-function row({ level = "A2", mode = "native", saveSettings, ...stored }: Row = {}) {
+function row({
+  level = "A2",
+  began = level,
+  reached = false,
+  mode = "native",
+  saveSettings,
+  ...stored
+}: Row = {}) {
   const base = createMockServices({ latencyMs: 0 });
   let settings = stored;
   const save = saveSettings ?? (async () => {});
   const profile = vi.fn(async () => ({
     ...defaultProfile("nl", [], mode),
-    starterFrom: firstLevelOf(level),
+    starterFrom: firstLevelOf(began),
   }));
   const services: AppServices = {
     ...base,
     languageProfile: profile,
+    // The learner is at `level` on the route, which a test may set apart from where they began.
+    route: async () => {
+      const view = await base.route();
+      const stops = view.state.stops.map((s) => ({
+        ...s,
+        reachedAt: s.stop === level && reached ? 1 : null,
+      }));
+      return { ...view, state: { ...view.state, place: level, stops } };
+    },
     getSettings: async () => ({ ...(await base.getSettings()), ...settings }),
     saveSettings: async (patch) => {
       await save(patch);
@@ -74,6 +94,20 @@ describe("Minutes a day, at most", () => {
     const line = screen.getByText(/you reach the A2 goals in about 9 to 21 months/);
     expect(line).toBeVisible();
     expect(line).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("names the goals from where the learner is now, not from where they began", async () => {
+    row({ minutesPerDay: 20, began: "A1", level: "A2" });
+    await slider();
+    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    expect(screen.queryByText(/the A1 goals/)).toBeNull();
+  });
+
+  it("names the next goals once those of the learner's stop are done", async () => {
+    row({ minutesPerDay: 20, level: "A1", reached: true });
+    await slider();
+    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    expect(screen.queryByText(/the A1 goals/)).toBeNull();
   });
 
   it("the value and the line follow the slider at once", async () => {

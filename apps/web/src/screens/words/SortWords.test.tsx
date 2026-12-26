@@ -207,7 +207,10 @@ describe("Sort new words, the page", () => {
     await card();
     expect(history.location.pathname).toBe("/words/sort");
     expect(decodeURIComponent(history.location.search)).toContain("pile=level:3");
-    expect(await screen.findByRole("radio", { name: /1,001 to 1,500$/ })).toBeChecked();
+    // On a computer the menu Levels says which level is chosen.
+    expect(
+      await screen.findByRole("button", { name: /^Levels.*1,001 to 1,500$/ }),
+    ).toBeInTheDocument();
   });
 });
 

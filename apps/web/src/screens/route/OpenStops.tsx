@@ -5,7 +5,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { STOP_NAMES, STOPS, type StopLevel } from "@app/core";
 import { Goals, motionAttr, Skeleton, useMotion } from "@app/ui";
 import type { RouteView } from "../../services/types.js";
-import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
 import { goalsOf } from "../../shell/routeGoals.js";
 import { PAGE_OF } from "../today/TodayRoute.js";
 import { GoOn } from "./GoOn.js";
@@ -123,8 +122,8 @@ export function OpenStops({
                 <div className="rt-in">
                   {line ? <p>{line}</p> : null}
                   <StopGoals facts={facts} />
-                  {note ? <p className="rt-note">{note}</p> : null}
-                  {current && anki ? <MoveWordsLine /> : null}
+                  {/* With words in Anki the note would be "This is an estimate." and nothing more. */}
+                  {note && !anki ? <p className="rt-note">{note}</p> : null}
                   {current || onTo ? (
                     <div className="rt-acts">
                       {current ? (
