@@ -1375,7 +1375,7 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 .v .v-crop--pc .fb-met-t{font-size: 15px;}
 .v-path{--fs: clamp(28px, 3.2vw, 40px); --x: calc(var(--fs) * 9.17); --in: 28px; --g: 36px; --ln: clamp(0px, (18px - 1em) * 999, 1.5px) solid var(--accent); position: relative;}
 .v-path .v-crop{box-shadow: none;}
-.v-path::before{content: ""; position: absolute; left: var(--x); top: calc(31px + 1.35 * var(--fs)); height: 32px; border-left: var(--ln);}
+.v-path::before{content: ""; position: absolute; left: var(--x); top: calc(31px + 1.35 * var(--fs)); height: 30px; border-left: var(--ln);}
 .v-met-t{font: 600 16px/1.4 var(--font-reading); color: var(--ink-muted); margin-bottom: 6px !important;}
 .v-met-s{font: 400 var(--fs)/1.35 var(--font-reading); letter-spacing: -0.015em;}
 .v-met-w{font-weight: inherit; white-space: nowrap; outline: 1.5px solid var(--accent); padding: 0 0.08em; margin: 0 0.06em;}

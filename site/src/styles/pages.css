@@ -3035,7 +3035,7 @@ html:has(#how:not([hidden])) {
   position: absolute;
   left: var(--x);
   top: calc(31px + 1.35 * var(--fs));
-  height: 32px;
+  height: 30px;
   border-left: var(--ln);
 }
 .v-met-t {
