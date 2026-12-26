@@ -113,6 +113,38 @@ describe("command menu", () => {
       }
   });
 
+  it("highlights the first row when the words come later, unless the learner moved it", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const words = services.words.bind(services);
+    const [some] = await words({ limit: 1 });
+    // "weer" as a word: a better match than the text "Het weer", and it comes after it.
+    services.words = async (q) =>
+      q?.query ? [{ ...some!, key: "weer", gloss: "again" }] : words(q);
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/grammar"] })} />,
+    );
+    const user = userEvent.setup();
+    const dialog = await openPalette(user);
+    await within(dialog).findByRole("option", { name: "Het weer" });
+    const input = within(dialog).getByRole("combobox");
+    const rows = () => within(dialog).getAllByRole("option");
+    const word = () => within(dialog).findByRole("option", { name: /^(de |het )?weer(,|$)/ });
+    await user.type(input, "weer");
+    expect(selected(dialog)).toBe("Het weer");
+    await word();
+    await waitFor(() => expect(rows()[0]).toHaveAttribute("aria-selected", "true"));
+    expect(selected(dialog)).toMatch(/weer,/);
+
+    // Moved with an arrow before the words came: it stays on that row.
+    await user.clear(input);
+    await user.type(input, "weer");
+    await user.keyboard("{ArrowDown}{ArrowUp}");
+    const chosen = selected(dialog);
+    await word();
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(selected(dialog)).toBe(chosen);
+  });
+
   it("finds a page and a text with a letter left out", async () => {
     const { user } = setup();
     const dialog = await openPalette(user);

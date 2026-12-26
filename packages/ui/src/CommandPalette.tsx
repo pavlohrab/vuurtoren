@@ -1,6 +1,13 @@
 import { Command, defaultFilter } from "cmdk";
 import * as RDialog from "@radix-ui/react-dialog";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 export interface CommandEntry {
   id: string;
@@ -48,6 +55,11 @@ function score(label: string, keywords: string[], search: string): number {
   return close > 0.1 ? close / 2 : 0;
 }
 
+/** The keys with which cmdk moves the highlight. */
+const movesHighlight = (e: KeyboardEvent) =>
+  ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ||
+  (e.ctrlKey && ["n", "j", "p", "k"].includes(e.key));
+
 /** Command palette (cmdk) shown in a modal. Selecting an entry runs it and closes the palette. */
 export function CommandPalette({
   open,
@@ -67,9 +79,29 @@ export function CommandPalette({
     chosen.current = false;
   }, [open]);
   const [search, setSearch] = useState("");
+  // The highlighted row, which Enter takes. cmdk keeps it when better rows come later (the words
+  // are looked up as the learner types), so it goes to the first row until the learner moves it.
+  const [row, setRow] = useState("");
+  const [list, setList] = useState<HTMLElement | null>(null);
+  const moved = useRef(false);
   useLayoutEffect(() => {
-    if (!open) setSearch("");
+    if (open) return;
+    setSearch("");
+    setRow("");
+    moved.current = false;
   }, [open]);
+  useEffect(() => {
+    if (!list) return;
+    const toFirst = () => {
+      if (moved.current) return;
+      const first = list.querySelector<HTMLElement>("[cmdk-item]")?.dataset["value"];
+      if (first) setRow(first);
+    };
+    toFirst();
+    const rows = new MutationObserver(toFirst);
+    rows.observe(list, { childList: true, subtree: true });
+    return () => rows.disconnect();
+  }, [list]);
   const pages = new Set(groups.flatMap((g) => g.entries.filter((e) => e.first).map((e) => e.id)));
   const rank = (e: CommandEntry, typed: string) => {
     const found = score(e.label, e.keywords ?? [], typed);
@@ -95,6 +127,11 @@ export function CommandPalette({
           <Command
             label="Command menu"
             loop
+            value={row}
+            onValueChange={setRow}
+            onKeyDown={(e) => {
+              if (movesHighlight(e)) moved.current = true;
+            }}
             // The `value` is an id, for cmdk to tell entries apart: it is never searched.
             filter={(value, typed, keywords = []) => {
               const [label = "", ...more] = keywords;
@@ -106,11 +143,12 @@ export function CommandPalette({
               placeholder={placeholder}
               autoFocus
               onValueChange={(typed) => {
+                moved.current = false;
                 setSearch(typed);
                 onSearchChange?.(typed);
               }}
             />
-            <Command.List className="k-command-list">
+            <Command.List ref={setList} className="k-command-list">
               <Command.Empty className="k-command-empty">Nothing matches.</Command.Empty>
               {sorted.map((g) => (
                 <Command.Group key={g.heading} heading={g.heading} className="k-command-group">
@@ -122,6 +160,9 @@ export function CommandPalette({
                       value={e.id}
                       keywords={[e.label, ...(e.keywords ?? [])]}
                       className="k-command-item"
+                      onMouseMove={() => {
+                        moved.current = true;
+                      }}
                       onSelect={() => {
                         chosen.current = true;
                         onOpenChange(false);
