@@ -136,3 +136,29 @@ for (const [width, height] of [
         );
       });
   });
+
+for (const width of [412, 360, 320])
+  for (const [path, button] of [
+    ["/courses/demo-course", ".cs-continue"],
+    ["/courses", ".cs-course-top a.k-btn"],
+  ] as const)
+    test(`${path} at ${width} px: a very long word in a unit's name stays on the screen`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${path}?demo`);
+      await expect(page.locator(button)).toBeVisible();
+      await page.evaluate((button) => {
+        const names = `${button} [dir=auto], .cs-meta [dir=auto], .cs-unit-name [dir=auto]`;
+        for (const el of document.querySelectorAll(names))
+          el.textContent = "Arbeidsongeschiktheidsverzekeringsmaatschappijen";
+      }, button);
+      const at = await page.locator(button).evaluate((el) => {
+        const main = document.querySelector(".content")!;
+        return {
+          toTheSide: main.scrollWidth - main.clientWidth,
+          past: Math.max(0, el.getBoundingClientRect().right - main.clientWidth),
+        };
+      });
+      expect(at).toEqual({ toTheSide: 0, past: 0 });
+    });
