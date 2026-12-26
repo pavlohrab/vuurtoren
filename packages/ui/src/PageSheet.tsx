@@ -6,7 +6,10 @@ import { PageHead, type PageHeadProps } from "./PageHead.js";
 export interface PageSheetProps extends PageHeadProps {
   /** A `<NoticeLine />` about the page, right after the head. On a phone it is drawn there too. */
   notice?: ReactNode;
-  /** The next thing to do, under the title. Drawn on a computer only. */
+  /**
+   * The next thing to do, under the title. Drawn on a computer only. A phone gets its button
+   * in `phone` or in the body.
+   */
   next?: ReactNode;
   /** What stands on a phone's sheet, under the title. Without it the sheet has the head alone. */
   phone?: ReactNode;
