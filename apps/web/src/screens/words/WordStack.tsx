@@ -171,6 +171,8 @@ export function WordStack({
   }, []);
   /** The saved answer that was changed last (its `at`), said until another press. */
   const [changed, setChanged] = useState<number | null>(null);
+  /** The word that Undo brought back, said until the next answer. */
+  const [returned, setReturned] = useState<string | null>(null);
   /** Undos of saved answers that are not done yet. */
   const [undoing, setUndoing] = useState(0);
 
@@ -330,6 +332,7 @@ export function WordStack({
     // The answer before this one is saved now.
     commitWaiting();
     setChanged(null);
+    setReturned(null);
     setAnswered((list) => [...list, card.key]);
     const g: Given = {
       card,
@@ -361,6 +364,7 @@ export function WordStack({
   /** The card is back, in the set where it was answered. */
   const showAgain = (g: Given) => {
     bring(g);
+    setReturned(g.card.key);
     if (!alive.current || g.pile === shown.current) return;
     setChoice(g.pile);
     onChoose(g.pile);
@@ -761,12 +765,22 @@ export function WordStack({
     </p>
   );
   const said = given.find((g) => g.at === changed) ?? pending;
-  const spoken = said ? (
-    <p className="sr-only" role="status">
-      {said.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
-      <span lang="nl">{splitMeaningKey(said.card.key).lemma}</span>
-    </p>
-  ) : null;
+  const dutch = (key: string) => <span lang="nl">{splitMeaningKey(key).lemma}</span>;
+  // The card changes without a word to a screen reader, so the line says which one is on it.
+  const spoken =
+    said || (returned && returned === top?.key) ? (
+      <p className="sr-only" role="status">
+        {said ? (
+          <>
+            {said.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
+            {dutch(said.card.key)}
+            {said === pending && changed === null && top ? <>. {dutch(top.key)}</> : null}
+          </>
+        ) : (
+          dutch(returned!)
+        )}
+      </p>
+    ) : null;
 
   const end = done ? (
     <p className="word-stack-done" role="status">

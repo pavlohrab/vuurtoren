@@ -276,14 +276,14 @@ describe("Sort new words on a computer", () => {
     await key("ArrowRight");
     const second = word();
     await key("ArrowRight");
-    expect(said()).toBe(`Marked as known: ${lemma(second)}`);
+    expect(said()).toBe(`Marked as known: ${lemma(second)}. ${lemma(word())}`);
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${first}: `) }));
     expect(said()).toBe(`Kept for learning: ${lemma(first)}`);
     await wait(50);
     expect(said()).toBe(`Kept for learning: ${lemma(first)}`);
     const third = word();
     await key("ArrowLeft");
-    expect(said()).toBe(`Kept for learning: ${lemma(third)}`);
+    expect(said()).toBe(`Kept for learning: ${lemma(third)}. ${lemma(word())}`);
   });
 
   it("with Anki a saved answer stands, and can't be changed", async () => {

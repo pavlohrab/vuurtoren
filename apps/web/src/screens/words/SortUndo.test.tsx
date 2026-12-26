@@ -348,3 +348,26 @@ describe("Undo through every answer", () => {
     expect(undoButton()).toBeDisabled();
   });
 });
+
+it("tells a screen reader the next word after an answer, and the word that Undo brought back", async () => {
+  await setup();
+  const said = () => screen.getByRole("status");
+  const nl = () => [...said().querySelectorAll('[lang="nl"]')].map((e) => e.textContent);
+  const first = word();
+  await key("ArrowRight");
+  await waitFor(() => expect(word()).not.toBe(first));
+  const second = word();
+  expect(said()).toHaveTextContent(`Marked as known: ${first}. ${second}`);
+  expect(nl()).toEqual([first, second]);
+  await key("ArrowLeft");
+  await waitFor(() => expect(word()).not.toBe(second));
+  const third = word();
+  expect(said()).toHaveTextContent(`Kept for learning: ${second}. ${third}`);
+  // One answer that waits, then one that is saved already.
+  for (const back of [second, first]) {
+    undo();
+    await waitFor(() => expect(word()).toBe(back));
+    await waitFor(() => expect(said().textContent).toBe(back));
+    expect(nl()).toEqual([back]);
+  }
+});

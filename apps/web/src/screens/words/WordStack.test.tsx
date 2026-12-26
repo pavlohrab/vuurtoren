@@ -425,7 +425,8 @@ describe("the word stack", () => {
     await waitFor(async () => expect(await wordOf()).toBe(first));
     expect(c.style.transform).toBe("");
     pointer(c, "pointerup", 230, 320);
-    expect(screen.queryByRole("status")).toBeNull();
+    // Only the word that is back is said.
+    expect(screen.getByRole("status").textContent).toBe(first.replace(/^(de|het) /, ""));
     expect(await wordOf()).toBe(first);
   });
 
@@ -675,7 +676,8 @@ describe("the word stack", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(/Kept for learning/);
     await user.click(screen.getByRole("button", { name: /Undo/ }));
     await waitFor(async () => expect(await wordOf()).toBe(first));
-    expect(screen.queryByRole("status")).toBeNull();
+    // Only the word that is back is said.
+    expect(screen.getByRole("status").textContent).toBe(first.replace(/^(de|het) /, ""));
     view.unmount();
     expect(learnNext).not.toHaveBeenCalled();
     expect(addToAnki).not.toHaveBeenCalled();
