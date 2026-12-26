@@ -1005,3 +1005,13 @@
     min-height: 48px;
   }
 }
+/* With the keyboard up on its side, the speaker over the line and the field under it both stay
+   whole. */
+@media (min-width: 700px) and (max-height: 239px) and (pointer: coarse) {
+  .k-lesson[data-sheet] .ex-q {
+    padding-bottom: 4px;
+  }
+  .k-lesson[data-sheet] .ex-a {
+    padding-block: 6px 0;
+  }
+}

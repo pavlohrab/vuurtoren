@@ -1264,9 +1264,14 @@ test.describe("a phone on its side, 915 x 412", () => {
     await turn(page, true);
     await expect(field).toHaveValue("bru");
     await expect(field).toBeFocused();
-    const column = (await page.locator(".k-lesson-column").boundingBox())!;
-    expect(column.width).toBe(640);
-    expect(column.x).toBeCloseTo((915 - 640) / 2, 0);
+    // The sheet goes to both edges, and what stands on it keeps the column: 640 px with 16 at a side.
+    const column = await page.locator(".practice-card .ex-a").evaluate((el) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      const { left, right } = el.getBoundingClientRect();
+      return [left + parseFloat(paddingLeft), right - parseFloat(paddingRight)];
+    });
+    expect(column[1]! - column[0]!).toBeCloseTo(608, 0);
+    expect(column[0]).toBeCloseTo((915 - 608) / 2, 0);
     await expect(page.locator(".sidebar")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
   });
