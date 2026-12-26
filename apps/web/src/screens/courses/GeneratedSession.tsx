@@ -20,6 +20,7 @@ import {
   type ExerciseSubmit,
   LessonFrame,
   LessonTop,
+  PhoneSheet,
   PinnedBar,
   RESULT_RESTS,
   makeInert,
@@ -39,6 +40,7 @@ import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { UnsavedPanel } from "../lesson/NotTaken.js";
 import { Arriving, footPlace, useAnswersInSight } from "../lesson/Session.js";
+import { useSheetBars } from "../../theme.js";
 import { UNSAVED } from "../practiceSession.js";
 import "../lesson/lessonDone.css";
 import "./courses.css";
@@ -98,6 +100,7 @@ export function GeneratedSession({
   const endedAt = useRef(0);
   // On a computer the answers stand far from the window's edge, and the panel says it there.
   const panel = useContext(ComputerFrameContext);
+  useSheetBars(!panel);
   const here = useHere();
   // When the current card was shown (set after render; Date.now() is impure during render).
   const shownAt = useRef(0);
@@ -196,8 +199,8 @@ export function GeneratedSession({
     <div className="cs-over" data-frame={panel ? "computer" : "phone"}>
       <LessonFrame
         label={label}
-        // On a phone the end is a page without the lesson's sheet.
-        parts={panel || !ended}
+        parts
+        end={ended}
         contentKey={ended ? "end" : current.id}
         onLeave={leave}
         top={
@@ -231,36 +234,38 @@ export function GeneratedSession({
         }
       >
         {ended ? (
-          <div className="ld cs-end">
-            <div className="ld-top">
-              <h1 className="page-title" tabIndex={-1} ref={head}>
-                Practice done
-              </h1>
-              <div className="ld-nums">
-                <div>
-                  <b>
-                    <Count value={exercises.length} />
-                  </b>
-                  <span>{exercises.length === 1 ? "exercise" : "exercises"} done</span>
-                </div>
-                <div>
-                  <b>
-                    <Count value={correct} />
-                  </b>
-                  <span>right</span>
+          <div className="ld ld--sheet cs-end">
+            <PhoneSheet>
+              <div className="ld-top">
+                <h1 className="page-title" tabIndex={-1} ref={head}>
+                  Practice done
+                </h1>
+                <div className="ld-nums">
+                  <div>
+                    <b>
+                      <Count value={exercises.length} />
+                    </b>
+                    <span>{exercises.length === 1 ? "exercise" : "exercises"} done</span>
+                  </div>
+                  <div>
+                    <b>
+                      <Count value={correct} />
+                    </b>
+                    <span>right</span>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="ld-acts">
-              <Button variant="primary" size="lg" onClick={leave}>
-                Continue
-                {panel && feel.keysForAnswers ? (
-                  <kbd className="ex-key" aria-hidden>
-                    Enter
-                  </kbd>
-                ) : null}
-              </Button>
-            </div>
+              <div className="ld-acts">
+                <Button variant="primary" size="lg" onClick={leave}>
+                  Continue
+                  {panel && feel.keysForAnswers ? (
+                    <kbd className="ex-key" aria-hidden>
+                      Enter
+                    </kbd>
+                  ) : null}
+                </Button>
+              </div>
+            </PhoneSheet>
           </div>
         ) : (
           <Arriving

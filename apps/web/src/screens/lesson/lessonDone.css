@@ -151,6 +151,65 @@
   display: contents;
 }
 
+/* ---------- On a phone ---------- */
+/* What was done and the buttons stand on the sheet, and the rest under its line. The title and the
+   button keep the places that they have without it. */
+[data-frame="phone"] .ld--sheet {
+  padding-top: 0;
+}
+.ld--sheet > .k-psheet-phone {
+  --psheet-top: 52px;
+  margin-top: -28px;
+  /* The column is in the middle of a phone on its side. */
+  border-image-outset: 0 100vw;
+}
+.ld--sheet > .k-psheet-phone .ld-acts {
+  margin-bottom: 0;
+}
+.ld--sheet > .k-psheet-phone .done-ring-fill b {
+  background: var(--sheet);
+}
+/* The sheet's line is right over the first row. */
+.ld--sheet > .k-psheet-phone + .ld-under > .k-list:first-child {
+  margin-top: -12px;
+  border-top: 0;
+}
+/* While the answers are being saved: about as high as the end that comes. */
+.k-psheet-phone.ld-ending {
+  box-sizing: border-box;
+  min-height: 362px;
+  margin-bottom: 0;
+}
+/* In a lesson's own frame (LessonFrame's `end`) the frame's head is the sheet's top. */
+.k-lesson[data-end] {
+  .cs-end {
+    max-width: none;
+  }
+  .k-psheet-phone {
+    margin-top: 0;
+    margin-inline: 0;
+    padding-inline: var(--lesson-start) var(--lesson-end);
+    border-image: none;
+  }
+  .cs-end > .k-psheet-phone {
+    padding-top: 48px;
+  }
+}
+/* On the sheet of an error or an empty page the buttons end it. */
+.k-psheet-phone-on > .ld-acts {
+  margin-block: 0;
+}
+/* A button there is as wide as its words. */
+.k-psheet-phone-on > .ld-acts.ld-acts > .k-btn {
+  flex: 0 1 auto;
+}
+.k-psheet-phone-on > .error-text {
+  margin-top: 0;
+}
+.k-psheet-phone-on > .error-text + .ld-acts {
+  margin-top: 22px;
+}
+
 /* ---------- On a computer ---------- */
 /* An end keeps the lesson's sheet and its line: what was done on the sheet, the one button at the
    right where Continue was, and the words and the ways on under the line. Review's end stands in

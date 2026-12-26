@@ -2,11 +2,8 @@
    a line under it, the answers under the line and the button at the lower right. Parts.tsx gives
    an exercise its two parts. */
 
-/* The sheet with the question and its line are the same on a phone, at the end of this file. */
-.k-lesson .ex-q {
-  border-bottom: 2px solid var(--tower);
-  background: var(--sheet);
-}
+/* The paper and its line are in pageSheet.css, with those of every sheet. A phone's part is at the
+   end of this file. */
 
 /* Pairs that began on a computer, in a window that is a phone's now: the two rows are one list each,
    and the words need no numbers. */
@@ -53,8 +50,6 @@
   flex: 0 0 auto;
   min-height: calc(100dvh - var(--lesson-under) - var(--lesson-head-h));
   padding: 24px var(--lesson-side) 32px;
-  border-bottom: 2px solid var(--tower);
-  background: var(--sheet);
 }
 :root .k-lesson[data-parts] .practice-card {
   flex-direction: column;
@@ -88,8 +83,6 @@
 .k-lesson[data-parts] .k-lesson-body > div:has(> [data-swipe-card="xy"])::before {
   content: "";
   grid-area: 1 / 1;
-  border-bottom: 2px solid var(--tower);
-  background: var(--sheet);
 }
 .k-lesson[data-parts] .k-lesson-body [data-swipe-card="xy"] {
   grid-area: 1 / 1 / 3 / 2;
@@ -938,7 +931,7 @@
 }
 .k-lesson[data-sheet] .ex-q {
   flex: none;
-  padding: 0 var(--lesson-end) 24px var(--lesson-start);
+  padding: 0 var(--lesson-end) var(--lesson-gap) var(--lesson-start);
 }
 .k-lesson[data-sheet] .ex-q-main {
   gap: 10px;
@@ -950,7 +943,7 @@
 }
 .k-lesson[data-sheet] .ex-a {
   flex: 1 0 auto;
-  padding: 24px var(--lesson-end) 14px var(--lesson-start);
+  padding: var(--lesson-gap) var(--lesson-end) 14px var(--lesson-start);
 }
 :root .k-lesson[data-sheet] .ex-a > :is(.ex-choices, .ex-scramble, .ex-pairs) {
   margin-top: 0;
@@ -994,14 +987,6 @@
 :root .k-lesson[data-sheet] .ex-a .ex-meet-sentence {
   font: 400 17px/1.45 var(--font-reading);
 }
-@media (max-height: 559px) {
-  .k-lesson[data-sheet] .ex-q {
-    padding-bottom: 14px;
-  }
-  .k-lesson[data-sheet] .ex-a {
-    padding-top: 14px;
-  }
-}
 /* On its side the height goes to the answers, so that they stand over the bar as they are. */
 @media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
   .k-lesson[data-sheet] .ex-q {
@@ -1018,5 +1003,15 @@
   }
   :root .k-lesson[data-sheet] .ex-pair {
     min-height: 48px;
+  }
+}
+/* With the keyboard up on its side, the speaker over the line and the field under it both stay
+   whole. */
+@media (min-width: 700px) and (max-height: 239px) and (pointer: coarse) {
+  .k-lesson[data-sheet] .ex-q {
+    padding-bottom: 4px;
+  }
+  .k-lesson[data-sheet] .ex-a {
+    padding-block: 6px 0;
   }
 }

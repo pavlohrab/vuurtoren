@@ -40,6 +40,19 @@ for (const [width, height] of [
   });
 }
 
+test("the very first opening with words in Anki: the book comes to a phone's sheet", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  // Nothing is known from a visit before, so the lesson's card can stand here while the day is read.
+  await page.goto("/?demo&day=anki");
+  const sheet = page.locator(".k-psheet-phone");
+  await expect(sheet.getByRole("link", { name: /^(Continue|Start reading)/ })).toBeVisible();
+  await expect(page.locator(".td-plate")).toHaveCount(0);
+  await expect(page.locator(".td-reading")).toHaveCount(1);
+  await expect(page.locator(".content .k-btn--primary")).toHaveCount(1);
+});
+
 for (const [width, height] of [
   [1440, 900],
   [1280, 640],

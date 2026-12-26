@@ -44,6 +44,11 @@ export interface LessonFrameProps {
    * height on a computer and the sheet grows with a long one, and a phone has no sheet.
    */
   parts?: boolean;
+  /**
+   * What stands in it is the end, with a `PhoneSheet` of its own: on a phone the frame's top is one
+   * paper with it.
+   */
+  end?: boolean;
   /** Review's `useSwipeCard(…).handlers`: a swipe can start anywhere on the frame. */
   swipe?: SwipeCard["handlers"];
   onLeave: () => void;
@@ -89,7 +94,8 @@ export function LessonFrame(p: LessonFrameProps) {
   const computer = useContext(ComputerFrameContext);
   const centered = p.place === "center";
   const parts = computer && !!p.parts;
-  const phoneSheet = !computer && !!p.parts && !centered;
+  const phoneEnd = !computer && !!p.end;
+  const phoneSheet = !computer && !!p.parts && !centered && !phoneEnd;
   const layout: LessonParts | null = parts ? "computer" : phoneSheet ? "phone" : null;
   const held = centered && !!p.held;
   const scroll = useRef<HTMLDivElement>(null);
@@ -132,6 +138,7 @@ export function LessonFrame(p: LessonFrameProps) {
       data-held={held ? "" : undefined}
       data-parts={parts ? "" : undefined}
       data-sheet={phoneSheet ? "" : undefined}
+      data-end={phoneEnd ? "" : undefined}
       {...p.swipe}
     >
       <div className="k-lesson-scroll" ref={scroll}>
