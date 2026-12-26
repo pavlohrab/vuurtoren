@@ -1,7 +1,6 @@
 /** A phone's status bar and the browser's bar have the color of what lies under them. */
 import { type Page, expect, test } from "@playwright/test";
 import { fakeNlp } from "./fakeNlp.js";
-import { demoLesson } from "./motionStills.js";
 
 test.use({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true });
 
@@ -29,8 +28,11 @@ async function watchFrames(page: Page): Promise<() => Promise<string[]>> {
   return () => page.evaluate(() => (window as unknown as { frames_: string[] }).frames_);
 }
 
-test("a lesson has the sheet's color, also from a page that has scrolled", async ({ page }) => {
-  await demoLesson(page);
+test("a lesson has the sheet's color, and so has its frame while it is made", async ({ page }) => {
+  await page.goto("/?demo");
+  await page.goto("/lesson?demo&day=kinds");
+  await expect(page.locator(".practice-card .ex-ask")).toBeVisible();
+  await expect(page.locator(".main[data-sheet]")).toHaveCount(0);
   await expect(bar(page)).toHaveAttribute("content", SHEET);
 });
 

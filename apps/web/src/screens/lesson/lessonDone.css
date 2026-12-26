@@ -177,7 +177,7 @@
 /* While the answers are being saved: about as high as the end that comes. */
 .k-psheet-phone.ld-ending {
   box-sizing: border-box;
-  min-height: 352px;
+  min-height: 362px;
   margin-bottom: 0;
 }
 /* In a lesson's own frame (LessonFrame's `end`) the frame's head is the sheet's top. */
