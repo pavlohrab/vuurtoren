@@ -1581,6 +1581,16 @@ button.k-word-chip {
   background-color: transparent;
   animation: none;
 }
+/* Forced colors take the tint and the line's layer away. */
+@media (forced-colors: active) {
+  .k-tok[data-label="introduce"] {
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+  }
+  .k-tok[data-label="introduce"][data-repeat] {
+    text-decoration-thickness: 1px;
+  }
+}
 /* Inside one of the learner's highlights the highlight is the word's ground (a layer under the
    words, apps/web HighlightLayer): the to-learn tint gives way, its line stays. The grammar dots
    and the tapped word's square are the word's own, so they stay above it. */

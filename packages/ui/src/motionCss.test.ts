@@ -500,6 +500,30 @@ describe("menus (R7)", () => {
   });
 });
 
+describe("what opens over the page on a computer", () => {
+  const all = CSS_FILES.flatMap((f) => cssRules(read(f)));
+  it("menus, lists and popovers are one sheet in the tower's line, with no shadow", () => {
+    const pop = cssRules(read("src/menu.css")).filter((r) =>
+      r.selector.endsWith(":is(.k-popover, .k-select-content)"),
+    );
+    expect(pop).toHaveLength(1);
+    expect(pop[0]!.at.join()).toMatch(/min-width: 700px/);
+    expect(pop[0]!.body).toMatch(/border:\s*2px solid var\(--tower\)/);
+    expect(pop[0]!.body).toMatch(/background:\s*var\(--sheet\)/);
+    expect(pop[0]!.body).toMatch(/box-shadow:\s*none/);
+  });
+  it("in forced colors a word to learn is underlined, thinner when it comes again", () => {
+    const forced = (selector: string) =>
+      all
+        .filter((r) => r.selector === selector && r.at.includes("@media (forced-colors: active)"))
+        .map((r) => r.body)
+        .join(" ");
+    const word = '.k-tok[data-label="introduce"]';
+    expect(forced(word)).toMatch(/text-decoration:\s*underline 2px/);
+    expect(forced(`${word}[data-repeat]`)).toMatch(/text-decoration-thickness:\s*1px/);
+  });
+});
+
 describe("switches and checkboxes (R7)", () => {
   const rules = () => cssRules(read("src/controls.css"));
   const rule = (selector: string) =>
