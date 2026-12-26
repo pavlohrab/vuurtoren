@@ -1,0 +1,105 @@
+/** No page keeps a look of its own on a computer: each stands on the sheet, with its h1 on it. */
+import { createMemoryHistory } from "@tanstack/react-router";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { ComputerFrameContext } from "@app/ui";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.js";
+import { createMockServices } from "../services/mock.js";
+import type { AppServices } from "../services/types.js";
+import { LonePage } from "./LonePage.js";
+
+const real = window.matchMedia;
+afterEach(() => {
+  window.matchMedia = real;
+});
+/** A window for which only the queries with this text are true. */
+const windowOf = (part: string) => {
+  window.matchMedia = ((q: string) => ({
+    ...real(q),
+    matches: q.includes(part),
+  })) as typeof window.matchMedia;
+};
+const phone = () => windowOf("max-width: 699px");
+/** Low and without a mouse, wide enough for the reader's own frame. */
+const phoneOnItsSide = () => windowOf("max-height: 559px");
+
+function open(path: string, more: Partial<AppServices> = {}) {
+  const services = { ...createMockServices({ latencyMs: 0 }), ...more };
+  render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
+}
+const fails = () => Promise.reject(new Error("no"));
+
+const PAGES: [name: string, path: string, h1: string, more?: Partial<AppServices>][] = [
+  ["an address that does not exist", "/nowhere", "Page not found"],
+  ["the words of a text", "/read/t-utrecht/words", "Words from this text"],
+  ["the words of a text that is gone", "/read/none/words", "This text was not found"],
+  ["a text that is gone", "/read/none", "This text was not found"],
+  [
+    "a text that can't be opened",
+    "/read/t-utrecht",
+    "This text could not be opened",
+    { getReading: fails },
+  ],
+  ["Add a course", "/courses/import", "Add a course"],
+  ["the outline of a course", "/courses/demo-course/edit", "Edit outline"],
+  ["the practice of a topic that is gone", "/grammar/none/practice", "Practice"],
+  ["a lesson that could not be made", "/lesson", "Lesson", { startToday: fails }],
+];
+
+describe("every page on a computer stands on the sheet", () => {
+  it.each(PAGES)("%s", async (_name, path, h1, more) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    open(path, more);
+    // A lesson that is being made has the same name, hidden, before it fails.
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("heading", { level: 1, name: h1 }).closest(".page > .k-psheet"),
+        ).not.toBeNull(),
+      { timeout: 8000 },
+    );
+    expect(document.querySelectorAll(".k-psheet")).toHaveLength(1);
+  });
+
+  it.each(PAGES)("and not on a phone: %s", async (_name, path, h1, more) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    phone();
+    open(path, more);
+    await screen.findByRole("heading", { level: 1, name: h1 }, { timeout: 8000 });
+    expect(document.querySelector(".k-psheet")).toBeNull();
+  });
+
+  it("a phone on its side keeps its own page in the reader", async () => {
+    phoneOnItsSide();
+    open("/read/none");
+    await screen.findByRole("heading", { level: 1, name: "This text was not found" });
+    expect(document.querySelector(".k-psheet")).toBeNull();
+  });
+});
+
+describe("a page with nothing of the app around it", () => {
+  const page = (alone: boolean) => (
+    <LonePage title="Something went wrong" alone={alone}>
+      <p>x</p>
+    </LonePage>
+  );
+  const sheet = () => document.querySelector(".lone > .k-psheet");
+
+  it("finds out itself that this is a computer", () => {
+    render(page(true));
+    expect(sheet()).not.toBeNull();
+    expect(screen.getByRole("main")).toHaveAttribute("data-frame", "computer");
+    cleanup();
+    phone();
+    render(page(true));
+    expect(sheet()).toBeNull();
+    expect(screen.getByRole("main")).not.toHaveAttribute("data-frame");
+  });
+
+  it("follows the app's frame inside it", async () => {
+    render(
+      <ComputerFrameContext.Provider value={true}>{page(false)}</ComputerFrameContext.Provider>,
+    );
+    await waitFor(() => expect(sheet()).not.toBeNull());
+  });
+});

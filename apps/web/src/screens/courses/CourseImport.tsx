@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { wordsHere } from "@app/core";
-import { Button, Chip, PageHead, Select } from "@app/ui";
+import { Button, Chip, PageSheet, Select } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type {
@@ -250,11 +250,13 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
     <div
       ref={page}
       className={
-        step === "outline" || step === "check" ? "page courses" : "page page--list courses"
+        step === "outline" || step === "check"
+          ? "page courses"
+          : "page page--list courses cs-import"
       }
       data-look="0.5"
     >
-      <PageHead
+      <PageSheet
         title={existing ? "Edit outline" : "Add a course"}
         back={
           existing ? (
@@ -268,157 +270,161 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
           )
         }
         {...(existing && step === "outline" && !closed ? { line: lede } : {})}
-      />
-      {bar && anki !== null ? <ImportSteps step={step} anki={anki} /> : null}
-      {error ? (
-        <p className="error-text" role="alert">
-          {error}
-        </p>
-      ) : null}
+      >
+        {bar && anki !== null ? <ImportSteps step={step} anki={anki} /> : null}
+        {error ? (
+          <p className="error-text" role="alert">
+            {error}
+          </p>
+        ) : null}
 
-      {step === "upload" ? (
-        <AddCourse
-          chosen={chosenBook}
-          onChosen={setChosenBook}
-          onStart={(input) => void start(input)}
-          onError={setError}
-          pending={pending}
-          onResume={() => void resume()}
-          onStartOver={() => {
-            void services.discardPendingImport();
-            setPending(null);
-          }}
-          anki={anki}
-        />
-      ) : null}
-
-      {step === "ocr" ? (
-        <>
-          <p className="page-lede">Reading the pages. You can leave and come back.</p>
-          <ProgressBar p={progress} />
-        </>
-      ) : null}
-
-      {step === "check" && check ? <CourseReview pages={check} onDone={endCheck} /> : null}
-
-      {closed && appState === "alone" ? <Elsewhere /> : null}
-
-      {step === "outline" && !closed ? (
-        <>
-          {existing ? null : <p className="page-lede">{lede}</p>}
-          <div className="cs-restored" inert={saving}>
-            {/* There before its line, so that the line is read when it comes. */}
-            <p className="cs-note" role="status">
-              {restored ? "You have not saved these changes yet." : null}
-            </p>
-            {restored ? (
-              <Button variant="ghost" size="sm" onClick={toStored}>
-                Go back to the saved outline
-              </Button>
-            ) : null}
-          </div>
-          <OutlineEditor
-            rows={rows}
-            onChange={editRows}
-            pages={pages}
-            problem={problem}
-            locked={saving}
-            actions={
-              <Button
-                variant="primary"
-                disabled={problem !== null}
-                aria-disabled={saving || undefined}
-                onClick={() => void saveOutline()}
-              >
-                {existing ? "Save the outline" : "Continue"}
-              </Button>
-            }
+        {step === "upload" ? (
+          <AddCourse
+            chosen={chosenBook}
+            onChosen={setChosenBook}
+            onStart={(input) => void start(input)}
+            onError={setError}
+            pending={pending}
+            onResume={() => void resume()}
+            onStartOver={() => {
+              void services.discardPendingImport();
+              setPending(null);
+            }}
+            anki={anki}
           />
-        </>
-      ) : null}
+        ) : null}
 
-      {step === "decks" && mapping ? (
-        <>
-          <p className="page-lede">
-            Match each unit to the Anki decks that hold its words, or skip this step.
-          </p>
-          {mapping.decks.length === 0 ? (
-            <p className="cs-note" role="note">
-              Anki is not reachable, so no decks can be suggested. You can map them later.
+        {step === "ocr" ? (
+          <>
+            <p className="page-lede">Reading the pages. You can leave and come back.</p>
+            <ProgressBar p={progress} />
+          </>
+        ) : null}
+
+        {step === "check" && check ? <CourseReview pages={check} onDone={endCheck} /> : null}
+
+        {closed && appState === "alone" ? <Elsewhere /> : null}
+
+        {step === "outline" && !closed ? (
+          <>
+            {existing ? null : <p className="page-lede">{lede}</p>}
+            <div className="cs-restored" inert={saving}>
+              {/* There before its line, so that the line is read when it comes. */}
+              <p className="cs-note" role="status">
+                {restored ? "You have not saved these changes yet." : null}
+              </p>
+              {restored ? (
+                <Button variant="ghost" size="sm" onClick={toStored}>
+                  Go back to the saved outline
+                </Button>
+              ) : null}
+            </div>
+            <OutlineEditor
+              rows={rows}
+              onChange={editRows}
+              pages={pages}
+              problem={problem}
+              locked={saving}
+              actions={
+                <Button
+                  variant="primary"
+                  disabled={problem !== null}
+                  aria-disabled={saving || undefined}
+                  onClick={() => void saveOutline()}
+                >
+                  {existing ? "Save the outline" : "Continue"}
+                </Button>
+              }
+            />
+          </>
+        ) : null}
+
+        {step === "decks" && mapping ? (
+          <>
+            <p className="page-lede">
+              Match each unit to the Anki decks that hold its words, or skip this step.
             </p>
-          ) : null}
-          {rows
-            .map((r, i) => ({ r, n: i + 1 }))
-            .filter(({ r }) => r.kind === "theme")
-            .map(({ r, n }) => {
-              const picked = chosen[n] ?? [];
-              return (
-                <div className="cs-deck-row" key={n}>
-                  <strong dir="auto">{r.title}</strong>
-                  <div>
-                    <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                      {picked.map((d) => (
-                        <Chip key={d} tone="accent">
-                          {d}{" "}
-                          <button
-                            type="button"
-                            className="link-button"
-                            aria-label={`Remove ${d} from ${r.title}`}
-                            onClick={() =>
-                              setChosen((c) => ({ ...c, [n]: (c[n] ?? []).filter((x) => x !== d) }))
-                            }
-                          >
-                            ×
-                          </button>
-                        </Chip>
-                      ))}
+            {mapping.decks.length === 0 ? (
+              <p className="cs-note" role="note">
+                Anki is not reachable, so no decks can be suggested. You can map them later.
+              </p>
+            ) : null}
+            {rows
+              .map((r, i) => ({ r, n: i + 1 }))
+              .filter(({ r }) => r.kind === "theme")
+              .map(({ r, n }) => {
+                const picked = chosen[n] ?? [];
+                return (
+                  <div className="cs-deck-row" key={n}>
+                    <strong dir="auto">{r.title}</strong>
+                    <div>
+                      <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+                        {picked.map((d) => (
+                          <Chip key={d} tone="accent">
+                            {d}{" "}
+                            <button
+                              type="button"
+                              className="link-button"
+                              aria-label={`Remove ${d} from ${r.title}`}
+                              onClick={() =>
+                                setChosen((c) => ({
+                                  ...c,
+                                  [n]: (c[n] ?? []).filter((x) => x !== d),
+                                }))
+                              }
+                            >
+                              ×
+                            </button>
+                          </Chip>
+                        ))}
+                      </div>
+                      {mapping.decks.length > 0 ? (
+                        <Select
+                          value=""
+                          placeholder="Add a deck"
+                          onValueChange={(d) =>
+                            setChosen((c) => ({ ...c, [n]: [...new Set([...(c[n] ?? []), d])] }))
+                          }
+                          options={mapping.decks
+                            .filter((d) => !picked.includes(d))
+                            .map((d) => ({ value: d, label: d }))}
+                        />
+                      ) : null}
                     </div>
-                    {mapping.decks.length > 0 ? (
-                      <Select
-                        value=""
-                        placeholder="Add a deck"
-                        onValueChange={(d) =>
-                          setChosen((c) => ({ ...c, [n]: [...new Set([...(c[n] ?? []), d])] }))
-                        }
-                        options={mapping.decks
-                          .filter((d) => !picked.includes(d))
-                          .map((d) => ({ value: d, label: d }))}
-                      />
-                    ) : null}
                   </div>
-                </div>
-              );
-            })}
-          <div className="cs-actions">
-            <Button onClick={() => setStep("outline")}>Back</Button>
-            <Button variant="primary" onClick={() => void finish(chosen, "decks")}>
-              Find the exercises
-            </Button>
-          </div>
-        </>
-      ) : null}
+                );
+              })}
+            <div className="cs-actions">
+              <Button onClick={() => setStep("outline")}>Back</Button>
+              <Button variant="primary" onClick={() => void finish(chosen, "decks")}>
+                Find the exercises
+              </Button>
+            </div>
+          </>
+        ) : null}
 
-      {step === "analyze" ? (
-        <>
-          <p className="page-lede">
-            Recognizing exercises, working out answers and adding the reading texts to Your texts.
-          </p>
-          <ProgressBar p={progress} />
-        </>
-      ) : null}
+        {step === "analyze" ? (
+          <>
+            <p className="page-lede">
+              Recognizing exercises, working out answers and adding the reading texts to Your texts.
+            </p>
+            <ProgressBar p={progress} />
+          </>
+        ) : null}
 
-      {step === "done" && courseId ? (
-        <>
-          <p className="page-lede" role="status" tabIndex={-1} data-step-focus="">
-            The course is ready.
-          </p>
-          <div className="row">
-            <Link to="/courses/$courseId" params={{ courseId }} className="k-btn k-btn--primary">
-              Open the course
-            </Link>
-          </div>
-        </>
-      ) : null}
+        {step === "done" && courseId ? (
+          <>
+            <p className="page-lede" role="status" tabIndex={-1} data-step-focus="">
+              The course is ready.
+            </p>
+            <div className="row">
+              <Link to="/courses/$courseId" params={{ courseId }} className="k-btn k-btn--primary">
+                Open the course
+              </Link>
+            </div>
+          </>
+        ) : null}
+      </PageSheet>
     </div>
   );
 }

@@ -18,7 +18,7 @@ import {
   EmptyState,
   ItemMenu,
   Lemma,
-  PageHead,
+  PageSheet,
   Select,
   Skeleton,
   useNativeMode,
@@ -252,18 +252,19 @@ export function TextWords({ textId }: { textId: string }) {
   if (gone)
     return (
       <div className="page tw-page" data-look="0.5">
-        <PageHead
+        <PageSheet
           title="This text was not found"
           back={
             <UpLink to="/library">
               <ArrowLeft size={14} aria-hidden /> Library
             </UpLink>
           }
-        />
-        <p className="tw-lone">It may have been deleted.</p>
-        <UpLink to="/library" className="k-btn k-btn--primary">
-          Back to Library
-        </UpLink>
+        >
+          <p className="tw-lone">It may have been deleted.</p>
+          <UpLink to="/library" className="k-btn k-btn--primary">
+            Back to Library
+          </UpLink>
+        </PageSheet>
       </div>
     );
 
@@ -304,7 +305,7 @@ export function TextWords({ textId }: { textId: string }) {
 
   return (
     <div className="page tw-page" data-look="0.5">
-      <PageHead
+      <PageSheet
         title="Words from this text"
         line="Choose what to do with each word, then press Apply."
         back={
@@ -331,87 +332,88 @@ export function TextWords({ textId }: { textId: string }) {
             }
           />
         }
-      />
-
-      {words.isPending ? (
-        <div className="stack" aria-busy>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} style={{ height: 96 }} />
-          ))}
-        </div>
-      ) : words.isError && !list ? (
-        <ErrorNotice
-          title="The words could not be loaded."
-          error={words.error}
-          onRetry={() => void words.refetch()}
-        />
-      ) : list && list.length === 0 ? (
-        <EmptyState
-          icon={<ListChecks size={20} />}
-          title="No new words in this text"
-          description="You knew every word here, so there is nothing to add."
-          action={
-            <>
-              <UpLink to="/read/$textId" params={{ textId }} className="k-btn k-btn--primary">
-                <ArrowLeft size={16} aria-hidden /> Back to the text
-              </UpLink>
-              <Link to="/library" className="k-btn k-btn--ghost">
-                Library
-              </Link>
-            </>
-          }
-        />
-      ) : (
-        <>
-          <ul ref={listRef} className="tw-list" aria-label="Words from this text">
-            {(list ?? []).map((w) => (
-              <WordRow
-                key={w.key}
-                item={w}
-                action={actionOf(w)}
-                result={results.get(w.key)}
-                done={isDone(w)}
-                disabled={running}
-                onAction={(a) => setChoices((prev) => new Map(prev).set(w.key, a))}
-              />
+      >
+        {words.isPending ? (
+          <div className="stack" aria-busy>
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} style={{ height: 96 }} />
             ))}
-          </ul>
-          <div ref={barRef} className="tw-apply">
-            <p
-              ref={summaryRef}
-              tabIndex={-1}
-              className="tw-apply-text"
-              role="status"
-              aria-live="polite"
-            >
-              {progress ?? summary ?? ""}
-            </p>
-            {deckChoice.addDeck && jobs.some((j) => j.item.entry.anki.status === "absent") ? (
-              <AddToAnki
-                {...deckChoice.addDeck}
-                label="New cards go to"
-                size="md"
-                disabled={running}
-              />
-            ) : null}
-            <Button
-              variant="primary"
-              className="k-btn--lg k-btn--block"
-              // Back on the page the rows of before show until they are read again: a word that
-              // was added by then would be added twice.
-              busy={running}
-              disabled={jobs.length === 0 || words.isFetching}
-              onClick={() => void apply()}
-            >
-              {running
-                ? "Applying…"
-                : jobs.length === 0
-                  ? "Apply"
-                  : `Apply ${plural(jobs.length, "action")}`}
-            </Button>
           </div>
-        </>
-      )}
+        ) : words.isError && !list ? (
+          <ErrorNotice
+            title="The words could not be loaded."
+            error={words.error}
+            onRetry={() => void words.refetch()}
+          />
+        ) : list && list.length === 0 ? (
+          <EmptyState
+            icon={<ListChecks size={20} />}
+            title="No new words in this text"
+            description="You knew every word here, so there is nothing to add."
+            action={
+              <>
+                <UpLink to="/read/$textId" params={{ textId }} className="k-btn k-btn--primary">
+                  <ArrowLeft size={16} aria-hidden /> Back to the text
+                </UpLink>
+                <Link to="/library" className="k-btn k-btn--ghost">
+                  Library
+                </Link>
+              </>
+            }
+          />
+        ) : (
+          // One box, so that the bar stays at the foot of the window on a page that is a grid too.
+          <div className="tw-body">
+            <ul ref={listRef} className="tw-list" aria-label="Words from this text">
+              {(list ?? []).map((w) => (
+                <WordRow
+                  key={w.key}
+                  item={w}
+                  action={actionOf(w)}
+                  result={results.get(w.key)}
+                  done={isDone(w)}
+                  disabled={running}
+                  onAction={(a) => setChoices((prev) => new Map(prev).set(w.key, a))}
+                />
+              ))}
+            </ul>
+            <div ref={barRef} className="tw-apply">
+              <p
+                ref={summaryRef}
+                tabIndex={-1}
+                className="tw-apply-text"
+                role="status"
+                aria-live="polite"
+              >
+                {progress ?? summary ?? ""}
+              </p>
+              {deckChoice.addDeck && jobs.some((j) => j.item.entry.anki.status === "absent") ? (
+                <AddToAnki
+                  {...deckChoice.addDeck}
+                  label="New cards go to"
+                  size="md"
+                  disabled={running}
+                />
+              ) : null}
+              <Button
+                variant="primary"
+                className="k-btn--lg k-btn--block"
+                // Back on the page the rows of before show until they are read again: a word that
+                // was added by then would be added twice.
+                busy={running}
+                disabled={jobs.length === 0 || words.isFetching}
+                onClick={() => void apply()}
+              >
+                {running
+                  ? "Applying…"
+                  : jobs.length === 0
+                    ? "Apply"
+                    : `Apply ${plural(jobs.length, "action")}`}
+              </Button>
+            </div>
+          </div>
+        )}
+      </PageSheet>
     </div>
   );
 }

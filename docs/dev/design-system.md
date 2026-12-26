@@ -214,7 +214,10 @@ On a computer every page stands on a sheet: `--sheet` paper from the sidebar to 
 - A page that gets a sheet becomes a grid and the container `page`, so its own container name (`td`, `progress`, `route`), its own `display: flex` (`.cv-page`) and `.page header + *` (settings.css) stop matching.
 - The page is a grid with one column for the body, so the margins of its children do not collapse. In an older web view a `position: fixed` element inside a container is placed by the container, so what floats over the page goes in a portal.
 
-`ComputerFrameContext`, given by the app shell, says which layout it is. A test without the shell gets the phone's.
+- The pages without a design of their own stand on it too: the words and the end of a text, a text that can't be opened, the check of a photo, Add a course, Edit outline, a page that is not found or stopped, and the pages before the app starts (`LonePage`). `shell/pageFrames.test.tsx` opens them, so a new page or state goes in its list.
+- A sticky part, as Apply under the words of a text, needs a box around it and what it follows. As a child of `.page` it has only its own row of the grid.
+
+`ComputerFrameContext`, given by the app shell, says which layout it is. `useOnSheet` and `PageFrame` (`shell/PageFrame.tsx`) are for the two places where it can't: a page in the reader, whose frame counts a phone on its side as a computer, and a page with no shell around it. A test without the shell gets the phone's.
 
 ### Next thing (`NextUp`, `Lit`)
 

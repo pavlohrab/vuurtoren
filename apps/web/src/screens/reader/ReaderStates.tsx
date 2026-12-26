@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { SegmentPlan } from "@app/core";
-import { Button, NoticeLine, PageHead, type ReaderMode, Skeleton } from "@app/ui";
+import { Button, NoticeLine, PageSheet, type ReaderMode, Skeleton } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import type { ReadingView } from "../../services/types.js";
+import { PageFrame, useOnSheet } from "../../shell/PageFrame.js";
 import { TextUpLink } from "../../shell/UpLink.js";
 
 /** A state in place of the text: the page head, one sentence, the way on. */
@@ -16,11 +17,15 @@ function StatePage({
   children: ReactNode;
   action: ReactNode;
 }) {
+  const sheet = useOnSheet();
   return (
     <div className="page reader-state" data-look="0.5">
-      <PageHead title={title} />
-      <p className="reader-state-line">{children}</p>
-      <div className="reader-state-actions">{action}</div>
+      <PageFrame sheet={sheet}>
+        <PageSheet title={title}>
+          <p className="reader-state-line">{children}</p>
+          <div className="reader-state-actions">{action}</div>
+        </PageSheet>
+      </PageFrame>
     </div>
   );
 }
@@ -45,6 +50,55 @@ function Loading() {
         {slow ? <Back className="k-link" /> : null}
       </div>
     </div>
+  );
+}
+
+/** The text without word help, while that is prepared or can't be. */
+function PlainText({
+  data: { text },
+  asking,
+  retried,
+  onRetry,
+}: {
+  data: ReadingView;
+  asking: boolean;
+  retried: boolean;
+  onRetry: () => void;
+}) {
+  const sheet = useOnSheet();
+  const page = (
+    <PageSheet
+      title={<span lang={text.lang}>{text.title}</span>}
+      back={<Back className="reader-state-back" />}
+      notice={
+        <NoticeLine
+          {...(asking && !retried
+            ? {}
+            : { action: { label: "Try word help again", onAct: onRetry } })}
+        >
+          {asking ? "Preparing word help…" : "Word help is unavailable for now."}
+        </NoticeLine>
+      }
+    >
+      <div lang={text.lang} className="reader-plain-content">
+        {text.content}
+      </div>
+    </PageSheet>
+  );
+  return (
+    <PageFrame sheet={sheet}>
+      {sheet ? (
+        <article className="page reader-plain" data-look="0.5">
+          {page}
+        </article>
+      ) : (
+        <div className="reader-page">
+          <article className="reader-plain" data-look="0.5">
+            {page}
+          </article>
+        </div>
+      )}
+    </PageFrame>
   );
 }
 
@@ -100,33 +154,16 @@ export function ReaderStates({
   }
   if (data?.analysisPending) {
     return (
-      <div className="reader-page">
-        <article className="reader-plain" data-look="0.5">
-          <PageHead
-            title={<span lang={data.text.lang}>{data.text.title}</span>}
-            back={<Back className="reader-state-back" />}
-          />
-          <NoticeLine
-            {...(reading.isFetching && !retried
-              ? {}
-              : {
-                  action: {
-                    label: "Try word help again",
-                    onAct: () => {
-                      if (reading.isFetching) return;
-                      setRetried(true);
-                      void reading.refetch();
-                    },
-                  },
-                })}
-          >
-            {reading.isFetching ? "Preparing word help…" : "Word help is unavailable for now."}
-          </NoticeLine>
-          <div lang={data.text.lang} className="reader-plain-content">
-            {data.text.content}
-          </div>
-        </article>
-      </div>
+      <PlainText
+        data={data}
+        asking={reading.isFetching}
+        retried={retried}
+        onRetry={() => {
+          if (reading.isFetching) return;
+          setRetried(true);
+          void reading.refetch();
+        }}
+      />
     );
   }
   return (

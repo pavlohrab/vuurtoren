@@ -5,8 +5,8 @@ import {
   createRootRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
-import { ToastProvider } from "@app/ui";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { ComputerFrameContext, ToastProvider } from "@app/ui";
 import { describe, expect, it, vi } from "vitest";
 import { ServicesProvider } from "../services/context.js";
 import { createMockServices } from "../services/mock.js";
@@ -48,6 +48,7 @@ function show(
     tapped = [] as string[],
     seen = vi.fn(async () => {}),
     below = [] as string[],
+    computer = false,
   } = {},
 ) {
   const services = {
@@ -84,7 +85,9 @@ function show(
     <ServicesProvider services={services}>
       <QueryClientProvider client={client}>
         <ToastProvider>
-          <RouterProvider router={router} />
+          <ComputerFrameContext.Provider value={computer}>
+            <RouterProvider router={router} />
+          </ComputerFrameContext.Provider>
         </ToastProvider>
       </QueryClientProvider>
     </ServicesProvider>,
@@ -319,6 +322,23 @@ describe("TextComplete, the end of a text", () => {
     await screen.findByRole("button", { name: "Read next" });
     expect(c.querySelector(".text-done-nextmeta")!.textContent).toMatch(/^about \w\d, /);
     expect(c.textContent).not.toContain("·");
+  });
+});
+
+describe("TextComplete on a computer", () => {
+  it("stands on the sheet with the way back, and keeps all it has", async () => {
+    show(undefined, undefined, undefined, undefined, { computer: true, tapped: ["koe", "gras"] });
+    const title = await screen.findByRole("heading", { level: 1, name: "Een brief" });
+    expect(title.closest(".page > .k-psheet")).not.toBeNull();
+    expect(title).toHaveFocus();
+    expect(within(title).getByText("Een brief")).toHaveAttribute("lang", "nl");
+    expect(document.querySelector(".rbar")).toBeNull();
+    const sheet = document.querySelector<HTMLElement>(".k-psheet")!;
+    expect(within(sheet).getByRole("link", { name: "Library" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /still to sort/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Practice/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Read it again" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to Library" })).toBeVisible();
   });
 });
 

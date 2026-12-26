@@ -6,8 +6,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { MessagesSquare, RotateCcw } from "lucide-react";
-import { Button, formatNumber as fmt, RowLink, Skeleton } from "@app/ui";
+import { ArrowLeft, MessagesSquare, RotateCcw } from "lucide-react";
+import { Button, formatNumber as fmt, PageSheet, RowLink, Skeleton } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
 import { isFinished, pickContinue } from "../textPages.js";
@@ -17,6 +17,7 @@ import { LibraryTextCover, StoryCover } from "./library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 import { nextStory, readStartLevel, storySlugOf } from "../services/stories.js";
 import { coverLine } from "./library/coverLine.js";
+import { PageFrame, useOnSheet } from "../shell/PageFrame.js";
 import { TextUpLink, UpLink, useTextOrigin } from "../shell/UpLink.js";
 import "./textComplete.css";
 
@@ -51,7 +52,7 @@ export function TextComplete({
   countedAtOpen: Promise<boolean>;
   /** The line about the day stands on the page. */
   onDaySaid?: () => void;
-  /** The sidebar's button, first in the bar. */
+  /** The sidebar's button, first in the bar of a phone on its side. On the sheet the sidebar has it. */
   sidebar?: ReactNode;
   credit?: ReactNode;
   onReadAgain: () => void;
@@ -132,12 +133,178 @@ export function TextComplete({
   useEffect(() => {
     playSound("done");
   }, []);
+  const sheet = useOnSheet();
   // The title takes the focus as the page opens, as PageHead's does.
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     h1.current?.focus({ preventScroll: true });
   }, []);
 
+  const end = (
+    <section className="text-done" data-look="0.5" aria-label={title}>
+      {/* A checkmark that draws itself, with the three-note chime. */}
+      <svg className="text-done-check" viewBox="0 0 40 40" aria-hidden>
+        <circle cx="20" cy="20" r="16" pathLength="100" />
+        <path d="M12 20.5l5.5 5.5L28.5 14" pathLength="30" />
+      </svg>
+      <div className="text-done-block">
+        {said ? <p className="text-done-said">{said}</p> : null}
+        {daySays ? <p className="text-done-day">You finished a text, so today counts.</p> : null}
+        {levelLine ? (
+          <p className="text-done-day">
+            Say which common words you know already, one by one.{" "}
+            <Link to="/words/sort" className="text-done-level">
+              Check your level
+            </Link>
+          </p>
+        ) : null}
+        {practice.length > 0 ? (
+          <section
+            className="text-done-practice"
+            aria-label={tapped.length ? "Practice the words you tapped" : "Practice"}
+          >
+            {tapped.length > 0 ? (
+              <div className="page-end-chips" lang="nl">
+                {tapped.slice(0, 6).map((k) => (
+                  <span key={k} className="page-end-chip">
+                    {k}
+                  </span>
+                ))}
+                {tapped.length > 6 ? (
+                  <span className="page-end-chip">+{tapped.length - 6}</span>
+                ) : null}
+              </div>
+            ) : null}
+            <Link
+              to="/practice"
+              search={{ words: practice.join(","), from: `done:${textId}` }}
+              className={`k-btn k-btn--${practiceIsMain ? "primary" : "secondary"}`}
+            >
+              {practiceLabel}
+            </Link>
+          </section>
+        ) : null}
+        {story || next ? (
+          <div className="text-done-nextcard">
+            <span className="text-done-cover" aria-hidden>
+              {story ? (
+                <StoryCover
+                  slug={story.slug}
+                  textId={story.textId}
+                  title={story.title}
+                  kind="story"
+                  showLabel={false}
+                  size="sm"
+                />
+              ) : (
+                <LibraryTextCover text={next!.text} showLabel={false} size="sm" />
+              )}
+            </span>
+            <div className="text-done-nextmain">
+              <span className="text-done-nexttitle" lang="nl" dir="auto">
+                {story ? story.title : next!.text.title}
+              </span>
+              {nextLine ? <span className="text-done-nextmeta">{nextLine}</span> : null}
+              <div className="text-done-nextgo">
+                {story ? (
+                  <Button
+                    variant={nextIsMain ? "primary" : "secondary"}
+                    busy={openStory.isPending}
+                    onClick={() => openStory.mutate(story.slug)}
+                  >
+                    Read next
+                  </Button>
+                ) : (
+                  <Link
+                    to="/read/$textId"
+                    params={{ textId: next!.text.id }}
+                    className={`k-btn k-btn--${nextIsMain ? "primary" : "secondary"}`}
+                  >
+                    Read next
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {words.isPending ? <Skeleton style={{ height: 72, width: "100%" }} /> : null}
+        <ul className="k-list text-done-rows">
+          {list.length > 0 ? (
+            <li>
+              <RowLink
+                label={
+                  toDecide
+                    ? `${fmt(toDecide)} ${toDecide === 1 ? "word" : "words"} still to sort`
+                    : "All new words are sorted."
+                }
+                link={<Link to="/read/$textId/words" params={{ textId }} />}
+              />
+            </li>
+          ) : null}
+          {aiReady ? (
+            <li>
+              <RowLink
+                icon={<MessagesSquare size={18} />}
+                label="Talk about this text"
+                end={null}
+                link={
+                  <Link
+                    to="/talk"
+                    search={{
+                      topic: title,
+                      ...(talkWords.length ? { words: talkWords.join(",") } : {}),
+                    }}
+                  />
+                }
+              />
+            </li>
+          ) : null}
+          <li>
+            <RowLink
+              icon={<RotateCcw size={18} />}
+              label="Read it again"
+              end={null}
+              onOpen={onReadAgain}
+            />
+          </li>
+          <li>
+            <RowLink
+              icon={<origin.icon size={18} />}
+              label={`Back to ${origin.name}`}
+              end={null}
+              link={<UpLink {...origin.target}>{null}</UpLink>}
+            />
+          </li>
+        </ul>
+        {credit}
+      </div>
+    </section>
+  );
+  if (sheet)
+    return (
+      <div className="page text-done-page" data-look="0.5">
+        <PageFrame sheet>
+          <PageSheet
+            title={
+              <span className="text-done-title" lang={lang} dir="auto">
+                {title}
+              </span>
+            }
+            back={
+              <TextUpLink className="text-done-back">
+                {(place) => (
+                  <>
+                    <ArrowLeft size={16} aria-hidden /> {place}
+                  </>
+                )}
+              </TextUpLink>
+            }
+          >
+            {end}
+          </PageSheet>
+        </PageFrame>
+      </div>
+    );
   return (
     <>
       {/* The bar over the reader, with the way back and the title only. */}
@@ -160,148 +327,7 @@ export function TextComplete({
           </div>
         </div>
       </header>
-      <div className="reader-page">
-        <section className="text-done" data-look="0.5" aria-label={title}>
-          {/* A checkmark that draws itself, with the three-note chime. */}
-          <svg className="text-done-check" viewBox="0 0 40 40" aria-hidden>
-            <circle cx="20" cy="20" r="16" pathLength="100" />
-            <path d="M12 20.5l5.5 5.5L28.5 14" pathLength="30" />
-          </svg>
-          <div className="text-done-block">
-            {said ? <p className="text-done-said">{said}</p> : null}
-            {daySays ? (
-              <p className="text-done-day">You finished a text, so today counts.</p>
-            ) : null}
-            {levelLine ? (
-              <p className="text-done-day">
-                Say which common words you know already, one by one.{" "}
-                <Link to="/words/sort" className="text-done-level">
-                  Check your level
-                </Link>
-              </p>
-            ) : null}
-            {practice.length > 0 ? (
-              <section
-                className="text-done-practice"
-                aria-label={tapped.length ? "Practice the words you tapped" : "Practice"}
-              >
-                {tapped.length > 0 ? (
-                  <div className="page-end-chips" lang="nl">
-                    {tapped.slice(0, 6).map((k) => (
-                      <span key={k} className="page-end-chip">
-                        {k}
-                      </span>
-                    ))}
-                    {tapped.length > 6 ? (
-                      <span className="page-end-chip">+{tapped.length - 6}</span>
-                    ) : null}
-                  </div>
-                ) : null}
-                <Link
-                  to="/practice"
-                  search={{ words: practice.join(","), from: `done:${textId}` }}
-                  className={`k-btn k-btn--${practiceIsMain ? "primary" : "secondary"}`}
-                >
-                  {practiceLabel}
-                </Link>
-              </section>
-            ) : null}
-            {story || next ? (
-              <div className="text-done-nextcard">
-                <span className="text-done-cover" aria-hidden>
-                  {story ? (
-                    <StoryCover
-                      slug={story.slug}
-                      textId={story.textId}
-                      title={story.title}
-                      kind="story"
-                      showLabel={false}
-                      size="sm"
-                    />
-                  ) : (
-                    <LibraryTextCover text={next!.text} showLabel={false} size="sm" />
-                  )}
-                </span>
-                <div className="text-done-nextmain">
-                  <span className="text-done-nexttitle" lang="nl" dir="auto">
-                    {story ? story.title : next!.text.title}
-                  </span>
-                  {nextLine ? <span className="text-done-nextmeta">{nextLine}</span> : null}
-                  <div className="text-done-nextgo">
-                    {story ? (
-                      <Button
-                        variant={nextIsMain ? "primary" : "secondary"}
-                        busy={openStory.isPending}
-                        onClick={() => openStory.mutate(story.slug)}
-                      >
-                        Read next
-                      </Button>
-                    ) : (
-                      <Link
-                        to="/read/$textId"
-                        params={{ textId: next!.text.id }}
-                        className={`k-btn k-btn--${nextIsMain ? "primary" : "secondary"}`}
-                      >
-                        Read next
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            {words.isPending ? <Skeleton style={{ height: 72, width: "100%" }} /> : null}
-            <ul className="k-list text-done-rows">
-              {list.length > 0 ? (
-                <li>
-                  <RowLink
-                    label={
-                      toDecide
-                        ? `${fmt(toDecide)} ${toDecide === 1 ? "word" : "words"} still to sort`
-                        : "All new words are sorted."
-                    }
-                    link={<Link to="/read/$textId/words" params={{ textId }} />}
-                  />
-                </li>
-              ) : null}
-              {aiReady ? (
-                <li>
-                  <RowLink
-                    icon={<MessagesSquare size={18} />}
-                    label="Talk about this text"
-                    end={null}
-                    link={
-                      <Link
-                        to="/talk"
-                        search={{
-                          topic: title,
-                          ...(talkWords.length ? { words: talkWords.join(",") } : {}),
-                        }}
-                      />
-                    }
-                  />
-                </li>
-              ) : null}
-              <li>
-                <RowLink
-                  icon={<RotateCcw size={18} />}
-                  label="Read it again"
-                  end={null}
-                  onOpen={onReadAgain}
-                />
-              </li>
-              <li>
-                <RowLink
-                  icon={<origin.icon size={18} />}
-                  label={`Back to ${origin.name}`}
-                  end={null}
-                  link={<UpLink {...origin.target}>{null}</UpLink>}
-                />
-              </li>
-            </ul>
-            {credit}
-          </div>
-        </section>
-      </div>
+      <div className="reader-page">{end}</div>
     </>
   );
 }

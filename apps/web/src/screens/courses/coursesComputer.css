@@ -267,3 +267,13 @@
     border-width: 1px;
   }
 }
+
+/* ---------- Add a course and Edit outline ---------- */
+.k-psheet ~ .cs-progress {
+  margin-top: 0;
+}
+/* Forms and steps keep the width of a list. The outline and the check have two columns. */
+.page--list.courses > .k-psheet ~ .cs-progress,
+.cs-import.page--list > .k-psheet ~ * {
+  max-width: var(--w-list);
+}

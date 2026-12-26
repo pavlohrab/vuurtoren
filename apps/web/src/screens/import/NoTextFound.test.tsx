@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { ComputerFrameContext } from "@app/ui";
 import { describe, expect, it } from "vitest";
 import { NoTextFound, emptyPagesLine } from "./NoTextFound.js";
 
@@ -28,6 +29,23 @@ describe("No text found", () => {
     const { container } = show(null);
     expect(filled(container)).toEqual(["Try again"]);
   });
+});
+
+it("No text found stands on the sheet on a computer", () => {
+  const nothing = () => {};
+  render(
+    <ComputerFrameContext.Provider value={true}>
+      <NoTextFound
+        canTryAgain
+        onTryAgain={nothing}
+        onChoosePhoto={null}
+        onBack={nothing}
+        onCancel={nothing}
+      />
+    </ComputerFrameContext.Provider>,
+  );
+  const title = screen.getByRole("heading", { level: 1, name: "No text found" });
+  expect(title.closest(".k-psheet")).not.toBeNull();
 });
 
 describe("emptyPagesLine", () => {

@@ -7,7 +7,7 @@ import { splitMeaningKey } from "@app/core";
 import {
   Button,
   ComputerFrameContext,
-  PageHead,
+  PageSheet,
   RESULT_RESTS,
   RowLink,
   shortcutBlocked,
@@ -224,10 +224,9 @@ export function Summary({
         ? "Nothing to practice yet. Read a text and start learning a few words."
         : "Nothing to practice yet. Open Settings → Cards and new words and press Sync from Anki, or read a text and start learning a few words.");
     return (
-      <>
-        <PageHead title={emptyTitle} line={lede} />
+      <PageSheet title={emptyTitle} line={lede}>
         {actions ?? (back ? <BackLink back={back} /> : <Button onClick={onAgain}>Back</Button>)}
-      </>
+      </PageSheet>
     );
   }
   const again = [...new Set(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key))];
