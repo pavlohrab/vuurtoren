@@ -280,6 +280,25 @@ test("1280 x 640: a right answer with a line about its word moves nothing", asyn
   expect(after.answers).toEqual(before.answers);
 });
 
+test("1024 x 640: answers in two rows keep their place, and so does the question", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await longLesson(page, 5);
+  const tops = await page
+    .locator(".ex-choice")
+    .evaluateAll((all) => new Set(all.map((el) => el.getBoundingClientRect().top)).size);
+  expect(tops).toBe(2);
+  const before = await measure(page);
+  await page.locator(".ex-choice").first().click();
+  await expect(page.locator(".ex-continue")).toBeFocused();
+  const after = await measure(page);
+  expect(after.sheet).toEqual(before.sheet);
+  expect(after.word).toEqual(before.word);
+  expect(after.answers).toEqual(before.answers);
+  expect(after.scrolls).toEqual([0, 0]);
+});
+
 test("a very long word in a narrow window breaks with a hyphen", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 768 });
   await longLesson(page, 1);
