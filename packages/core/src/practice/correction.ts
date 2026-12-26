@@ -95,6 +95,9 @@ export const isNoun = (nl: string): boolean => /^(?:de|het) /.test(nl);
 const plain = (en: string) => en.replace(/\s*\([^)]*\)/g, "").trim() || en;
 const firstOf = (en: string) => plain(en).split(/[,;]/)[0]!.trim();
 
+/** The article is part of the meaning: "the past". */
+const HAS_THE = /^the /i;
+
 /**
  * How the choices of an exercise are said: each with "the" ("the canal") when all of them can have
  * it, else each as it is, so that the article gives nothing away.
@@ -104,9 +107,10 @@ export function choiceWords(ex: Exercise): (choice: string) => string {
     ex.kind === "meaning-choice" &&
     !!ex.choices?.every((c) => {
       const word = ex.pairOf && Object.hasOwn(ex.pairOf, c) ? ex.pairOf[c] : undefined;
-      return !!word && isNoun(word.nl) && withThe(firstOf(c), true) !== firstOf(c);
+      if (!word || !isNoun(word.nl)) return false;
+      return HAS_THE.test(c) || withThe(firstOf(c), true) !== firstOf(c);
     });
-  return all ? (c) => `the ${c}` : (c) => c;
+  return all ? (c) => (HAS_THE.test(c) ? c : `the ${c}`) : (c) => c;
 }
 
 /**

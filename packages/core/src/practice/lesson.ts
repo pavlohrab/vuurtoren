@@ -5,6 +5,7 @@
  * Deterministic for a given rng.
  */
 import { withArticle } from "./articles.js";
+import { askedEnglish } from "./askedEnglish.js";
 import { generate, meaningAmongAll, metIn, withoutMetSentence } from "./generate.js";
 import { replay, type EloAnswer, type GripStart } from "./elo.js";
 import {
@@ -406,7 +407,7 @@ export function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null
     if (w.glosses[0] && fit.length < 5 && !fit.some((x) => samePair(x, w))) fit.push(w);
   const pairs = fit.map((w) => ({
     nl: withArticle(w),
-    en: w.glosses[0]!,
+    en: askedEnglish(w)!,
   }));
   if (pairs.length < 3) return null;
   return {

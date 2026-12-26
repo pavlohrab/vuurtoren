@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { meaningKey } from "../meaning.js";
 import { checkAnswer } from "./check.js";
 import { generate } from "./generate.js";
+import { pairsCard } from "./lesson.js";
 import { createRng } from "./rng.js";
 import type { WordData } from "./types.js";
 
@@ -130,17 +131,38 @@ describe("the English of a question whose answer is the Dutch word", () => {
       : (ex.prompt.hint ?? ex.prompt.text);
   };
 
-  it("leaves out the part in brackets that has the answer", () => {
-    expect(asked("write", "lijken", "to look like (lijken op)")).toBe("to look like");
-    expect(asked("write", "eenmaal", "(nu eenmaal) just, simply")).toBe("just, simply");
-    expect(asked("cloze-typed", "lijken", "to look like (lijken op)")).toBe("to look like");
+  it("has a gap for the answer in brackets, after the English", () => {
+    expect(asked("write", "lijken", "to look like (lijken op)")).toBe("to look like (… op)");
+    expect(asked("write", "eenmaal", "(nu eenmaal) just, simply")).toBe("just, simply (nu …)");
+    expect(asked("cloze-typed", "lijken", "to look like (lijken op)")).toBe("to look like (… op)");
     expect(asked("word-choice", "lijken", "to look like (lijken op)")).toBe(
-      "to look like Which Dutch word means “to look like”?",
+      "to look like (… op) Which Dutch word means “to look like (… op)”?",
     );
+  });
+
+  it("leaves out brackets with only the answer or its plural, and Write takes the plural", () => {
+    expect(asked("write", "slot", "end (slot)")).toBe("end");
+    const w = word("boodschap", { article: "de", glosses: ["(boodschappen) groceries"] });
+    const ex = generate("write", w, [], createRng(1))!;
+    expect(ex.prompt.text).toBe("groceries");
+    expect(checkAnswer(ex, "boodschappen").correct).toBe(true);
+    expect(checkAnswer(ex, "de boodschap")).toEqual({ correct: true });
+  });
+
+  it("is the same in a choice of meanings and in the pairs", () => {
+    const w = word("lijken", { pos: "VERB", glosses: ["to look like (lijken op)"] });
+    const choice = generate("meaning-choice", w, pool, createRng(1))!;
+    expect(choice.answer).toBe("to look like (… op)");
+    expect(choice.choices).toContain(choice.answer);
+    const other = generate("meaning-choice", pool[0]!, [w, ...pool.slice(1, 3)], createRng(1))!;
+    expect(other.choices).toContain("to look like (… op)");
+    const pairs = pairsCard([w, ...pool], createRng(1))!.pairs!;
+    expect(pairs[0]).toEqual({ nl: "lijken", en: "to look like (… op)" });
   });
 
   it("keeps every other part in brackets", () => {
     expect(asked("write", "slaan", "to hit (a person)")).toBe("to hit (a person)");
     expect(asked("write", "op", "on (oppas)")).toBe("on (oppas)");
+    expect(asked("write", "drug", "drug (mostly pl. drugs)")).toBe("drug (mostly pl. drugs)");
   });
 });
