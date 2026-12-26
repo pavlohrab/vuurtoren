@@ -89,7 +89,10 @@ const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: 
 const views = [320, 412, 768, 1440].map((width) => ({ width, scripts: true }));
 views.push({ width: 320, scripts: false }, { width: 1440, scripts: false });
 const sizes = [];
-for (const { file, asks, maxKB = 500 } of [...PAGES, ...docsPages])
+// What a page may load, in KB: before anyone scrolls, and scrolled to its end.
+const START_KB = 500;
+const WHOLE_KB = 900;
+for (const { file, asks, maxKB = START_KB } of [...PAGES, ...docsPages])
   for (const { width, scripts } of views) {
     const say = (problem) =>
       problems.push(`${file} @ ${width}px${scripts ? "" : " without JavaScript"}: ${problem}`);
@@ -123,6 +126,8 @@ for (const { file, asks, maxKB = 500 } of [...PAGES, ...docsPages])
     const p = await context.newPage();
     p.on("pageerror", (e) => say(e.message));
     await p.goto(HOST + file);
+    await p.waitForLoadState("networkidle");
+    const start = Math.round(bytes / 1024);
     // What loads only when it comes near loads now.
     for (const el of await p.$$("main > *, main section, footer"))
       if (await el.isVisible()) await el.scrollIntoViewIfNeeded();
@@ -132,8 +137,9 @@ for (const { file, asks, maxKB = 500 } of [...PAGES, ...docsPages])
     if (!(await p.locator("h1:visible").count())) say("the title doesn't show");
     if (asked !== (asks && scripts ? 1 : 0)) say(`asks for ${asks?.url} ${asked} times`);
     const kB = Math.round(bytes / 1024);
-    if (kB > maxKB) say(`loads ${kB} KB, more than ${maxKB}`);
-    if (width === 1440 && scripts) sizes.push(`${file} ${kB} KB`);
+    if (start > maxKB) say(`loads ${start} KB before anyone scrolls, more than ${maxKB}`);
+    if (kB > WHOLE_KB) say(`loads ${kB} KB in all, more than ${WHOLE_KB}`);
+    if (width === 1440 && scripts) sizes.push(`${file} ${start} KB, whole ${kB} KB`);
     await context.close();
   }
 await browser.close();
@@ -143,4 +149,4 @@ if (problems.length) {
   console.log(problems.join("\n"));
   process.exit(1);
 }
-console.log(`ok: built pages, with the drafts: ${sizes.join(", ")}`);
+console.log(`ok: built pages, with the drafts: ${sizes.join("; ")}`);

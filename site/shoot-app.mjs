@@ -151,9 +151,10 @@ async function learn(page, go) {
     await page.waitForTimeout(400);
     await page.getByRole("button", { name }).click();
   };
-  const toGo = await page.getByText(/\d+ cards? to go/).first().innerText();
-  for (let left = Number(/(\d+) cards? to go/.exec(toGo.replace(/\s+/g, " "))[1]); left; left--) {
-    await page.getByText(new RegExp(`\\b${left} cards? to go`)).first().waitFor();
+  const show = page.getByRole("button", { name: /Show answer/ });
+  await show.waitFor();
+  const more = () => show.waitFor({ timeout: 4000 }).then(() => true, () => false);
+  while (await more()) {
     await press(/Show answer/);
     await press(/^Good/);
   }
@@ -352,7 +353,7 @@ export const SHOTS = [
   },
   { name: "phone-review", size: PHONE, open: review },
   { name: "phone-lesson", size: PHONE, open: lesson },
-  { name: "phone-say", size: PHONE, open: say },
+  { name: "phone-say", size: PHONE, android: true, open: say },
   { name: "phone-letter", size: PHONE, real: true, open: letter },
   { name: "phone-library", size: PHONE, open: heading("/library", "Library") },
   {
@@ -451,6 +452,11 @@ async function take(browser, base, shot, themes) {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.clock.setFixedTime(TODAY);
     await page.addInitScript(steady);
+    // The Android app gives the page the phone's own speech recognition.
+    if (shot.android)
+      await page.addInitScript(() => {
+        window.VuurtorenListen = { available: () => true, start() {}, stop() {} };
+      });
     if (shot.real) {
       await context.route("**/nlp/**", server);
       await page.goto(base);

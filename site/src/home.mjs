@@ -1,5 +1,3 @@
-import * as A from "./app/screens.mjs";
-import * as T from "./app/screens2.mjs";
 import { scene } from "./scene.mjs";
 import {
   icon,
@@ -19,7 +17,7 @@ import {
   head,
   u,
   PLAY,
-  phone,
+  phonePicture,
   laptop,
 } from "./parts.mjs";
 import { QR } from "./qr.mjs";
@@ -139,11 +137,10 @@ const ai = `<section class="v-sec" id="ai" aria-labelledby="ai-h"><div class="v-
 <figure class="v-chat" aria-label="A chat in Dutch. The partner answers and corrects a mistake."><p class="bub bub--me" lang="nl">Gisteren ik ben naar de markt gegaan.</p><p class="bub"><span lang="nl">Leuk! Wat heb je gekocht?</span><span class="v-fix"><b lang="nl">Gisteren ben ik</b> <span lang="nl">naar de markt gegaan</span>: “Gisteren” is the first part, so the verb comes second.</span></p><p class="bub bub--me" lang="nl">Ik heb appels gekocht.</p></figure></div></section>`;
 
 /* A laptop and a phone beside each other: a picture of the reader with its word card, and a review with its answer. */
-const pocket = T.still(A.review("a"), { bare: true });
 const devices = cloth(
   "devices",
   `<h2 id="devices-h">Read on the computer or on the phone.</h2>
-<div class="v-dev"><div class="v-dv-c">${laptop("Vuurtoren on a computer: a page of a Dutch story, with the card of the word fietsen, to cycle, open beside it")}</div><div class="v-dv-p">${phone(pocket, "Vuurtoren on a phone: a review, with the answer and its four buttons")}</div>
+<div class="v-dev"><div class="v-dv-c">${laptop("Vuurtoren on a computer: a page of a Dutch story, with the card of the word vallen, to fall, open beside it")}</div><div class="v-dv-p">${phonePicture("phone-review", "Vuurtoren on a phone: a review, with the answer and its four buttons")}</div>
 <a class="v-dv-ct" href="#desktop"><b>Use it on your computer.</b><span>Read your own Dutch texts and look up the words you don't know.</span><span class="v-link">${arrow("Windows, macOS, Linux")}</span></a>
 <a class="v-dv-pt" href="#phone"><b>Use it on your phone.</b><span>Read the texts and learn the words by swiping, on the go.</span><span class="v-link">${arrow("Android, and iPhone in Safari")}</span></a></div>
 <div class="v-data v-cols" id="yours"><div><h3>Your words and texts are stored on your devices.</h3><p class="v-lead">You can read and review offline, without an account. When you sync, your words and texts are encrypted before they leave your device.</p></div><div><ul class="v-rows"><li>Free, MIT license: anyone can read the code.</li><li>Your texts go to an AI only if you connect one yourself.</li></ul>${link("See what works on each device", "#compare-h")}</div></div>`,

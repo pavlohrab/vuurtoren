@@ -1,7 +1,5 @@
 // The desktop page: the app's whole window first, then your own texts.
 import * as T from "./app/screens2.mjs";
-import * as A from "./app/screens.mjs";
-import { wordCard } from "./app/card.mjs";
 import {
   icon,
   S,
@@ -15,7 +13,7 @@ import {
   band,
   cloth,
   head,
-  phone,
+  phonePicture,
   laptop,
   picture,
   pane,
@@ -42,36 +40,6 @@ const check = () =>
     ),
     /(<div class="ck-crop"[^>]*>)<i><\/i>/,
     `$1<span class="v-print-c" lang="nl">De <b class="v-print-b">verkoper</b> gaf</span>`,
-  );
-/* The letter on the phone: the app's reader, with the word card of "afspraak" and its sentence in this letter. */
-const letter = () =>
-  T.still(
-    need(
-      need(
-        A.reader("utrecht", { snap: "closed" })
-          .split('<div class="rd-note">')[0]
-          .replaceAll("Een dag in Utrecht", LETTER.title),
-        /<p lang="nl">.*<\/p>/s,
-        LETTER.lines
-          .map(
-            (l) =>
-              `<p lang="nl">${l.replace("afspraak", '<button type="button" class="rd-w" data-sel>afspraak</button>')}</p>`,
-          )
-          .join(""),
-      ),
-      /$/,
-      `<div class="rd-foot"><span>1 of 1</span><span>1 min left</span></div></div>`,
-    ) +
-      need(
-        need(
-          wordCard("afspraak", { snap: "peek" }),
-          "Ik heb morgen een <u>afspraak</u> bij de dokter.",
-          LETTER.lines[1].split(". ")[0].replace("afspraak", "<u>afspraak</u>") + ".",
-        ),
-        "I have an appointment at the doctor's tomorrow.",
-        "Your appointment is on Tuesday at ten o'clock.",
-      ),
-    { bare: true },
   );
 // These titles come straight after the title of the page, so for a screen reader they are of level 2.
 const cap = (t, p, x = "") => `<li><h3 aria-level="2">${t}</h3><p>${p}</p>${x}</li>`;
@@ -108,7 +76,7 @@ const pairing = cloth(
   `<div class="v-send"><div class="v-send-t"><h2 id="send-h">Your computer prepares texts for your phone.</h2><p class="v-lead">Vuurtoren translates the words and matches the grammar locally. Preparing a text needs language tools that only run on a computer (or your own server). So, the phone gets the prepared text only if you sync.</p>
 <div class="v-send-l"><p class="v-send-h" lang="nl">${LETTER.title}</p>${LETTER.lines.map((l) => `<p lang="nl">${l}</p>`).join("")}</div>
 <h3>Vuurtoren on your phone.</h3><p>Pair your Android phone to send it texts you've added on your computer.</p><div class="v-act v-send-a">${link("Phone", "#phone")}${link("See what works on a phone", "#compare-h")}</div></div>
-<div class="v-send-p">${phone(letter(), "The same letter on a phone, with the card of the word afspraak open")}</div></div>
+<div class="v-send-p">${phonePicture("phone-letter", "The same letter on a phone, with the card of the word afspraak open")}</div></div>
 <div class="v-data v-data--2 v-cols"><div><h3>Read on another device.</h3><p>Between computers, you can also sync through WebDAV, your own server or a folder shared through Syncthing. Vuurtoren Sync: planned.</p></div><div><h3>Keep a copy of your words.</h3><p>Vuurtoren keeps your texts and cards on your device. You can export your cards and open them in Anki.</p></div></div>`,
 ).replace('class="v-sec"', 'class="v-sec v-sec--flush"');
 
