@@ -270,7 +270,9 @@
   align-items: center;
   gap: 8px 16px;
 }
+/* The menu stands beside the sets, as over the words. */
 .sws-sets > .word-stack-chips {
+  flex: 0 1 auto;
   min-width: 0;
 }
 .sws-sets .wb-menu b {
