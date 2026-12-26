@@ -8,7 +8,7 @@
 //
 // Writes site/img/app/<name>-<light|dark>.webp at twice the size of the screen, for sharp screens.
 // Date, random numbers and motion are fixed, so a second run gives the same files.
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
@@ -21,10 +21,11 @@ export const THEMES = ["light", "dark"];
 const TODAY = new Date("2026-11-18T13:30:00+01:00");
 
 // The screens the pages draw: the laptop's full window and its narrower one, a window beside a
-// text, the phone under Android's bars and the phone in Safari (parts.mjs, laptop, pane, phone).
+// text, the narrower one of a grammar topic, the phone under Android's bars and the phone in Safari (parts.mjs, laptop, pane, phone).
 const FULL = { width: 1440, height: 900 };
 const WINDOW = { width: 1085, height: 678 };
 const NARROW = { width: 780, height: 498 };
+const PANE = { width: 780, height: 710 };
 const PHONE = { width: 412, height: 842 };
 const SAFARI = { width: 412, height: 744 };
 
@@ -46,15 +47,62 @@ const card = (open, word) => async (page, go) => {
   await page.locator(".inspector-panel, [role=dialog]").filter({ hasText: word }).first().waitFor();
 };
 
-const koe = card(story("De koe op de toren", "A1"), "burgemeester");
+/* A long text with chapters, added by hand: six of the app's own stories, each under its title. */
+// The app takes a short line for a title only after the end of a sentence, so the one that ends in a quote stands last.
+const CHAPTERS = [
+  "de-eerste-fiets",
+  "de-verkeerde-trein",
+  "de-kat-van-iedereen",
+  "sint-maarten",
+  "klaas-vaak",
+  "de-kaasmarkt",
+];
+const BOOK = "Korte verhalen";
+const chapter = async (slug) => {
+  const url = new URL(`../content/stories/A1/${slug}.md`, import.meta.url);
+  const [, top, body] = (await readFile(url, "utf8")).split(/^---$/m);
+  // A story has a line of English after each Dutch line, and an empty line between paragraphs.
+  const text = body.trim().split(/\n\s*\n/);
+  const dutch = text.map((p) => p.split("\n").filter((l) => !l.startsWith(">")));
+  return [/^title: (.*)$/m.exec(top)[1], ...dutch.map((p) => p.join(" "))].join("\n\n");
+};
+
+/** The reader's own settings, as the panel under Aa keeps them. */
+const prefs = (page, p) =>
+  page.evaluate((v) => localStorage.setItem("vuurtoren-reader-prefs", v), JSON.stringify(p));
+
+/** That text with the card of a new word: on its first page, or with Contents, at a chapter with a bookmark. */
+const book =
+  (word, { chapter: at, size = 2 } = {}) =>
+  async (page, go) => {
+    await prefs(page, { size });
+    await go("/import");
+    const text = await Promise.all(CHAPTERS.map(chapter));
+    await page.getByLabel(/^Dutch text/).fill(text.join("\n\n"));
+    await page.getByLabel("Title (optional)").fill(BOOK);
+    await page.getByRole("button", { name: "Add text" }).click();
+    await page.locator(".k-reader .k-tok").first().waitFor();
+    await page.waitForTimeout(800);
+    if (at) {
+      await page.locator(".rbar-contents:visible").click();
+      const list = page.getByRole("complementary", { name: "Contents" });
+      await list.getByRole("button", { name: new RegExp(at) }).click();
+      await page.waitForTimeout(800);
+      await page.locator(".rbar .ribbon").click();
+    }
+    await tok(page, word).click();
+    const panel = page.locator(".inspector-panel").filter({ hasText: word }).first();
+    // The caption says that you can save the word.
+    await panel.getByRole("button", { name: /^Learn/ }).waitFor();
+  };
 const utrecht = card(async (page, go) => {
   await go("/read/t-utrecht");
   await page.locator(".k-reader .k-tok").first().waitFor();
 }, "woont");
 
 const topic = async (page, go) => {
-  await go("/grammar/separable-verbs");
-  await page.getByRole("heading", { level: 1, name: "Separable verbs" }).waitFor();
+  await go("/grammar/inversion");
+  await page.getByText("Practice this topic").first().waitFor();
 };
 
 /** The first exercise of the day's lesson, the meaning of "de gracht", answered right. */
@@ -88,11 +136,31 @@ const heading = (path, name) => async (page, go) => {
 };
 
 export const SHOTS = [
-  { name: "reader-full", size: FULL, open: koe },
-  { name: "reader-window", size: WINDOW, open: koe },
-  { name: "reader-narrow", size: NARROW, open: koe },
-  { name: "topic-full", size: FULL, open: topic },
-  { name: "topic-window", size: WINDOW, open: topic },
+  { name: "reader-full", size: FULL, open: book("beetje", { chapter: "De verkeerde trein" }) },
+  { name: "reader-window", size: WINDOW, open: book("fietsen") },
+  { name: "reader-narrow", size: NARROW, open: book("fietsen", { size: 4 }) },
+  {
+    name: "contents",
+    size: FULL,
+    open: book("beetje", { chapter: "De verkeerde trein" }),
+    // Down to the end of the list.
+    part: async (page) => {
+      const column = await page.locator(".contents-panel").boundingBox();
+      const last = await page.locator(".contents-row").last().boundingBox();
+      return { ...column, height: last.y + last.height + 24 - column.y };
+    },
+  },
+  { name: "topic-window", size: PANE, open: topic },
+  // On a phone: from the title down, between the app's bars.
+  {
+    name: "topic-phone",
+    size: PHONE,
+    open: topic,
+    part: async (page) => {
+      const { y } = await page.getByRole("link", { name: "Grammar" }).first().boundingBox();
+      return { x: 0, y: Math.max(0, y - 16), width: PHONE.width, height: 640 };
+    },
+  },
   { name: "lesson-full", size: FULL, open: lesson },
   { name: "lesson-window", size: WINDOW, open: lesson },
   { name: "phone-reader", size: PHONE, open: utrecht },
@@ -145,12 +213,12 @@ function steady() {
 }
 
 /** The screen once two captures in a row are the same. */
-async function settled(page) {
+async function settled(page, clip) {
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
   });
-  const still = () => page.screenshot({ animations: "disabled", caret: "hide" });
+  const still = () => page.screenshot({ animations: "disabled", caret: "hide", clip });
   let before = await still();
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(300);
@@ -205,7 +273,7 @@ async function take(browser, base, shot, theme) {
     await page.getByRole("heading", { level: 1 }).first().waitFor();
     const held = await shot.open(page, (path) => page.goto(base + path));
     if (!held) await page.mouse.move(0, shot.size.height - 1);
-    const png = await settled(page);
+    const png = await settled(page, await shot.part?.(page));
     if (errors.length) throw new Error(errors.join("\n"));
     return await toWebp(await context.newPage(), png);
   } finally {
