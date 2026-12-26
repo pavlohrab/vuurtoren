@@ -1,7 +1,8 @@
 /**
- * The look gate (spec section 3 of PR 0): 35 screens of the demo and a text's menu as stills, at 412 x 915 on a
- * touch phone and at 1440 x 900, light and dark. Runs only with `LOOK=1`; scripts/look-gate.mjs
- * runs it on the base commit and on the branch with the same `LOOK_DIR` and compares at 0 pixels.
+ * The look gate (spec section 3 of PR 0): the screens of the demo and a text's menu as stills, at
+ * 412 x 915 on a touch phone and at 1440 x 900, light and dark, and at 1024 x 768 in light. Runs
+ * only with `LOOK=1`; scripts/look-gate.mjs runs it on the base commit and on the branch with the
+ * same `LOOK_DIR` and compares at 0 pixels.
  *
  * The same file runs on both builds, so its locators hold on both: classes, or a name pattern that
  * matches the old and the new accessible name.
@@ -234,6 +235,16 @@ test.describe("look", () => {
             ...EXACT,
             clip,
           });
+        // A phone's menu is a sheet at the window's lower edge: its place is part of its look.
+        if (setup.phone) {
+          await expect
+            .soft(page)
+            .toHaveScreenshot(`menu-text-page-${setup.width}-${setup.theme}.png`, {
+              ...EXACT,
+              fullPage: true,
+            });
+          return;
+        }
         // The menu alone with its shadow, over the page's plain background, at a fixed place: the
         // look of its edges and shadow does not depend on where Radix puts it.
         const alone = await page.addStyleTag({ content: MENU_ALONE });
