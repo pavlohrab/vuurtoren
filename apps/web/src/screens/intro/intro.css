@@ -513,6 +513,10 @@
 .intro .lane-m {
   stroke-dashoffset: 1;
 }
+/* A line that is not drawn yet can still leave a dot of its cap at its end. */
+.intro:not([data-near]) .cm-lane {
+  visibility: hidden;
+}
 .intro[data-near] .lane-m {
   stroke-dashoffset: 0;
   transition: stroke-dashoffset var(--run) linear;

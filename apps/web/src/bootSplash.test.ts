@@ -393,4 +393,9 @@ describe("the picture is the intro's first one", () => {
       "--glass": tower["--glass"],
     });
   });
+
+  it("the map's line, which the loading screen lacks, is hidden until the map comes", () => {
+    const hidden = cssRules(introSheet).filter((r) => /visibility:\s*hidden/.test(r.body));
+    expect(hidden.map((r) => flat(r.selector))).toContain(".intro:not([data-near]) .cm-lane");
+  });
 });
