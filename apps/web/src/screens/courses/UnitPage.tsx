@@ -33,7 +33,7 @@ import { BookExercise } from "./BookExercise.js";
 import "./courses.css";
 import "./coursesComputer.css";
 import { rememberUnit } from "./lastUnit.js";
-import { useUnitSentences } from "./unitLine.js";
+import { useUnitSentences, exercisesDone, wordsKnown } from "./unitLine.js";
 import { usePlace } from "../practice/usePlace.js";
 import { NextWaits } from "../practice/PracticeNext.js";
 import { UpLink } from "../../shell/UpLink.js";
@@ -429,10 +429,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     ) : null;
   const pages = `Pages ${u.unit.pages[0]}–${u.unit.pages[1]}`;
   const doing = `${s.learning} learning, ${fresh} new`;
-  const done =
-    s.exercisesTotal > 0
-      ? `${s.exercisesDone} of ${plural(s.exercisesTotal, "exercise")} done`
-      : null;
+  const done = s.exercisesTotal > 0 ? exercisesDone(s) : null;
   const goOn = `k-btn k-btn--primary${computer ? " k-btn--lg" : ""}`;
   const go = firstText ? (
     <Link to="/read/$textId" params={{ textId: firstText }} className={goOn}>
@@ -484,7 +481,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
         next={
           <div ref={place} className="cs-unit-next">
             <NextUp
-              name={s.total > 0 ? `${s.known} of ${s.total} words known` : (done ?? pages)}
+              name={s.total > 0 ? wordsKnown(s) : (done ?? pages)}
               state={s.total > 0 ? doing : done ? pages : undefined}
               meter={
                 s.total > 0 ? (

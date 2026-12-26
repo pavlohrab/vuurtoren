@@ -166,6 +166,7 @@ describe("GeneratedSession", () => {
     screen.getByRole("button", { name: "Go on" }).focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("heading", { name: "Practice done" })).toHaveFocus();
+    expect(screen.getByText("exercise done")).toBeVisible();
     await user.keyboard("{Enter}");
     expect(onDone).not.toHaveBeenCalled();
     await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));

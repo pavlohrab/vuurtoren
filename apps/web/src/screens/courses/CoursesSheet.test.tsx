@@ -56,6 +56,22 @@ function twoCourses(): Partial<AppServices> {
   };
 }
 
+/** Every unit with this status. */
+function withStatus(status: object): Partial<AppServices> {
+  const s = base();
+  return {
+    ...s,
+    course: async (id) => {
+      const v = await s.course(id);
+      return v && { ...v, units: v.units.map((r) => ({ ...r, status: { ...r.status, ...status } })) };
+    },
+    unit: async (c, n) => {
+      const u = await s.unit(c, n);
+      return u && { ...u, status: { ...u.status, ...status } };
+    },
+  };
+}
+
 /** Unit 1 with its first text in Your texts. */
 function withText(content: string): Partial<AppServices> {
   const s = base();
@@ -92,6 +108,19 @@ describe("Courses on a computer", () => {
     expect(rows[0]).toHaveAttribute("data-current", "true");
     expect(within(rows[3]!).getByRole("link")).toHaveTextContent(/No word list/);
     expect(screen.queryByRole("region", { name: "Your other courses" })).toBeNull();
+  });
+
+  it.each([
+    ["1 exercise", { total: 0, exercisesTotal: 1, exercisesDone: 0 }, "0 of 1 exercise done"],
+    ["1 word", { total: 1, known: 0 }, "0 of 1 word known"],
+  ])("counts %s the same on Courses and on the unit's page", async (_, status, line) => {
+    open("/courses", withStatus(status));
+    await go(/^Continue with/);
+    expect(sheet().getByText(line)).toBeVisible();
+    cleanup();
+    open("/courses/demo-course/1", withStatus(status));
+    await screen.findByRole("heading", { level: 1, name: "Thema 1 Kennismaken" });
+    expect(sheet().getByText(line)).toBeVisible();
   });
 
   it("has the course's menu too, and a deleted course goes", async () => {
