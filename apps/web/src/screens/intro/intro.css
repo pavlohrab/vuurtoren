@@ -503,6 +503,8 @@
   transform-origin: 0 0;
 }
 .intro .cm-lane {
+  /* Your route's stylesheet, which Today loads too, keeps its line one width on the screen. */
+  vector-effect: none;
   fill: none;
   stroke: var(--tower);
   stroke-width: 2;
