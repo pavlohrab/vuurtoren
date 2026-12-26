@@ -2059,7 +2059,7 @@ svg.lucide {
   margin: -8px 0 0;
   color: var(--ink-muted);
 }
-.ex-card > .ex-note {
+:is(.ex-card, .ex-a) > .ex-note {
   max-width: 60ch;
   margin: 0;
   text-wrap: balance;

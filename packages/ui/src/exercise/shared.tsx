@@ -1,6 +1,6 @@
 /** What the card and its parts share: who owns a key, the speaker and comparing words. */
 import { Volume2 } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { usePlayName } from "../usePlayName.js";
 
@@ -56,6 +56,10 @@ export type Mode =
 
 /** Fold a word for comparing: lower case, no punctuation at the edges. */
 export const fold = (w: string) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+
+/** The letters of the longest part of a word: a phone sets it as large as that fits (parts.css). */
+export const lettersStyle = (word: string) =>
+  ({ "--letters": Math.max(...word.split(/\s+/).map((w) => w.length)) }) as CSSProperties;
 
 /** A tile's word without its punctuation, for comparing with the answer ("rood." is "rood"). */
 export const bare = (w: string) => w.replace(/[.,!?;:"'«»]/g, "").toLowerCase();

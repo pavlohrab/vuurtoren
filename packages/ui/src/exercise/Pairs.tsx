@@ -9,7 +9,7 @@ import {
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
-import { Parts } from "./Parts.js";
+import { type LessonParts, Parts } from "./Parts.js";
 import { Mark, shortcutBlocked, Tick, useFoot, useTabbed } from "./shared.js";
 import { Sparks } from "./Sparks.js";
 
@@ -29,7 +29,7 @@ const onceOnly = (ev: ReactKeyboardEvent) => {
  */
 export function Pairs({
   ask,
-  two,
+  parts,
   pairs,
   onDone,
   onSay,
@@ -41,7 +41,7 @@ export function Pairs({
   /** The task. */
   ask: ReactNode;
   /** `useParts()`. */
-  two: boolean;
+  parts: LessonParts | null;
   pairs: readonly { nl: string; en: string }[];
   onDone: () => void;
   /** Say a Dutch word when it's tapped. */
@@ -66,6 +66,7 @@ export function Pairs({
   const all = done.size === pairs.length;
   const boxRef = useRef<HTMLDivElement | null>(null);
   /** What holds both columns, or both rows, and the lines between them. */
+  const two = parts === "computer";
   const board = () => (two ? boxRef.current?.closest(".ex-card") : boxRef.current);
   // Enter goes on once every pair is matched, like Continue anywhere else.
   const ownsEnter = useTabbed();
@@ -178,7 +179,7 @@ export function Pairs({
         {i + 1}
       </kbd>
     ) : null;
-  const note = <p className="ex-en">This warm-up is not counted.</p>;
+  const note = <p className="ex-en ex-uncounted">This warm-up is not counted.</p>;
   const heard = (
     <p className="k-sr" role="status">
       {said ? (
@@ -265,7 +266,7 @@ export function Pairs({
     };
     return (
       <Parts
-        two
+        parts={parts}
         ask={ask}
         question={
           <div {...row}>
@@ -289,11 +290,11 @@ export function Pairs({
   }
   return (
     <Parts
-      two={false}
+      parts={parts}
       ask={ask}
+      question={note}
       answers={
         <>
-          {note}
           {heard}
           <div className="ex-pairs" ref={boxRef} onKeyDown={onceOnly}>
             {lines ?? tick}
