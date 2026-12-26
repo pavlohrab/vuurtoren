@@ -6,6 +6,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { answerQuestions, finishOnboarding, passIntro } from "./onboarding.js";
+import { addText } from "./reader.js";
 
 const shelf = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
@@ -23,9 +24,7 @@ test("add a text, put it on a shelf, find it and delete it", async ({ page }) =>
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
-  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
-  await page.getByLabel("Title (optional)").fill("De buurvrouw");
-  await page.getByRole("button", { name: "Add text" }).click();
+  await addText(page, SAMPLE_TEXT, "De buurvrouw");
   await expect(page).toHaveURL(/\/read\//);
 
   await page.goto("/library");

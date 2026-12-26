@@ -25,6 +25,7 @@ import { useReaderSearch } from "./reader/useReaderSearch.js";
 import { useReaderSelection } from "./reader/useReaderSelection.js";
 import { useAboutText, useFactsForReport, useMinutesLeft } from "./reader/useTextFacts.js";
 import { useWordLift } from "./reader/useWordLift.js";
+import { focusTappedWord } from "./reader/textFocus.js";
 import { useWordOnPage } from "./reader/useWordOnPage.js";
 import { useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
 import { useReaderLayers } from "./reader/useReaderLayers.js";
@@ -325,7 +326,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     heldRef.current = why === "hold" && inspectorOpen;
     setInspectorOpen(false);
   });
-  // Closing the card clears the selection and gives the focus back to the word.
+  // Closing the card clears the selection and gives the focus back to the word, if it is on show.
   useEffect(() => {
     if (inspectorOpen) {
       restoring.current = false;
@@ -344,9 +345,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     const held = heldRef.current;
     heldRef.current = false;
     if (held) return;
-    document
-      .querySelector<HTMLElement>(`.k-reader [data-i="${i}"]`)
-      ?.focus({ preventScroll: true });
+    focusTappedWord(i);
   }, [inspectorOpen, closeCard]);
 
   const words = useCardWords(textId, data, selected, stack);

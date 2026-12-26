@@ -74,6 +74,72 @@ test.describe("computer 1440px", () => {
   });
 });
 
+/** The word that has the focus, the text itself ("text"), or what else has it. */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const at = document.activeElement as HTMLElement | null;
+    return at?.matches(".book, .scroll-flow") ? "text" : (at?.dataset["i"] ?? at?.tagName);
+  });
+/** Tap a word near the top of the text on show; its number. */
+async function tapWord(page: Page, touch = false): Promise<string> {
+  const i = await page.evaluate(() => {
+    const view = document.querySelector(".book-inner .book-vp, .scroll-flow")!;
+    const box = view.getBoundingClientRect();
+    return [...view.querySelectorAll<HTMLElement>(".k-tok[data-i]:not(.k-head *)")].find((w) => {
+      const r = w.getBoundingClientRect();
+      return r.left > box.left + 60 && r.right < box.right && r.top > box.top + 90;
+    })!.dataset["i"]!;
+  });
+  const word = page.locator(`:is(.book-inner .book-vp, .scroll-flow) .k-tok[data-i="${i}"]`);
+  await (touch ? word.tap() : word.click());
+  await page.waitForTimeout(700);
+  return i;
+}
+/** The word saved as the place in the text. */
+const savedPlace = async (page: Page) => {
+  await page.waitForTimeout(1500);
+  return page.evaluate(() => document.querySelector(".book-left > span")?.textContent);
+};
+
+for (const width of [1024, 1440])
+  test.describe(`computer ${width}px, Book: turning with the panel open`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: false, isMobile: false });
+
+    for (const turnBy of ["key", "edge"] as const)
+      for (const closeBy of ["Escape", "×", "a tap outside"] as const)
+        test(`turned by ${turnBy}, closed by ${closeBy}: the reader stays there`, async ({ page }) => {
+          await openStory(page, { pages: "turn", spread: true, turn: "none", size: 2 });
+          await tapWord(page);
+          const stage = (await page.locator(".book").boundingBox())!;
+          for (let k = 0; k < 2; k++) {
+            if (turnBy === "key") {
+              if (k === 0) await page.locator(".inspector-panel .k-wc-close").focus();
+              await page.keyboard.press("ArrowRight");
+            } else await page.mouse.click(stage.x + stage.width - 8, stage.y + 400);
+            await page.waitForTimeout(500);
+          }
+          const there = await book(page);
+          expect(there.first).toBeGreaterThan(200);
+          if (closeBy === "Escape") await page.keyboard.press("Escape");
+          else if (closeBy === "×") await page.locator(".inspector-panel .k-wc-close").click();
+          else await page.mouse.click(stage.x + stage.width / 2, stage.y + 400);
+          await page.waitForTimeout(700);
+          const after = await book(page);
+          expect(after.first).toBeLessThanOrEqual(there.first);
+          expect(after.last).toBeGreaterThanOrEqual(there.first);
+          const place = await savedPlace(page);
+          // The next key turns on from here, and Tab goes to a word on show.
+          expect(await focused(page)).not.toMatch(/^\d+$/);
+          await page.keyboard.press("ArrowRight");
+          await page.waitForTimeout(500);
+          const next = await book(page);
+          expect(next.first).toBeGreaterThan(after.first);
+          await page.keyboard.press("ArrowLeft");
+          await page.waitForTimeout(500);
+          expect(await savedPlace(page)).toBe(place);
+        });
+  });
+
 for (const width of [1024, 1440])
   test.describe(`computer ${width}px, Scroll with Contents open`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: false, isMobile: false });

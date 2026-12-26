@@ -8,7 +8,15 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { type Box, boxOf, emptyMiddle, expectInBand, expectSameBox, shot } from "./reader.js";
+import {
+  type Box,
+  addText,
+  boxOf,
+  emptyMiddle,
+  expectInBand,
+  expectSameBox,
+  shot,
+} from "./reader.js";
 
 const SHOTS = process.env["BOOKMARK_SHOTS"];
 
@@ -224,11 +232,11 @@ for (const width of [412, 360]) {
         const title = "Een heel lange titel van een boek dat nooit meer lijkt te eindigen";
         expect(title.length).toBeGreaterThanOrEqual(60);
         await page.goto("/import");
-        await page.getByLabel("Title").fill(title);
-        await page
-          .getByLabel(/^Dutch text/)
-          .fill("Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.");
-        await page.getByRole("button", { name: "Add text" }).click();
+        await addText(
+          page,
+          "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.",
+          title,
+        );
         await page.waitForURL(/\/read\//);
         await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
         const html = page.locator("html");
