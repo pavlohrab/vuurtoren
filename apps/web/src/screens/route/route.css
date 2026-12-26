@@ -1,22 +1,39 @@
 /* Your route on a phone: the map over the stops. A computer has openStops.css. */
 .route {
-  max-width: 704px;
+  max-width: none;
 }
 .route-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 16px;
+  gap: 4px;
   align-items: start;
+}
+/* From edge to edge, right under the sheet's line: its sea is the sheet's paper. On a phone on its
+   side the drawing is not larger, the land ends at the right edge and the sea goes on to the left. */
+.route-map,
+.route-wait-map {
+  margin: -28px -16px 0;
+}
+.route-map {
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
+.route-map .cm-box {
+  max-width: 672px;
+  margin-left: auto;
+}
+.route-map .cm-map {
+  border: 0;
+}
+.route-stops,
+.route-wait-stops {
+  max-width: 672px;
 }
 .route-stops,
 .route-more ul {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-.route-stops {
-  border-top: 1px solid var(--hairline);
 }
 .route-stops > li {
   border-bottom: 1px solid var(--hairline);
@@ -86,8 +103,8 @@
   font-size: 15px;
 }
 .route-wait-map {
-  aspect-ratio: 380 / 433;
-  height: auto;
+  /* As high as the map with its line. */
+  height: calc(min(100vw, 672px) * 433 / 380 + 2px);
 }
 .route-wait-stops {
   height: 241px;
