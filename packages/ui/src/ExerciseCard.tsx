@@ -27,7 +27,13 @@ import { Meet } from "./exercise/Meet.js";
 import { Parts, useParts } from "./exercise/Parts.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { lettersStyle, type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
+import {
+  lettersStyle,
+  type Mode,
+  ResultPlace,
+  shortcutBlocked,
+  SpeakButton,
+} from "./exercise/shared.js";
 import { Built, Pool, useTiles } from "./exercise/Tiles.js";
 import { Wire } from "./exercise/Wire.js";
 import { WordText } from "./WordText.js";
@@ -758,9 +764,7 @@ export function ExerciseCard({
                   }
                   lit={two && e.kind === "meaning-choice" ? { s: said } : undefined}
                   place={two ? { said: answered ? e.answer : undefined, s: said } : undefined}
-                  long={
-                    !!parts && e.prompt.text.length > (two ? LONG_SENTENCE : LONG_ON_PHONE)
-                  }
+                  long={!!parts && e.prompt.text.length > (two ? LONG_SENTENCE : LONG_ON_PHONE)}
                   filled={
                     mode === "choice" && feedback && submitted
                       ? { word: submitted, right: feedback.correct }
