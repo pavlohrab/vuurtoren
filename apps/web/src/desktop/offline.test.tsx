@@ -163,7 +163,16 @@ function bridgeWith(db: DesktopBridge["db"], status: SidecarStatus = downloading
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  vi.restoreAllMocks();
 });
+
+/** A narrow window has the layout of a phone, where Add text has tabs. */
+function narrowWindow() {
+  const real = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (q: string) => ({ ...real(q), matches: q.includes("max-width: 699px") }) as MediaQueryList,
+  );
+}
 
 describe("first start on this computer", () => {
   it("opens the data file through the app and reports where it is", async () => {
@@ -269,6 +278,17 @@ describe("offline app screens", () => {
 
   it("hides photo import without OCR and explains it", async () => {
     renderOffline("/import", downloading);
+    const pick = await screen.findByLabelText("Choose a file");
+    await waitFor(() => expect(pick).toHaveAttribute("accept", "application/pdf"));
+    expect(screen.getByText("You can also drop a PDF here.")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Dutch text or a web address" })).toBeVisible();
+    await userEvent.upload(pick, new File(["%PDF"], "les.pdf", { type: "application/pdf" }));
+    expect(await screen.findByRole("note")).toHaveTextContent(/can't read scanned pages/);
+  });
+
+  it("hides photo import without OCR and explains it, in a narrow window", async () => {
+    narrowWindow();
+    renderOffline("/import", downloading);
     expect(await screen.findByRole("tab", { name: "PDF" })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Photo" })).toBeNull());
     expect(screen.getByRole("tab", { name: "Paste" })).toBeVisible();
@@ -278,6 +298,14 @@ describe("offline app screens", () => {
   });
 
   it("keeps photo import when the language server can read photos", async () => {
+    renderOffline("/import", ready({ ocr: true }));
+    const pick = await screen.findByLabelText("Choose a file");
+    await waitFor(() => expect(pick).toHaveAttribute("accept", "application/pdf,image/*"));
+    expect(screen.getByText("You can also drop a PDF or a photo of a page here.")).toBeVisible();
+  });
+
+  it("keeps photo import when the language server can read photos, in a narrow window", async () => {
+    narrowWindow();
     renderOffline("/import", ready({ ocr: true }));
     expect(await screen.findByRole("tab", { name: "Photo" })).toBeVisible();
   });
