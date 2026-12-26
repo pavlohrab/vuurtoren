@@ -18,6 +18,7 @@ import { PAGE_OF } from "../today/TodayRoute.js";
 import { useRoute } from "../today/useRoute.js";
 import { goalSentence, goalText } from "./goalText.js";
 import { useRoll, useWordRungs } from "./reads.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./plate.css";
 
 const SEEN = "vuurtoren.progress.seen";
@@ -38,7 +39,11 @@ export function ProgressPlate() {
   const roll = useRoll(q.isFetchedAfterMount);
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
   if (desk)
-    return q.isError ? <DeskFailed onRetry={() => retryToHeading(q.refetch)} /> : <DeskWait />;
+    return q.isError ? (
+      <DeskFailed error={q.error} onRetry={() => retryToHeading(q.refetch)} />
+    ) : (
+      <DeskWait />
+    );
   // Failed, it says nothing and its room stays.
   return <PhoneWait failed={q.isError} />;
 }
@@ -64,12 +69,10 @@ const PhoneWait = ({ failed }: { failed: boolean }) => (
   </div>
 );
 
-/** The line that Today has for this, in the room of the goals, so the sheet keeps its height. */
-const DeskFailed = ({ onRetry }: { onRetry: () => void }) => (
+/** In the room of the goals, with the box that a page has for a failed load. */
+const DeskFailed = ({ error, onRetry }: { error: unknown; onRetry: () => void }) => (
   <div className="pl-desk" data-look="0.5">
-    <NoticeLine tone="problem" action={{ label: "Try again", onAct: onRetry }}>
-      {NEW_TEXTS.goalsFailed}
-    </NoticeLine>
+    <ErrorNotice title={NEW_TEXTS.goalsFailed} error={error} onRetry={onRetry} />
   </div>
 );
 

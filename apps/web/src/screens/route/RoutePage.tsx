@@ -21,6 +21,7 @@ import { useLighting } from "./goalsDone.js";
 import { PhoneStops } from "./PhoneStops.js";
 import { OpenStops, OpenStopsWait, useOpenStop } from "./OpenStops.js";
 import { RouteMap } from "./RouteMap.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./route.css";
 
 export function RoutePage() {
@@ -57,18 +58,23 @@ export function RoutePage() {
           </UpLink>
         }
         notice={
-          !route && q.isError ? (
+          route || !q.isError ? null : desk ? (
+            <ErrorNotice
+              title="Your route could not be loaded."
+              error={q.error}
+              onRetry={() => retryToHeading(q.refetch)}
+            />
+          ) : (
             <NoticeLine
               tone="problem"
               action={{
                 label: "Try again",
-                // A phone stays as it was.
-                onAct: () => (desk ? retryToHeading(q.refetch) : void q.refetch()),
+                onAct: () => void q.refetch(),
               }}
             >
               Your route could not be loaded.
             </NoticeLine>
-          ) : null
+          )
         }
         waiting={q.isPending && <OpenStopsWait />}
         next={route ? <OpenStops route={route} {...stops} /> : null}

@@ -276,7 +276,10 @@ function Lesson({ which }: { which: Which }) {
         <LessonWaiting title="Lesson" onLeave={() => void leave()} />
       </div>
     );
-  if (phase.name === "failed")
+  if (phase.name === "failed") {
+    const notice = (
+      <ErrorNotice error={phase.error} title="The lesson could not be prepared." onRetry={make} />
+    );
     return (
       // On a computer the sheet lays the page out, as it does the other states. The lesson's own
       // column would add its gap beside the sheet's.
@@ -286,15 +289,15 @@ function Lesson({ which }: { which: Which }) {
           title="Lesson"
           // A lesson has no menus: this is the way out.
           back={<EscBack back={backFor(from) ?? { to: "/", label: "Back to Today" }} />}
+
+          // On a computer it stands in the sheet.
+          notice={computer ? notice : undefined}
         >
-          <ErrorNotice
-            error={phase.error}
-            title="The lesson could not be prepared."
-            onRetry={make}
-          />
+          {computer ? null : notice}
         </PageSheet>
       </div>
     );
+  }
   return (
     <div className="page page--list practice">
       {phase.name === "session" ? (

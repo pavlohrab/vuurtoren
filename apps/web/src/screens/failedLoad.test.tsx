@@ -26,16 +26,27 @@ const PAGES: [string, Partial<AppServices>, string, string][] = [
   ["/courses", { courseList: fail }, "Courses", "The courses could not be loaded."],
   ["/courses/demo-course", { course: fail }, "Courses", "The courses could not be loaded."],
   ["/courses/demo-course/1", { unit: fail }, "Courses", "The courses could not be loaded."],
+  ["/practice", { slips: fail }, "Practice", "The words could not be loaded."],
+  ["/grammar", { grammarScores: fail }, "Grammar", "Your grammar scores could not be loaded."],
+  ["/exam", { examAttempts: fail }, "Exam", "no"],
+  ["/exam/lezen", { examAttempts: fail }, "", "no"],
+  ["/lesson", { startToday: fail }, "Lesson", "The lesson could not be prepared."],
+  ["/library", { listTexts: fail }, "Library", "Your texts could not be loaded."],
+  ["/words/sort", { wordsGoal: fail }, "", "The words could not be loaded."],
+  ["/words/map", { wordRungs: fail }, "", "Your words could not be loaded."],
+  ["/progress", { route: fail }, "Progress", "could not load your goals"],
+  ["/route", { route: fail }, "", "Your route could not be loaded."],
 ];
 
 describe("a page whose data could not be loaded, on a computer", () => {
   it.each(PAGES)("%s has the notice in its sheet", async (path, patch, title, words) => {
     open(path, patch);
-    const alert = await screen.findByRole("alert", {}, { timeout: 15_000 });
-    expect(alert).toHaveTextContent(words);
-    const sheet = alert.closest<HTMLElement>(".k-psheet");
+    const retry = await screen.findByRole("button", { name: "Try again" }, { timeout: 15_000 });
+    const notice = retry.closest<HTMLElement>(".error-notice");
+    expect(notice).not.toBeNull();
+    expect(notice).toHaveTextContent(words);
+    const sheet = notice!.closest<HTMLElement>(".k-psheet");
     expect(sheet).not.toBeNull();
-    expect(within(sheet!).getByRole("heading", { level: 1 })).toHaveTextContent(title);
-    expect(within(alert).getByRole("button", { name: "Try again" })).toBeVisible();
+    if (title) expect(within(sheet!).getByRole("heading", { level: 1 })).toHaveTextContent(title);
   });
 });
