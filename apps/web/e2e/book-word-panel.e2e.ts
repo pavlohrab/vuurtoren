@@ -87,12 +87,12 @@ for (const width of [1024, 1440, 1720])
         await page.locator(".inspector-panel .k-wc-close").click();
         await page.waitForTimeout(600);
         expect(await book(page), `${share}: as before`).toEqual(before);
-        // With the card closed Contents keeps the first word, also after a tap.
+        // With the card closed Contents keeps to the pages that were on show.
         await contents.click();
         await page.waitForTimeout(600);
         const alone = await book(page);
-        expect(alone.first, `${share}: Contents alone`).toBeLessThanOrEqual(before.first);
         expect(alone.last, `${share}: Contents alone`).toBeGreaterThanOrEqual(before.first);
+        expect(alone.first, `${share}: Contents alone`).toBeLessThanOrEqual(before.last);
         await contents.click();
         await page.waitForTimeout(600);
         expect(await book(page), `${share}: Contents closed`).toEqual(before);

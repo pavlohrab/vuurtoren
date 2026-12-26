@@ -7,8 +7,8 @@ import { phoneWide } from "./useBars.js";
 
 /**
  * Book on a computer: the word card takes a part of the text's width, and so does Contents beside
- * it, so the pages are cut again as they open and close. The book keeps its first word, and the tapped word can then be on another
- * page. This shows the word's page. The reader did not move, so the place stays what it was.
+ * it, so the pages are cut again as they open and close. The book keeps its first word, and the
+ * tapped word can then be on another page. This shows the word's page. The reader did not move, so the place stays what it was.
  */
 export function useWordOnPage({
   book,
