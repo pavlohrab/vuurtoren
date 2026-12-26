@@ -31,6 +31,26 @@ interface FieldProps {
 /** The field's class where it stands on the sheet by itself. */
 export const SHEET_FIELD = "ex-sheet-field";
 
+/**
+ * Makes a field in a blank or on the sheet as wide as the letters in it (--typed). `ch` is the width
+ * of a zero, so a word with an m or a w was cut off. In em, so it follows the text size.
+ */
+export function fitBlank(field: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (!field) return;
+  const fit = () => {
+    const css = getComputedStyle(field);
+    field.style.width = "0";
+    const all = field.scrollWidth;
+    const text = all - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0);
+    field.style.width = "";
+    // Nothing is laid out, so there is nothing to measure.
+    if (!all) return;
+    field.style.setProperty("--typed", `calc(${text / parseFloat(css.fontSize)}em + 0.5ch)`);
+  };
+  fit();
+  if (document.fonts?.status === "loading") void document.fonts.ready.then(fit);
+}
+
 /** The field a typed answer goes in: under the question, or in the blank of its sentence. */
 export function AnswerField({
   inputRef,
@@ -80,6 +100,9 @@ export function AnswerField({
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [grows, text, inputRef]);
+  useLayoutEffect(() => {
+    if (!tall) fitBlank(inputRef.current);
+  }, [tall, text, inputRef]);
   return (
     <Field
       ref={inputRef as never}

@@ -1,6 +1,14 @@
-/** A unit's Dutch on a computer: its first sentences, from its first text in Your texts. */
+/** A unit's lines: its counts, and on a computer its first sentences, from its first text. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
+import type { UnitRow } from "../../services/courseTypes.js";
+
+/** The same on Courses, on a course and on the unit's page. */
+export const wordsKnown = ({ known, total }: UnitRow["status"]): string =>
+  `${known} of ${plural(total, "word")} known`;
+export const exercisesDone = ({ exercisesDone: done, exercisesTotal }: UnitRow["status"]): string =>
+  `${done} of ${plural(exercisesTotal, "exercise")} done`;
 
 /** Longer ones take too much of the sheet. */
 const LONGEST = 110;

@@ -241,7 +241,7 @@ export function GeneratedSession({
                   <b>
                     <Count value={exercises.length} />
                   </b>
-                  <span>exercises done</span>
+                  <span>{exercises.length === 1 ? "exercise" : "exercises"} done</span>
                 </div>
                 <div>
                   <b>

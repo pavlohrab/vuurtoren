@@ -563,7 +563,6 @@ export function ExerciseCard({
         {...fieldProps}
         form={`ex-form-${e.id}`}
         className={SHEET_FIELD}
-        style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
         // Your own sentence can be better, and is not colored as a mistake.
         state={ownSentence && said === "wrong" ? undefined : said}
         describedBy={about ? aboutId : undefined}
@@ -735,8 +734,6 @@ export function ExerciseCard({
                         {...fieldProps}
                         form={`ex-form-${e.id}`}
                         className="ex-blank-field"
-                        // As wide as what is typed, never as the answer, which would give it away.
-                        style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
                         label="The missing word"
                         state={said}
                         describedBy={about ? aboutId : undefined}

@@ -324,7 +324,7 @@
    frame does not reach the line above and the lines stay as close as in the mock. */
 :root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field {
   display: inline-block;
-  width: max(96px + 12px, var(--typed) + 24px);
+  width: max(96px + 12px, var(--typed, 0px) + 24px);
   max-width: 100%;
   min-height: 44px;
   margin: -7px -6px;

@@ -6,7 +6,7 @@ import type { CourseView, UnitRow } from "../../services/courseTypes.js";
 import { NextWaits } from "../practice/PracticeNext.js";
 import { usePlace } from "../practice/usePlace.js";
 import { unitFinished, unitToContinue } from "./lastUnit.js";
-import { useUnitSentences } from "./unitLine.js";
+import { exercisesDone, useUnitSentences, wordsKnown } from "./unitLine.js";
 
 /** "Dag!" says nothing about the unit. */
 const threeWords = (s: string) => (s.match(/[\p{L}\p{N}'’-]+/gu)?.length ?? 0) >= 3;
@@ -82,9 +82,9 @@ function CourseNext({
       }
       state={
         status.total > 0
-          ? `${status.known} of ${status.total} words known`
+          ? wordsKnown(status)
           : status.exercisesTotal > 0
-            ? `${status.exercisesDone} of ${status.exercisesTotal} exercises done`
+            ? exercisesDone(status)
             : undefined
       }
       meter={status.total > 0 ? <Meter value={status.knownRatio * 100} /> : null}
