@@ -261,6 +261,7 @@ export function Pairs({
     const row = {
       className: "ex-pairs",
       "data-row": "",
+      "data-many": pairs.length > 3 ? "" : undefined,
       style: { "--n": pairs.length } as CSSProperties,
       onKeyDown: onceOnly,
     };
