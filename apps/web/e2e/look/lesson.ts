@@ -1,5 +1,5 @@
 import { type Page, expect } from "@playwright/test";
-import { type Screen, nav } from "./shared.js";
+import type { Screen } from "./shared.js";
 
 /**
  * The demo's lesson of one of each kind: the name of each shot, its task and the way past it.
@@ -74,10 +74,10 @@ export const SCREENS: Screen[] = [
   ...KINDS.map(([id], at): Screen => ({ id: `lesson-${id}`, open: (page) => openKind(page, at) })),
   {
     id: "lesson",
-    open: async (page, phone) => {
-      await nav(page, phone, "Practice");
-      await page.getByRole("button", { name: /^Start/ }).click();
-      await expect(page.getByRole("button", { name: /^(1 )?canal$/ })).toBeVisible();
+    open: async (page) => {
+      // The command palette's "Start lesson".
+      await page.goto("/practice?start=1");
+      await expect(page.getByRole("button", { name: /^(1 )?(the )?canal$/ })).toBeVisible();
     },
   },
 ];

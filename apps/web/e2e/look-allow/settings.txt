@@ -1,0 +1,108 @@
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+settings-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-412-light the title stands on the sheet over the whole width, closed by one line
+settings-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-window-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-window-412-light the title stands on the sheet over the whole width, closed by one line
+settings-reading-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-reading-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-reading-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-reading-412-light the title stands on the sheet over the whole width, closed by one line
+settings-reading-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-reading-window-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-reading-window-412-light the title stands on the sheet over the whole width, closed by one line
+settings-devices-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-devices-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-devices-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-devices-412-light the title stands on the sheet over the whole width, closed by one line
+settings-devices-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-devices-window-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-devices-window-412-light the title stands on the sheet over the whole width, closed by one line
+settings-ai-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-ai-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-ai-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-ai-412-light the title stands on the sheet over the whole width, closed by one line
+settings-ai-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-ai-window-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-ai-window-412-light the title stands on the sheet over the whole width, closed by one line
+settings-data-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-data-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-data-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-data-412-light the title stands on the sheet over the whole width, closed by one line
+settings-data-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+settings-data-window-412-dark the title stands on the sheet over the whole width, closed by one line
+settings-data-window-412-light the title stands on the sheet over the whole width, closed by one line
+set-list-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-list-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-list-412-dark the title stands on the sheet over the whole width, closed by one line
+set-list-412-light the title stands on the sheet over the whole width, closed by one line
+set-list-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-list-window-412-dark the title stands on the sheet over the whole width, closed by one line
+set-list-window-412-light the title stands on the sheet over the whole width, closed by one line
+set-reading-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-reading-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-reading-412-dark the title stands on the sheet over the whole width, closed by one line
+set-reading-412-light the title stands on the sheet over the whole width, closed by one line
+set-reading-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-reading-window-412-dark the title stands on the sheet over the whole width, closed by one line
+set-reading-window-412-light the title stands on the sheet over the whole width, closed by one line
+set-devices-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-devices-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-devices-412-dark the title stands on the sheet over the whole width, closed by one line
+set-devices-412-light the title stands on the sheet over the whole width, closed by one line
+set-devices-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-ai-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-ai-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-ai-412-dark the title stands on the sheet over the whole width, closed by one line
+set-ai-412-light the title stands on the sheet over the whole width, closed by one line
+set-ai-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-ai-window-412-dark the title stands on the sheet over the whole width, closed by one line
+set-ai-window-412-light the title stands on the sheet over the whole width, closed by one line
+set-data-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-data-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-data-412-dark the title stands on the sheet over the whole width, closed by one line
+set-data-412-light the title stands on the sheet over the whole width, closed by one line
+set-data-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page
+set-data-window-412-dark the title stands on the sheet over the whole width, closed by one line
+set-data-window-412-light the title stands on the sheet over the whole width, closed by one line
+settings-words-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page; the text about the minutes names the goals of the level the learner is at now
+settings-words-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page; the text about the minutes names the goals of the level the learner is at now
+settings-words-412-dark the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+settings-words-412-light the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+settings-words-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page; the text about the minutes names the goals of the level the learner is at now
+settings-words-window-412-dark the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+settings-words-window-412-light the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+set-words-1440-dark Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page; the text about the minutes names the goals of the level the learner is at now
+set-words-1440-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page; the text about the minutes names the goals of the level the learner is at now
+set-words-412-dark the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+set-words-412-light the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+set-words-1024-light Settings has its title on the sheet, a short list at the left without the second lines, and This app as a page; the text about the minutes names the goals of the level the learner is at now
+set-words-window-412-dark the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+set-words-window-412-light the title stands on the sheet over the whole width, closed by one line, and the text about the minutes names the goals of the level the learner is at now
+first-visit-1440-dark the questions stand beside the map of the coast
+first-visit-1440-light the questions stand beside the map of the coast
+first-visit-1024-light the questions stand beside the map of the coast
+not-found-1440-dark the title stands on the sheet over the whole width, closed by one line
+not-found-1440-light the title stands on the sheet over the whole width, closed by one line
+not-found-412-dark the title stands on the sheet over the whole width, closed by one line
+not-found-412-light the title stands on the sheet over the whole width, closed by one line
+not-found-1024-light the title stands on the sheet over the whole width, closed by one line
+not-found-window-412-dark the title stands on the sheet over the whole width, closed by one line
+not-found-window-412-light the title stands on the sheet over the whole width, closed by one line
+intro-1-1440-dark with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-1-1440-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-1-412-dark with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-1-412-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-1-1024-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-2-1440-dark with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-2-1440-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-2-412-dark with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-2-412-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-2-1024-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-lamp-1440-dark with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-lamp-1440-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-lamp-412-dark with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-lamp-412-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ
+intro-lamp-1024-light with reduced motion the waves stand still now, so a few faint pixels of the sea differ

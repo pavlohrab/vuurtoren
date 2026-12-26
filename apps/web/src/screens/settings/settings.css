@@ -1,7 +1,8 @@
 /* Settings. On a computer the list stands at the left under the sheet, and the page beside it. */
 .settings-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 760px);
+  /* "Cards and new words" on one line. */
+  grid-template-columns: 220px minmax(0, 760px);
   column-gap: 32px;
   align-items: start;
 }

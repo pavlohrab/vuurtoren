@@ -602,6 +602,32 @@ test.describe("the lesson of every kind at 412 x 915", () => {
   });
 });
 
+test("three pairs on a small computer: the number beside its word, a meaning in the middle of its box", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await movement(page, false);
+  await dutchVoice(page);
+  await page.goto("/lesson?demo&day=kinds");
+  for (const [task, answer] of kindsSteps(page)) {
+    await expect(page.locator(".practice-card .ex-ask")).toHaveText(task);
+    await page.waitForTimeout(350);
+    if (task === "Match the pairs") break;
+    await answer();
+    if (task !== "A new word") await goOn(page);
+  }
+  const off = (name: string) =>
+    page.getByRole("button", { name }).evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el.lastChild!);
+      const inside = text.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return Math.abs(inside.y + inside.height / 2 - (box.y + box.height / 2));
+    });
+  expect(await off("het huis")).toBeLessThan(3);
+  expect(await off("house")).toBeLessThan(3);
+});
+
 /** The lesson with one exercise of each kind (`?day=kinds`): each task and how to answer it. */
 function kindsSteps(page: Page): [task: string, answer: () => Promise<unknown>][] {
   const card = page.locator(".practice-card");

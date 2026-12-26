@@ -1,0 +1,62 @@
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+progress-1440-dark the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-1440-light the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-412-dark the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-412-light the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-1024-light the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-window-412-dark the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-window-412-light the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-own-1440-dark the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-own-1440-light the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-own-412-dark the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-own-412-light the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-own-1024-light the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-own-window-412-dark the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-own-window-412-light the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-first-1440-dark the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-first-1440-light the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-first-412-dark the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-first-412-light the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-first-1024-light the goals stand on the sheet beside the map of the coast, and the rest has three columns under it
+progress-first-window-412-dark the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+progress-first-window-412-light the title and the route stand on the sheet without the double frame, and the goals are three rows with their number at the right
+route-1440-dark the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-1440-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-1024-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-window-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-window-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-done-1440-dark the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-done-1440-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-done-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-done-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-done-1024-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-done-window-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-done-window-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-end-1440-dark the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-end-1440-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-end-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-end-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-end-1024-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-end-window-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-end-window-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-b1-1440-dark the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-b1-1440-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-b1-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-b1-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-b1-1024-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-b1-window-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-b1-window-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-anki-1440-dark the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-anki-1440-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-anki-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-anki-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-anki-1024-light the map fills the right side of the sheet, and each stop opens beside it with its goals
+route-anki-window-412-dark the title stands on the sheet, and the map goes to both edges without its frame
+route-anki-window-412-light the title stands on the sheet, and the map goes to both edges without its frame
+route-sheet-1440-dark the map behind the dialog fills the right side; the dialog is the same
+route-sheet-1440-light the map behind the dialog fills the right side; the dialog is the same
+route-sheet-412-dark the map under the sheet goes to both edges; the sheet is the same
+route-sheet-412-light the map under the sheet goes to both edges; the sheet is the same
+route-sheet-1024-light the map behind the dialog fills the right side; the dialog is the same

@@ -1,0 +1,78 @@
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+grammar-1440-dark the next topic stands on the sheet with a sentence and its button, and the levels are in two columns
+grammar-1440-light the next topic stands on the sheet with a sentence and its button, and the levels are in two columns
+grammar-412-dark the title stands on the sheet over the whole width, closed by one line
+grammar-412-light the title stands on the sheet over the whole width, closed by one line
+grammar-1024-light the next topic stands on the sheet with a sentence and its button, and the levels are in two columns
+grammar-window-412-dark the title stands on the sheet over the whole width, closed by one line
+grammar-window-412-light the title stands on the sheet over the whole width, closed by one line
+grammar-topic-1440-dark an example and the score stand on the sheet, and the examples and the mistakes have a column of their own
+grammar-topic-1440-light an example and the score stand on the sheet, and the examples and the mistakes have a column of their own
+grammar-topic-412-dark the title stands on the sheet over the whole width, closed by one line
+grammar-topic-412-light the title stands on the sheet over the whole width, closed by one line
+grammar-topic-1024-light an example and the score stand on the sheet, and the examples and the mistakes have a column of their own
+grammar-topic-window-412-dark the title stands on the sheet over the whole width, closed by one line
+grammar-topic-window-412-light the title stands on the sheet over the whole width, closed by one line
+grammar-practice-1440-dark the title stands on the sheet over the whole width, closed by one line
+grammar-practice-1440-light the title stands on the sheet over the whole width, closed by one line
+grammar-practice-412-dark the title and the way back stand on the sheet, closed by one line
+grammar-practice-412-light the title and the way back stand on the sheet, closed by one line
+grammar-practice-1024-light the title stands on the sheet over the whole width, closed by one line
+grammar-practice-window-412-dark the title and the way back stand on the sheet, closed by one line
+grammar-practice-window-412-light the title and the way back stand on the sheet, closed by one line
+exam-1440-dark the next set stands on the sheet with a question and its buttons, and the parts are wide rows
+exam-1440-light the next set stands on the sheet with a question and its buttons, and the parts are wide rows
+exam-412-dark the title stands on the sheet over the whole width, closed by one line
+exam-412-light the title stands on the sheet over the whole width, closed by one line
+exam-1024-light the next set stands on the sheet with a question and its buttons, and the parts are wide rows
+exam-window-412-dark the title stands on the sheet over the whole width, closed by one line
+exam-window-412-light the title stands on the sheet over the whole width, closed by one line
+exam-part-1440-dark what the part is and its button stand on the sheet, and the sets and the results have a column each
+exam-part-1440-light what the part is and its button stand on the sheet, and the sets and the results have a column each
+exam-part-412-dark the title, what the part is and its button stand on the sheet
+exam-part-412-light the title, what the part is and its button stand on the sheet
+exam-part-1024-light what the part is and its button stand on the sheet, and the sets and the results have a column each
+exam-part-window-412-dark the title, what the part is and its button stand on the sheet
+exam-part-window-412-light the title, what the part is and its button stand on the sheet
+courses-1440-dark the unit to go on with stands on the sheet, and the units of the course are listed under it
+courses-1440-light the unit to go on with stands on the sheet, and the units of the course are listed under it
+courses-412-dark the title stands on the sheet over the whole width, closed by one line
+courses-412-light the title stands on the sheet over the whole width, closed by one line
+courses-1024-light the unit to go on with stands on the sheet, and the units of the course are listed under it
+courses-window-412-dark the title stands on the sheet over the whole width, closed by one line
+courses-window-412-light the title stands on the sheet over the whole width, closed by one line
+course-1440-dark the unit to go on with stands on the sheet, and the units are wide rows with their bars
+course-1440-light the unit to go on with stands on the sheet, and the units are wide rows with their bars
+course-412-dark the title and the button to go on stand on the sheet
+course-412-light the title and the button to go on stand on the sheet
+course-1024-light the unit to go on with stands on the sheet, and the units are wide rows with their bars
+course-window-412-dark the title and the button to go on stand on the sheet
+course-window-412-light the title and the button to go on stand on the sheet
+course-unit-1440-dark the words you know, the bar and the button stand on the sheet
+course-unit-1440-light the words you know, the bar and the button stand on the sheet
+course-unit-412-dark the title and the button to go on stand on the sheet
+course-unit-412-light the title and the button to go on stand on the sheet
+course-unit-1024-light the words you know, the bar and the button stand on the sheet
+course-unit-window-412-dark the title and the button to go on stand on the sheet
+course-unit-window-412-light the title and the button to go on stand on the sheet
+course-edit-1440-dark the title stands on the sheet over the whole width, closed by one line
+course-edit-1440-light the title stands on the sheet over the whole width, closed by one line
+course-edit-412-dark the title stands on the sheet over the whole width, closed by one line
+course-edit-412-light the title stands on the sheet over the whole width, closed by one line
+course-edit-1024-light the title stands on the sheet over the whole width, closed by one line
+course-edit-window-412-dark the title stands on the sheet over the whole width, closed by one line
+course-edit-window-412-light the title stands on the sheet over the whole width, closed by one line
+course-import-1440-dark the title stands on the sheet over the whole width, closed by one line
+course-import-1440-light the title stands on the sheet over the whole width, closed by one line
+course-import-412-dark the title stands on the sheet over the whole width, closed by one line
+course-import-412-light the title stands on the sheet over the whole width, closed by one line
+course-import-1024-light the title stands on the sheet over the whole width, closed by one line
+course-import-window-412-dark the title stands on the sheet over the whole width, closed by one line
+course-import-window-412-light the title stands on the sheet over the whole width, closed by one line
+talk-1440-dark the first scene stands on the sheet with its first sentence and Start, and the other ways are wide rows
+talk-1440-light the first scene stands on the sheet with its first sentence and Start, and the other ways are wide rows
+talk-412-dark the title stands on the sheet over the whole width, closed by one line
+talk-412-light the title stands on the sheet over the whole width, closed by one line
+talk-1024-light the first scene stands on the sheet with its first sentence and Start, and the other ways are wide rows
+talk-window-412-dark the title stands on the sheet over the whole width, closed by one line
+talk-window-412-light the title stands on the sheet over the whole width, closed by one line

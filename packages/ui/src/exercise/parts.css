@@ -881,8 +881,16 @@
     font-size: 32px;
   }
 }
-/* The number stands over its word where the columns are narrow. */
+/* The number stands over its word where the columns are narrow: three have room for longer. */
 @container lesson (max-width: 1200px) {
+  :root .k-lesson[data-parts] .ex-pairs[data-many] .ex-pair {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+  }
+}
+@container lesson (max-width: 860px) {
   :root .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair {
     flex-direction: column;
     align-items: flex-start;

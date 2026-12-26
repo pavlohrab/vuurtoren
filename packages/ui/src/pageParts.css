@@ -69,15 +69,15 @@
 .k-slip-n {
   font: 800 20px/1 var(--font-title);
 }
-/* On a phone the number stands at the right of the title's first line, and under the title only when
+/* On a phone, and on Today, the number stands at the right of the title, and under it only when
    a word of it does not fit beside the number. */
-:where(.shell[data-frame="phone"]) .k-slip-head {
+:where(.shell[data-frame="phone"], .opt) .k-slip-head {
   flex-flow: row wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 8px;
 }
-:where(.shell[data-frame="phone"]) .k-slip-t {
+:where(.shell[data-frame="phone"], .opt) .k-slip-t {
   flex: 1 1 min-content;
   text-wrap: balance;
 }
