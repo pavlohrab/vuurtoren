@@ -817,7 +817,7 @@ export function WordStack({
                     as="column"
                     bandsOnly
                     native={native}
-                    params={{ level: level0 }}
+                    params={level0 ? { level: level0 } : {}}
                     setSearch={({ level }) => {
                       close();
                       if (level) take(`level:${level}` as Pile);

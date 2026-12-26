@@ -59,7 +59,9 @@ export function MinutesPerDay() {
       <MinutesSlider
         value={draft ?? minutesOf(settings.data)}
         // Without the route, the level where the learner began.
-        start={minutesStart(route.data ? workingOn(route.data.state) : startStop(profile.data ?? {}))}
+        start={minutesStart(
+          route.data ? workingOn(route.data.state) : startStop(profile.data ?? {}),
+        )}
         label="Minutes a day, at most"
         onChange={setDraft}
       />
