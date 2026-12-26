@@ -92,7 +92,8 @@ it("cards that no lesson can ask: the line waits until that is known", async () 
       if (p.textContent.startsWith("Today has")) lines.add(p.textContent);
   });
   watch.observe(document.body, { childList: true, subtree: true, characterData: true });
-  const added = saved(["huis", "boek", "fiets"]);
+  // No nouns: the list knows their article, so a lesson can ask it.
+  const added = saved(["lopen", "mooi", "vaak"]);
   if (added.type !== "NativeNotesAdded") throw new Error("no cards");
   // New cards that say no English: only the server could tell it, and there is none.
   const notes = added.notes.map((n) => {

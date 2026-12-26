@@ -6,6 +6,7 @@
  * Dutch, so it is marked `lang="nl"`.
  */
 import type { ReactNode } from "react";
+import { keepEndings } from "./keepEndings.js";
 
 const INLINE = /(\*\*[^*]+\*\*|_[^_\s][^_]*_|\*[^*\s][^*]*\*|`[^`]+`)/g;
 
@@ -18,11 +19,11 @@ export function inline(text: string, key = ""): ReactNode[] {
     // An underscore inside a word (snake_case) is not emphasis.
     const tok = m[0];
     if (tok.startsWith("_") && at > 0 && /[\p{L}\p{N}]/u.test(text[at - 1] ?? "")) continue;
-    if (at > last) out.push(text.slice(last, at));
+    if (at > last) out.push(keepEndings(text.slice(last, at)));
     const k = `${key}${at}`;
     if (tok.startsWith("**"))
       out.push(<strong key={k}>{inline(tok.slice(2, -2), `${k}-`)}</strong>);
-    else if (tok.startsWith("`")) out.push(<code key={k}>{tok.slice(1, -1)}</code>);
+    else if (tok.startsWith("`")) out.push(<code key={k}>{keepEndings(tok.slice(1, -1))}</code>);
     else
       out.push(
         <em key={k} lang="nl">
@@ -31,7 +32,7 @@ export function inline(text: string, key = ""): ReactNode[] {
       );
     last = at + tok.length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(keepEndings(text.slice(last)));
   return out;
 }
 
