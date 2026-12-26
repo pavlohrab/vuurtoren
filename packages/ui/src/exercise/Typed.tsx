@@ -21,10 +21,7 @@ interface FieldProps {
   checking: boolean;
   /** The answer is being saved. */
   saving: boolean;
-  /** `?` gives a hint. */
-  keys: boolean;
-  revealHint: () => void;
-  /** On a computer: the element that says what to type. */
+  /** The elements that say what to type: the task, the question and the hint. */
   describedBy?: string | undefined;
 }
 
@@ -59,8 +56,6 @@ export function AnswerField({
   answered,
   checking,
   saving,
-  keys,
-  revealHint,
   form,
   className,
   style,
@@ -125,10 +120,7 @@ export function AnswerField({
       onChange={(ev) => setText(ev.target.value.replace(/\n+/g, " "))}
       onKeyDown={(ev) => {
         if (checking) return;
-        if (keys && ev.key === "?") {
-          ev.preventDefault();
-          revealHint();
-        } else if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {
+        if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {
           // Submit explicitly rather than relying on implicit form submission.
           ev.preventDefault();
           ev.currentTarget.form?.requestSubmit();
@@ -228,7 +220,7 @@ export function HelpLink({
     </button>
   );
   if (mode === "scramble") return link("Show a hint", nextTile, "?");
-  if (e.kind !== "use") return link(lastStep ? "Show the answer" : "Show a hint", revealHint, "?");
+  if (e.kind !== "use") return link(lastStep ? "Show the answer" : "Show a hint", revealHint);
   // The lighter help first: a few words to build with. It counts as help.
   if (e.prompt.blocks && !blocksShown && !starterUsed)
     return link("Give me some words", () => {

@@ -302,7 +302,8 @@ export function Built({
       lang="nl"
       role="group"
       aria-label="Your sentence"
-      aria-live="polite"
+      // Answered, the verdict says the sentence: the tiles that glide into order add nothing.
+      aria-live={answered ? "off" : "polite"}
     >
       {picked.map((i, n) => (
         <button

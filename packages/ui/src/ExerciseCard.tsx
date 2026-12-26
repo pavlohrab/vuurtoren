@@ -4,7 +4,7 @@
  * result back as `feedback`.
  *
  * Keys: 1-9 pick a choice (1 = de, 2 = het for gender) or place a tile, Enter submits /
- * continues, Backspace takes the last tile back, ? reveals a letter or places the next tile.
+ * continues, Backspace takes the last tile back, ? places the next tile. In a field ? is typed.
  * Holding a tile (or right-clicking it) shows what the word means; that counts as help.
  */
 import { Snail, Volume2 } from "lucide-react";
@@ -184,6 +184,7 @@ function resultSpoken(e: Exercise, dutch: string): { text: string; sentence: boo
  * word that fills it moves nothing.
  */
 function PromptText({
+  id,
   text,
   dutch,
   word,
@@ -196,6 +197,7 @@ function PromptText({
   place,
   words = (t) => t,
 }: {
+  id?: string | undefined;
   /** Draws the Dutch word on the sheet: answered, it opens its card. */
   words?: ((text: string) => ReactNode) | undefined;
   /** On the sheet the right article comes in the place that the word keeps for it. */
@@ -219,6 +221,7 @@ function PromptText({
   const parts = text.split("____");
   return (
     <p
+      id={id}
       className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
       data-long={long || undefined}
       style={word ? lettersStyle(text) : undefined}
@@ -478,7 +481,10 @@ export function ExerciseCard({
   const onSheet = two && (mode === "scramble" || mode === "dictation" || mode === "typed");
   const ownSentence = onSheet && e.kind === "use";
   const aboutId = useId();
-  // In your own sentence `?` is punctuation: that exercise has no hint on the key.
+  const askId = useId();
+  const questionId = useId();
+  const englishId = useId();
+  const hintId = useId();
   const fieldProps = {
     inputRef,
     text,
@@ -486,8 +492,6 @@ export function ExerciseCard({
     answered,
     checking,
     saving,
-    keys: keys && e.kind !== "use",
-    revealHint,
   };
   // The helps of your own sentence are words, and no letters of the one that is asked.
   const hintText =
@@ -559,6 +563,20 @@ export function ExerciseCard({
         {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
       </div>
     ) : null;
+  // What describes the field: the task, the question and the hint. What is written from hearing has
+  // the task alone. A sentence with a blank stands once more, hidden, with the blank as a word: its
+  // line is not read, and a field that stands in it can't be described by it.
+  const blank = e.prompt.text.includes("____");
+  const promptShown = mode === "typed" && !(onSheet && (e.kind === "write" || ownSentence));
+  const describedBy = [
+    askId,
+    promptShown && questionId,
+    about && aboutId,
+    !under && englishLine && englishId,
+    !under && e.prompt.hint && hintId,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const sheetField =
     onSheet && mode !== "scramble" && !inSentence ? (
       <AnswerField
@@ -567,7 +585,7 @@ export function ExerciseCard({
         className={SHEET_FIELD}
         // Your own sentence can be better, and is not colored as a mistake.
         state={ownSentence && said === "wrong" ? undefined : said}
-        describedBy={about ? aboutId : undefined}
+        describedBy={describedBy}
         // One size from the start, so nothing changes as it gets longer.
         {...(ownSentence ? { tall: true, long: true } : {})}
         {...(mode === "dictation" || e.kind === "write"
@@ -674,7 +692,7 @@ export function ExerciseCard({
         ask={
           <>
             {again ? <p className="ex-back ex-again">↻ Missed earlier</p> : null}
-            <h2 className="ex-ask">
+            <h2 className="ex-ask" id={askId}>
               {e.instruction === "de or het?" ? (
                 <>
                   <span lang="nl">de</span> or <span lang="nl">het</span>?
@@ -728,6 +746,7 @@ export function ExerciseCard({
                   />
                 ) : null}
                 <PromptText
+                  id={promptShown && !blank ? questionId : undefined}
                   text={e.prompt.text}
                   dutch={dutchPrompt}
                   article={mode === "gender"}
@@ -739,7 +758,7 @@ export function ExerciseCard({
                         className="ex-blank-field"
                         label="The missing word"
                         state={said}
-                        describedBy={about ? aboutId : undefined}
+                        describedBy={describedBy}
                       />
                     ) : undefined
                   }
@@ -775,8 +794,21 @@ export function ExerciseCard({
               </div>
             )}
             {onSheet && mode === "typed" && e.kind !== "write" && !ownSentence ? sheetField : null}
-            {englishLine && !under ? <p className="ex-en">{englishLine}</p> : null}
-            {e.prompt.hint && !under ? <p className="ex-hint">{e.prompt.hint}</p> : null}
+            {englishLine && !under ? (
+              <p className="ex-en" id={englishId}>
+                {englishLine}
+              </p>
+            ) : null}
+            {e.prompt.hint && !under ? (
+              <p className="ex-hint" id={hintId}>
+                {e.prompt.hint}
+              </p>
+            ) : null}
+            {promptShown && blank ? (
+              <span id={questionId} hidden>
+                {e.prompt.text.replaceAll("____", "blank")}
+              </span>
+            ) : null}
           </>
         }
         answers={
@@ -843,6 +875,7 @@ export function ExerciseCard({
             {mode === "typed" || mode === "dictation" ? (
               <Typed
                 {...fieldProps}
+                describedBy={describedBy}
                 e={e}
                 onTypedSubmit={onTypedSubmit}
                 // The result shows the whole answer.

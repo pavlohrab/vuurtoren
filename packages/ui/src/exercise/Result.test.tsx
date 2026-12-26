@@ -412,3 +412,62 @@ describe("the sparks of a right answer (G13)", () => {
     expect(sparks()).toHaveLength(0);
   });
 });
+
+describe("what the lesson's frame says", () => {
+  const said = () => {
+    act(() => void vi.advanceTimersByTime(200));
+    return document.querySelector("[aria-live].k-sr")!;
+  };
+  const dutch = (el: Element) => [...el.querySelectorAll('[lang="nl"]')].map((n) => n.textContent);
+
+  it("marks the Dutch of a missed typed word", () => {
+    vi.useFakeTimers();
+    render(<InFrame exercise={typed} given="tuin" />);
+    const region = said();
+    expect(region.textContent).toBe("Not quite. Ik woon aan de gracht.");
+    expect(dutch(region)).toEqual(["Ik woon aan de gracht."]);
+  });
+
+  it("marks the Dutch answer in the title of a choice", () => {
+    vi.useFakeTimers();
+    const exercise = { ...gracht, id: "g1", kind: "word-choice", answer: "gracht" } as Exercise;
+    render(<InFrame exercise={{ ...exercise, choices: ["tuin", "gracht"] }} given="tuin" />);
+    const region = said();
+    expect(region.textContent).toBe("Not quite. The answer is gracht.");
+    expect(dutch(region)).toEqual(["gracht"]);
+  });
+
+  it("leaves out your own sentence when it is wrong and not put right", () => {
+    vi.useFakeTimers();
+    const exercise = {
+      ...gracht,
+      id: "u1",
+      kind: "use",
+      prompt: { text: "reis" },
+      choices: undefined,
+      answer: "reis",
+    } as unknown as Exercise;
+    render(
+      <InFrame exercise={exercise} given="Ik vind reis mooi." feedback={{ correct: false }} />,
+    );
+    expect(said().textContent).toBe("Not quite");
+  });
+});
+
+it("a wrong word order: the sentence so far says nothing more once it is answered", () => {
+  const tiles = {
+    ...gracht,
+    id: "t1",
+    kind: "scramble",
+    prompt: { text: "I call him." },
+    choices: undefined,
+    pieces: ["hem.", "Ik", "bel"],
+    answer: "Ik bel hem.",
+  } as unknown as Exercise;
+  const props = { exercise: tiles, onSubmit: noop, onContinue: noop, motion: false };
+  const { rerender } = render(<ExerciseCard {...props} feedback={null} />);
+  const built = screen.getByRole("group", { name: "Your sentence" });
+  expect(built).toHaveAttribute("aria-live", "polite");
+  rerender(<ExerciseCard {...props} feedback={{ correct: false }} />);
+  expect(built).toHaveAttribute("aria-live", "off");
+});

@@ -1350,12 +1350,41 @@ describe("ExerciseCard: the exercises as the mock has them", () => {
     expect(field).toHaveValue("Waar?");
   });
 
-  it("? in a dictation gives a hint and is not typed", async () => {
-    show(dictation);
+  it("? is an ordinary letter wherever the answer is typed", async () => {
+    const { unmount } = show(dictation);
     const field = screen.getByRole("textbox", { name: "The Dutch sentence" });
-    await userEvent.type(field, "?");
-    expect(field).toHaveValue("");
-    expect(screen.getByText(/^h/)).toHaveClass("ex-letters");
+    await userEvent.type(field, "Waar is het?");
+    expect(field).toHaveValue("Waar is het?");
+    expect(document.querySelector(".ex-letters")).toBeNull();
+    unmount();
+    show(cloze, { onFoot: vi.fn() });
+    const blank = screen.getByRole("textbox", { name: "The missing word" });
+    await userEvent.type(blank, "brug?");
+    expect(blank).toHaveValue("brug?");
+    expect(document.querySelector(".ex-letters")).toBeNull();
+  });
+
+  it("only the hint of the tiles shows ? as its key", () => {
+    const { unmount } = show(cloze);
+    expect(screen.getByRole("button", { name: "Show a hint" })).not.toHaveTextContent("?");
+    unmount();
+    show(tiles);
+    expect(screen.getByRole("button", { name: "Show a hint" })).toHaveTextContent("?");
+  });
+
+  it.each([
+    ["under its sentence", {}],
+    ["in the blank of its sentence", { onFoot: vi.fn() }],
+  ])("the field %s is described by the task and the question", (_, more) => {
+    show({ ...cloze, prompt: { ...cloze.prompt, hint: "a bridge" } }, more);
+    expect(screen.getByRole("textbox")).toHaveAccessibleDescription(
+      "Type the missing word Wij lopen over de blank naar het station. a bridge",
+    );
+  });
+
+  it("the field of what is heard is described by the task alone", () => {
+    show({ ...dictation, instruction: "Write what you hear" });
+    expect(screen.getByRole("textbox")).toHaveAccessibleDescription("Write what you hear");
   });
 
   it("the blank of a sentence is named The missing word", () => {

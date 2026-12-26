@@ -12,7 +12,7 @@ import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps, ExerciseFeedback } from "../ExerciseCard.js";
 import { ResultSheet } from "../ResultSheet.js";
-import { SayResult } from "../sayResult.js";
+import { type Said, SayResult } from "../sayResult.js";
 import { WordText } from "../WordText.js";
 import { holdQuestion, InSentence } from "./InSentence.js";
 import { isChoice, resultOf, typedMiss, wordOf } from "./resultOf.js";
@@ -154,6 +154,14 @@ export function Result({
       Another example
     </button>
   ) : null;
+  /** The title with its Dutch word marked, where it has one. */
+  const asked =
+    missing || (inTitle && e.kind !== "meaning-choice" ? e.answer.replace(/\.$/, "") : "");
+  const at = asked ? title.lastIndexOf(asked) : -1;
+  const saidTitle =
+    at < 0 ? [title] : [title.slice(0, at), { nl: asked }, title.slice(at + asked.length)];
+  // Your own sentence that is wrong and not put right is no answer, so it is not said.
+  const saidDutch = !inTitle && showDutch && !(e.kind === "use" && !right && !better);
   return (
     <ResultSheet
       className={cn("ex-strip", right ? "ex-strip--right" : "ex-strip--wrong")}
@@ -164,7 +172,11 @@ export function Result({
       ref={e.kind === "use" ? writingFeedback : undefined}
       tone={right ? "right" : "wrong"}
       title={title}
-      say={asSentences([title, !inTitle && showDutch && resultDutch, feedback.note])}
+      say={asSentences([
+        saidTitle,
+        saidDutch ? [{ nl: resultDutch }] : [],
+        feedback.note ? [feedback.note] : [],
+      ])}
       heading={
         <>
           {right ? <Tick /> : null}
@@ -341,11 +353,14 @@ export function Result({
 }
 
 /** What a screen reader hears: each part ends like a sentence before the next one. */
-const asSentences = (parts: (string | false | undefined)[]): string =>
+const asSentences = (parts: Exclude<Said, string>[]): Said =>
   parts
-    .filter((p) => !!p)
-    .map((p, i, all) => (i < all.length - 1 && !/[.!?…]$/.test(p as string) ? `${p}.` : p))
-    .join(" ");
+    .filter((p) => p.length)
+    .flatMap((p, i, all) => {
+      const end = p.map((x) => (typeof x === "string" ? x : x.nl)).join("");
+      const stop = i < all.length - 1 && !/[.!?…]$/.test(end) ? ["."] : [];
+      return [...(i ? [" "] : []), ...p, ...stop];
+    });
 
 /** An English line with its Dutch word in the reading letters, and read as Dutch. */
 function WithDutch({ text, dutch }: { text: string; dutch: string }) {

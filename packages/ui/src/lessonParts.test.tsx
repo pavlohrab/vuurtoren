@@ -141,17 +141,23 @@ describe("A lesson on a computer", () => {
     const { rerender } = render(<Lesson e={typed} />);
     const field = () => screen.getByRole("textbox");
     expect(answers()).toHaveTextContent("She travels.");
-    expect(field()).toHaveAccessibleDescription("She travels.");
+    expect(field()).toHaveAccessibleDescription(
+      "Choose the missing word Zij maakt een lange blank door Europa. She travels.",
+    );
     rerender(<Lesson e={write as unknown as Exercise} />);
     expect(question()).toContainElement(field());
     expect(question()).not.toHaveTextContent("the journey");
-    expect(field()).toHaveAccessibleDescription("the journey");
+    expect(field()).toHaveAccessibleDescription("Choose the missing word the journey");
     // A sentence longer than one line goes on under itself.
     expect(field().tagName).toBe("TEXTAREA");
-    for (const e of [hear, two] as unknown as Exercise[]) {
-      rerender(<Lesson e={e} />);
+    // What is heard is described by the task alone.
+    for (const [e, description] of [
+      [hear, "Choose the missing word"],
+      [two, "Choose the missing word Zij blank naar huis blank."],
+    ] as const) {
+      rerender(<Lesson e={e as unknown as Exercise} />);
       expect(question()).toContainElement(field());
-      expect(field()).not.toHaveAttribute("aria-describedby");
+      expect(field()).toHaveAccessibleDescription(description);
     }
   });
 
@@ -162,7 +168,7 @@ describe("A lesson on a computer", () => {
     expect(question()).toContainElement(field);
     expect(question()).not.toHaveTextContent("de reis");
     expect(answers()).toHaveTextContent("de reis");
-    expect(field).toHaveAccessibleDescription("de reis the journey");
+    expect(field).toHaveAccessibleDescription("Write your own sentence de reis the journey");
     expect(answers()).toContainElement(screen.getByRole("button", { name: "Play de reis" }));
     let bar = foot();
     fireEvent.click(bar.getByRole("button", { name: "Give me some words" }));

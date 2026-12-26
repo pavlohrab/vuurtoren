@@ -6,7 +6,7 @@ const KEYS: { keys: string[]; between?: string; does: string }[] = [
   { keys: ["D", "H"], between: ", ", does: "de or het" },
   { keys: ["Enter"], does: "check, then go on" },
   { keys: ["Space"], does: "hear the Dutch again" },
-  { keys: ["?"], does: "a hint" },
+  { keys: ["?"], does: "a hint for the tiles" },
   { keys: ["⌫"], does: "take back the last tile" },
   { keys: ["Esc"], does: "stop the lesson" },
 ];
