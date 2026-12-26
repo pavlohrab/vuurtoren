@@ -169,8 +169,10 @@ it("with glide the mark travels, and is there at once with reduced motion", asyn
     const start = at(container);
     rerender(<CoastMap ground glide stops={to} at={0} />);
     await vi.waitFor(() => expect(at(container)).not.toBe(start));
-    if (still) expect(at(container)).toBe(goal);
-    else expect(container.querySelector(".cm-you-tag")).toBeNull();
+    if (still) {
+      expect(at(container)).toBe(goal);
+      expect(container.querySelector(".cm-you-tag")).not.toBeNull();
+    } else expect(container.querySelector(".cm-you-tag")).toBeNull();
     await vi.waitFor(() => expect(at(container)).toBe(goal), { timeout: 3000 });
     // Its name comes with the drawing after the last step.
     await vi.waitFor(() => expect(container.querySelector(".cm-you-tag")).not.toBeNull());

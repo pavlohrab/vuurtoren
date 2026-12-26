@@ -812,7 +812,7 @@ for (const size of SIZES) {
       const seen = await sheet.evaluate((el) => el.getBoundingClientRect().top);
       // Under half the screen: the word, its meaning, the sentence with its translation, buttons.
       // The 34px gesture line is under that.
-      expect(size.height - seen).toBeLessThanOrEqual(size.height * 0.5 + 34);
+      expect(size.height - seen).toBeLessThanOrEqual(Math.min(401, size.height * 0.5) + 34);
       expect(size.height - seen).toBeGreaterThanOrEqual(size.height * 0.2);
       // The two main buttons, fully above the 34px gesture line; the details wait below.
       const known = sheet.getByRole("button", { name: "I know it" });

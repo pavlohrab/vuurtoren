@@ -63,6 +63,15 @@ describe("when the card closes", () => {
     expect(box.scrollTop).toBe(100 + 700 - (842 - peek) + 48);
   });
 
+  it("an old browser that reads no height counts with half the screen", async () => {
+    vi.stubGlobal("innerHeight", 842);
+    const { box, target } = screen(PAGE);
+    document.querySelector<HTMLElement>(".k-sheet")!.style.setProperty("--sheet-peek", "0px");
+    revealAboveSheet(target);
+    await frame();
+    expect(box.scrollTop).toBe(100 + 700 - 421 + 48);
+  });
+
   it("another page in its place stays where it is", async () => {
     const { box, target } = screen(PAGE);
     revealAboveSheet(target);

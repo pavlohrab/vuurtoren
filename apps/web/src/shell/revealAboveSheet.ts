@@ -46,8 +46,8 @@ function sheetTop(): number | null {
   const sheet = cardSheet();
   if (!sheet) return null;
   const peek = parseFloat(getComputedStyle(sheet).getPropertyValue("--sheet-peek"));
-  // An old browser gives the text of a variable and not its length: half the screen then.
-  return window.innerHeight - (Number.isNaN(peek) ? window.innerHeight / 2 : peek);
+  // An old browser gives the text of a variable and not its length, or 0: half the screen then.
+  return window.innerHeight - (peek > 0 ? peek : window.innerHeight / 2);
 }
 
 /** Where the lesson or the page stood before the card moved it, and what was on it then. */
