@@ -9,7 +9,9 @@
 // Writes site/img/app/<name>-<light|dark>.webp at twice the size of the screen, for sharp screens, or at
 // the scale of the picture: a page may load 500 KB (check.mjs), and Home and How it works are near that.
 // Date, random numbers and motion are fixed, so a second run gives the same files.
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
@@ -74,6 +76,44 @@ const chapter = async (slug) => {
 const prefs = (page, p) =>
   page.evaluate((v) => localStorage.setItem("vuurtoren-reader-prefs", v), JSON.stringify(p));
 
+/* The reader is the real app and not the demo: the demo has no dictionary, so a word card there is half empty.
+   The app starts as for a new person at A2, and the answers of its language server come from a file, one for each
+   question. RECORD=http://localhost:8000 (a running server/nlp) asks the server what the file lacks and adds it. Take the
+   file away first to ask everything again. */
+const ANSWERS = new URL("shoot-app-answers.json.gz", import.meta.url);
+const RECORD = process.env.RECORD;
+let kept;
+async function server(route) {
+  const q = route.request();
+  const { pathname, search } = new URL(q.url());
+  const path = pathname.replace("/nlp", "") + search;
+  const key = `${q.method()} ${path} ${q.postData() ?? ""}`;
+  kept ??= existsSync(ANSWERS) ? JSON.parse(gunzipSync(await readFile(ANSWERS))) : {};
+  if (RECORD && !kept[key]) {
+    const headers = { "content-type": "application/json" };
+    const res = await fetch(RECORD + path, { method: q.method(), headers, body: q.postData() });
+    const json = res.headers.get("content-type")?.includes("json");
+    kept[key] = { status: res.status, body: json ? await res.json() : null };
+  }
+  const answer = kept[key];
+  if (!answer) throw new Error(`no kept answer, run it with RECORD: ${key.slice(0, 200)}`);
+  // A recording: the pictures have no sound.
+  if (!answer.body) return route.abort();
+  return route.fulfill({ status: answer.status, json: answer.body });
+}
+
+/** The first start: no Anki, A2, and the most common words are known. Ends in Today. */
+async function start(page) {
+  await page.getByRole("button", { name: "Skip the story" }).click({ timeout: 40_000 });
+  const press = (name) => page.getByRole("button", { name }).press("Enter");
+  await press(/^No$/);
+  await press(/^I can read short texts/);
+  await press("Continue");
+  await press("Yes");
+  await page.getByRole("button", { name: "Open Today" }).click({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: "Today" }).waitFor();
+}
+
 /** That text with the card of a new word: on its first page, or with Contents, at a chapter with a bookmark. */
 const book =
   (word, { chapter: at, size = 2 } = {}) =>
@@ -85,6 +125,8 @@ const book =
     await page.getByLabel("Title (optional)").fill(BOOK);
     await page.getByRole("button", { name: "Add text" }).click();
     await page.locator(".k-reader .k-tok").first().waitFor();
+    // The first text of a new person opens with a tour.
+    await page.getByRole("button", { name: "Skip the tour" }).click();
     await page.waitForTimeout(800);
     if (at) {
       await page.locator(".rbar-contents:visible").click();
@@ -96,7 +138,7 @@ const book =
     await tok(page, word).click();
     const panel = page.locator(".inspector-panel, [role=dialog]").filter({ hasText: word }).first();
     // The caption says that you can save the word.
-    await panel.getByRole("button", { name: /^Learn/ }).waitFor();
+    await panel.locator("[data-act=learn]").waitFor();
   };
 const utrecht = card(async (page, go) => {
   await go("/read/t-utrecht");
@@ -143,14 +185,16 @@ export const SHOTS = [
     name: "reader-full",
     size: FULL,
     scale: 1.5,
-    open: book("beetje", { chapter: "De verkeerde trein" }),
+    real: true,
+    open: book("gesprek", { chapter: "De verkeerde trein" }),
   },
-  { name: "reader-window", size: WINDOW, scale: 1.2, open: book("fietsen") },
-  { name: "reader-narrow", size: NARROW, scale: 1.5, open: book("fietsen", { size: 4 }) },
+  { name: "reader-window", size: WINDOW, scale: 1.2, real: true, open: book("valt") },
+  { name: "reader-narrow", size: NARROW, scale: 1.5, real: true, open: book("help", { size: 4 }) },
   {
     name: "contents",
     size: FULL,
-    open: book("beetje", { chapter: "De verkeerde trein" }),
+    real: true,
+    open: book("gesprek", { chapter: "De verkeerde trein" }),
     // Down to the end of the list.
     part: async (page) => {
       const column = await page.locator(".contents-panel").boundingBox();
@@ -279,8 +323,14 @@ async function take(browser, base, shot, theme) {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.clock.setFixedTime(TODAY);
     await page.addInitScript(steady);
-    await page.goto(`${base}/?demo`);
-    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    if (shot.real) {
+      await context.route("**/nlp/**", server);
+      await page.goto(base);
+      await start(page);
+    } else {
+      await page.goto(`${base}/?demo`);
+      await page.getByRole("heading", { level: 1 }).first().waitFor();
+    }
     const held = await shot.open(page, (path) => page.goto(base + path));
     if (!held) await page.mouse.move(0, shot.size.height - 1);
     const png = await settled(page, await shot.part?.(page));
@@ -313,6 +363,7 @@ export async function shoot(base, { out = OUT, names = [], themes = THEMES } = {
   } finally {
     await browser.close();
   }
+  if (RECORD && kept) await writeFile(ANSWERS, gzipSync(JSON.stringify(kept)));
   return done;
 }
 
