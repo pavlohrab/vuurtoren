@@ -3,7 +3,7 @@
  * every other word of the list that is asked with the same English counts.
  */
 import { type StarterWord, starterKeys } from "@app/anki";
-import { type Exercise, type StopLevel, checkAnswer } from "@app/core";
+import { type Exercise, type StopLevel, checkAnswer, withoutArticle } from "@app/core";
 import { afterEach, expect, it } from "vitest";
 import fixture from "./starterSeconds.fixture.json" with { type: "json" };
 import type { Dictionary } from "./liveDictionary.js";
@@ -55,6 +55,19 @@ const PATTERNS = [
   "zorgen: to take care (… voor)",
 ];
 
+/** Small words with the same English that do not stand for each other (`inBlank.ts`). */
+const USED_IN_ANOTHER_WAY = [
+  "as well as: alsook, not zowel",
+  "as well as: evenals, not zowel",
+  "both: allebei, not zowel",
+  "both: beide, not zowel",
+  "no: nee, not geen",
+  "one: één, not men",
+  "you: je, not men",
+  "you: jij, not men",
+  "you: jou, not men",
+];
+
 it.each([
   ["without a server", {}],
   ["with the dictionary", entries],
@@ -104,6 +117,43 @@ it.each([
       ),
     );
     expect(refused).toEqual([]);
+
+    // Each part of the English shown is in the list's English of the other word too: "only" of
+    // "alleen" stands in "only, just".
+    const partsOf = (text: string) =>
+      text
+        .split(/[,;/](?![^(]*\))/)
+        .map((p) => withoutArticle(p.trim()).replace(/^the present$/, "present"));
+    const inList = new Map(
+      list.flatMap((w) =>
+        starterKeys(w).map((key, i) => {
+          const { gloss, article } = i ? w.second! : w;
+          // The sort of "stuk" as broken is not in the list.
+          const sort = article ? "noun" : i && w.pos === "noun" ? undefined : w.pos;
+          return [key, { word: w.word, sort, parts: partsOf(gloss) }] as const;
+        }),
+      ),
+    );
+    const byPart = new Map<string, string[]>();
+    for (const [key, { parts }] of inList)
+      for (const p of parts) byPart.set(p, [...(byPart.get(p) ?? []), key]);
+    const apart = (sort?: string) => sort === "noun" || sort === "verb";
+    const lost = [...asked.values()].flatMap((e) => {
+      const [mine, parts] = [inList.get(e.key)!, partsOf(e.prompt.text)];
+      return (byPart.get(parts[0]!) ?? [])
+        .map((key) => inList.get(key)!)
+        .filter(
+          (its) =>
+            its.word !== mine.word &&
+            parts.every((p) => its.parts.includes(p)) &&
+            mine.sort &&
+            its.sort &&
+            (mine.sort === its.sort || !(apart(mine.sort) || apart(its.sort))) &&
+            !checkAnswer(e, its.word).correct,
+        )
+        .map((its) => `${e.prompt.text}: ${mine.word}, not ${its.word}`);
+    });
+    expect([...new Set(lost)].sort()).toEqual(USED_IN_ANOTHER_WAY);
 
     // With the dictionary, "eens" and "vlak" have the English of another meaning first.
     const patterns = [...asked.values()].filter((e) => e.prompt.text.includes("…"));

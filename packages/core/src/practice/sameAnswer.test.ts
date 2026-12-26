@@ -53,6 +53,17 @@ describe("the English as a question shows it", () => {
     expect(right("voegen", "VERB", "to join (zich … bij)")).toEqual(["aansluiten"]);
   });
 
+  it("the present is the gift too, and not the word for being there", () => {
+    const presents = sameAnswers([
+      { word: "het heden", pos: "NOUN", glosses: ["the present"] },
+      { word: "het cadeau", pos: "NOUN", glosses: ["gift, present"] },
+      { word: "aanwezig", pos: "ADJ", glosses: ["present"] },
+    ]);
+    const of = (word: string, shown: string) =>
+      presents({ word, pos: "NOUN" }, shown).map((x) => x.word);
+    expect(of("heden", "the present")).toEqual(["het cadeau"]);
+  });
+
   it("finds a word by its English without the article, and a name beside a noun", () => {
     expect(right("docent", "NOUN", "teacher")).toEqual(["de leraar"]);
     expect(right("Kerstmis", "PROPN", "Christmas")).toEqual(["de kerst"]);

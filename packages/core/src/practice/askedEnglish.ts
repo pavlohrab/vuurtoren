@@ -14,9 +14,46 @@ function pluralIn(lemma: string, inside: string): string | undefined {
   return inside.split(/[^\p{L}'-]+/u).find((w) => plural.test(w));
 }
 
+/** The stems a form can have: "huizen" is "huis", and "gewerkt" is "werk" as "werken" is. */
+function stems(form: string): string[] {
+  const w = form.toLowerCase();
+  return [w, w.replace(/^ge(?=\p{L}{3})/u, "")].flatMap((x) =>
+    ["", "'?s", "e?n", "e", "(?:tj|j)es?", "[td]en?", "[td]e?"].flatMap((end) => {
+      const stem = x.replace(new RegExp(`${end}$`, "u"), "");
+      return stem.length < 2
+        ? []
+        : [
+            stem
+              .replace(/z$/, "s")
+              .replace(/v$/, "f")
+              .replace(/(\p{L})\1/gu, "$1"),
+          ];
+    }),
+  );
+}
+
+/** Beside the gap stand only an article or forms of the word, which give the answer away. */
+function onlyItself(lemma: string, gap: string): boolean {
+  const its = new Set(stems(lemma));
+  return gap
+    .split(/[^\p{L}'-]+/u)
+    .filter(Boolean)
+    .every((w) => /^(?:de|het)$/i.test(w) || stems(w).some((x) => its.has(x)));
+}
+
+/** Brackets inside brackets go, and their words stay: "(gaan (naar))" is "(gaan naar)". */
+function flat(gloss: string): string {
+  let depth = 0;
+  const out = [...gloss].filter((c) => {
+    if (c === "(") return depth++ === 0;
+    return c !== ")" || --depth === 0;
+  });
+  return depth === 0 ? out.join("") : gloss;
+}
+
 function read({ lemma, glosses }: Asked): { english?: string; plural?: string } {
-  const gloss = glosses[0];
-  if (!gloss) return {};
+  if (!glosses[0]) return {};
+  const gloss = flat(glosses[0]);
   const outside = gloss.replace(/\([^)]*\)/g, " ");
   // The English is the same word ("drug"): there is nothing to hide.
   if (!outside.trim() || itself(lemma).test(outside)) return { english: gloss };
@@ -24,7 +61,7 @@ function read({ lemma, glosses }: Asked): { english?: string; plural?: string } 
   const english = gloss
     .replace(/\s*\(([^)]*)\)/g, (part, inside: string) => {
       const gap = inside.replace(itself(lemma), "…");
-      if (gap !== inside) return /\p{L}/u.test(gap) ? ` (${gap})` : "";
+      if (gap !== inside) return onlyItself(lemma, gap) ? "" : ` (${gap})`;
       const its = pluralIn(lemma, inside);
       plural ??= its;
       return its ? "" : part;
@@ -39,7 +76,8 @@ function read({ lemma, glosses }: Asked): { english?: string; plural?: string } 
  * The English that a question shows for a word. This text also decides which other words are right
  * (`sameAnswers`), so ask for both with it and never with `glosses[0]`. A part in brackets that has
  * the Dutch word keeps the words around it: "to ask (een vraag stellen)" is "to ask (een vraag …)".
- * One with its plural goes: "(boodschappen) groceries" is "groceries".
+ * One with its plural goes: "(boodschappen) groceries" is "groceries". So does one with only its
+ * article or its forms: "house (het huis)" is "house".
  */
 export const askedEnglish = (word: Asked): string | undefined => read(word).english;
 

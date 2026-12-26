@@ -149,6 +149,28 @@ describe("the English of a question whose answer is the Dutch word", () => {
     expect(checkAnswer(ex, "de boodschap")).toEqual({ correct: true });
   });
 
+  it.each([
+    ["huis", "house (het huis)", "house"],
+    ["fiets", "bike (de fiets)", "bike"],
+    ["huis", "house (huis, huizen)", "house"],
+    ["huis", "house (het huis, de huizen)", "house"],
+    ["boom", "(de boom, bomen) tree", "tree"],
+    ["werken", "to work (werken, werkte, gewerkt)", "to work"],
+    ["paar", "a few (een paar)", "a few (een …)"],
+    ["huis", "at home (in huis)", "at home (in …)"],
+  ])("does not give away the article or a form of %s: %s", (lemma, gloss, text) => {
+    expect(asked("write", lemma, gloss)).toBe(text);
+  });
+
+  it.each([
+    ["to go (gaan (naar))", "to go (… naar)"],
+    ["(gaan (naar)) to go", "to go (… naar)"],
+    ["to go ((gaan))", "to go"],
+    ["to go (on foot (or not))", "to go (on foot or not)"],
+  ])("reads brackets inside brackets as one pair: %s", (gloss, text) => {
+    expect(asked("write", "gaan", gloss)).toBe(text);
+  });
+
   it("is the same in a choice of meanings and in the pairs", () => {
     const w = word("lijken", { pos: "VERB", glosses: ["to look like (lijken op)"] });
     const choice = generate("meaning-choice", w, pool, createRng(1))!;

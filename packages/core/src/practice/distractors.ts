@@ -44,7 +44,8 @@ export function sharesMeaning(a: readonly string[], b: readonly string[]): boole
 const shownParts = (gloss: string): string[] =>
   gloss
     .split(/[,;/](?![^(]*\))/)
-    .map((p) => withoutArticle(oneSpace(p)))
+    // Shown with its article, and right for the gift too, whose English is "present".
+    .map((p) => withoutArticle(oneSpace(p)).replace(/^the (?=present$)/, ""))
     .filter(Boolean);
 
 const oneSpace = (s: string) => s.trim().replace(/\s+/g, " ");
