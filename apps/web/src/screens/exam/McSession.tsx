@@ -16,7 +16,7 @@ import {
   scoreMc,
 } from "@app/content";
 import { normalizeKey } from "@app/core";
-import { Button, Chip, Dialog, Mark, SectionHead, cn } from "@app/ui";
+import { Button, Chip, Dialog, Mark, PhoneSheet, SectionHead, cn } from "@app/ui";
 import {
   type McPart,
   type OpenExam,
@@ -690,53 +690,55 @@ function McResults({
       : [];
   return (
     <div className="page page--narrow exam" data-look="0.5" data-end="">
-      <div className="ld exam-results">
-        <div className="ld-top">
-          <h1 className="page-title" tabIndex={-1} ref={head}>
-            {score.passed ? "Likely pass" : "Not there yet"}
-          </h1>
-          <p className="exam-line">
-            {label.startsWith(nl) ? (
-              <>
-                <span lang="nl">{nl}</span>
-                {label.slice(nl.length)}
-              </>
-            ) : (
-              label
-            )}
-          </p>
-          <div className="ld-nums">
-            <div>
-              <b>{pct(score.ratio)}</b>
-              <span>
-                your score, {score.correct} of {score.total} right
-              </span>
-            </div>
-            <div>
-              <b>{pct(score.total ? score.passMark / score.total : 0)}</b>
-              <span>
-                the pass mark, about{" "}
-                <span className="exam-nw">
-                  {score.passMark} of {score.total}
+      <div className="ld ld--sheet exam-results">
+        <PhoneSheet>
+          <div className="ld-top">
+            <h1 className="page-title" tabIndex={-1} ref={head}>
+              {score.passed ? "Likely pass" : "Not there yet"}
+            </h1>
+            <p className="exam-line">
+              {label.startsWith(nl) ? (
+                <>
+                  <span lang="nl">{nl}</span>
+                  {label.slice(nl.length)}
+                </>
+              ) : (
+                label
+              )}
+            </p>
+            <div className="ld-nums">
+              <div>
+                <b>{pct(score.ratio)}</b>
+                <span>
+                  your score, {score.correct} of {score.total} right
                 </span>
-              </span>
+              </div>
+              <div>
+                <b>{pct(score.total ? score.passMark / score.total : 0)}</b>
+                <span>
+                  the pass mark, about{" "}
+                  <span className="exam-nw">
+                    {score.passMark} of {score.total}
+                  </span>
+                </span>
+              </div>
             </div>
+            <p className="ld-small">
+              The pass mark is an estimate. The official pass marks are not published.
+              {mode === "practice" ? " Practice rounds are easier than the timed exam." : ""}
+            </p>
           </div>
-          <p className="ld-small">
-            The pass mark is an estimate. The official pass marks are not published.
-            {mode === "practice" ? " Practice rounds are easier than the timed exam." : ""}
-          </p>
-        </div>
-        <div className="ld-acts">
-          <Button size="lg" onClick={onExit}>
-            <span>
-              Back to <span lang="nl">{nl}</span>
-            </span>
-          </Button>
-          <Button size="lg" variant="primary" onClick={onRestart}>
-            Try again
-          </Button>
-        </div>
+          <div className="ld-acts">
+            <Button size="lg" onClick={onExit}>
+              <span>
+                Back to <span lang="nl">{nl}</span>
+              </span>
+            </Button>
+            <Button size="lg" variant="primary" onClick={onRestart}>
+              Try again
+            </Button>
+          </div>
+        </PhoneSheet>
 
         <div className="ld-under">
           {themes.length > 1 ? (

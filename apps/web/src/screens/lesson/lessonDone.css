@@ -423,8 +423,9 @@
     }
   }
 }
-/* No room for the buttons beside a title: they go under what was done. */
-@container (max-width: 959px) {
+/* No room for the buttons beside a title: they go under what was done. With larger text the title
+   needs more of the window. */
+@container (max-width: 959px) or (max-width: 36rem) {
   :is(.shell, .cs-over)[data-frame="computer"] {
     .ld,
     .review-end {
