@@ -819,7 +819,7 @@
     --lesson-under: 252px;
     --lesson-band-h: 96px;
     --lesson-head-h: 92px;
-    --lesson-result-h: 122px;
+    --lesson-result-h: 124px;
   }
   .k-lesson[data-parts] .ex-q {
     padding-top: 8px;
