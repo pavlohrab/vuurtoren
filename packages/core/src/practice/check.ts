@@ -36,7 +36,7 @@ function stripSentencePunctuation(s: string): string {
  * - Choice exercises (`choices`): exact match with the answer (after NFC + trim).
  * - Scramble (`pieces`) and dictation: case-insensitive, all punctuation ignored (in-word apostrophes and hyphens kept).
  * - Other typed exercises: case-insensitive; `answer` and `accept` are valid;
- *   in Write, another word than the one asked comes with a note that names the one asked;
+ *   in Write, an answer that is not the one asked comes with a note that names the one asked;
  *   a missing diacritic is still correct but comes with a note ("Check the accent marks: één").
  */
 export function checkAnswer(
@@ -47,12 +47,7 @@ export function checkAnswer(
     return { correct: answer.normalize("NFC").trim() === exercise.answer.normalize("NFC") };
   }
   if (exercise.kind === "say") return checkSaid(exercise.answer, answer);
-  if (exercise.kind === "write") {
-    const own = checkWritten(exercise.answer, answer);
-    if (own.correct) return own;
-    const other = (exercise.accept ?? []).map((a) => checkWritten(a, answer));
-    return other.some((c) => c.correct) ? { correct: true, note: alsoRight(exercise) } : own;
-  }
+  if (exercise.kind === "write") return checkWritten(exercise, answer);
   const sentenceLevel = exercise.pieces !== undefined || exercise.kind === "dictation";
   const norm = (s: string) =>
     sentenceLevel ? stripSentencePunctuation(normalizeAnswer(normalizeQuotes(s))) : normWord(s);
@@ -81,24 +76,44 @@ export function meansTheSame(exercise: Exercise, answer: string): string | undef
   return exercise.accept?.find((a) => plain(a) === given);
 }
 
-/** After another word that is right too: the word that was asked, as it is named elsewhere. */
-const alsoRight = ({ named, answer }: Exercise): string =>
-  `Also right. The word here was ${named ?? answer}.`;
+/** A word and the article it is written with, if there is one. */
+function splitArticle(s: string): { article?: string; word: string } {
+  const [, article, word] = /^(de|het|een)\s+(.+)$/.exec(s) ?? [];
+  return article && word ? { article, word } : { word: s };
+}
 
 /**
- * "Write it": the word with its article ("de fiets"). Without the article, with "een" or with the
- * other one, it still counts, with the right one as a note.
+ * "Write it": the word with its article ("de fiets"). What else counts is the table in
+ * `articles.ts`. "Also right" is said of what is really right, and of any other answer that counts
+ * the note only names the word that was asked.
  */
-function checkWritten(expected: string, answer: string): { correct: boolean; note?: string } {
-  const bare = (s: string) => s.replace(/^(de|het|een)\s+/, "");
-  const [want, given] = [normWord(expected), normWord(answer)];
+function checkWritten(exercise: Exercise, answer: string): { correct: boolean; note?: string } {
+  const expected = exercise.answer;
+  const plain = (s: string) => stripAccents(normWord(s));
+  const given = plain(answer);
   if (!given) return { correct: false };
-  if (want === given) return { correct: true };
-  const withAccents = stripAccents(want) === stripAccents(given);
-  if (withAccents) return { correct: true, note: `Check the accent marks: ${expected}` };
-  if (bare(want) !== want && stripAccents(bare(want)) === stripAccents(bare(given)))
-    return { correct: true, note: `With its article: ${expected}` };
-  return { correct: false };
+  if (normWord(expected) === normWord(answer)) return { correct: true };
+  if (plain(expected) === given)
+    return { correct: true, note: `Check the accent marks: ${expected}` };
+  const here = `The word here was ${exercise.named ?? expected}.`;
+  const also = { correct: true, note: `Also right. ${here}` };
+
+  const typed = splitArticle(given);
+  const own = splitArticle(plain(expected));
+  if (typed.word === own.word) {
+    if (exercise.articles?.some((a) => a === typed.article)) return also;
+    // "een paar" is a few: "het paar" is another word.
+    if (own.article === "een" ? !typed.article : own.article)
+      return { correct: true, note: `With its article: ${expected}` };
+    if (!own.article && exercise.articles) return { correct: true, note: here };
+  }
+
+  const others = (exercise.accept ?? []).map(plain);
+  if (others.includes(given)) return also;
+  const other = others.map(splitArticle).find((o) => o.article && o.word === typed.word);
+  if (!other) return { correct: false };
+  if (!typed.article || typed.article === "een") return also;
+  return other.article === "een" ? { correct: false } : { correct: true, note: here };
 }
 
 /** Share of the sentence's words that must come through for "say" to count (speech recognition

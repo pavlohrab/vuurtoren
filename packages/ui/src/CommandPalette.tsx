@@ -60,6 +60,25 @@ const movesHighlight = (e: KeyboardEvent) =>
   ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ||
   (e.ctrlKey && ["n", "j", "p", "k"].includes(e.key));
 
+/**
+ * The highlighted row is the one a screen reader hears, and it is in view (`show`). cmdk 1.1 does
+ * neither when the row is set from outside or the list changes under it: the search field then
+ * names the row before, or one that is gone.
+ */
+function keepTogether(list: HTMLElement, show: boolean): void {
+  const row = list.querySelector<HTMLElement>('[cmdk-item][aria-selected="true"]');
+  const input = list.closest("[cmdk-root]")?.querySelector("[cmdk-input]");
+  for (const el of [input, list]) {
+    if (!el || el.getAttribute("aria-activedescendant") === (row?.id ?? null)) continue;
+    if (row) el.setAttribute("aria-activedescendant", row.id);
+    else el.removeAttribute("aria-activedescendant");
+  }
+  if (!row || !show) return;
+  // With the first row, its heading too.
+  if (row === list.querySelector("[cmdk-item]")) list.scrollTop = 0;
+  row.scrollIntoView({ block: "nearest" });
+}
+
 /** Command palette (cmdk) shown in a modal. Selecting an entry runs it and closes the palette. */
 export function CommandPalette({
   open,
@@ -84,6 +103,7 @@ export function CommandPalette({
   const [row, setRow] = useState("");
   const [list, setList] = useState<HTMLElement | null>(null);
   const moved = useRef(false);
+  const pointed = useRef(false);
   useLayoutEffect(() => {
     if (open) return;
     setSearch("");
@@ -98,8 +118,19 @@ export function CommandPalette({
       if (first) setRow(first);
     };
     toFirst();
-    const rows = new MutationObserver(toFirst);
-    rows.observe(list, { childList: true, subtree: true });
+    keepTogether(list, true);
+    const root = list.closest("[cmdk-root]") ?? list;
+    const rows = new MutationObserver((changes) => {
+      const listed = changes.some((c) => c.type === "childList");
+      if (listed) toFirst();
+      const other = changes.some((c) => c.attributeName === "aria-selected");
+      // A row under the pointer is in view already, and the list would move away under it.
+      keepTogether(list, listed || (other && !pointed.current));
+    });
+    rows.observe(root, {
+      ...{ childList: true, subtree: true },
+      attributeFilter: ["aria-selected", "aria-activedescendant"],
+    });
     return () => rows.disconnect();
   }, [list]);
   const pages = new Set(groups.flatMap((g) => g.entries.filter((e) => e.first).map((e) => e.id)));
@@ -130,6 +161,7 @@ export function CommandPalette({
             value={row}
             onValueChange={setRow}
             onKeyDown={(e) => {
+              pointed.current = false;
               if (movesHighlight(e)) moved.current = true;
             }}
             // The `value` is an id, for cmdk to tell entries apart: it is never searched.
@@ -144,11 +176,18 @@ export function CommandPalette({
               autoFocus
               onValueChange={(typed) => {
                 moved.current = false;
+                pointed.current = false;
                 setSearch(typed);
                 onSearchChange?.(typed);
               }}
             />
-            <Command.List ref={setList} className="k-command-list">
+            <Command.List
+              ref={setList}
+              className="k-command-list"
+              onPointerMoveCapture={() => {
+                pointed.current = true;
+              }}
+            >
               <Command.Empty className="k-command-empty">Nothing matches.</Command.Empty>
               {sorted.map((g) => (
                 <Command.Group key={g.heading} heading={g.heading} className="k-command-group">
