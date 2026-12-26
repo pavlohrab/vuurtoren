@@ -503,7 +503,7 @@ describe("a page with a result", () => {
     await screen.findByRole("timer");
     await user.click(option(first.options[0]!));
     if (mode === "exam") await handInOpen(user);
-    else await user.click(screen.getAllByRole("button", { name: "Finish" })[0]!);
+    else await user.click(screen.getAllByRole("button", { name: "See results" })[0]!);
     await screen.findByRole("button", { name: "Try again" });
     cleanup();
     render(<App services={services} history={history} />);
@@ -516,7 +516,7 @@ describe("a page with a result", () => {
   it("after Try again a reload stays in the new round", async () => {
     const { user, history, services } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await screen.findByRole("timer");
     cleanup();
@@ -585,7 +585,7 @@ describe("practice", () => {
       await user.click(option(right));
       if (mode === "exam") return expect(play).not.toHaveBeenCalled();
       expect(vi.mocked(play).mock.calls).toEqual([["right"]]);
-      await user.click(screen.getByRole("button", { name: "Finish" }));
+      await user.click(screen.getByRole("button", { name: "See results" }));
       expect(vi.mocked(play).mock.calls).toEqual([["right"], ["done"]]);
     },
   );
@@ -594,20 +594,20 @@ describe("practice", () => {
     const { user, record } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
     tick(60_000);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await screen.findByRole("timer");
     tick(20_000);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
     expect(record.mock.calls[1]![0].durationMs).toBeGreaterThanOrEqual(20_000);
     expect(record.mock.calls[1]![0].durationMs).toBeLessThan(30_000);
   });
 
-  it("Finish pressed twice is one attempt", async () => {
+  it("See results pressed twice is one attempt", async () => {
     const { record } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
-    const button = screen.getByRole("button", { name: "Finish" });
+    const button = screen.getByRole("button", { name: "See results" });
     act(() => {
       button.click();
       button.click();

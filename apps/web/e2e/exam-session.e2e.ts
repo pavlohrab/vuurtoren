@@ -39,10 +39,13 @@ for (const width of [412, 1440]) {
     await ask.getByRole("button", { name: "Leave" }).click();
     await page.getByRole("link", { name: "Continue the mock exam" }).click();
     await expect(page.getByText("Text 2 of 10")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Hand in (2/25)" })).toBeVisible();
+    const handIn = page.getByRole("button", {
+      name: `Hand in (${width < 700 ? "2/25" : "2 of 25"})`,
+    });
+    await expect(handIn).toBeVisible();
 
     // Handed in: nothing is left to continue.
-    await page.getByRole("button", { name: "Hand in (2/25)" }).click();
+    await handIn.click();
     await page
       .getByRole("alertdialog", { name: "Hand in your answers?" })
       .getByRole("button", { name: "Hand in" })

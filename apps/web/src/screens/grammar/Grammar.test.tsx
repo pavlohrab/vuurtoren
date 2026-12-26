@@ -10,7 +10,7 @@ import { App } from "../../App.js";
 import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
-import { ServerUnreachableError } from "../../services/errors.js";
+import { AICheckError, ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
 import { resultRested } from "../lesson/testResult.js";
@@ -508,6 +508,38 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("button", { name: "Practice again" })).toHaveClass("k-btn--secondary");
     expect(screen.getByRole("link", { name: /^Back to/ })).toHaveClass("k-btn--primary");
   });
+
+  it.each([
+    [false, "The AI could not check 1 sentence."],
+    [true, "You made no mistakes, but the AI could not check 1 sentence."],
+  ])(
+    "says that the AI could not check a sentence (another answer right: %s)",
+    async (right, line) => {
+      const base = createMockServices({ latencyMs: 0 });
+      setup("/grammar/de-het/practice", (s) => ({
+        ...s,
+        startTopicPractice: async () => [
+          ...(right ? [topicGender("boek")] : []),
+          { ...topicGender("schuur"), id: "unchecked" },
+        ],
+        answerExercise: async (x, ...rest) => {
+          if (x.id === "unchecked") throw new AICheckError("no");
+          return base.answerExercise(x, ...rest);
+        },
+      }));
+      if (right) {
+        await screen.findByText("boek");
+        await userEvent.keyboard("h");
+        await resultRested();
+        await userEvent.keyboard("{Enter}");
+      }
+      await screen.findByText("schuur");
+      await userEvent.keyboard("d");
+      await userEvent.click(await screen.findByRole("button", { name: /^(Continue|Finish)/ }));
+      await screen.findByRole("heading", { level: 1, name: "Practice done" });
+      expect(screen.getByText(line)).toBeVisible();
+    },
+  );
 
   /** A topic session of one right answer, to its end. */
   async function topicDone() {

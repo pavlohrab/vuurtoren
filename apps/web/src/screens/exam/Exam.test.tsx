@@ -282,7 +282,7 @@ describe("Multiple-choice sessions", () => {
     const wrong = q.options.find((_, i) => i !== q.answer)!;
     await user.click(screen.getByRole("radio", { name: new RegExp(escape(wrong)) }));
     expect(screen.queryByText("Not quite.")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /Hand in \(1\/25\)/ }));
+    await user.click(screen.getByRole("button", { name: /Hand in \(1 of 25\)/ }));
     const ask = await screen.findByRole("alertdialog", { name: "Hand in your answers?" });
     expect(ask).toHaveTextContent("24 questions have no answer yet.");
     await user.click(within(ask).getByRole("button", { name: "Hand in" }));

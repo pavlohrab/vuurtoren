@@ -63,7 +63,8 @@ for (const [width, height] of [
         .click();
       await page.getByRole("link", { name: "Continue the mock exam" }).click();
       await expect(page.getByText("Text 2 of 10")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Hand in (1/25)" })).toBeVisible();
+      const count = phone ? "1/25" : "1 of 25";
+      await expect(page.getByRole("button", { name: `Hand in (${count})` })).toBeVisible();
     });
 
     test("Back from every page of More", async ({ page }) => {
