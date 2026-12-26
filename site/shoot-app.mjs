@@ -1,19 +1,21 @@
-// The website's still pictures of the app, taken from a running build in its demo (?demo), so
-// they hold only our own texts and made-up words.
+// The website's still pictures of the app, taken from a running build: in its demo (?demo), or as a new
+// person's app with our own texts, where the word card has to be full.
 //
-// The build needs a feedback key, any word, or it has no Send feedback:
+// The build needs a feedback key, any word, or it has no Send feedback, and VITE_ELEMENTS for the lesson with one
+// exercise of each kind:
 //
-//   VITE_FEEDBACK_KEY=pictures pnpm build && pnpm --filter @app/web exec vite preview --port 4600
+//   VITE_ELEMENTS=1 VITE_FEEDBACK_KEY=pictures pnpm build && pnpm --filter @app/web exec vite preview --port 4600
 //   node site/shoot-app.mjs http://localhost:4600 [name ...]
 //
-// Writes site/img/app/<name>-<light|dark>.webp at twice the size of the screen, for sharp screens, or at
-// the scale of the picture: a page may load 500 KB (check.mjs), and Home and How it works are near that.
+// Writes site/img/app/<name>-<light|dark>.webp at twice the size of the screen, for sharp screens.
+// check.mjs says how much a page may load.
 // Date, random numbers and motion are fixed, so a second run gives the same files.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import { LETTER } from "./src/facts.mjs";
 
 const require = createRequire(new URL("../apps/web/package.json", import.meta.url));
 const { chromium, devices } = require("@playwright/test");
@@ -87,18 +89,18 @@ async function server(route) {
   const q = route.request();
   const { pathname, search } = new URL(q.url());
   const path = pathname.replace("/nlp", "") + search;
+  // The pictures have no sound, and a word without a recording is no outage for the app.
+  if (path.startsWith("/audio/")) return route.fulfill({ status: 404, json: {} });
   const key = `${q.method()} ${path} ${q.postData() ?? ""}`;
   kept ??= existsSync(ANSWERS) ? JSON.parse(gunzipSync(await readFile(ANSWERS))) : {};
   if (RECORD && !kept[key]) {
     const headers = { "content-type": "application/json" };
     const res = await fetch(RECORD + path, { method: q.method(), headers, body: q.postData() });
-    const json = res.headers.get("content-type")?.includes("json");
-    kept[key] = { status: res.status, body: json ? await res.json() : null };
+    kept[key] = { status: res.status, body: await res.json() };
   }
   const answer = kept[key];
-  if (!answer) console.warn(`no kept answer, run it with RECORD: ${key.slice(0, 200)}`);
-  // A recording: the pictures have no sound.
-  if (!answer?.body) return route.abort();
+  // A question about nothing in the picture, such as the next page's: the app waits for no answer.
+  if (!answer) return route.abort();
   return route.fulfill({ status: answer.status, json: answer.body });
 }
 
@@ -149,7 +151,8 @@ async function learn(page, go) {
     await page.waitForTimeout(400);
     await page.getByRole("button", { name }).click();
   };
-  for (let left = 10; left; left--) {
+  const toGo = await page.getByText(/\d+ cards? to go/).first().innerText();
+  for (let left = Number(/(\d+) cards? to go/.exec(toGo.replace(/\s+/g, " "))[1]); left; left--) {
     await page.getByText(new RegExp(`\\b${left} cards? to go`)).first().waitFor();
     await press(/Show answer/);
     await press(/^Good/);
@@ -162,6 +165,10 @@ async function start(page) {
   await page.getByRole("button", { name: "Skip the story" }).click({ timeout: 40_000 });
   const press = (name) => page.getByRole("button", { name }).press("Enter");
   await press(/^No$/);
+  // A phone asks about your other devices next.
+  const later = page.getByRole("button", { name: "Not now" });
+  await later.or(page.getByRole("button", { name: /^I can read short texts/ })).first().waitFor();
+  if (await later.isVisible()) await later.press("Enter");
   await press(/^I can read short texts/);
   await press("Continue");
   await press("Yes");
@@ -210,6 +217,66 @@ const utrecht = card(async (page, go) => {
 const topic = async (page, go) => {
   await go("/grammar/inversion");
   await page.getByRole("heading", { level: 1, name: "Inversion" }).waitFor();
+};
+
+/** The letter of the site's person (facts.mjs), added by hand, with the card of "afspraak". */
+const letter = async (page, go) => {
+  await prefs(page, { size: 2 });
+  await go("/import");
+  await page.getByLabel(/^Dutch text/).fill(LETTER.lines.join("\n\n"));
+  await page.getByLabel("Title (optional)").fill(LETTER.title);
+  await page.getByRole("button", { name: "Add text" }).click();
+  await page.locator(".k-reader .k-tok").first().waitFor();
+  await page.getByRole("button", { name: "Skip the tour" }).click();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await tok(page, "afspraak").click();
+  await page.locator("[role=dialog]").filter({ hasText: "afspraak" }).first().waitFor();
+};
+
+/** The lesson with one exercise of each kind, answered up to its last one, Say this sentence. */
+const say = async (page, go) => {
+  await go("/lesson?day=kinds");
+  const card = page.locator(".practice-card");
+  const foot = page.getByTestId("lesson-foot");
+  const press = async (name, at = card) => {
+    await page.waitForTimeout(800);
+    await at.getByRole("button", { name }).first().click();
+  };
+  const task = (name) => card.locator(".ex-ask").filter({ hasText: name }).waitFor();
+  const goOn = () => press(/^Continue/, page);
+  const type = async (text) => {
+    await page.waitForTimeout(800);
+    await card.getByRole("textbox").fill(text);
+    await press(/^Check/, foot);
+    await goOn();
+  };
+  const build = async (...words) => {
+    for (const w of words) await press(w, card.getByRole("group", { name: "Words" }));
+    await press(/^Check/, foot);
+    await goOn();
+  };
+  await task("A new word");
+  await press(/Got it/, foot);
+  await task("Choose the meaning");
+  await press(/bridge/);
+  await goOn();
+  await task("de or het?");
+  await press(/^(1 )?de$/);
+  await goOn();
+  await task("Match the pairs");
+  for (const w of ["het huis", "house", "de tuin", "garden", "de trein", "train"]) await press(w);
+  await press(/^Continue/, foot);
+  await task("Put the words in order");
+  await build("De", "fiets", "is", "rood");
+  await task("Type the missing word");
+  await type("brug");
+  await task("Write what you hear");
+  await type("het huis");
+  await task("Put what you hear in order");
+  await build("De", "trein", "komt", "zo.");
+  await task("Write your own sentence");
+  await type("Mijn reis was lang.");
+  await task("Say this sentence");
 };
 
 /** The first exercise of the day's lesson, the meaning of "de gracht", answered right. */
@@ -285,6 +352,8 @@ export const SHOTS = [
   },
   { name: "phone-review", size: PHONE, open: review },
   { name: "phone-lesson", size: PHONE, open: lesson },
+  { name: "phone-say", size: PHONE, open: say },
+  { name: "phone-letter", size: PHONE, real: true, open: letter },
   { name: "phone-library", size: PHONE, open: heading("/library", "Library") },
   {
     name: "phone-feedback",
@@ -353,7 +422,7 @@ async function toWebp(page, png) {
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     canvas.getContext("2d").drawImage(img, 0, 0);
-    return canvas.toDataURL("image/webp", 0.4);
+    return canvas.toDataURL("image/webp", 0.7);
   }, png.toString("base64"));
   return Buffer.from(url.split(",")[1], "base64");
 }
