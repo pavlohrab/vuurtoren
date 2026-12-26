@@ -77,7 +77,7 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       // The command palette's "Start lesson".
       await page.goto("/practice?start=1");
-      await expect(page.getByRole("button", { name: /^(1 )?canal$/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^(1 )?(the )?canal$/ })).toBeVisible();
     },
   },
 ];
