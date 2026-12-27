@@ -1,4 +1,5 @@
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { levelUp, tabRoot } from "../../shell/backStack.js";
 import { pageOf } from "../../shell/pages.js";
 import { backTransition, previousHref } from "../../shell/viewTransition.js";
@@ -13,21 +14,25 @@ const pathOf = (href: string) => pageOf(href.split(/[?#]/)[0]!);
  */
 export function useLeaveLesson(): (opened?: boolean) => boolean {
   const router: AnyRouter = useRouter();
-  return (opened = false) => {
-    const { pathname, search, href: here } = router.state.location;
-    const page = pageOf(pathname);
-    const before = previousHref(router.history);
-    const up = levelUp(pathname, search);
-    if (!up && opened && page === "/practice" && before !== undefined && before !== here) {
-      router.history.back();
-      return pathOf(before) === page;
-    }
-    const to = up ?? { to: page === "/practice" ? page : tabRoot(pathname, search) };
-    const { href } = router.buildLocation(to as never);
-    if (href !== here) {
-      if (before === href) router.history.back();
-      else void router.navigate({ ...to, replace: true, viewTransition: backTransition() });
-    }
-    return pathOf(href) === page;
-  };
+  // The same function at every render, so that an effect can name it.
+  return useCallback(
+    (opened = false) => {
+      const { pathname, search, href: here } = router.state.location;
+      const page = pageOf(pathname);
+      const before = previousHref(router.history);
+      const up = levelUp(pathname, search);
+      if (!up && opened && page === "/practice" && before !== undefined && before !== here) {
+        router.history.back();
+        return pathOf(before) === page;
+      }
+      const to = up ?? { to: page === "/practice" ? page : tabRoot(pathname, search) };
+      const { href } = router.buildLocation(to as never);
+      if (href !== here) {
+        if (before === href) router.history.back();
+        else void router.navigate({ ...to, replace: true, viewTransition: backTransition() });
+      }
+      return pathOf(href) === page;
+    },
+    [router],
+  );
 }

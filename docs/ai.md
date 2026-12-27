@@ -118,17 +118,17 @@ commands with your data file filled in.
 3. Ask, for example: "Write me an A2 story with my words to learn about cycling and save it to
    Vuurtoren."
 
-| Tool                       | Does                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `get_known_words`          | words you know, are learning or have seen                                                                     |
-| `get_words_to_learn`       | the reader's "to learn" words of your recent texts, with a sentence                                           |
-| `check_coverage`           | share of a text you know, and the unknown words                                                               |
-| `list_texts`, `get_text`   | Your texts                                                                                                    |
-| `list_courses`, `get_unit` | your courses, a unit's words, grammar and texts                                                               |
-| `get_grammar_topic`        | Vuurtoren's grammar pages                                                                                     |
-| `save_text`                | saves a story or exercise to Your texts                                                                       |
-| `suggest_words_for_anki`   | puts the words in **Words** under **Suggested by Claude**; you press **Add to my words** (or **Add to Anki**) |
-| `add_to_anki`              | adds a card right away                                                                                        |
+| Tool                       | Does                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `get_known_words`          | words you know, are learning or have seen                                                                 |
+| `get_words_to_learn`       | the reader's "to learn" words of your recent texts, with a sentence                                       |
+| `check_coverage`           | share of a text you know, and the unknown words                                                           |
+| `list_texts`, `get_text`   | Your texts                                                                                                |
+| `list_courses`, `get_unit` | your courses, a unit's words, grammar and texts                                                           |
+| `get_grammar_topic`        | Vuurtoren's grammar pages                                                                                 |
+| `save_text`                | saves a story or exercise to Your texts                                                                   |
+| `suggest_words_for_anki`   | puts the words in **Words** under **Suggested by AI**; you press **Add to my words** (or **Add to Anki**) |
+| `add_to_anki`              | adds a card right away                                                                                    |
 
 What Claude saves goes into the data file, and the desktop app shows it and syncs it to your other
 devices.

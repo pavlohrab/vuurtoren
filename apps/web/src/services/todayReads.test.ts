@@ -103,7 +103,7 @@ describe("the next new words on their own", () => {
     const all = await kit.services.slips("today");
     kit.sent.length = 0;
     const only = await kit.services.slips("today", { only: "more" });
-    expect(only).toEqual({ met: null, mistakes: null, more: all.more, topics: [] });
+    expect(only).toEqual({ met: null, mistakes: null, more: all.more, known: null, topics: [] });
     expect(only.more!.keys).toHaveLength(10);
     expect(kit.asked("SELECT * FROM topic_score")).toBe(0);
     expect(kit.asked("SELECT t.id, t.title")).toBe(0);

@@ -157,9 +157,29 @@ describe("the filters of Words", () => {
     ).toHaveAttribute("href", "/settings?section=words");
   });
 
-  it("W39: Claude's suggestions: add one to Anki, dismiss another", async () => {
-    const { services, user } = setup(PAGE, {}, false);
-    await user.click(await screen.findByRole("button", { name: /2 words to add/ }, slow));
+  it("W39: the suggestions of an AI: add one to Anki, dismiss another", async () => {
+    const from = { lang: "nl", by: "claude-code" } as const;
+    const { services, user } = setup(
+      PAGE,
+      createMockServices({
+        latencyMs: 0,
+        suggestions: [
+          { ...from, id: "0", key: "reis", word: "de reis", gloss: "journey" },
+          {
+            ...from,
+            id: "1",
+            key: "wind",
+            word: "de wind",
+            gloss: "wind",
+            note: "from the weather story",
+          },
+        ],
+      }),
+      false,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /^Suggested by AI 2 words to add$/ }, slow),
+    );
     const suggested = screen.getByRole("list", { name: "Suggested words" });
     expect(within(suggested).getByText(/journey/)).toBeInTheDocument();
     // Why it is suggested stands on its own line, not against the meaning (204).

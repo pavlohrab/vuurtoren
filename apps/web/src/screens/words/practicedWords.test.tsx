@@ -22,7 +22,6 @@ import type { AppServices } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
 import { clearLesson } from "../practiceReturn.js";
 
-// The slips as a phone has them. PracticeSheet.test.tsx has the sheet of a computer.
 beforeEach(() => layout("phone"));
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -90,15 +89,15 @@ async function practice(more: (real: AppServices) => Partial<AppServices> = () =
   services.today = count("today", services.today.bind(services));
   services.practiceOverview = count("overview", services.practiceOverview.bind(services));
   services.reviewOverview = count("review", services.reviewOverview.bind(services));
-  const history = createMemoryHistory({ initialEntries: ["/practice"] });
+  const history = createMemoryHistory({ initialEntries: ["/words"] });
   render(<App services={services} history={history} />);
   return { kit, services, history, lesson, reads };
 }
 
 type Page = Awaited<ReturnType<typeof practice>>;
 
-const metNow = () => screen.queryByRole("button", { name: MET });
-const met = () => screen.findByRole("button", { name: MET }, { timeout: 5000 });
+const metNow = () => screen.queryByRole("link", { name: MET });
+const met = () => screen.findByRole("link", { name: MET }, { timeout: 5000 });
 const numberOn = (el: Element | null) => Number(el?.querySelector(".k-slip-n")?.textContent);
 const inLesson = (r: RegExp) =>
   [...document.querySelectorAll<HTMLButtonElement>(".k-lesson button")].find(
@@ -168,12 +167,12 @@ async function run({ lesson }: Page, o: { stop?: number; wrong?: string[] } = {}
   return done;
 }
 
-/** The numbers that the slip of tapped words had as a button, from now on. */
+/** The numbers that the tile of tapped words had as a link, from now on. */
 function watchMet() {
   const seen = new Set<number>();
   const look = () => {
     const el = metNow();
-    if (el && el.getAttribute("aria-disabled") !== "true") seen.add(numberOn(el));
+    if (el) seen.add(numberOn(el));
   };
   const watch = new MutationObserver(look);
   watch.observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -195,7 +194,7 @@ function letTimeRunOn(ms: number) {
   later += ms;
 }
 
-describe("practiced words leave Practice", () => {
+describe("practiced words leave Words", () => {
   it.each([1, 3, 4])(
     "left with × after %i of 5, at once",
     async (stop) => {
@@ -229,7 +228,13 @@ describe("practiced words leave Practice", () => {
     await screen.findByRole("button", { name: "Close the lesson" }, { timeout: 5000 });
     const seen = watchMet();
     await run(page, { wrong: ["brug"] });
-    fireEvent.click(await screen.findByRole("button", { name: /^(Practice again|Back to|Done)/ }));
+    fireEvent.click(await screen.findByRole("link", { name: "Back to Words" }));
+    await screen.findByRole("heading", { level: 1, name: "Words" });
+    // The tiles are read.
+    await screen.findByRole("link", { name: /^Review \d/ }, { timeout: 5000 });
+    await waitFor(() => expect(document.querySelector("[data-held]")).toBeNull());
+    expect(metNow()).toBeNull();
+    act(() => page.history.push("/practice"));
     const mistakes = await screen.findByRole(
       "button",
       { name: /^Your mistakes this week/ },
@@ -259,10 +264,10 @@ describe("practiced words leave Practice", () => {
       await screen.findByRole("button", { name: "Close the lesson" }, { timeout: 5000 });
       const seen = watchMet();
       await run(page, { stop: 2 });
-      act(() => page.history.push("/words"));
-      await waitFor(() => expect(document.querySelector(".practice")).toBeNull());
+      act(() => page.history.push("/grammar"));
+      await waitFor(() => expect(document.querySelector(".wt")).toBeNull());
       if (ms) letTimeRunOn(ms);
-      act(() => page.history.push("/practice"));
+      act(() => page.history.push("/words"));
       await waitFor(() => expect(numberOn(metNow())).toBe(3), { timeout: 5000 });
       expect(seen()).toEqual([3]);
     },
@@ -285,7 +290,7 @@ describe("practiced words leave Practice", () => {
     await give(e, false);
     await pause(100);
     fireEvent.click(screen.getByRole("button", { name: "Close the lesson" }));
-    await screen.findByRole("heading", { level: 1, name: "Practice" });
+    await screen.findByRole("heading", { level: 1, name: "Words" });
     await pause(300);
     letGo();
     await waitFor(() => expect(numberOn(metNow())).toBe(4), { timeout: 5000 });
@@ -303,10 +308,10 @@ describe("practiced words leave Practice", () => {
     fireEvent.click(await met());
     slow = true;
     await run(page, { stop: 2 });
-    await screen.findByRole("heading", { level: 1, name: "Practice" });
+    await screen.findByRole("heading", { level: 1, name: "Words" });
     await pause(400);
     expect(metNow()).toBeNull();
-    expect(document.querySelectorAll(".practice .k-slips .k-slip").length).toBeGreaterThan(0);
+    expect(document.querySelectorAll(".wt .k-slips .k-slip").length).toBeGreaterThan(0);
     await waitFor(() => expect(numberOn(metNow())).toBe(3), { timeout: 6000 });
   }, 30_000);
 });
@@ -329,15 +334,15 @@ describe("the reads of a lesson", () => {
 });
 
 describe("a lesson that was left", () => {
-  it("with × is over: Practice shows its page the next time", async () => {
+  it("with × is over: Practice shows its page", async () => {
     const page = await practice();
     fireEvent.click(await met());
     await run(page, { stop: 2 });
-    act(() => page.history.push("/words"));
     await waitFor(() => expect(document.querySelector(".practice")).toBeNull());
     act(() => page.history.push("/practice"));
     await screen.findByRole("heading", { level: 2, name: "Exercises" }, { timeout: 5000 });
     expect(screen.queryByRole("button", { name: "Close the lesson" })).toBeNull();
+    act(() => page.history.push("/words"));
     await waitFor(() => expect(numberOn(metNow())).toBe(3), { timeout: 5000 });
   }, 30_000);
 
@@ -349,7 +354,6 @@ describe("a lesson that was left", () => {
     await answerOne(page.lesson[0]!, false);
     act(() => page.history.push("/words"));
     await waitFor(() => expect(document.querySelector(".practice")).toBeNull());
-    act(() => page.history.push("/practice"));
     await waitFor(() => expect(numberOn(metNow())).toBe(4), { timeout: 5000 });
   }, 30_000);
 });

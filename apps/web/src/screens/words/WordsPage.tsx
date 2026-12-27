@@ -26,6 +26,7 @@ import { WordsBar } from "./WordsBar.js";
 import { WordsColumns } from "./WordsColumns.js";
 import { readColumns, type WordRow, type WordsSearch, parseView } from "./wordsList.js";
 import { useChoosing, WordSelection } from "./WordSelection.js";
+import { WordTiles } from "./WordTiles.js";
 import { HeadWork, Work } from "./WordsWork.js";
 import "./wordsPage.css";
 
@@ -51,6 +52,7 @@ export function WordsPage() {
   // Until the profile is read, the last visit says whether the rows are to be there.
   const hadNone = useHadNoList();
   const anki = known ? !native : hadNone;
+  const mode = anki ? "anki" : "own";
   const stopped = useStoppedSync();
   const desk = useContext(ComputerFrameContext);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -171,7 +173,10 @@ export function WordsPage() {
         line={known && !native ? (keptHere.data ? ON_THE_COMPUTER : IN_ANKI) : undefined}
         action={desk && !anki ? <HeadWork read={known} /> : undefined}
         notice={<Stopped stopped={stopped} />}
-        phone={anki ? null : <Work read={known} />}
+        next={<WordTiles key={mode} anki={anki} wide read={known} />}
+        phone={
+          anki ? <WordTiles key={mode} anki wide={false} read={known} /> : <Work read={known} />
+        }
       >
         {desk ? <WordsBar {...menu} name={name} read={read} waiting={known && native} /> : null}
         <WordsColumns>

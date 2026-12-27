@@ -10,9 +10,7 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  min-height: 72px;
-  /* The rows' own line stands under it. */
-  padding-bottom: 16px;
+  min-height: 34px;
   color: var(--ink);
   text-decoration: none;
 }
@@ -39,9 +37,6 @@
   min-height: 63px;
 }
 /* The sheet does not grow when the goal and the counts come. */
-.k-psheet-phone .wp-goal {
-  min-height: 77px;
-}
 .k-psheet-phone .wp-rows > li:first-child {
   min-height: 64px;
 }
@@ -60,7 +55,7 @@
   text-wrap: pretty;
 }
 
-/* ---------- On a computer: the goal, Review and Sort on the sheet, beside the title ---------- */
+/* ---------- On a computer: the goal and Sort on the sheet, beside the title ---------- */
 /* The title is the only large thing on this sheet, so it stays low and the list starts early. */
 .wp:not(.wp-none) > .k-psheet {
   margin-bottom: 14px;
@@ -137,4 +132,21 @@
   .wh-go > svg {
     display: none;
   }
+}
+
+/* ---------- The tiles: Review, Learn new words, Words you met while reading ---------- */
+.k-psheet-phone .wt {
+  margin-block: 24px 14px;
+}
+.k-psheet-phone-on > .wt:first-child {
+  margin-top: 0;
+}
+/* With words in Anki there can be no tile. */
+.wp .k-psheet-phone-on:empty {
+  display: none;
+}
+/* On a computer three in a row. One that is not there leaves the others at their size. */
+.k-psheet .wt > .k-slips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }

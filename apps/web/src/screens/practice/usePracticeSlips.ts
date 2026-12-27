@@ -32,12 +32,15 @@ export interface PracticeSlips {
   retry: () => void;
 }
 
-/** `enabled` once the day is read, so that the words named are the ones that are asked. */
-export function usePracticeSlips(enabled: boolean): PracticeSlips {
+/**
+ * `enabled` once the day is read, so that the words named are the ones that are asked. With `only`
+ * just the two slips of Words are read.
+ */
+export function usePracticeSlips(enabled: boolean, only?: "words"): PracticeSlips {
   const services = useServices();
   const client = useQueryClient();
   const voice = useDutchVoice();
-  const queryKey = ["slips", "practice", voice];
+  const queryKey = ["slips", "practice", voice, ...(only ? [only] : [])];
   const on = enabled && voice !== undefined;
   const query = useQuery({
     queryKey,
@@ -45,7 +48,9 @@ export function usePracticeSlips(enabled: boolean): PracticeSlips {
     queryFn: async (context) => {
       await answersSaved();
       context.signal.throwIfAborted();
-      return noted(context, () => services.slips("practice", { noVoice: noVoiceNow() }));
+      return noted(context, () =>
+        services.slips("practice", { noVoice: noVoiceNow(), ...(only ? { only } : {}) }),
+      );
     },
     enabled: on,
     // A show reads them only when something can have changed them.

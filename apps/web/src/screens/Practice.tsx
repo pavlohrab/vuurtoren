@@ -59,9 +59,10 @@ const RUNGS = [1, 2, 3] as const;
 
 /** Practice: start view, one exercise per screen, then a quiet summary. */
 export function Practice() {
-  const params: { words?: string; rung?: string; start?: string; from?: string } = useSearch({
-    from: "/practice",
-  });
+  const params: { words?: string; rung?: string; start?: string; all?: string; from?: string } =
+    useSearch({
+      from: "/practice",
+    });
   // "Practise these words" from Words, Words from this text or a summary: only these words.
   const focus = params.words
     ? [
@@ -79,6 +80,7 @@ export function Practice() {
       focus={focus}
       atRung={RUNGS.find((r) => String(r) === params.rung)}
       autoStart={params.start === "1"}
+      whole={focus !== null && params.all === "1"}
       origin={params.from}
     />
   );
@@ -88,12 +90,15 @@ function PracticeSession({
   focus,
   atRung,
   autoStart,
+  whole,
   origin,
 }: {
   focus: string[] | null;
   /** The rung the words are asked at (`rung`). */
   atRung?: 1 | 2 | 3 | undefined;
   autoStart: boolean;
+  /** All of the words are asked, also more than a lesson has (`all`). */
+  whole: boolean;
   /** Where the lesson began (`from`): its end leads back there. */
   origin?: string | undefined;
 }) {
@@ -183,8 +188,8 @@ function PracticeSession({
       const aiSentences = ai && (await services.aiStatus().catch(() => null))?.configured === true;
       const fill = aiSentences ? { aiSentences } : {};
       const voice = noVoice ? { noVoice } : {};
-      const exercises = await (chosen === "more"
-        ? services.startMoreWords({ ...voice, ...fill, ...(off.length ? { off } : {}) })
+      const exercises = await (chosen === "known"
+        ? services.startKnownWords({ ...voice, ...fill, ...(off.length ? { off } : {}) })
         : services.startPractice(
             chosen.keys
               ? {
@@ -224,6 +229,7 @@ function PracticeSession({
       search: (prev: { from?: string }) => ({
         ...(focus ? { words: focus.join(",") } : {}),
         ...(focus && atRung ? { rung: String(atRung) } : {}),
+        ...(whole ? { all: "1" } : {}),
         ...(prev.from ? { from: prev.from } : {}),
       }),
       replace: true,
@@ -277,6 +283,7 @@ function PracticeSession({
           failed={failed}
           focus={focus}
           autoStart={autoStart}
+          whole={whole}
           onAutoStart={() => {
             setFoundNone(false);
             setOpened(true);
@@ -364,6 +371,7 @@ function StartView({
   failed,
   focus,
   autoStart,
+  whole,
   onAutoStart,
   onNothing,
   foundNone,
@@ -385,6 +393,8 @@ function StartView({
   focus: string[] | null;
   /** Start with the remembered options as soon as there is something to practise (?start=1). */
   autoStart: boolean;
+  /** All the words of `focus`, whatever the lesson size. */
+  whole: boolean;
   /** Called as it starts by itself. */
   onAutoStart: () => void;
   /** Called when there is nothing to start: the address asks for a lesson no more. */
@@ -415,6 +425,7 @@ function StartView({
   const size =
     (saveSize.isPending ? saveSize.variables : undefined) ??
     (settings.data ? lessonSizeOf(settings.data) : LESSON_SIZE);
+  const asked = focus && whole ? focus.length : size;
   const overview = usePracticeOverview({
     options: { size, skills },
     live: true,
@@ -467,7 +478,7 @@ function StartView({
       return;
     }
     onAutoStart();
-    onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
+    onStart(asked, effective, aiReady && aiFill, startReviews, noVoice);
   });
 
   const toggle = (s: Skill) =>
@@ -482,10 +493,11 @@ function StartView({
   const hadNone = useHadNoList();
   const anki = day.view === null || (!day.view && (modeKnown ? !native : hadNone));
   const unknown = !anki && !day.view && !modeKnown;
-  const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
+  const go = () => onStart(asked, effective, aiReady && aiFill, startReviews, noVoice);
   // No group has anything, and nothing was ever studied here.
   const empty =
     !!slips &&
+    !slips.known &&
     !slips.more &&
     !slips.mistakes &&
     !slips.met &&
@@ -496,7 +508,7 @@ function StartView({
     o.lastSession === null &&
     !o.cardWords;
   // Known at once with words, and else once the exercises are counted or can't be.
-  const hasWords = !!(slips?.more || slips?.mistakes || slips?.met);
+  const hasWords = !!(slips?.known || slips?.more || slips?.mistakes || slips?.met);
   const nothingYet = useHadNothing(
     read.error || hasWords ? false : slips && (o || overview.isError) ? empty : undefined,
   );
@@ -519,11 +531,10 @@ function StartView({
   const startLabel = loading
     ? "Preparing…"
     : focus
-      ? `Start, ${plural(Math.min(focus.length, size), "word")}`
+      ? `Start, ${plural(Math.min(focus.length, asked), "word")}`
       : due === 0 && o && o.newAvailable > 0
         ? `Start · ${o.newAvailable} new`
         : "Start";
-  const shown = slips && anki ? { ...slips, more: null } : slips;
   const noDay = anki || restDay || (day.failed && !day.view);
   const serverNote =
     o?.degraded && !quiet ? (
@@ -545,7 +556,7 @@ function StartView({
         }
         next={
           <PracticeNext
-            slips={shown}
+            slips={slips}
             {...read}
             empty={o || overview.isError ? empty : undefined}
             onStart={onChoose}
@@ -558,8 +569,8 @@ function StartView({
           <PracticeGroups
             wide={computer}
             voice={voice}
-            slips={shown}
-            onSheet={computer ? nextOf(shown) : null}
+            slips={slips}
+            onSheet={computer ? nextOf(slips) : null}
             {...read}
             weak={sources.isPending ? undefined : (src?.weak ?? null)}
             weakFresh={freshOf(client, sourcesKey, sources)}

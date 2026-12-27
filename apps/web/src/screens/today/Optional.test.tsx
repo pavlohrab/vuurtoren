@@ -29,7 +29,7 @@ describe("Today, Optional", () => {
     expect(to.pathname).toBe("/practice");
     expect([...to.searchParams.keys()].sort()).toEqual(["from", "start", "words"]);
     expect(within(o).getByRole("link", { name: /Your mistakes this week/ })).toBeVisible();
-    const more = within(o).getByRole("link", { name: /More new words \+10/ });
+    const more = within(o).getByRole("link", { name: /^Learn new words 10 / });
     const lesson = new URL(more.getAttribute("href")!, "http://x");
     expect(lesson.pathname).toBe("/lesson");
     expect([...lesson.searchParams.keys()].sort()).toEqual(["from", "more"]);
@@ -73,11 +73,11 @@ describe("Today, Optional", () => {
     await waitFor(() => expect(slips).toHaveBeenCalled());
   });
 
-  it("a finished day has no More new words", async () => {
+  it("a finished day has no Learn new words", async () => {
     renderApp("/", demo({ day: "done" }));
     const o = await optional();
     await within(o).findByRole("link", { name: /Your mistakes this week/ });
-    expect(within(o).queryByRole("link", { name: /More new words/ })).toBeNull();
+    expect(within(o).queryByRole("link", { name: /^Learn new words/ })).toBeNull();
   });
 });
 
@@ -85,5 +85,5 @@ it("on a day with nothing only the card offers new words", async () => {
   renderApp("/", demo({ day: "none" }));
   expect(await screen.findByRole("link", { name: /Learn 10 new words/ })).toBeVisible();
   await screen.findByRole("region", { name: "Optional" });
-  expect(screen.queryByRole("link", { name: /More new words/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Learn new words/ })).toBeNull();
 });

@@ -11,7 +11,9 @@ import { studyChanged, watchWrites } from "../../services/studyWrites.js";
 import { tapped } from "../../services/todayEvents.js";
 import {
   AT_9,
+  DAY,
   MIN,
+  cards,
   closeAll,
   saved,
   storyText,
@@ -33,8 +35,11 @@ afterEach(async () => {
   await closeAll();
 });
 
-const MET = /^Words you met while reading/;
-const metSlip = () => screen.findByRole("button", { name: MET }, { timeout: 5000 });
+const KNOWN = /^Words you know/;
+const knownSlip = () => screen.findByRole("button", { name: KNOWN }, { timeout: 5000 });
+/** The tile of Words, which reads the same slips as Practice. */
+const metTile = () =>
+  screen.findByRole("link", { name: /^Words you met while reading/ }, { timeout: 5000 });
 const settled = () => act(() => new Promise((done) => setTimeout(done, 150)));
 
 /** The app on Practice with its two reads counted. */
@@ -49,7 +54,7 @@ async function open(given: Partial<AppServices> = {}) {
   const services = { ...base, slips, practiceOverview: overview } as AppServices;
   const history = createMemoryHistory({ initialEntries: ["/practice"] });
   const app = render(<App services={services} history={history} />);
-  await metSlip();
+  await knownSlip();
   await waitFor(() => expect(overview).toHaveBeenCalled());
   await settled();
   /** Of Practice: Today asks for slips of its own. */
@@ -64,10 +69,16 @@ async function open(given: Partial<AppServices> = {}) {
   };
   const back = async (to = "/practice") => {
     act(() => history.push(to));
-    await metSlip();
+    await knownSlip();
     await settled();
   };
-  return { app, services, history, reads, leave, back };
+  const words = async () => {
+    act(() => history.push("/words"));
+    const tile = await metTile();
+    await settled();
+    return tile;
+  };
+  return { app, services, history, reads, leave, back, words };
 }
 
 /** What was read between leaving and coming back, with `meanwhile` in between. */
@@ -86,7 +97,14 @@ const NONE = { slips: 0, overview: 0 };
 const BOTH = { slips: 1, overview: 1 };
 
 const kitOn = () =>
-  todaySetup({ starter: [], events: [...tappedFour(), ...storyText("t2", "Nog een markt.")] });
+  todaySetup({
+    starter: [],
+    events: [
+      ...tappedFour(),
+      ...storyText("t2", "Nog een markt."),
+      cards([{ key: "straat", id: 700, due: AT_9 + 60 * DAY, lastReview: AT_9 - 9 * DAY }]),
+    ],
+  });
 const over = async (kit: Awaited<ReturnType<typeof kitOn>>) =>
   open(kit.services as unknown as Partial<AppServices>);
 
@@ -98,7 +116,7 @@ describe("Practice opened again", () => {
     await p.leave();
     act(() => p.history.push("/practice"));
     // Without a wait for a read.
-    await screen.findByRole("button", { name: MET });
+    await screen.findByRole("button", { name: KNOWN });
     expect(p.reads()).toEqual({ slips: 1, overview: 1 });
   });
 
@@ -117,7 +135,7 @@ describe("Practice opened again", () => {
     const after = await between(p, () => kit.repo.append(saved(["brug"])));
     expect(after.slips).toBeGreaterThan(0);
     expect(after.overview).toBe(1);
-    expect((await metSlip()).textContent).not.toContain("brug");
+    expect((await p.words()).textContent).not.toContain("brug");
     // The count began before that plan, so it is read once more.
     await between(p);
     expect(await between(p)).toEqual(NONE);
@@ -126,12 +144,11 @@ describe("Practice opened again", () => {
   it("shows the new words after a tap in another text", async () => {
     const kit = await kitOn();
     const p = await over(kit);
-    expect((await metSlip()).textContent).toContain("4");
+    expect((await p.words()).textContent).toContain("4");
     await p.leave();
     kit.clock.set(AT_9 + MIN);
     await kit.repo.appendAll(tapped("t2", ["markt"], AT_9 + MIN));
-    await p.back();
-    expect((await metSlip()).textContent).toContain("markt");
+    expect((await p.words()).textContent).toContain("markt");
   });
 
   it("reads both after a sync that brought changes", async () => {
@@ -213,12 +230,12 @@ describe("Practice opened again", () => {
     void saving(new Promise<void>((done) => (end = done)));
     const before = p.reads().slips;
     act(() => p.history.push("/practice"));
-    await screen.findByText("Words you met while reading");
+    await screen.findByText("Words you know");
     await settled();
     // Its number can't be pressed.
-    expect(screen.queryByRole("button", { name: MET })).toBeNull();
+    expect(screen.queryByRole("button", { name: KNOWN })).toBeNull();
     end();
-    await metSlip();
+    await knownSlip();
     expect(p.reads().slips).toBe(before + 1);
   });
 });
@@ -254,14 +271,14 @@ describe("Practice opened while a press before it is still on its way", () => {
     saves: number,
   ) {
     act(() => p.history.push("/practice"));
-    await screen.findByText("Words you met while reading");
+    await screen.findByText("Words you know");
     for (let n = 0; n < saves; n++) {
       await waitFor(() => expect(ends.length).toBeGreaterThan(n));
       await settled();
-      expect(screen.queryByRole("button", { name: MET })).toBeNull();
+      expect(screen.queryByRole("button", { name: KNOWN })).toBeNull();
       ends[n]!();
     }
-    await metSlip();
+    await knownSlip();
   }
   const cardShown = () =>
     waitFor(() => expect(document.querySelector(".review-card")).not.toBeNull());

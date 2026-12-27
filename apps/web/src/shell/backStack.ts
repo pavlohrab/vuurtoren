@@ -161,9 +161,10 @@ export type BackResult = "overlay" | "up" | "tab" | "exit";
 
 export type TabRoot = "/" | "/library" | "/words" | "/practice";
 
-/** Where Back and a lesson's end lead for `from=today|library` (`read`: Library's old name). */
-function fromRoot(from: unknown): "/" | "/library" | null {
+/** Where Back and a lesson's end lead for `from=today|library|words` (`read`: Library's old name). */
+function fromRoot(from: unknown): "/" | "/library" | "/words" | null {
   if (from === "today") return "/";
+  if (from === "words") return "/words";
   return from === "library" || from === "read" ? "/library" : null;
 }
 

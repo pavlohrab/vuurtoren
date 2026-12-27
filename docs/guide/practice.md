@@ -9,10 +9,12 @@ Your lessons for the day are on **Today** (see [Your day](your-day.md)).
 
 Open **Practice** when you want to do more. You can choose:
 
-- **More new words**, **Your mistakes this week** or **Words you met while reading**.
+- **Words you know**, which are words you remembered before, or **Your mistakes this week**.
 - a **Grammar** topic.
 - one kind of exercise, such as **Put the words in order** or **Say this sentence**.
 - **Match the pairs**, a game that isn't counted.
+
+New words and the words you met while reading are on **Words** (see [Your words](words.md)).
 
 A lesson with words you chose here doesn't change when their cards come back.
 

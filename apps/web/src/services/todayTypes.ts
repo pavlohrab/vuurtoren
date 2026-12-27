@@ -76,6 +76,8 @@ export interface Slips {
   mistakes: Slip | null;
   /** The next new words after the day's list. `usedToday`: such words were begun today already. */
   more: (Slip & { usedToday: boolean }) | null;
+  /** On Practice: up to ten remembered words, the ones answered longest ago first. */
+  known?: Slip | null;
   /**
    * A row leads to the topic's page, which checks its sentences and says when it has none. It never
    * starts a lesson directly: on Practice nothing asks whether the topic has any.
@@ -143,17 +145,23 @@ export interface TodayDataServices {
   storyEndSeen(): Promise<void>;
   /**
    * `noVoice` is what the page knows about a Dutch voice, so that the words named are those that
-   * the lesson asks. With `only` the other slips are left empty and nothing is read for them.
+   * the lesson asks. With `only` the other slips are left empty and nothing is read for them:
+   * `more` is Today's one, `words` the two that Words shows, `more` and `met`.
    */
   slips(
     place: "today" | "practice",
-    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" },
+    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" | "words" },
   ): Promise<Slips>;
   /**
    * A lesson of the words that `more` names, with one exercise for each. A call while it is being
    * made gets the same lesson.
    */
   startMoreWords(opts?: TodayOptions): Promise<Exercise[]>;
+  /**
+   * A lesson of the words that `known` names. No card and no date changes; a right answer counts for
+   * the skill, as in every lesson on Practice. A call while it is being made gets the same lesson.
+   */
+  startKnownWords(opts?: TodayOptions): Promise<Exercise[]>;
   /**
    * The next ten words that are due and did not fit in the day's list, the earliest due first, of
    * those that this device can ask. `left` is all that is due, also what can't be asked here; no
