@@ -208,13 +208,47 @@ describe("what the end offers after the last card", () => {
   });
 });
 
+describe("what the page offers when no card is due", () => {
+  async function ways(patch: Partial<AppServices>, path = "/review?from=words") {
+    review({ reviewQueue: nothing(), ...patch }, path);
+    await screen.findByRole("link", { name: "Back to Words" });
+    // Both questions are asked after the page has come.
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    return screen
+      .getAllByRole("link")
+      .map((a) => a.textContent)
+      .filter((t) => /^(Back to|Practice |Continue )/.test(t));
+  }
+
+  it("due words that did not fit, and the way back", async () => {
+    const offer = await ways({ ...newWords(false), moreDueCards: async () => [1, 2] });
+    // The order on the page follows the frame; the test below has it for a phone.
+    expect(offer.sort()).toEqual(["Back to Words", "Practice 2 more words that are due"]);
+  });
+
+  it("then new words, while Today offers them", async () => {
+    const offer = await ways({ ...newWords(false), moreDueCards: async () => [] });
+    expect(offer).toEqual(["Back to Words", "Continue with new words"]);
+  });
+
+  it("after today's new words, only the words being learned", async () => {
+    const offer = await ways({ ...newWords(true), moreDueCards: async () => [] });
+    expect(offer).toEqual(["Back to Words", "Continue with words you are learning"]);
+  });
+
+  it("after extra new words only the way back", async () => {
+    const patch = { ...newWords(true), moreDueCards: async () => [] };
+    expect(await ways(patch, "/review?more=new&from=words")).toEqual(["Back to Words"]);
+  });
+});
+
 /** Local time on a day of December 2026 (21 is a Monday). */
 const at = (day: number, hour: number, minute = 0) =>
   new Date(2026, 11, day, hour, minute).getTime();
 
-const nothing =
-  (nextDue: number | null = null) =>
-  async () => ({ cards: [], due: 0, fresh: 0, remaining: 0, waiting: 0, nextDue });
+function nothing(nextDue: number | null = null) {
+  return async () => ({ cards: [], due: 0, fresh: 0, remaining: 0, waiting: 0, nextDue });
+}
 
 describe("when the next card comes", () => {
   it("is a time on the same study day, also after midnight", () => {
@@ -280,7 +314,12 @@ describe("Review goes on", () => {
     "Continue with %s reads again the second time",
     async (kind) => {
       const reviewQueue = vi.fn(nothing());
-      const { user } = review({ reviewQueue, moreDueCards: async () => [] });
+      // The words being learned are offered once today's new words are used.
+      const { user } = review({
+        reviewQueue,
+        moreDueCards: async () => [],
+        ...newWords(kind === "words you are learning"),
+      });
       const name = `Continue with ${kind}`;
       await user.click(await screen.findByRole("link", { name }));
       await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(2));
@@ -339,7 +378,6 @@ describe("words that are due after the list", () => {
       due,
       "This leaves fewer words for the next days.",
       "Back to Words",
-      "Continue with words you are learning",
     ]);
     expect(first).toHaveClass("k-btn--primary");
     expect(screen.getByRole("link", { name: "Back to Words" })).toHaveClass("k-btn--secondary");

@@ -99,8 +99,8 @@ describe.each(["phone", "computer"] as const)("the tiles of Words on a %s", (kin
       reviewOverview: async () => ({ native: true, due: 22, fresh: 0 }),
     });
     const review = await tile(/^Review 22$/);
-    // Their places are there, and they are no links yet.
-    expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(3);
+    // Their places are there, and they are no links yet. Nothing says that a word was met.
+    expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(2);
     expect(screen.queryByRole("link", { name: LEARN })).toBeNull();
     await user.click(review);
     await waitFor(() => expect(history.location.pathname).toBe("/review"));
@@ -116,6 +116,36 @@ describe.each(["phone", "computer"] as const)("the tiles of Words on a %s", (kin
     const waits = [...document.querySelectorAll(".wt .k-slip-t")].map((t) => t.textContent);
     expect(waits).toEqual(["Review", "Words you met while reading"]);
   });
+
+  it.each([
+    ["no words were met", null, ["Review", "Learn new words"], { computer: 108, phone: 108 }],
+    [
+      "words were met",
+      MET,
+      ["Review", "Learn new words", "Words you met while reading"],
+      { computer: 128, phone: 226 },
+    ],
+  ])(
+    "on the first visit keeps the room that Today's answer asks for: %s",
+    async (_, met, titles, height) => {
+      const slips = vi.fn<AppServices["slips"]>((place) =>
+        place === "today" ? some({ met, more: MORE })() : never(),
+      );
+      const services = createMockServices({ latencyMs: 0, native: true });
+      const history = createMemoryHistory({ initialEntries: ["/"] });
+      render(<App services={{ ...services, slips }} history={history} />);
+      const user = userEvent.setup();
+      // Today has its slips.
+      await waitFor(() => expect(slips).toHaveResolved(), slow);
+      await user.click(screen.getAllByRole("link", { name: "Words" })[0]!);
+      await tile(/^Review/);
+      const waits = [...document.querySelectorAll(".wt .k-slip-t")].map((t) => t.textContent);
+      expect(waits).toEqual(titles);
+      expect(document.querySelector<HTMLElement>(".wt > .k-slips")!.style.minHeight).toBe(
+        `${height[kind]}px`,
+      );
+    },
+  );
 
   it("says that they can't be read, with Try again, and keeps Review", async () => {
     let away = true;

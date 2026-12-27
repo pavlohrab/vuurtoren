@@ -19,7 +19,8 @@ const NONE = { met: null, mistakes: null, more: null, topics: [] };
 
 describe("Today, Optional", () => {
   it("slips and the last part", async () => {
-    renderApp("/", day());
+    // Lessons only, none done: no flashcard is open.
+    renderApp("/", demo({ day: "walk" }));
     const o = await optional();
     await within(o).findByRole("link", { name: /Exam.*Lezen/ });
     const links = within(o).getAllByRole("link");
@@ -42,6 +43,28 @@ describe("Today, Optional", () => {
       "/exam/lezen",
     );
     expect(o.querySelector(".k-btn--primary")).toBeNull();
+  });
+
+  it.each(["normal", "half"] as const)(
+    "no new words while the day's flashcards are open (%s)",
+    async (kind) => {
+      renderApp("/", demo({ day: kind }));
+      const o = await optional();
+      await within(o).findByRole("link", { name: /Your mistakes this week/ });
+      expect(within(o).queryByRole("link", { name: /^Learn new words/ })).toBeNull();
+    },
+  );
+
+  it("no new words while due words did not fit in the day (244)", async () => {
+    const services = demo({ day: "walk" });
+    const view = (await services.today())!;
+    renderApp("/", {
+      ...services,
+      today: async () => ({ ...view, plan: { ...view.plan, spread: 12 } }),
+    });
+    const o = await optional();
+    await within(o).findByRole("link", { name: /Your mistakes this week/ });
+    expect(within(o).queryByRole("link", { name: /^Learn new words/ })).toBeNull();
   });
 
   it("with words in Anki the words you met stay a lesson", async () => {

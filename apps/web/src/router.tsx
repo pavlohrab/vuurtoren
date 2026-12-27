@@ -163,12 +163,15 @@ const oldWordsRoute = createRoute({
     });
   },
 });
-/** /words/sort?pile=stop:A2|level:3|level|reading|learning|new&word=<key>: Sort new words. */
+/**
+ * /words/sort?pile=stop:A2|level:3|level|reading|learning|new&word=<key>: Sort new words.
+ * &check=1: opened as Check your level.
+ */
 const sortRoute = searchScreen(
   "/words/sort",
   () => import("./screens/words/SortWords.js"),
   "SortWords",
-  ["pile", "word"],
+  ["pile", "word", "check"],
 );
 /** /words/map?word=<key>: the 5,000 words as a picture, on a computer. */
 const wordMapRoute = searchScreen(

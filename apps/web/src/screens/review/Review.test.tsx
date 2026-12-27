@@ -209,7 +209,13 @@ describe("Review", () => {
     await waitFor(() =>
       expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 3, ids: [7, 8, 9] }),
     );
-    await user.click(screen.getByRole("link", { name: "Continue with words you are learning" }));
+    // The words being learned stand only where no new words are offered.
+    cleanup();
+    const slips = async () => ({ met: null, mistakes: null, more: null, known: null, topics: [] });
+    const again = setup("/review", { reviewQueue, slips });
+    await again.user.click(
+      await screen.findByRole("link", { name: "Continue with words you are learning" }),
+    );
     await waitFor(() =>
       expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "learning", count: 20 }),
     );

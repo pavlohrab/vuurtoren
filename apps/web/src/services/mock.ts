@@ -45,6 +45,7 @@ import {
   type Word,
   cardsOfDay,
   createMockToday,
+  slipExercises,
   DEMO_TOPICS,
   dayFromAddress,
 } from "./mockToday.js";
@@ -643,7 +644,10 @@ export function createMockServices(
       ...MOCK_DAYS.flatMap((d) => [...d.news, ...d.stories]),
       { content: IMPORT_SAMPLE },
     ];
-    for (const { content } of later) tokenize(content, (s) => ensure(s, true), []);
+    // The news is nearly all known: only its longest words are new, as Today says.
+    const news = new Set<string>(MOCK_DAYS.flatMap((d) => d.news.map((n) => n.content)));
+    for (const { content } of later)
+      tokenize(content, (s) => ensure(s, !news.has(content) || s.length > 9), []);
     const card = (key: string, pos: string, state: "known" | "learning"): LexEntry => {
       const pKnown = state === "known" ? 0.95 : 0.5;
       const due = state === "known" ? 41 : 6;
@@ -735,7 +739,9 @@ export function createMockServices(
   const marks = new Map<string, Annotation>();
   let markCount = 0;
   let created = Date.now() - 86_400_000 * SAMPLE_TEXTS.length;
-  for (const t of SAMPLE_TEXTS) {
+  // The demo's first day is a new learner's: no text yet, so Today offers the first story.
+  const noTexts = full && firstDay;
+  for (const t of noTexts ? [] : SAMPLE_TEXTS) {
     const tokens = tokenize(t.content, (s) => ensure(s), t.particles);
     applySampleMorph(t.id, tokens);
     texts.set(t.id, {
@@ -1017,9 +1023,9 @@ export function createMockServices(
     addText,
     lastSegments,
     legacySegments,
-    demo: options.demoLibrary === true,
+    demo: full && !noTexts,
   });
-  if (options.demoLibrary) {
+  if (full && !noTexts) {
     for (const h of HEADING_TEXTS) {
       addText(h.title, h.content, "paste", undefined, h.id);
       if (h.outline) texts.set(h.id, { ...texts.get(h.id)!, outline: h.outline });
@@ -1088,6 +1094,16 @@ export function createMockServices(
         lexicon.get(bySurface.get(surface) ?? surface)?.state !== "known"
       : !bySurface.has(surface);
 
+  /** The share of a demo item's words that are known, as its page counts them once opened. */
+  const knownOf = (content: string): number => {
+    const tokens = tokenize(content, (s) => ensure(s, true), []);
+    const item: StoredText = {
+      ...{ id: "shelf", title: "", lang: "nl", sourceKind: "paste", createdAt: 0 },
+      ...{ wordCount: 0, analyzed: true, lastSegment: 0, content, tokens },
+    };
+    return textDifficulty(buildPlans(item)).coverage;
+  };
+
   /** Today's shelf: the demo's story and news of today. */
   const demoShelf = (): ShelfEntry[] => {
     const date = mockDate(0);
@@ -1120,13 +1136,13 @@ export function createMockServices(
     return [
       entry("story", storySlug(date, story.level), story.title, {
         words: 90,
-        known: 0.96,
+        known: full ? knownOf(story.content) : 0.96,
         sources: [],
       }),
       ...news.map((n) =>
         entry("news", n.slug, n.title, {
           words: n.content.match(/\p{L}+/gu)!.length,
-          known: 0.93,
+          known: full ? knownOf(n.content) : 0.93,
           sources: n.sources.map((s) => s.name),
         }),
       ),
@@ -1199,6 +1215,11 @@ export function createMockServices(
     ...profile.services,
     ...native,
     ...practice,
+    async startPractice(opts = {}) {
+      const asked = await practice.startPractice(opts);
+      if (!full || !opts.keys || opts.atRung) return asked;
+      return slipExercises(opts.keys, asked) ?? asked;
+    },
     ...demoToday,
     // The texts read to their end here, as the live services tell them.
     async finishedTexts() {
