@@ -286,3 +286,19 @@ it("while it loads the sheet has bars, and a route that fails has Try again on t
     expect(screen.getByRole("heading", { level: 1, name: "Your route" })).toHaveFocus(),
   );
 });
+
+describe("from Today, while the times are read", () => {
+  it("shows the stops at once, and keeps the room of the times", async () => {
+    const bare = { ...(await view()), times: null, timed: true };
+    const asked = vi.fn((o?: { times?: boolean }) =>
+      o?.times ? new Promise<RouteView>(() => undefined) : Promise.resolve(bare),
+    );
+    const { history } = renderApp("/", { ...demo({ day: "normal" }), route: asked });
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    act(() => history.push("/route"));
+    const li = await stop(/^A2/);
+    expect(within(li).getByText("Words for A2")).toBeInTheDocument();
+    expect(li.querySelectorAll(".k-textwait")).toHaveLength(4);
+  });
+});

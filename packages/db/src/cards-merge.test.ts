@@ -572,6 +572,37 @@ describe("notes of one word become one", () => {
     });
   });
 
+  it("an answer with a hint under the word that went is no remembered day of the one that stayed", async () => {
+    const { repo } = await single(
+      { ...STARTER, answers: 0 },
+      { ...ANKI, key: "rijwiel", answers: 0 },
+    );
+    await repo.append({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: "rijwiel",
+      skill: "recall",
+      kind: "scramble",
+      grade: "hard",
+      correct: true,
+      ms: 900,
+      at: T0,
+    });
+    await repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: 200,
+      rating: 3,
+      at: T0,
+      durationMs: 1000,
+      schedule: replayReviews(history(200, 1, 0), CTX)!,
+      via: "practice",
+    });
+    await repo.append(await merge(repo, 5, [20]));
+    for (const keys of [undefined, ["fiets"]])
+      expect((await repo.remembered("nl", keys)).get("fiets")!.rightDays).toBe(0);
+  });
+
   it("after Learn it again, Undo of the next answer leaves the card new", async () => {
     const { repo } = await single(STARTER, ANKI);
     await answer(repo, 50, T0);

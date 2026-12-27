@@ -302,6 +302,7 @@ export function createLiveServices(
   const {
     buildWordData,
     lessonFromRefs,
+    sentenceLesson,
     grammarAhead,
     grammarShown,
     askableKeys,
@@ -410,6 +411,7 @@ export function createLiveServices(
     profile: profile.current,
     practice: {
       lessonFromRefs,
+      sentenceLesson,
       grammarAhead,
       grammarShown,
       askableKeys: (keys, textId, { turn, ...opts } = {}) =>

@@ -6,6 +6,7 @@ import {
   type RefObject,
   type SetStateAction,
   useLayoutEffect,
+  useRef,
 } from "react";
 import type { Exercise } from "@app/core";
 import { ArrowRight } from "lucide-react";
@@ -23,6 +24,8 @@ interface FieldProps {
   saving: boolean;
   /** The elements that say what to type: the task, the question and the hint. */
   describedBy?: string | undefined;
+  /** The right answer as words that open their card: they take the field's place. */
+  words?: ReactNode;
 }
 
 /** The field's class where it stands on the sheet by itself. */
@@ -65,6 +68,7 @@ export function AnswerField({
   mid = false,
   label = "Your answer",
   describedBy,
+  words,
 }: FieldProps & {
   /** Room for a whole sentence. Enter still checks. */
   tall?: boolean;
@@ -98,6 +102,39 @@ export function AnswerField({
   useLayoutEffect(() => {
     if (!tall) fitBlank(inputRef.current);
   }, [tall, text, inputRef]);
+  const measured = useRef({ css: "", height: "" });
+  const box = useRef<HTMLSpanElement>(null);
+  // The words take the place of the field to the pixel, so its last size goes to their box.
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (field) measured.current = { css: field.style.cssText, height: `${field.offsetHeight}px` };
+  });
+  const said = !!words;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!said || !el) return;
+    el.style.cssText = measured.current.css;
+    if (!tall || measured.current.height === "0px") return;
+    el.style.height = measured.current.height;
+    const free = () => (el.style.height = "");
+    window.addEventListener("resize", free);
+    return () => window.removeEventListener("resize", free);
+  }, [said, tall]);
+  if (said)
+    return (
+      <span
+        ref={box}
+        className={cn("k-input ex-input ex-dutch ex-said", tall && "ex-input--tall", className)}
+        data-s={state}
+        data-long={long || undefined}
+        data-mid={mid || undefined}
+        lang="nl"
+        role="group"
+        aria-label={label}
+      >
+        <span>{words}</span>
+      </span>
+    );
   return (
     <Field
       ref={inputRef as never}

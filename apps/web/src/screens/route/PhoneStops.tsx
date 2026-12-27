@@ -9,12 +9,12 @@ import { GoOn } from "./GoOn.js";
 import { RouteStop } from "./RouteStop.js";
 import { factsOf } from "./stopFacts.js";
 
-export function PhoneStops({ route }: { route: RouteView }) {
+export function PhoneStops({ route, timing }: { route: RouteView; timing: boolean }) {
   const [asking, setAsking] = useState<StopLevel | null>(null);
   return (
     <ol className="route-stops" aria-label="Your route">
-      {factsOf(route, asking).map(
-        ({ stop, status, goals, here, anki, line, times, note, onTo }) => (
+      {factsOf(route, asking, timing).map(
+        ({ stop, status, goals, here, anki, line, times, waits, note, onTo }) => (
           <RouteStop
             key={stop}
             stop={stop}
@@ -30,8 +30,9 @@ export function PhoneStops({ route }: { route: RouteView }) {
                 />
               ) : null
             }
-            goals={status === "left" || times ? goalsOf(goals) : []}
+            goals={status === "left" || times || waits ? goalsOf(goals) : []}
             times={times}
+            waits={waits}
             note={note}
           >
             {status === "current" && anki ? <MoveWordsLine /> : null}

@@ -298,16 +298,23 @@ const earlier = (a: number | null, b: number | null): number | null =>
 
 const orNull = (v: SqlValue | undefined): number | null => (v == null ? null : Number(v));
 
+/** `from`: where a Hard can be half a right answer, else 0 (a flashcard). */
+type Answer = readonly [key: string, at: number, rating: number, from: number];
+const BLANK = 1;
+const LESSON = 2;
+
 /** See `Repository.remembered`: from the answers on the cards, in the order they were given. */
 function rememberedOf(
-  answers: readonly (readonly [key: string, at: number, rating: number])[],
+  answers: readonly Answer[],
+  /** The word and study day of each right answer with a hint. */
+  helped: ReadonlySet<string>,
 ): Map<string, Remembered> {
   const words = new Map<string, Remembered>();
   /** The day of the last answer so far. */
   const dayOf = new Map<string, number>();
   let day = NaN;
   let dayEnd = -Infinity;
-  for (const [key, at, rating] of answers) {
+  for (const [key, at, rating, from] of answers) {
     // Worked out once a day: this is slow for thousands of answers.
     if (at >= dayEnd) [day, dayEnd] = [studyDayStart(at), nextStudyDayStart(at)];
     if (!Number.isFinite(day)) continue;
@@ -316,7 +323,11 @@ function rememberedOf(
       w = { rightDays: 0, reachedAt: null, firstAt: at, lastAt: at, again: null };
       words.set(key, w);
     }
-    if (rating > 1 && dayOf.get(key) !== day && ++w.rightDays === OPEN_DAYS) w.reachedAt = at;
+    // Hard is a right answer only on a flashcard. In a reader's blank it is one with a hint. A
+    // lesson saved a miss or a hint as Hard, and 0.5.0 to 0.5.2 saved a hint as Good too. An answer
+    // that is not right still is the first one of its day.
+    const right = rating > (from ? 2 : 1) && !(from === LESSON && helped.has(`${day} ${key}`));
+    if (right && dayOf.get(key) !== day && ++w.rightDays === OPEN_DAYS) w.reachedAt = at;
     if (rating === 1) w.again = at;
     dayOf.set(key, day);
     w.lastAt = at;
@@ -341,11 +352,32 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
     const answers = (columns: string, from: string, params: readonly SqlValue[]) =>
       packedRows(
         driver,
-        `${columns}, r.at, r.rating`,
+        `${columns}, r.at, r.rating,
+          CASE r.source WHEN 'practice' THEN ${LESSON} WHEN 'cloze' THEN ${BLANK} ELSE 0 END`,
         "r.at, r.id",
         `FROM ${from} WHERE r.lang = ? AND r.rating > 0`,
         [...params, lang],
       );
+    /** `answers`, and the word and study day of each right answer with a hint, when a lesson gave any. */
+    const withHelp = async (answers: readonly Answer[]) => {
+      const helped = new Set<string>();
+      if (answers.some(([, , rating, from]) => from === LESSON && rating > 2)) {
+        const words = await wordsNow(driver, lang);
+        // Of the words asked only, under each of their names.
+        const names = keys && [...withMerged(words, keys)];
+        const half = (await packedRows(
+          driver,
+          "key, at",
+          "at",
+          `FROM practice_answers INDEXED BY practice_answers_key
+            WHERE lang = ? AND result = 0.5 AND from_topic = 0
+              ${names ? "AND key IN (SELECT value FROM json_each(?))" : ""}`,
+          names ? [lang, JSON.stringify(names)] : [lang],
+        )) as [string, number][];
+        for (const [key, at] of half) helped.add(`${studyDayStart(at)} ${words.get(key) ?? key}`);
+      }
+      return [answers, helped] as const;
+    };
     if (keys) {
       // CROSS JOIN: the words asked first, so that each finds its cards and answers by the index.
       const rows = await answers(
@@ -353,30 +385,36 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
         `(SELECT DISTINCT value AS key FROM json_each(?)) k
           CROSS JOIN native_notes n ON n.key = k.key AND n.lang = ?
           CROSS JOIN native_cards c ON c.note_id = n.id
-          CROSS JOIN native_reviews r ON r.card_id = c.id`,
+          CROSS JOIN native_reviews r ON r.card_id = c.id AND +r.at > coalesce(c.again_at, 0)`,
         [JSON.stringify(keys), lang],
       );
-      return rememberedOf(rows as [string, number, number][]);
+      return rememberedOf(...(await withHelp(rows as unknown as Answer[])));
     }
     // The word of each card in a read of its own: with a join for each of 50,000 answers this takes
     // three times as long.
     const cards = new Map(
-      (await packedRows(
-        driver,
-        "c.id, n.key",
-        "c.id",
-        `FROM native_cards c JOIN native_notes n ON n.id = c.note_id
+      (
+        (await packedRows(
+          driver,
+          "c.id, n.key, coalesce(c.again_at, 0)",
+          "c.id",
+          `FROM native_cards c JOIN native_notes n ON n.id = c.note_id
           WHERE c.lang = ? AND n.key IS NOT NULL`,
-        [lang],
-      )) as [number, string][],
+          [lang],
+        )) as [number, string, number][]
+      ).map(([id, key, again]) => [id, { key, again }] as const),
     );
-    const rows = (await answers("r.card_id", "native_reviews r", [])) as [number, number, number][];
-    return rememberedOf(
-      rows.flatMap(([card, at, rating]): [string, number, number][] => {
-        const key = cards.get(card);
-        return key === undefined ? [] : [[key, at, rating]];
-      }),
-    );
+    const rows = (await answers("r.card_id", "native_reviews r", [])) as [
+      number,
+      number,
+      number,
+      number,
+    ][];
+    const given = rows.flatMap(([id, at, rating, from]): Answer[] => {
+      const card = cards.get(id);
+      return card && at > card.again ? [[card.key, at, rating, from]] : [];
+    });
+    return rememberedOf(...(await withHelp(given)));
   }
 
   return {

@@ -249,8 +249,6 @@ export function createMockPractice(wait: () => Promise<void>) {
       await wait();
       return {
         stages: 3,
-        at: [232, 116, 52],
-        newThisWeek: [20, 14, 12],
         ...(key !== undefined ? { stage: 2 } : {}),
       };
     },

@@ -1111,14 +1111,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { ...part, due, tomorrow: then.length };
   }
 
-  /**
-   * Your words by stage (Understand, Build, Write, Use: `stageOf` over STEP_OF), how many reached
-   * each stage in the last 7 days, and one word's stage. Read from the answers, as the lesson's
-   * guard rail is (hardestRight); nothing is stored. Use shows with an AI, or once a word got there.
-   */
-  /** The stages worked out once and kept until the next answer (a word card asks often). */
-  let ladderCache: { lang: string; at: number; built: Promise<Map<string, number[]>> } | null =
-    null;
+  /** Whether a word was used right, kept until the next answer (a word card asks often). */
+  let usedCache: { lang: string; at: number; any: Promise<boolean> } | null = null;
+
+  /** The words among `keys` that were remembered on two days on their flashcards: at Understand. */
+  async function rememberedWords(
+    lang: string,
+    keys: readonly string[],
+    before = Infinity,
+  ): Promise<Set<string>> {
+    const words = await repo.remembered(lang, keys);
+    return new Set(
+      [...words].flatMap(([key, w]) => ((w.reachedAt ?? before) < before ? [key] : [])),
+    );
+  }
+
+  const isUse = (a: EloAnswer) => !a.fromTopic && a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4;
+
   /** The words that have something to count, or only `only`, with the rung each counts at. */
   async function rungRows(only?: readonly string[]): Promise<WordRungRow[]> {
     const lang = await deps.lang();
@@ -1128,7 +1137,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const { lemma } = splitMeaningKey(key);
       return moved.get(lemma) ?? lemma;
     };
-    const [rows, infos, marks, startDay, starter] = await Promise.all([
+    const [rows, infos, marks, startDay, starter, remembered] = await Promise.all([
       only === undefined
         ? repo.practiceAnswers(lang)
         : Promise.all(only.map((key) => repo.practiceAnswers(lang, key))).then((of) => of.flat()),
@@ -1138,6 +1147,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       repo.knownMarks(lang),
       repo.startDay(lang),
       deps.starter?.words() ?? [],
+      repo.remembered(lang, only),
     ]);
     const marked = new Map(marks.map((m) => [m.key, m.at]));
     const today = studyDayStart(clock());
@@ -1168,7 +1178,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // An ignored word is in no count and no goal, and neither are its meanings.
     const ignored = new Set(infos.flatMap((w) => (w.state === "ignored" ? [w.key] : [])));
-    const keys = only ?? new Set([...answers.keys(), ...marked.keys(), ...known]);
+    const keys =
+      only ?? new Set([...answers.keys(), ...marked.keys(), ...known, ...remembered.keys()]);
     return [...keys]
       .filter((key) => !ignored.has(key) && !ignored.has(wordOf(key)))
       .map((key) => {
@@ -1180,8 +1191,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
           credit: creditRung(of, key, startDay, {
             marked: marked.has(key),
             cardKnown: known.has(key),
+            remembered: (remembered.get(key)?.reachedAt ?? null) !== null,
           }),
-          use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
+          use: of.some(isUse),
           pKnown: pKnown.get(key) ?? 0,
           ...(markedAt !== undefined &&
           startDay !== null &&
@@ -1196,51 +1208,54 @@ export function createLivePractice(deps: LivePracticeDeps) {
       });
   }
 
-  /** The rung of one meaning, or of a word: the best one of the word and its meanings. */
-  async function wordRung(key: string): Promise<Rung> {
+  /** The rows of one meaning, or of a word and its meanings. */
+  async function readRowsOf(key: string): Promise<WordRungRow[]> {
     const lang = await deps.lang();
     const word = (await repo.nativeWordsNow(lang)).get(key) ?? key;
     const meanings = word.includes("~") ? [] : await repo.meaningWords(lang, [word]);
-    const rows = await rungRows([word, ...meanings.map((w) => w.key)]);
-    return Math.max(0, ...rows.map((r) => r.credit)) as Rung;
+    return rungRows([word, ...meanings.map((w) => w.key)]);
   }
 
-  async function practiceLadder(key?: string): Promise<PracticeLadder> {
+  /**
+   * The word card asks its step and its ladder at the same moment: one read. A later question reads
+   * again, since an answer can have come in between.
+   */
+  const rowsRead = new Map<string, Promise<WordRungRow[]>>();
+  function rowsOf(key: string): Promise<WordRungRow[]> {
+    let read = rowsRead.get(key);
+    if (!read) {
+      rowsRead.set(key, (read = readRowsOf(key)));
+      queueMicrotask(() => rowsRead.delete(key));
+    }
+    return read;
+  }
+
+  const bestOf = (rows: readonly WordRungRow[]) =>
+    Math.max(0, ...rows.map((r) => r.credit)) as Rung;
+
+  /** The rung of one meaning, or of a word: the best one of the word and its meanings. */
+  const wordRung = async (key: string): Promise<Rung> => bestOf(await rowsOf(key));
+
+  async function anyUsed(): Promise<boolean> {
     const lang = await deps.lang();
-    if (!ladderCache || ladderCache.lang !== lang || clock() - ladderCache.at > 10 * 60_000)
-      ladderCache = {
-        lang,
-        at: clock(),
-        built: repo.practiceAnswers(lang).then((rows) => {
-          // Per word: when it first reached stage 1, 2, …; its stage is the last one set.
-          const firstAt = new Map<string, number[]>();
-          for (const a of toEloAnswers(rows, KNOWN_KINDS)) {
-            // A grammar topic answer moves the topic, not the word's stage.
-            if (a.result < 0.5 || a.fromTopic) continue;
-            const times = firstAt.get(a.key) ?? [];
-            for (let i = 1; i <= stageOf(STEP_OF[a.kind]); i++) times[i] ??= a.at;
-            firstAt.set(a.key, times);
-          }
-          return firstAt;
-        }),
-      };
-    const firstAt = await ladderCache.built;
-    const weekAgo = clock() - 7 * 24 * 60 * 60 * 1000;
-    const stage = new Map([...firstAt].map(([k, t]) => [k, t.length - 1]));
-    const stages = deps.aiUse?.ready() || [...stage.values()].some((s) => s >= 4) ? 4 : 3;
-    const at = Array.from(
-      { length: stages },
-      (_, i) => [...stage.values()].filter((s) => s === i + 1).length,
-    );
-    const newThisWeek = Array.from(
-      { length: stages },
-      (_, i) => [...firstAt.values()].filter((t) => (t[i + 1] ?? 0) >= weekAgo).length,
-    );
+    if (!usedCache || usedCache.lang !== lang || clock() - usedCache.at > 10 * 60_000) {
+      const any = repo
+        .practiceAnswers(lang)
+        .then((rows) => toEloAnswers(rows, KNOWN_KINDS).some(isUse));
+      usedCache = { lang, at: clock(), any };
+    }
+    return usedCache.any;
+  }
+
+  /**
+   * The steps there are, and the one a word is at by the counts. Use shows with an AI, or once a
+   * word got there.
+   */
+  async function practiceLadder(key?: string): Promise<PracticeLadder> {
+    const [any, rows] = await Promise.all([anyUsed(), key === undefined ? [] : rowsOf(key)]);
     return {
-      stages,
-      at,
-      newThisWeek,
-      ...(key !== undefined ? { stage: stage.get(key) ?? 0 } : {}),
+      stages: deps.aiUse?.ready() || any ? 4 : 3,
+      ...(key !== undefined ? { stage: rows.some((r) => r.use) ? 4 : bestOf(rows) } : {}),
     };
   }
 
@@ -2103,7 +2118,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // A saved word counts as one with a card from the start; before its first answer it is new. A
     // word asked for its card has one, whatever its state.
     const withCard = new Set(
-      plan?.items.flatMap((i) => (i.cardId === undefined ? [] : [i.key])) ?? [],
+      plan?.items.flatMap((i) => (i.cardId === undefined && !i.inSentence ? [] : [i.key])) ?? [],
     );
     const signals = allSignals
       .filter((s) => !others.has(s.key))
@@ -2161,6 +2176,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const input = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     if (ahead) Object.assign(ahead, { words: own, input });
     else lastLesson = input;
+    // As the rows of the counts: such a word has passed Understand.
+    const remembered = await rememberedWords(lang, [...inPool]);
     const exercises = buildLesson(
       {
         words,
@@ -2181,9 +2198,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(plan
           ? {
               scheduled: plan.items,
-              startAtBuild: begunAtBuild(plan.below, answers),
+              startAtBuild: new Set([
+                ...remembered,
+                ...begunAtBuild(plan.below, answers),
+                ...plan.items.flatMap((i) => (i.inSentence ? [i.key] : [])),
+              ]),
             }
-          : {}),
+          : { startAtBuild: remembered }),
       },
       rng,
     );
@@ -2488,6 +2509,52 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const ahead = new Set(from < 0 ? checks : checks.slice(0, from));
     const isAhead = (e: Exercise) => e.knownCheck === true && ahead.has(e.key);
     return [...lesson.filter(isAhead), ...lesson.filter((e) => !isAhead(e))];
+  }
+
+  /**
+   * The sentences of the day's lesson: the first of `words` that can be asked in a sentence get the
+   * `places` in their order, from Build on. Their answers grade no card and start none. Places are
+   * left over when the words run out.
+   */
+  async function sentenceLesson(
+    {
+      places,
+      words,
+      plan,
+    }: { places: readonly ItemRef[]; words: readonly string[]; plan: DayPlan },
+    { off, noVoice, ...opts }: TodayOptions = {},
+  ): Promise<Exercise[]> {
+    const size = places.length;
+    if (size === 0 || words.length === 0) return [];
+    forgetOtherDays(plan.day);
+    const lang = await deps.lang();
+    const startDay = await repo.startDay(lang);
+    const rules = {
+      checks: NO_WORDS,
+      fresh: NO_WORDS,
+      below: NO_WORDS,
+      startDay,
+      ...(off ? { avoid: new Set(off) } : {}),
+      ...(noVoice ? { noVoice } : {}),
+    };
+    let later: TimeLimit | undefined;
+    // As with due words: when the first ones do not fill the places, the next ones come in too.
+    for (let left = [...new Set(words)], pool = Math.max(30, size * 4); ; pool *= 2) {
+      const keys = left.slice(0, pool);
+      const items = keys.map((key): PlanItem => ({ key, skill: "form", inSentence: true }));
+      const made = await startLesson({ ...opts, keys, size }, lang, clock(), {
+        plan: { ...rules, items },
+        ...(later ? { later } : {}),
+      });
+      const lesson = made.filter(isGraded);
+      if (lesson.length >= size || left.length <= pool) {
+        rememberHandedOut(lesson);
+        return lesson.map((e, i) => ({ ...e, planRefs: [places[i]!] }));
+      }
+      later ??= serverLimit(CHOICES_MS);
+      const had = new Set(lesson.map((e) => e.key));
+      left = left.filter((key, at) => at >= pool || had.has(key));
+    }
   }
 
   /** The words among `keys` that have only cards of starter levels below the plan's stop. */
@@ -3589,12 +3656,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { asks, wouldAsk };
   }
 
-  /** The floor the lesson has for a word: a known one, or one asked at Build from the start. */
-  async function floorOf(lang: string, key: string, answers: readonly EloAnswer[]): Promise<0 | 1> {
-    const [infos, held] = await Promise.all([
+  /**
+   * The floor the lesson has for a word: a known one, one remembered on two days on its flashcards
+   * (`before` this time), or one asked at Build from the start.
+   */
+  async function floorOf(
+    lang: string,
+    key: string,
+    answers: readonly EloAnswer[],
+    before?: number,
+  ): Promise<0 | 1> {
+    const [infos, held, remembered] = await Promise.all([
       repo.wordsByKeys(lang, [key]),
       repo.planAt(lang, clock()),
+      rememberedWords(lang, [key], before),
     ]);
+    if (remembered.has(key)) return 1;
     const below = held ? await wordsBelow(lang, [key], held.plan) : new Set<string>();
     return infos[0]?.state === "known" || begunAtBuild(below, answers).has(key) ? 1 : 0;
   }
@@ -3624,7 +3701,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     };
     // Most answers open nothing, and need no more reads.
     if (!opened(0) && !opened(1)) return null;
-    const rung = opened(await floorOf(lang, key, before));
+    // The answer can have graded its card, and that must not hide what it opened.
+    const rung = opened(await floorOf(lang, key, before, at));
     if (!rung) return null;
     const { lemma } = splitMeaningKey(key);
     const meanings = await repo.meaningWords(lang, [lemma]);
@@ -3765,7 +3843,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
         fromTopic: true,
       });
-      ladderCache = null;
+      usedCache = null;
       return { grade, correct: true };
     }
     const params = (await paramsInUse(lang)).get(exercise.skill);
@@ -3787,7 +3865,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // Read again before the next answer: another device can have given the word a newer one.
     itemCache.delete(lang);
     rememberSentence(deps.storage, lang, key, exercise.prompt.sentence ?? "", true, grade);
-    ladderCache = null;
+    usedCache = null;
     return { grade, correct: true, next };
   }
 
@@ -3902,7 +3980,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         answers: [id],
         before: undefined,
       });
-      ladderCache = null;
+      usedCache = null;
       return {
         grade,
         correct: checked.correct,
@@ -3991,7 +4069,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       before: prev,
     });
     itemCache.get(lang)?.set(itemId(key, exercise.skill), next);
-    ladderCache = null;
+    usedCache = null;
     // When this fails a due card stays due, so the day asks it again. A new word's card is then not
     // started; the next answer to a practice item of the word in the plan starts it.
     await gradeCard?.().catch((e: unknown) => {
@@ -4069,6 +4147,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     grammarShown,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),
+    sentenceLesson: (...a: Parameters<typeof sentenceLesson>) =>
+      openLesson(() => sentenceLesson(...a)),
     answerExercise,
     comeBack,
     anotherExample,
@@ -4078,7 +4158,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     invalidate: () => {
       itemCache.clear();
       dueLessons.clear();
-      ladderCache = null;
+      usedCache = null;
       keptWords.clear();
       textWords.clear();
       tuning.invalidate();

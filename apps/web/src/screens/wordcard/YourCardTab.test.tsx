@@ -34,7 +34,7 @@ function show(
   const services = {
     ...createMockServices({ latencyMs: 0 }),
     creditRung: async () => rung,
-    practiceLadder: async () => ({ stages, at: [], newThisWeek: [], stage }),
+    practiceLadder: async () => ({ stages, stage }),
     nextReviews: async () => ({ [next]: Date.now() + 3 * DAY }),
   };
   return render(

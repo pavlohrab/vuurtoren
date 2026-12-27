@@ -89,6 +89,7 @@ import type {
   ReadingView,
   TextWordItem,
 } from "./types.js";
+import { wordPlace } from "./wordPlace.js";
 
 /** How long opening a word waits for Anki before showing "Anki not reachable". */
 const INSPECT_TIMEOUT_MS = 3000;
@@ -1014,7 +1015,6 @@ export function createLiveWords(deps: LiveWordsDeps) {
       }
       const entry = await inspectWord(key);
       if (!sentence) return { ...entry, surface: form };
-      const at = sentence.toLocaleLowerCase().indexOf(form.toLocaleLowerCase());
       // The Anki example's translation does not belong to this sentence.
       const rest = { ...entry };
       delete rest.sentenceTranslation;
@@ -1022,7 +1022,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         ...rest,
         surface: form,
         sentence,
-        sentenceHighlight: at >= 0 ? [at, at + form.length] : [0, 0],
+        sentenceHighlight: wordPlace(sentence, form),
       };
     },
 

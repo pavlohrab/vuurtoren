@@ -15,6 +15,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -34,9 +35,12 @@ import {
   shortcutBlocked,
   SpeakButton,
 } from "./exercise/shared.js";
+import { besides, dutchQuestion, sentenceOf, spelledAs } from "./exercise/answered.js";
 import { Built, Pool, useTiles } from "./exercise/Tiles.js";
 import { Wire } from "./exercise/Wire.js";
-import { WordText } from "./WordText.js";
+import { ARRIVES } from "./ResultSheet.js";
+import { useArmed } from "./useArmed.js";
+import { type TextPart, WordText } from "./WordText.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
 import { AnswerField, AnswerFoot, HelpLink, SHEET_FIELD, Typed } from "./exercise/Typed.js";
 
@@ -195,19 +199,22 @@ function PromptText({
   lit,
   long = false,
   place,
-  words = (t) => t,
+  onWord,
+  waits = false,
 }: {
   id?: string | undefined;
-  /** Draws the Dutch word on the sheet: answered, it opens its card. */
-  words?: ((text: string) => ReactNode) | undefined;
+  /** Answered, its words open their card. `alone`: the word is not in the sentence. */
+  onWord?: ((form: string, el: HTMLElement, alone: boolean) => void) | undefined;
+  /** They will, once it is answered. */
+  waits?: boolean;
   /** On the sheet the right article comes in the place that the word keeps for it. */
   place?: { said: string | undefined; s: "right" | "wrong" | undefined } | undefined;
   /** A long sentence on the sheet. */
   long?: boolean;
   /** One word on the sheet is lit, and colored by its answer. */
   lit?: { s: "right" | "wrong" | undefined } | undefined;
-  /** The answer's field, which stands for the blank. */
-  field?: ReactNode;
+  /** The answer's field, which stands for the blank, and its right answer. */
+  field?: { answer: TextPart; draw: (words: ReactNode) => ReactNode } | undefined;
   /** de or het is asked: "…" stands where the article goes. */
   article?: boolean;
   text: string;
@@ -215,15 +222,59 @@ function PromptText({
   /** The prompt is one word, which is set larger than a sentence. */
   word: boolean;
   choices?: readonly string[] | undefined;
-  filled?: { word: string; right: boolean } | undefined;
+  filled?: { word: string; right: boolean; form: (written: string) => string } | undefined;
 }) {
   const wide = Math.max(0, ...choices.map((c) => c.length));
-  const parts = text.split("____");
+  const { sentence, verb, english } = besides(text);
+  const blank = (word: ReactNode) => (
+    <span
+      className="ex-blank"
+      style={wide ? ({ "--blank": `${wide}ch` } as CSSProperties) : undefined}
+      {...(filled
+        ? { "data-s": filled.right ? "right" : "wrong" }
+        : { role: "img", "aria-label": "blank" })}
+    >
+      {filled ? <span className="ex-filled">{word}</span> : null}
+    </span>
+  );
+  const span = (words: ReactNode) => <span>{words}</span>;
+  const parts: TextPart[] = lit
+    ? [
+        {
+          text,
+          draw: (words) => (
+            <mark className="k-lit" data-s={lit.s}>
+              {words}
+            </mark>
+          ),
+        },
+      ]
+    : [
+        ...sentence.split("____").flatMap((t, i): TextPart[] => [
+          ...(i === 0
+            ? []
+            : field
+              ? [{ ...field.answer, draw: field.draw }]
+              : [
+                  {
+                    text: filled?.word ?? "",
+                    plain: !filled?.right,
+                    form: filled?.form,
+                    draw: blank,
+                  },
+                ]),
+          { text: t, draw: span },
+        ]),
+        ...(verb ? [{ text: verb, draw: span }] : []),
+        ...(english ? [{ text: english, plain: true, draw: span }] : []),
+      ];
   return (
     <p
       id={id}
       className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
       data-long={long || undefined}
+      // Its words are buttons now: a name keeps them together for a screen reader.
+      {...(onWord && !word ? { role: "group", "aria-label": "Sentence" } : {})}
       style={word ? lettersStyle(text) : undefined}
       lang={dutch ? "nl" : undefined}
     >
@@ -240,29 +291,11 @@ function PromptText({
       ) : article ? (
         <span aria-hidden>… </span>
       ) : null}
-      {lit ? (
-        <mark className="k-lit" data-s={lit.s}>
-          {words(text)}
-        </mark>
-      ) : null}
-      {(lit ? [] : parts).map((p, i) => (
-        <span key={i}>
-          {words(p)}
-          {i < parts.length - 1 && field ? (
-            field
-          ) : i < parts.length - 1 ? (
-            <span
-              className="ex-blank"
-              style={wide ? ({ "--blank": `${wide}ch` } as CSSProperties) : undefined}
-              {...(filled
-                ? { "data-s": filled.right ? "right" : "wrong" }
-                : { role: "img", "aria-label": "blank" })}
-            >
-              {filled ? <span className="ex-filled">{filled.word}</span> : null}
-            </span>
-          ) : null}
-        </span>
-      ))}
+      <WordText
+        text={parts}
+        waits={waits}
+        onWord={onWord && ((form, el, part) => onWord(form, el, !!verb && part.text === verb))}
+      />
     </p>
   );
 }
@@ -337,6 +370,12 @@ export function ExerciseCard({
       writingFeedback.current?.scrollIntoView?.({ block: "nearest" });
   }, [e.kind, answered]);
   const cardRef = useRef<HTMLElement>(null);
+  // The words come under the finger that answered: like the result, they take no press at first.
+  const wordsFrom = useRef(Infinity);
+  useLayoutEffect(() => {
+    wordsFrom.current = answered ? performance.now() + ARRIVES : Infinity;
+  }, [e.id, answered]);
+  const armed = useArmed(wordsFrom);
 
   const choices = mode === "gender" ? (e.choices ?? ["de", "het"]) : (e.choices ?? []);
   const pieces = e.pieces ?? [];
@@ -485,6 +524,26 @@ export function ExerciseCard({
   const questionId = useId();
   const englishId = useId();
   const hintId = useId();
+  /** Opens a word of the answered question, with the sentence that it stands in. */
+  const opensIn = (sentence: string) =>
+    answered && onWord ? (form: string, el: HTMLElement) => onWord(form, sentence, el) : undefined;
+  const given = submitted ?? text;
+  const answerIn = sentenceOf(e, feedback?.correct && mode === "typed" ? given : undefined);
+  /** The sentence of the question: a word that stands alone in it may have one of its own. */
+  const askedIn =
+    e.kind === "meaning-choice" || mode === "gender"
+      ? (e.prompt.sentence ?? resultDutch)
+      : e.kind === "separable" || e.kind === "use"
+        ? e.prompt.text
+        : answerIn;
+  /** The typed answer, when it is right. Your own sentence is one too, until a better one comes. */
+  const typedRight =
+    onWord && feedback && !feedback.better && (feedback.correct || e.kind === "use");
+  const typedWords: TextPart = {
+    text: typedRight ? text : "",
+    plain: !typedRight,
+    form: e.kind === "use" ? undefined : spelledAs(e.answer),
+  };
   const fieldProps = {
     inputRef,
     text,
@@ -492,6 +551,10 @@ export function ExerciseCard({
     answered,
     checking,
     saving,
+    words:
+      typedWords.text && !inSentence ? (
+        <WordText text={[typedWords]} onWord={opensIn(e.kind === "use" ? given : answerIn)} />
+      ) : undefined,
   };
   // The helps of your own sentence are words, and no letters of the one that is asked.
   const hintText =
@@ -552,7 +615,7 @@ export function ExerciseCard({
         {ownSentence ? (
           <div className="ex-about-word">
             <b className="ex-dutch" lang="nl">
-              {e.prompt.text}
+              <WordText text={e.prompt.text} onWord={opensIn(e.prompt.text)} />
             </b>
             {onSpeak ? (
               <SpeakButton onClick={() => say(e.prompt.text)} word={e.prompt.text} />
@@ -610,6 +673,7 @@ export function ExerciseCard({
         motion={motion}
         takeBack={takeBack}
         sheet={onSheet}
+        onWord={onWord}
       />
     ) : null;
   const pool =
@@ -686,6 +750,13 @@ export function ExerciseCard({
       className={cn("ex-card", saying && "ex-card--saying", missed && "ex-card--missed")}
       aria-label="Exercise"
       ref={cardRef}
+      onPointerDownCapture={armed.onPointerDownCapture}
+      onClickCapture={(ev) => {
+        const took = armed.take();
+        if (took || !answered || !(ev.target as Element).closest("[data-word]")) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+      }}
     >
       <Parts
         parts={parts}
@@ -751,16 +822,22 @@ export function ExerciseCard({
                   dutch={dutchPrompt}
                   article={mode === "gender"}
                   field={
-                    inSentence ? (
-                      <AnswerField
-                        {...fieldProps}
-                        form={`ex-form-${e.id}`}
-                        className="ex-blank-field"
-                        label="The missing word"
-                        state={said}
-                        describedBy={describedBy}
-                      />
-                    ) : undefined
+                    inSentence
+                      ? {
+                          answer: typedWords,
+                          draw: (words) => (
+                            <AnswerField
+                              {...fieldProps}
+                              form={`ex-form-${e.id}`}
+                              className="ex-blank-field"
+                              label="The missing word"
+                              state={said}
+                              describedBy={describedBy}
+                              words={words}
+                            />
+                          ),
+                        }
+                      : undefined
                   }
                   word={
                     e.kind === "meaning-choice" ||
@@ -769,16 +846,10 @@ export function ExerciseCard({
                     (parts === "phone" && e.kind === "use")
                   }
                   choices={e.choices}
-                  words={
-                    two && answered && onWord && (e.kind === "meaning-choice" || mode === "gender")
-                      ? (t) => (
-                          <WordText
-                            text={t}
-                            onWord={(form, el) =>
-                              onWord(form, e.prompt.sentence ?? resultDutch, el)
-                            }
-                          />
-                        )
+                  waits={!!onWord && (blank || e.kind === "say")}
+                  onWord={
+                    answered && onWord && dutchPrompt && dutchQuestion(e)
+                      ? (form, el, alone) => onWord(form, alone ? form : askedIn, el)
                       : undefined
                   }
                   lit={two && e.kind === "meaning-choice" ? { s: said } : undefined}
@@ -786,7 +857,11 @@ export function ExerciseCard({
                   long={!!parts && e.prompt.text.length > (two ? LONG_SENTENCE : LONG_ON_PHONE)}
                   filled={
                     mode === "choice" && feedback && submitted
-                      ? { word: submitted, right: feedback.correct }
+                      ? {
+                          word: submitted,
+                          right: feedback.correct,
+                          form: spelledAs(e.answer),
+                        }
                       : undefined
                   }
                 />
@@ -827,6 +902,7 @@ export function ExerciseCard({
                   saying={sounding?.text}
                   motion={motion}
                   two={two}
+                  onWord={onWord}
                 />
                 {wire && feedback ? (
                   <Wire from=".ex-q :is(.k-lit, .ex-blank)" to=".ex-choice--right" tone="right" />
