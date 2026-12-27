@@ -1518,6 +1518,13 @@ describe("Practice keys list", () => {
     expect(within(keys).getByText("D")).toBeInTheDocument();
     expect(within(keys).getByText("H")).toBeInTheDocument();
     expect(within(keys).getByText(/de or het/)).toBeInTheDocument();
+    // The flashcards have keys of their own, and Space does something else there.
+    const cards = screen.getByRole("region", { name: "Keys on a flashcard" });
+    const rows = within(cards)
+      .getAllByRole("term")
+      .map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+    expect(rows).toContain("Space: show the answer, then Good");
+    expect(rows).toContain("R: say the word again");
   });
 });
 

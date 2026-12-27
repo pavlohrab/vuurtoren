@@ -123,4 +123,11 @@ describe("the reader's list of shortcuts", () => {
     unmount();
     vi.restoreAllMocks();
   });
+
+  it("names the arrows, which turn the page or scroll a screen", () => {
+    render(<ShortcutsDialog open onOpenChange={vi.fn()} />);
+    expect(screen.getByText("← →").closest(".rkeys-row")).toHaveTextContent(
+      "← →Turn the page, or scroll a screen",
+    );
+  });
 });
