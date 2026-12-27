@@ -581,3 +581,40 @@ for (const size of [
     });
   }
 }
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 800],
+  [1024, 768],
+] as const)
+  test.describe(`computer ${width}x${height}, focus mode`, () => {
+    test.use({ viewport: { width, height }, hasTouch: false, isMobile: false });
+
+    test("the two buttons stand beside the open word card, and × and Sentence take a click", async ({
+      page,
+    }) => {
+      await openDemoStory(page);
+      await page.locator(".rbar-focus").click();
+      await page.waitForTimeout(600);
+      await page.locator(".book > .book-inner .k-tok[data-i]").nth(5).click();
+      const panel = page.locator(".inspector-panel");
+      await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
+      await page.waitForTimeout(500);
+      const exits = (await page.locator(".reader-focus-exits").boundingBox())!;
+      expect(exits.x + exits.width).toBeLessThanOrEqual((await panel.boundingBox())!.x);
+      expect(exits.y + exits.height).toBeLessThanOrEqual(
+        (await page.locator(".book").boundingBox())!.y,
+      );
+      // A click in the middle of each reaches it: nothing lies over the card.
+      const middle = async (target: Locator) => {
+        const box = (await target.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      };
+      const sentence = panel.getByRole("tab", { name: "Sentence" });
+      await middle(sentence);
+      await expect(sentence).toHaveAttribute("aria-selected", "true");
+      await middle(panel.getByRole("button", { name: "Close" }));
+      await expect(page.locator(".shell")).not.toHaveAttribute("data-inspector", "open");
+      await expect(page.locator("html")).toHaveAttribute("data-reading-focus", "");
+    });
+  });
