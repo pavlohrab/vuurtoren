@@ -56,8 +56,8 @@ async function says({ user, services }: Visit, sentence: string) {
   const view = await services.today({ noVoice: true });
   expect(!!view && (view.next !== null || view.counting)).toBe(sentence === LESSON);
   if (sentence === LESSON)
-    expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
-  else expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeVisible();
+  else expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
   return view;
 }
 
