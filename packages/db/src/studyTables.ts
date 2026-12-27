@@ -299,8 +299,12 @@ const earlier = (a: number | null, b: number | null): number | null =>
 const orNull = (v: SqlValue | undefined): number | null => (v == null ? null : Number(v));
 
 /** See `Repository.remembered`: from the answers on the cards, in the order they were given. */
-function rememberedOf(answers: readonly (readonly [string, number, number])[]) {
-  const words = new Map<string, Remembered & { day: number }>();
+function rememberedOf(
+  answers: readonly (readonly [key: string, at: number, rating: number])[],
+): Map<string, Remembered> {
+  const words = new Map<string, Remembered>();
+  /** The day of the last answer so far. */
+  const dayOf = new Map<string, number>();
   let day = NaN;
   let dayEnd = -Infinity;
   for (const [key, at, rating] of answers) {
@@ -309,15 +313,15 @@ function rememberedOf(answers: readonly (readonly [string, number, number])[]) {
     if (!Number.isFinite(day)) continue;
     let w = words.get(key);
     if (!w) {
-      w = { rightDays: 0, reachedAt: null, firstAt: at, lastAt: at, again: null, day: NaN };
+      w = { rightDays: 0, reachedAt: null, firstAt: at, lastAt: at, again: null };
       words.set(key, w);
     }
-    if (rating > 1 && w.day !== day && ++w.rightDays === OPEN_DAYS) w.reachedAt = at;
+    if (rating > 1 && dayOf.get(key) !== day && ++w.rightDays === OPEN_DAYS) w.reachedAt = at;
     if (rating === 1) w.again = at;
-    w.day = day;
+    dayOf.set(key, day);
     w.lastAt = at;
   }
-  return new Map([...words].map(([key, { day: _, ...w }]): [string, Remembered] => [key, w]));
+  return words;
 }
 
 /**
