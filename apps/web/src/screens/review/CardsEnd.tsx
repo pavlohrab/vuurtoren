@@ -32,7 +32,7 @@ export const cardsDone = (day: TodayView | null | undefined): day is TodayView =
 export function CardsEnd({
   day,
   firstWords,
-  answers,
+  did,
   waiting,
   notice,
   onMoreCards,
@@ -41,9 +41,9 @@ export function CardsEnd({
   day: TodayView | null;
   /** The words of the learner's first day; empty on every other day. */
   firstWords: readonly DayWord[];
-  /** How many were answered in this visit. */
-  answers: number;
-  /** Missed cards that come back in a few minutes. */
+  /** Something was answered, or marked as known, in this visit. */
+  did: boolean;
+  /** Missed cards that come back later. */
   waiting: number;
   notice: ReactNode;
   /** More flashcards are next: Review reads them. */
@@ -75,7 +75,7 @@ export function CardsEnd({
   const tomorrowSays = tomorrow.data ? tomorrowLine(tomorrow.data) : null;
 
   useEffect(() => {
-    if (answers === 0) return;
+    if (!did) return;
     if (waiting === 0) playSound("done");
     if (at > 0) lessonFinished(at);
     // Once, when the end comes.
@@ -105,18 +105,15 @@ export function CardsEnd({
   const enter = enterKey(computer && feel.keysForAnswers);
   const button = (filled: boolean) => `k-btn k-btn--${filled ? "primary" : "secondary"} k-btn--lg`;
   const reads = last && (!!reading || texts.isPending);
-  const title =
-    waiting > 0
-      ? "Almost done"
-      : last
-        ? first.length === 0
-          ? "Done for today"
-          : first.length === 1
-            ? "Your first word"
-            : `Your first ${first.length} words`
-        : done?.round === undefined
-          ? "Your flashcards are done"
-          : `${plural(done.total, "flashcard")} ${done.total === 1 ? "is" : "are"} done`;
+  const title = last
+    ? first.length === 0
+      ? "Done for today"
+      : first.length === 1
+        ? "Your first word"
+        : `Your first ${first.length} words`
+    : done?.round === undefined
+      ? "Your flashcards are done"
+      : `${plural(done.total, "flashcard")} ${done.total === 1 ? "is" : "are"} done`;
 
   return (
     <section
@@ -139,8 +136,8 @@ export function CardsEnd({
           </h1>
           {waiting > 0 ? (
             <p className="ld-count">
-              {plural(waiting, "card")} you missed {waiting === 1 ? "comes" : "come"} back in a few
-              minutes.
+              {plural(waiting, "card")} you missed {waiting === 1 ? "comes" : "come"} back with your
+              next flashcards.
             </p>
           ) : null}
           {first.length > 0 ? (

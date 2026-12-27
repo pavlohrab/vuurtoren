@@ -13,7 +13,8 @@ export interface LessonTopProps {
   share: number;
   /** The bar in words, "6 of 10". */
   barText: string;
-  counts: { answered: number; toRetry: number; toGo: number; unit: "exercise" | "card" };
+  /** Left out, the row under the bar is not there. */
+  counts?: { answered: number; toRetry: number; toGo: number; unit: "exercise" | "card" };
   /** Review's Undo at the end of the bar; dim until there is an answer to take back. */
   undo?: { onUndo: () => void; ready: boolean; showKey: boolean };
   /** A sound plays: a screen reader hears the new counts when it is over. */
@@ -77,9 +78,9 @@ export function LessonLine(p: LessonLineProps) {
  * them. A count of 0 is hidden and keeps its place.
  */
 export function LessonTop(p: LessonTopProps) {
-  const { answered, toRetry, toGo, unit } = p.counts;
+  const { answered, toRetry, toGo } = p.counts ?? { answered: 0, toRetry: 0, toGo: 0 };
   const { undo } = p;
-  const words = UNITS[unit];
+  const words = UNITS[p.counts?.unit ?? "card"];
   const moves = useMotion(p.motion);
   const share = Math.min(1, Math.max(0, p.share || 0));
 
@@ -128,16 +129,18 @@ export function LessonTop(p: LessonTopProps) {
           </button>
         ) : null}
       </LessonLine>
-      <div className="k-lesson-counts">
-        <span className="k-sr" role="status">
-          {said}
-        </span>
-        <div className="k-lesson-nums" aria-hidden>
-          {cell(answered, "answered")}
-          {cell(toRetry, "to retry")}
-          {cell(toGo, toGo === 1 ? words.one : words.other)}
+      {p.counts ? (
+        <div className="k-lesson-counts">
+          <span className="k-sr" role="status">
+            {said}
+          </span>
+          <div className="k-lesson-nums" aria-hidden>
+            {cell(answered, "answered")}
+            {cell(toRetry, "to retry")}
+            {cell(toGo, toGo === 1 ? words.one : words.other)}
+          </div>
         </div>
-      </div>
+      ) : null}
     </>
   );
 }

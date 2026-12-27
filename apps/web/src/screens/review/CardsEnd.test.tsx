@@ -182,16 +182,36 @@ describe("the flashcards of today are done", () => {
       },
     });
     await answerAll(user, 1);
-    expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
+    // What failed, and then why.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The answer could not be saved. disk full",
+    );
     expect(screen.queryByRole("heading", { name: DONE })).toBeNull();
   });
 
   it("a missed card that still waits is said, and the lesson can begin", async () => {
     const { user } = await run({ waiting: 1 });
     await answerAll(user, 2);
-    expect(await title("Almost done")).toBeVisible();
-    expect(screen.getByText("1 card you missed comes back in a few minutes.")).toBeVisible();
+    expect(await title(DONE)).toBeVisible();
+    expect(
+      screen.getByText("1 card you missed comes back with your next flashcards."),
+    ).toBeVisible();
     expect(link(/^Continue/)).toBeVisible();
+  });
+
+  it("the end leaves the counts of this visit out, and keeps the bar and Undo", async () => {
+    const { user } = await run();
+    await answerAll(user, 1);
+    await screen.findByRole("button", { name: /Show answer/ });
+    expect(document.querySelector(".k-lesson-nums")).toHaveTextContent("1 answered");
+    await answerAll(user, 1);
+    await title(DONE);
+    expect(document.querySelector(".k-lesson-counts")).toBeNull();
+    expect(screen.getByRole("progressbar", { name: "Review" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Undo/ })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Undo/ }));
+    await screen.findByRole("button", { name: /Show answer/ });
+    expect(document.querySelector(".k-lesson-nums")).toHaveTextContent("1 answered");
   });
 
   it("a reload at the end shows the same end", async () => {
@@ -231,7 +251,10 @@ describe("the flashcards of today are done", () => {
 
 describe("I know it on the first flashcard of a word (193)", () => {
   /** Two cards; the first is a new word that can be marked. */
-  async function first() {
+  async function first({
+    alone = false,
+    day,
+  }: { alone?: boolean; day?: (known: boolean) => TodayView } = {}) {
     const full = await mock().reviewQueue();
     const [a, b] = full.cards as [(typeof full.cards)[0], (typeof full.cards)[0]];
     let known = false;
@@ -246,9 +269,11 @@ describe("I know it on the first flashcard of a word (193)", () => {
     const answerReview = vi.fn<AppServices["answerReview"]>(async () => ({ reviewId: "1" }));
     const keepKnown = vi.fn(() => markKnown);
     const made = await run({
+      ...(day ? { day: () => day(known) } : {}),
       more: {
         reviewQueue: async () => {
-          const cards = [{ ...a, isNew: true, newWord: "fiets" }, b].slice(known ? 1 : 0);
+          const all = [{ ...a, isNew: true, newWord: "fiets" }, ...(alone ? [] : [b])];
+          const cards = all.slice(known ? 1 : 0);
           return { ...full, cards, remaining: cards.length, waiting: 0, nextDue: null };
         },
         keepKnown,
@@ -272,6 +297,30 @@ describe("I know it on the first flashcard of a word (193)", () => {
     expect(await screen.findByText("de fiets")).toBeVisible();
     expect(undoKnown).toHaveBeenCalledWith(undo);
     expect(answerReview).not.toHaveBeenCalled();
+  });
+
+  it("a visit with only known words gives its light on Today, and Undo takes it back", async () => {
+    const { user } = await first({
+      alone: true,
+      day: (known) => dayOf([cards(1, known ? 1 : 0), lesson(7, 6)]),
+    });
+    await user.click(await screen.findByRole("button", { name: "I know it" }));
+    await title(DONE);
+    expect(lastFinished()?.index).toBe(1);
+    await user.keyboard("z");
+    expect(await screen.findByText("de fiets")).toBeVisible();
+  });
+
+  it("a mark that was not saved says so, and the card is there again", async () => {
+    const { user, services } = await first();
+    services.keepKnown = () => async () => {
+      throw new Error("");
+    };
+    await user.click(await screen.findByRole("button", { name: "I know it" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The word could not be marked as known. Try again.",
+    );
+    expect(screen.getByText("de fiets")).toBeVisible();
   });
 
   it("does not turn the card, and is there on its answer too", async () => {
@@ -456,6 +505,29 @@ describe("with rounds", () => {
     expect(link(/^Lesson/)).toHaveTextContent("4 sentences, about 3 minutes");
     expect(lastFinished()?.index).toBe(1);
     expect(document.querySelectorAll(".td-beam-seg")).toHaveLength(2);
+  });
+
+  it("a missed card that waits keeps the title of the round", async () => {
+    const day = (done: number) =>
+      dayOf([cards(2, done, 1), lesson(4, 0, 0, 1), cards(20, 0, 2), lesson(3, 6, 0, 2)]);
+    const { user } = await run({ day, waiting: 3 });
+    await answerAll(user, 2);
+    expect(await title("2 flashcards are done")).toBeVisible();
+    expect(
+      screen.getByText("3 cards you missed come back with your next flashcards."),
+    ).toBeVisible();
+    expect(screen.queryByText("Almost done")).toBeNull();
+  });
+
+  it("the row of the next part has its numbers in its line only", async () => {
+    const day = (done: number) => dayOf([cards(2, done, 1), cards(20, 0, 2), lesson(3, 6, 0, 2)]);
+    const { user } = await run({ day });
+    await answerAll(user, 2);
+    await title("2 flashcards are done");
+    expect(link(/^Flashcards/)).toHaveTextContent(
+      /^Flashcards 20 flashcards, 3 sentences and 6 grammar exercises/,
+    );
+    expect(document.querySelector(".ld-next .k-slip-n")).toBeNull();
   });
 
   it("cards that came meanwhile are next, and Continue asks them", async () => {

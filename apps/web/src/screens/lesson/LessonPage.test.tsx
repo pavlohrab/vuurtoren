@@ -21,7 +21,7 @@ import {
   todaySetup,
   usedApp,
 } from "../../services/todayTestKit.js";
-import type { AppServices } from "../../services/types.js";
+import type { AppServices, TodayLesson } from "../../services/types.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
 import { clearLesson } from "../practiceReturn.js";
 import { NEW_TEXTS } from "../../texts050.js";
@@ -137,7 +137,9 @@ async function answerUntil(app: Opened, enough: () => boolean) {
   for (let step = 0; step < 200; step++) {
     if (
       enough() ||
-      screen.queryByRole("heading", { name: /^(Lesson (done|\d+ of \d+ is done)|Done for today)$/ })
+      screen.queryByRole("heading", {
+        name: /^(Your lesson is done|Lesson \d+ of \d+ is done|Done for today)$/,
+      })
     )
       return;
     const before = shownId();
@@ -588,7 +590,7 @@ describe("a word looked up in a lesson (301d)", () => {
       answer: "grachten",
     }) as Exercise;
   /** The lesson with its first answer given, wrong, so that the sentence stands in the panel. */
-  async function answered() {
+  async function answered(more: Partial<AppServices> = {}) {
     const base = createMockServices({ latencyMs: 0, native: true, synced: true });
     const recordLookup = vi.fn<AppServices["recordLookup"]>(async () => {});
     const services = {
@@ -601,6 +603,7 @@ describe("a word looked up in a lesson (301d)", () => {
         exercises: [asks("a"), asks("b")],
         before: { done: 0, right: 0 },
       }),
+      ...more,
       inspectForm: async (form: string) => ({
         ...(await base.inspectForm("onbekendwoord", SENTENCE)),
         key: form === "grachten" ? "gracht" : form,
@@ -643,6 +646,25 @@ describe("a word looked up in a lesson (301d)", () => {
     await resultRested();
     await press("boot");
     expect(recordLookup).toHaveBeenCalledTimes(2);
+  });
+
+  it("is not written down again after a reload in the same lesson", async () => {
+    // Lesson 3 is not in memory, as after a reload. Its first exercise was answered before that.
+    const lookedUpInLesson = vi.fn(async () => ["boot"]);
+    const { press, recordLookup } = await answered({
+      lookedUpInLesson,
+      startToday: async () =>
+        ({
+          lesson: { step: "lesson", refs: ["s:0", "s:1", "s:2"], index: 3, of: 3 },
+          stepName: "Lesson",
+          exercises: [asks("a"), asks("b")],
+          before: { done: 1, right: 0 },
+        }) as unknown as TodayLesson,
+    });
+    expect(lookedUpInLesson).toHaveBeenCalledWith(["s:0", "s:1", "s:2"]);
+    await press("boot");
+    await press("grachten");
+    await waitFor(() => expect(recordLookup.mock.calls).toEqual([["lesson", "gracht"]]));
   });
 });
 

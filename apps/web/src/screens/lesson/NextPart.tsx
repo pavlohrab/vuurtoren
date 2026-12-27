@@ -26,7 +26,8 @@ export function NextPart({ day, onClick }: { day: TodayView; onClick?: (e: Mouse
     <div className="ld-next">
       <Slip
         title={PART_NAMES[part.kind]}
-        big={String(part.total - part.done)}
+        // The line of a round has the numbers of its flashcards and its exercises.
+        {...(part.round === undefined ? { big: String(part.total - part.done) } : {})}
         {...(line ? { line } : {})}
         link={<Link {...wayOn(day)} onClick={onClick} />}
       />

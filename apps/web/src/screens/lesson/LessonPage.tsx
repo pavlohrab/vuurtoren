@@ -55,9 +55,11 @@ let began: TodayLesson | null = null;
 /** The words looked up in a lesson, kept while the app is open, so that each is written down once. */
 let looked = { lesson: "", keys: new Set<string>() };
 
+const lookedIn = (day: TodayLesson) => `${studyDayStart(Date.now())}:${day.lesson.index}`;
+
 /** Whether this is the first time that the word is looked up in this lesson. */
 function firstLook(day: TodayLesson, key: string): boolean {
-  const lesson = `${studyDayStart(Date.now())}:${day.lesson.index}`;
+  const lesson = lookedIn(day);
   if (looked.lesson !== lesson) looked = { lesson, keys: new Set() };
   if (looked.keys.has(key)) return false;
   looked.keys.add(key);
@@ -225,6 +227,11 @@ function Lesson() {
       if (next && "review" in next) return "cards";
       const day = await services.startToday(opts);
       if (!day?.exercises.length) return null;
+      // Begun before a reload: what was looked up then is written down already.
+      if (day.before.done > 0 && looked.lesson !== lookedIn(day)) {
+        const keys = await services.lookedUpInLesson(day.lesson.refs).catch(() => []);
+        looked = { lesson: lookedIn(day), keys: new Set(keys) };
+      }
       // Left in this run of the app: with the second goes that were still to come.
       if (kept && sameLesson(kept, day)) {
         began = day;

@@ -123,6 +123,12 @@ const LONG_WORD = 16;
 /** A sentence of this many letters is set smaller on a computer, as in a lesson. */
 const LONG_SENTENCE = 110;
 
+/** What failed, and then why. */
+function failed(what: string, e: unknown): string {
+  const why = errorText(e, what);
+  return why.startsWith(what) ? why : `${what} ${why}`;
+}
+
 export function Review() {
   usePageHeader("Review");
   const services = useServices();
@@ -445,7 +451,7 @@ export function Review() {
         setGone((g) => new Map(g).set(cardId, saved));
         refreshAfterAnswer(qc);
       } catch (e) {
-        const said = `Could not mark the word as known. ${errorText(e)}`;
+        const said = failed("The word could not be marked as known.", e);
         setError({ text: said });
         if (!alive.current) toast(said);
         setGiven(given.current.filter((a) => a !== own));
@@ -507,7 +513,7 @@ export function Review() {
           // The screen went while it was saved (Back, the ×): Review's count comes again elsewhere.
           if (!alive.current) void qc.invalidateQueries({ queryKey: ["review", "overview"] });
         } catch (e) {
-          const said = errorText(e, "The answer could not be saved.");
+          const said = failed("The answer could not be saved.", e);
           setError({ text: said });
           if (!alive.current) toast(said);
           setAnswerCount((n) => n - 1);
@@ -837,7 +843,8 @@ export function Review() {
             onClose={leave}
             share={counts.share}
             barText={`${counts.answered} of ${counts.answered + counts.toRetry + counts.toGo}`}
-            counts={{ ...counts, unit: "card" }}
+            // Today's end says what the whole day held, so it does not count this visit.
+            {...(ofToday && ended ? {} : { counts: { ...counts, unit: "card" as const } })}
             // The next card's word starts just after the press: the counts wait for the save too.
             quiet={speech.playing !== null || work > 0}
             undo={{ onUndo: () => takeBack(), ready: canUndo, showKey: keys }}
@@ -931,7 +938,7 @@ export function Review() {
         <CardsEnd
           day={day.data ?? null}
           firstWords={firstWords.data ?? []}
-          answers={answerCount}
+          did={undo.length > 0}
           waiting={waiting}
           notice={<UndoNotice failed={undoFailed} />}
           onMoreCards={() => setRound((r) => r + 1)}
