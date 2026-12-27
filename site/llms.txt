@@ -17,7 +17,7 @@
 - [Vuurtoren docs](https://vuurtoren.app/docs/): How to install Vuurtoren and start reading Dutch.
 - [Quick start](https://vuurtoren.app/docs/quick-start): Open one of the stories that come with Vuurtoren and look up a word as you read.
 - [Install Vuurtoren](https://vuurtoren.app/docs/install): Vuurtoren is in beta. If something breaks, tell us through Send feedback in the sidebar on a computer or Settings → This app → Send feedback on a phone.
-- [Your day](https://vuurtoren.app/docs/your-day): Today is the page Vuurtoren opens on. It has your next lesson and the text you are reading. Under Today's story and news you find the story and the news of the day. Under Optional you find more to practice, for example Learn new words.
+- [Your day](https://vuurtoren.app/docs/your-day): Today is the page Vuurtoren opens on. It has your flashcards and lesson for the day, and the text you are reading. Under Today's story and news you find the story and the news of the day. Under Optional you find more to practice, for example Learn new words.
 - [Reading](https://vuurtoren.app/docs/reading): Open a book in Library and tap a word to see what it means in that sentence. Vuurtoren marks a few words as you go so you have some to watch for.
 - [Your words](https://vuurtoren.app/docs/words): When you save a word, it gets a flashcard. The front shows the Dutch word, with a sentence if it has one. Turn the card over to see what it means.
 - [Practice](https://vuurtoren.app/docs/practice): In a lesson you use the Dutch words you're learning. You might fill a gap or put the words of a sentence in order. A lesson usually takes a few minutes.
@@ -26,7 +26,7 @@
 - [Sync your devices](https://vuurtoren.app/docs/sync): Sync copies changes to your words, texts, reviews and reading progress between devices. Each device keeps its own data, so you can keep reading while it is offline.
 - [Your own server](https://vuurtoren.app/docs/self-host): Run your own Vuurtoren server if you want to sync an iPhone, sync when your computer is off, or add new texts from your Android phone anywhere. The server prepares texts for the phone and stores encrypted sync files. You read and practice in the app. If you just want to read on your Android phone what you added on your computer, you can connect the two devices instead.
 - [Add your AI](https://vuurtoren.app/docs/ai): You can read, do your lessons and review your cards without an AI key. An AI key is a code from a company such as Anthropic, OpenAI or Google that lets Vuurtoren use its AI on your account. You make one on the company's website, and you pay the company for what you use. Add a key if you want these features.
-- [How Vuurtoren works](https://vuurtoren.app/docs/how-it-works): When you tap a word, Vuurtoren looks up its dictionary form so it can show what the word means in that sentence. If you save a word, it comes back in your lessons, where you build a sentence with it or type it.
+- [How Vuurtoren works](https://vuurtoren.app/docs/how-it-works): When you tap a word, Vuurtoren looks up its dictionary form so it can show what the word means in that sentence. If you save a word, it comes back as a flashcard. When you have remembered it on 2 different days, a lesson can ask you to build a sentence with it or type it.
 - [Roadmap](https://vuurtoren.app/docs/roadmap): What we plan to add to Vuurtoren next.
 
 ## Code
