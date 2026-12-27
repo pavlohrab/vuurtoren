@@ -1,6 +1,6 @@
 /** Review, Learn new words and Words you met while reading: the tiles at the top of Words. */
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { splitMeaningKey } from "@app/core";
 import { starterLevelOf } from "@app/anki";
@@ -32,6 +32,15 @@ function useKept(name: string, usual: Kind[], now: Kind[] | undefined): Kind[] {
   return now ?? kept;
 }
 
+/** Whether Today, asked before this page, found words met while reading. */
+function useMetOnToday(): boolean {
+  const client = useQueryClient();
+  const [met] = useState(() =>
+    client.getQueriesData<Slips>({ queryKey: ["slips", "today"] }).some(([, slips]) => !!slips?.met),
+  );
+  return met;
+}
+
 /** With words in Anki there is no Review here and there are no new words. */
 export function WordTiles({
   anki,
@@ -46,12 +55,19 @@ export function WordTiles({
   const { slips, fresh, error, retry } = usePracticeSlips(read, "words");
   const review = useReview(read && !anki);
   const mode = anki ? "anki" : "own";
-  const there = useKept(mode, anki ? [] : ["more", "met"], slips && isThere(slips));
+  // Before the first visit: the words met take a row of their own on a phone, and a line on a
+  // computer.
+  const met = useMetOnToday();
+  const there = useKept(
+    mode,
+    anki ? [] : met ? ["more", "met"] : ["more"],
+    slips && isThere(slips),
+  );
   const shown = error ? [] : there;
   const none = anki && !shown.length;
   const [ref, height] = usePlace(
     `words.tiles.${mode}.${wide ? "computer" : "phone"}`,
-    anki ? 0 : wide ? 128 : window.innerWidth < 400 ? 264 : 226,
+    anki ? 0 : usualHeight(wide, met),
     read && !!slips && !error && (anki || review.settled),
     none,
   );
@@ -99,6 +115,13 @@ export function WordTiles({
       ) : null}
     </div>
   );
+}
+
+/** How high the tiles are, as measured in Chromium. */
+function usualHeight(wide: boolean, met: boolean): number {
+  if (wide) return met ? 128 : 108;
+  if (window.innerWidth < 400) return met ? 264 : 146;
+  return met ? 226 : 108;
 }
 
 const num = new Intl.NumberFormat("en");
