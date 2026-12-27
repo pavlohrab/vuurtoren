@@ -1123,6 +1123,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     },
 
     async reviewQueue(extra, retries, o) {
+      const pressed = o?.pressed ? now() : undefined;
       const lang = await deps.lang();
       await reviseStarter(lang);
       await syncReverse(lang);
@@ -1145,7 +1146,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
           extra?.ids ? { ...extra, ids: extra.ids.map(cardOfShown) } : extra,
           { hold },
         );
-      const make = async () => deps.wordCards?.make(waits.map((w) => w.key));
+      const make = async () =>
+        deps.wordCards?.make(
+          waits.map((w) => w.key),
+          { pressed },
+        );
       // Without a card yet, so the database does not have them.
       const asExtra = (extra?.ids ?? []).filter((id) => deps.wordCards?.unsaved(id));
       let [q, words] = await Promise.all([

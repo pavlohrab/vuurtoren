@@ -200,12 +200,13 @@ export interface NativeServices {
    * The next cards to review, due first, then today's new cards; with `extra`, also up to
    * `extra.count` new cards past the daily limit or learned cards ahead of their date. Reading the
    * queue writes nothing: a word without a card gets it with its first answer. `today`: opened from
-   * Today, which with rounds has the cards of the open round only.
+   * Today, which with rounds has the cards of the open round only. `pressed`: after Try again, so
+   * the server is asked at once for the English of words that wait for it.
    */
   reviewQueue(
     extra?: QueueExtra,
     retries?: { day: number; ids: readonly number[] },
-    o?: { today?: boolean },
+    o?: { today?: boolean; pressed?: boolean },
   ): Promise<ReviewSession>;
   /**
    * Answer a card; returns the id that `undoReview` takes back. `answeredAt` is when the answer

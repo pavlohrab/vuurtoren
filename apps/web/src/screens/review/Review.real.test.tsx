@@ -530,7 +530,7 @@ describe("Review from Today with words whose English only the server can give", 
     } as AppServices;
     const history = createMemoryHistory({ initialEntries: ["/review?from=today"] });
     render(<App services={services} history={history} />);
-    return { server, reviewQueue, user: userEvent.setup() };
+    return { kit, server, reviewQueue, user: userEvent.setup() };
   }
 
   it("says so, never that no cards are due, also right after Try again", async () => {
@@ -544,5 +544,28 @@ describe("Review from Today with words whose English only the server can give", 
       expect(screen.getByText(AWAY)).toBeVisible();
       expect(screen.queryByText(/No cards are due/)).toBeNull();
     }
+  }, 60_000);
+
+  it("Try again asks the server at once, and a reading by itself does not", async () => {
+    const { kit, server, reviewQueue, user } = await waiting(["raar", "gek"]);
+    const second = () => kit.clock.set(kit.clock.now() + 1000);
+    second();
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    const asked = server.asked.length;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(server.asked).toHaveLength(asked + 1));
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    // The app comes back to the front: a reading, and no question.
+    second();
+    const read = reviewQueue.mock.calls.length;
+    await reading();
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(read));
+    await act(() => new Promise<void>((r) => setTimeout(r, 200)));
+    expect(server.asked).toHaveLength(asked + 1);
+    server.away = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await front();
+    expect(["raar", "gek"]).toContain(shownWord());
+    expect(server.asked).toHaveLength(asked + 2);
   }, 60_000);
 });

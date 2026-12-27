@@ -158,6 +158,8 @@ export function Review() {
   // The words of this run, as their cards. An answered one leaves by itself.
   const runIds = useRef<number[]>(null);
   const [round, setRound] = useState(0);
+  /** Try again was pressed, and the reading for it has not begun. */
+  const pressed = useRef(false);
   /** Answers and undos saved here. A fetched queue carries the number it was read after. */
   const writes = useRef(0);
   // Extra cards taken back by an undo: their next answer uses a place again.
@@ -182,8 +184,13 @@ export function Review() {
       // The cards answered this session are kept while the app is open, so leaving the review
       // (Feedback, Back) and coming back still brings the missed ones back after their short wait.
       const retries = keptRetries();
-      const session = await (ofToday
-        ? services.reviewQueue(asked, retries, { today: true })
+      const again = pressed.current;
+      pressed.current = false;
+      const session = await (ofToday || again
+        ? services.reviewQueue(asked, retries, {
+            ...(ofToday && { today: true }),
+            ...(again && { pressed: true }),
+          })
         : retries
           ? services.reviewQueue(asked, retries)
           : services.reviewQueue(asked));
@@ -801,7 +808,10 @@ export function Review() {
       <ErrorNotice
         error={NO_CONNECTION.message}
         said={NO_CONNECTION}
-        onRetry={() => setRound((r) => r + 1)}
+        onRetry={() => {
+          pressed.current = true;
+          setRound((r) => r + 1);
+        }}
       />
     ) : null;
   const ways = {

@@ -592,6 +592,73 @@ describe("words that wait for the server", () => {
     expect(await slow(() => Promise.reject(new Error("no internet")))).toBe(false);
   });
 
+  describe("asked again", () => {
+    const TODAY = { today: true } as const;
+    /** A server that is away until `on`; `hold` keeps its answers back. */
+    const failing = async () => {
+      const at = { on: false, asked: 0, open: 0, most: 0, hold: null as Promise<void> | null };
+      const kit = await setup(NEW, {
+        wordCards: {
+          dictionaryHere: async () => ({ found: {}, pack: false }),
+          searchDictionary: async (lemmas) => {
+            at.asked++;
+            at.most = Math.max(at.most, ++at.open);
+            await at.hold;
+            at.open--;
+            if (!at.on) throw new Error("no internet");
+            const entry = { pos: "noun", glosses: ["canal"], article: null };
+            return Object.fromEntries(lemmas.map((l) => [l, [entry]]));
+          },
+        },
+      });
+      const read = (o: { today: true; pressed?: true } = { today: true }) =>
+        kit.services.reviewQueue(undefined, undefined, o);
+      const after = (ms: number) => kit.clock.set(kit.clock.now() + ms);
+      expect(await read()).toMatchObject({ cards: [], waits: 2 });
+      expect(at.asked).toBe(1);
+      return { kit, at, read, after };
+    };
+
+    it("Try again asks at once, a look that nobody pressed only after 10 seconds", async () => {
+      const { kit, at, read, after } = await failing();
+      after(1000);
+      await read();
+      await kit.services.today();
+      expect(at.asked).toBe(1);
+      // One question for one press, also when it fails.
+      expect(await read({ ...TODAY, pressed: true })).toMatchObject({ cards: [], waits: 2 });
+      expect(at.asked).toBe(2);
+      // The 10 seconds count from the press.
+      after(9999);
+      await read();
+      expect(at.asked).toBe(2);
+      at.on = true;
+      expect(wordsOf(await read({ ...TODAY, pressed: true }))).toEqual(NEW.map((r) => r.slice(2)));
+      expect(at.asked).toBe(3);
+    });
+
+    it("pressed twice while the server is still asked: one question", async () => {
+      const { at, read, after } = await failing();
+      let answer = () => {};
+      at.hold = new Promise((r) => (answer = r));
+      at.on = true;
+      after(1000);
+      const both = [read({ ...TODAY, pressed: true }), read({ ...TODAY, pressed: true })];
+      await vi.waitFor(() => expect(at.open).toBe(1));
+      await new Promise((r) => setTimeout(r, 50));
+      answer();
+      for (const q of await Promise.all(both)) expect(q.cards).toHaveLength(2);
+      expect([at.asked, at.most]).toEqual([2, 1]);
+    });
+
+    it("the press asks when Today asked long ago too, and only once", async () => {
+      const { at, read, after } = await failing();
+      after(MIN);
+      await read({ ...TODAY, pressed: true });
+      expect(at.asked).toBe(2);
+    });
+  });
+
   it("Review says how many: they are not shown, and not taken for words without English", async () => {
     let on = false;
     const kit = await setup([DUE[0]!, ...NEW, ref.newWord("haven")], {
