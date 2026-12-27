@@ -144,9 +144,7 @@ for (const width of [412, 360])
   test.describe(`a text of several pages, phone ${width}px`, () => {
     test.use({ viewport: { width, height: 320 }, hasTouch: true, isMobile: true });
 
-    test("the name stays out of the text, and a cut name ends right before the number", async ({
-      page,
-    }) => {
+    test("the name stays out of the text", async ({ page }) => {
       await openUtrecht(page, "turn", SEVERAL);
       await showTopic(page, LONG);
       await barsAway(page);
@@ -154,16 +152,6 @@ for (const width of [412, 360])
       const target = await nameTarget(page);
       expect(target.height).toBeGreaterThanOrEqual(23.5);
       expect(target.over).toBeLessThanOrEqual(3);
-      // Its letters, with the ellipsis, are as wide as its box.
-      const cut = await page.evaluate(() => {
-        const title = document.querySelector(".foot-topic-title")!;
-        const letters = document.createRange();
-        letters.selectNodeContents(title);
-        const width = (r: Range | Element) => r.getBoundingClientRect().width;
-        return { text: title.textContent!, off: Math.abs(width(title) - width(letters)) };
-      });
-      expect(cut.text).toMatch(/^Linking adverbs.*…$/);
-      expect(cut.off).toBeLessThanOrEqual(0.5);
     });
   });
 

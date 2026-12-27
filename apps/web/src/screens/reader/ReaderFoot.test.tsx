@@ -152,6 +152,17 @@ describe("ReaderFoot", () => {
       expect(onShow).toHaveBeenCalledOnce();
     });
 
+    it("Book: a mouse press after a swipe is a press", () => {
+      const { onShow, button } = withPage();
+      finger(button, "pointerdown", 200);
+      finger(button, "pointermove", 150);
+      finger(button, "pointerup", 120);
+      finger(button, "pointerdown", 200, "mouse");
+      finger(button, "pointerup", 200, "mouse");
+      fireEvent.click(button, { detail: 1 });
+      expect(onShow).toHaveBeenCalledOnce();
+    });
+
     it("Scroll: the share and the minutes stand at the ends, as in Book", () => {
       const { container } = foot({ book: false, flowChar: 0, topic });
       const line = container.querySelector(".book-left")!;
