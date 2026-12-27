@@ -1024,6 +1024,14 @@ describe("Today's settings", () => {
     expect(await config.services.minutesNotice()).toBeNull();
     await config.services.minutesNoticeSeen();
   });
+
+  it("rounds are off by default, and have a key of their own that an older app leaves", async () => {
+    const d = device({});
+    expect((await d.config.settings()).mixRounds).toBe(false);
+    await d.config.services.saveSettings({ mixRounds: true });
+    expect(d.data).toEqual({ "settings050.mixRounds": true });
+    expect((await d.config.settings()).mixRounds).toBe(true);
+  });
 });
 
 describe("the browser app without a server sends no word and no sentence", () => {

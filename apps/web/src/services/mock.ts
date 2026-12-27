@@ -786,6 +786,7 @@ export function createMockServices(
     newWordsPerDay: 10,
     minutesPerDay: 20,
     lessonSize: 10,
+    mixRounds: false,
     daysInARow: true,
     voice: "female",
     autoplayWord: true,

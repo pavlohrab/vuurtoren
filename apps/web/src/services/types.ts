@@ -272,6 +272,8 @@ export interface Settings {
   minutesPerDay: Minutes;
   /** Items in a lesson of Today (spec S25). */
   lessonSize: LessonSize;
+  /** Today goes in rounds: some flashcards, a few exercises, and again (off by default). */
+  mixRounds: boolean;
   /** Today shows the run of days; off, the days of the month. */
   daysInARow: boolean;
   /** The note about the new minutes: still to show, or seen. */
