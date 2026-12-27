@@ -363,6 +363,17 @@ function separableWhole(particle: string, lemma: string): string {
   return lemma.startsWith(particle) ? lemma : particle + lemma;
 }
 
+/**
+ * The note of a split separable verb. A finite verb with its particle apart, outside a
+ * subordinate clause, is the main clause's.
+ */
+function splitVerbNote(s: Sentence, v: Tok, prt: Tok): string | null {
+  if (morphFeatures(v.morph)["VerbForm"] !== "Fin") return null;
+  if (wordOrder(s, v)?.key === "order.subordinate") return null;
+  const whole = separableWhole(lower(prt.text), lower(v.lemma));
+  return `«${v.text} … ${prt.text}» is one verb, «${whole}». In a main clause, «${prt.text}» goes to the end.`;
+}
+
 /** The infinitive without a separable particle in front (opbellen → bellen). */
 function baseLemma(lemma: string, particle: string | undefined): string {
   return particle && lemma.startsWith(particle) && lemma.length > particle.length + 2
@@ -740,7 +751,9 @@ function explainVerb(s: Sentence, v: Tok, notes: WordNote[]): void {
       const p = lower(prt.text);
       notes.push({
         key: "verb.separable",
-        text: `${v.text} … ${prt.text} = ${separableWhole(p, lower(v.lemma))}: separable verb; the particle goes to the end of the main clause.`,
+        text:
+          splitVerbNote(s, v, prt) ??
+          `${v.text} … ${prt.text} = ${separableWhole(p, lower(v.lemma))}: separable verb; the particle goes to the end of the main clause.`,
         topic: "separable-verbs",
       });
     }
@@ -1141,7 +1154,9 @@ export function explainWord(
     if (v && isVerb(v)) {
       notes.push({
         key: "verb.particle",
-        text: `${t.text}: particle of the separable verb ${separableWhole(w, lower(v.lemma))} (${v.text} … ${t.text}); it goes to the end of the main clause.`,
+        text:
+          splitVerbNote(sent, v, t) ??
+          `${t.text}: particle of the separable verb ${separableWhole(w, lower(v.lemma))} (${v.text} … ${t.text}); it goes to the end of the main clause.`,
         topic: "separable-verbs",
       });
     }

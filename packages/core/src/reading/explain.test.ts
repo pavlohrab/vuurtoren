@@ -221,6 +221,14 @@ describe("explainWord (fixtures from the real NLP server)", () => {
     }
   });
 
+  it("says a split verb of a main clause as one verb, on the verb and on the particle", () => {
+    const said = "«bel … op» is one verb, «opbellen». In a main clause, «op» goes to the end.";
+    const verb = explain("Ik bel je morgen op.", "bel").notes;
+    expect(verb.find((n) => n.key === "verb.separable")?.text).toBe(said);
+    const particle = explain("Ik bel je morgen op.", "op").notes;
+    expect(particle.find((n) => n.key === "verb.particle")?.text).toBe(said);
+  });
+
   it("writes the forms it explains", () => {
     expect(explain("Hij liep gisteren naar huis.", "liep").notes[0]?.text).toMatch(
       /^liep → lopen: simple past of an irregular/,
@@ -229,7 +237,6 @@ describe("explainWord (fixtures from the real NLP server)", () => {
       /ge \+ bel \+ d .*'t kofschip/,
     );
     expect(explain("We hebben lang gewerkt.", "gewerkt").notes[0]?.text).toMatch(/ge \+ werk \+ t/);
-    expect(explain("Ik bel je morgen op.", "bel").notes[1]?.text).toMatch(/^bel … op = opbellen/);
     expect(explain("Gisteren ging ik naar de markt.", "ging").order?.text).toMatch(/«Gisteren»/);
     expect(explain("Het is een mooi huis.", "mooi").notes[0]?.text).toMatch(/een mooi huis/);
   });
