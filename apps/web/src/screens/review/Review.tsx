@@ -849,6 +849,7 @@ export function Review() {
         {...ways}
         away={away}
         nextDue={queue.data?.nextDue ?? null}
+        afterNew={more === "new"}
         onUndo={canUndo ? () => takeBack() : undefined}
         undoFailed={undoFailed}
       />
