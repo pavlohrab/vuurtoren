@@ -200,6 +200,13 @@ for (const [width, height] of PAGE_SIZES) {
           .map((e) => e.className);
       });
       expect(out, `past the edge at ${percent}%`).toEqual([]);
+      // The card's title is one word, and it stays whole.
+      const pieces = await page.locator(".td-title").evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getClientRects().length;
+      });
+      expect(pieces, `lines of the title at ${percent}%`).toBe(1);
     }
   });
 }
