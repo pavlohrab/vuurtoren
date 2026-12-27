@@ -275,6 +275,10 @@
     padding-top: 48px;
   }
 }
+/* The row under the flashcards' end has the sheet's room at its sides there. */
+[data-frame="phone"] .k-lesson[data-end] .cs-end > .ld-under > .k-list {
+  margin-inline: var(--lesson-start) var(--lesson-end);
+}
 /* On the sheet of an error or an empty page the buttons end it. */
 .k-psheet-phone-on > .ld-acts {
   margin-block: 0;
