@@ -16,6 +16,8 @@ export interface ReviewCard {
   fromAnki?: boolean;
   /** Never answered before. */
   isNew: boolean;
+  /** A new word on its first flashcard, by its key: it can be marked "I know it" (`markKnown`). */
+  newWord?: string;
   /**
    * vocab: Vuurtoren's own layout from the note's word, meaning and sentence; cloze: the cloze
    * text with its blank; template: the note type's own template, shown sanitised.
@@ -191,11 +193,14 @@ export interface NativeServices {
   }>;
   /**
    * The next cards to review, due first, then today's new cards; with `extra`, also up to
-   * `extra.count` new cards past the daily limit or learned cards ahead of their date.
+   * `extra.count` new cards past the daily limit or learned cards ahead of their date. Reading the
+   * queue writes nothing: a word without a card gets it with its first answer. `today`: opened from
+   * Today, which with rounds has the cards of the open round only.
    */
   reviewQueue(
     extra?: QueueExtra,
     retries?: { day: number; ids: readonly number[] },
+    o?: { today?: boolean },
   ): Promise<ReviewSession>;
   /**
    * Answer a card; returns the id that `undoReview` takes back. `answeredAt` is when the answer

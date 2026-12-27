@@ -1016,10 +1016,10 @@ function dayHash(id: number, day: number): number {
  * New cards spread evenly through the reviews, as Anki does by default ("mix with reviews"):
  * with 100 reviews and 20 new cards, a new card about every sixth card.
  */
-export function mixIn(reviews: readonly number[], fresh: readonly number[]): number[] {
+export function mixIn<T>(reviews: readonly T[], fresh: readonly T[]): T[] {
   if (fresh.length === 0) return [...reviews];
   if (reviews.length === 0) return [...fresh];
-  const out: number[] = [];
+  const out: T[] = [];
   const total = reviews.length + fresh.length;
   let r = 0;
   let f = 0;
@@ -1045,7 +1045,7 @@ async function extraIds(
   dayStart: number,
   extra: QueueExtra,
 ): Promise<number[]> {
-  if (extra.kind === "due") return [...(extra.ids ?? [])];
+  if (extra.kind === "due" || extra.ids) return [...(extra.ids ?? [])];
   const rows =
     extra.kind === "new"
       ? await driver.exec(
@@ -1262,6 +1262,7 @@ export function nativeQueries(driver: SqlDriver) {
       limit: number,
       retries: readonly number[] = [],
       extra?: QueueExtra,
+      { hold = false }: { hold?: boolean } = {},
     ): Promise<NativeQueue> {
       const more =
         extra && extra.count > 0
@@ -1309,7 +1310,7 @@ export function nativeQueries(driver: SqlDriver) {
         .flatMap((id) => available.get(id) ?? []);
       const ready = repeat
         .sort((a, b) => a.at - b.at)
-        .filter((r) => r.at <= now || planned.length + optional.length === 0)
+        .filter((r) => r.at <= now || (!hold && planned.length + optional.length === 0))
         .map((r) => r.card);
       const cards = [...ready, ...planned, ...optional];
       const fresh = planned.filter((card) => !card.schedule).length;

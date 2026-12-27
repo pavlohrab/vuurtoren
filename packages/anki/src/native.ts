@@ -177,16 +177,51 @@ export async function addWordToMyWords(
     const cardId = req.note ? note.id + 1 : nextNativeId(now);
     const card: NativeCard = { id: cardId, noteId, ord: 0, deck, position: -now };
     if (req.asKnown) card.schedule = knownSchedule(undefined, now);
-    await record({
-      type: "NativeNotesAdded",
-      lang: profile.lang,
-      origin: "vuurtoren",
-      notetypes: [VUURTOREN_NOTETYPE],
-      decks: [{ name: deck, options: DEFAULT_DECK_OPTIONS }],
-      notes: [note],
-      cards: [card],
-    });
+    await record(wordAdded(profile.lang, note, card));
     return { noteId, deck, key, cardIds: req.asKnown ? [cardId] : [] };
+  });
+}
+
+const wordAdded = (lang: string, note: NativeNote, card: NativeCard): NativeWordAddedEvent => ({
+  type: "NativeNotesAdded",
+  lang,
+  origin: "vuurtoren",
+  notetypes: [VUURTOREN_NOTETYPE],
+  decks: [{ name: card.deck, options: DEFAULT_DECK_OPTIONS }],
+  notes: [note],
+  cards: [card],
+});
+
+/** Ids of the notes that `firstCardOf` makes: below every id that is a time, and the starter's. */
+const FIRST_ID_BASE = 100_000_000_000;
+const FIRST_IDS = 2 ** 38;
+
+/** The same id for a word on every device: two of them that make its card make one. */
+function firstNoteId(key: string): number {
+  // FNV-1a, 64 bits.
+  let h = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(key))
+    h = BigInt.asUintN(64, (h ^ BigInt(byte)) * 0x100000001b3n);
+  return FIRST_ID_BASE + Number(h % BigInt(FIRST_IDS)) * 2;
+}
+
+/**
+ * The first card of a word, as Add to my words makes it, for the caller to write with its first
+ * answer. Its place is behind the new cards that are there: the learner did not save the word.
+ */
+export function firstCardOf(
+  req: AddWordRequest & { key: string },
+  now: number,
+): NativeWordAddedEvent {
+  const { profile } = req;
+  const note = req.note ?? newNote(req, req.word.trim(), firstNoteId(req.key));
+  const deck = resolveDeck(profile, req.context);
+  return wordAdded(profile.lang, note, {
+    id: note.id + 1,
+    noteId: note.id,
+    ord: 0,
+    deck,
+    position: now,
   });
 }
 
