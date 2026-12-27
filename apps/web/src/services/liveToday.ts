@@ -668,7 +668,17 @@ export function createLiveToday(deps: LiveTodayDeps) {
   }
 
   async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {
-    return (await finishedFacts(lang, plan, await givenFacts(lang, plan))).done;
+    return (await openFacts(lang, plan)).done;
+  }
+
+  /** `doneFacts`, with the open refs that this device can't ask (`out`). */
+  async function openFacts(
+    lang: string,
+    plan: DayPlan,
+  ): Promise<{ done: DoneFacts; out: ReadonlySet<ItemRef> }> {
+    const { done, cannot } = await finishedFacts(lang, plan, await givenFacts(lang, plan));
+    // While the server is asked what words mean they are open.
+    return { done, out: english ? notAskedOn(plan.day) : cannot };
   }
 
   /** The days this run of the app wrote down, per language, by their start here. */
@@ -1196,6 +1206,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     dayCounted,
     dayListed,
     doneFacts,
+    openFacts,
     listNow: ({ first = false } = {}) => waitingFor(first ? "first" : "normal", listNow),
     doneDays,
     noteDone,

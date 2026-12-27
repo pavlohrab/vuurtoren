@@ -2,6 +2,7 @@
 import {
   type DayPlan,
   type DoneFacts,
+  type ItemRef,
   daysBack,
   isDone,
   lessonSlots,
@@ -17,7 +18,6 @@ import { addDays, firstFinishes, studiedDays } from "./todayDays.js";
 import { factsAtEnd } from "./todayDone.js";
 import { lessonSizeOf, lessonSizeOn } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices, Weather } from "./todayTypes.js";
-import type { Settings } from "./types.js";
 
 /** The most layers that `weatherLayers` gives. */
 const LAYERS = [1, 2, 3, 4] as const;
@@ -27,26 +27,39 @@ const noteKey = (lang: string) => `weatherNote:${lang}`;
 const layerKey = (lang: string, back: number, n: number) =>
   `weather:${lang}:${localDate(back)}:${n}`;
 
+/** Flashcards of a repair, about: as many as a round has (304). */
+const REPAIR_CARDS = 20;
+
 /**
- * The parts of a list that are finished, its flashcards and its lessons, each with an answer of its
- * own that day. A list of 0.5.2 keeps its lessons, so that no layer comes back by the update.
+ * The repairs of a list (306): one for about every 20 flashcards of it that were answered, at least
+ * one when all are, and one for each finished lesson. The setting for rounds makes no difference. A
+ * list of 0.5.2 keeps its lessons, so that no layer comes back by the update. `out` can't be asked.
  */
-function lessonsDone(
+function repairsOf(
   plan: DayPlan,
   size: number,
   given: DoneFacts,
   done: DoneFacts,
-  { mixRounds }: Pick<Settings, "mixRounds">,
+  out: ReadonlySet<ItemRef> = new Set(),
 ): number {
   // A lesson of words that are all gone or marked "I know it" was not done by the learner.
   const answers: DoneFacts = { ...given, marked: new Set() };
-  const slots =
-    plan.cardPace === undefined
-      ? lessonSlots(plan, size)
-      : partSlots(plan, size, {}, { mixRounds });
-  return slots.filter(
-    ({ refs }) => refs.every((r) => isDone(r, done)) && refs.some((r) => isDone(r, answers)),
-  ).length;
+  const answered = (r: ItemRef) => isDone(r, answers);
+  if (plan.cardPace === undefined)
+    return lessonSlots(plan, size).filter(
+      ({ refs }) => refs.every((r) => isDone(r, done)) && refs.some(answered),
+    ).length;
+  const open = (r: ItemRef) => !isDone(r, done) && !out.has(r);
+  const parts = partSlots(plan, size);
+  const lessons = parts.filter(
+    ({ step, refs }) => step === "lesson" && !refs.some(open) && refs.some(answered),
+  );
+  const cards = parts.flatMap(({ step, refs }) => (step === "cards" ? refs : []));
+  const had = cards.filter(answered).length;
+  // What needs no answer any more is no flashcard of the day.
+  const all = cards.filter((r) => answered(r) || open(r)).length;
+  const runs = Math.max(1, Math.round(all / REPAIR_CARDS));
+  return lessons.length + (had > 0 ? Math.floor((had * runs) / all) : 0);
 }
 
 /**
@@ -68,8 +81,8 @@ export function createTodayWeather(
   const repo = takeTurn(deps.repo, () => "first");
   const clock = deps.now ?? Date.now;
 
-  /** The lessons finished on each of `days`, which are study days with their answers. */
-  async function lessonsOn(
+  /** The repairs of each of `days`, which are study days with their answers. */
+  async function repairsOn(
     lang: string,
     days: ReadonlyMap<number, number>,
     today: number,
@@ -84,18 +97,11 @@ export function createTodayWeather(
     for (const [i, plan] of plans.entries()) {
       const day = studyDayHere(plan.day);
       const { given, done } = facts[i]!;
-      // Today as its screen shows it. A day that is over keeps the size it had.
-      const lessons =
-        day === today
-          ? lessonsDone(
-              plan,
-              lessonSizeOn(plan, settings),
-              given,
-              await deps.list.doneFacts(lang, plan),
-              settings,
-            )
-          : lessonsDone(plan, plan.lessonSize ?? size, given, done, settings);
-      out.set(day, lessons);
+      if (day === today) {
+        // Today as its screen shows it. A day that is over keeps the size it had.
+        const now = await deps.list.openFacts(lang, plan);
+        out.set(day, repairsOf(plan, lessonSizeOn(plan, settings), given, now.done, now.out));
+      } else out.set(day, repairsOf(plan, plan.lessonSize ?? size, given, done));
     }
     return out;
   }
@@ -112,12 +118,12 @@ export function createTodayWeather(
         day >= back && day <= today && answers > 0 ? [[day, answers]] : [],
       ),
     );
-    const [lessons, texts] = await Promise.all([
-      lessonsOn(lang, days, today),
+    const [repairs, texts] = await Promise.all([
+      repairsOn(lang, days, today),
       firstFinishes(repo, lang, back),
     ]);
     return [
-      ...[...lessons].flatMap(([day, n]) => Array.from({ length: n }, () => day)),
+      ...[...repairs].flatMap(([day, n]) => Array.from({ length: n }, () => day)),
       ...texts.map(studyDayStart).filter((day) => day <= today),
     ].sort((a, b) => a - b);
   }

@@ -195,7 +195,7 @@ export type TodayDataDeps = LiveTodayDeps & {
     | "doneDays"
     | "noteDone"
     | "reviewPlan"
-    | "doneFacts"
+    | "openFacts"
     | "notAskedOn"
     | "noteNotAsked"
     | "voiceOff"
