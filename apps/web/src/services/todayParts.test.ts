@@ -365,6 +365,24 @@ const noInternet = (at = { away: true }) => ({
   },
 });
 
+describe("only words that wait for the server", () => {
+  for (const mixRounds of [false, true])
+    it(`Review says how many, however soon after Today or Try again, rounds ${mixRounds}`, async () => {
+      const words = [ref.newWord("raar"), ref.newWord("gek")];
+      const kit = await withPlan(planOf({ words, grammar: { negation: 6 } }), [], {
+        settings: { mixRounds },
+        wordCards: noInternet(),
+      });
+      await look(kit);
+      for (const s of [0, 1, 1, 15, 1]) {
+        kit.clock.set(kit.clock.now() + s * 1000);
+        const q = await kit.services.reviewQueue(undefined, undefined, { today: true });
+        expect([s, q.cards.length, q.waits]).toEqual([s, 0, 2]);
+      }
+      expect((await look(kit)).next).toMatchObject({ left: 6 });
+    });
+});
+
 describe("rounds (304)", () => {
   const plan = planOf({ words: cRefs(40), sentences: 2, grammar: { negation: 6 } });
   const setup = (o: Kit = {}) =>

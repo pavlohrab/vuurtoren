@@ -4,9 +4,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { type DayPlan, ref } from "@app/core";
 import { createMockServices } from "../../services/mock.js";
 import {
   AT_9,
+  DAY,
   DAY0,
   closeAll,
   dueCards,
@@ -485,5 +487,62 @@ describe("What is said when a save fails or takes long", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(shownWord()).toBe(last));
     expect(screen.queryByText(/^The answer could not be taken back/)).toBeNull();
+  }, 60_000);
+});
+
+describe("Review from Today with words whose English only the server can give", () => {
+  const AWAY = /could not reach its server/;
+
+  /** A list of such words alone, seen on Today a moment ago. */
+  async function waiting(words: string[]) {
+    const server = { away: true, asked: [] as string[][] };
+    const kit = await todaySetup({
+      ...{ starter: [], topicSentences: { negation: 20 } },
+      events: usedApp(),
+      wordCards: {
+        dictionaryHere: async () => ({ found: {}, pack: false }),
+        searchDictionary: async (lemmas) => {
+          server.asked.push(lemmas);
+          if (server.away) throw new Error("no internet");
+          const entry = { pos: "adj", glosses: ["strange"], article: null };
+          return Object.fromEntries(lemmas.map((l) => [l, [entry]]));
+        },
+      },
+    });
+    const items = Array.from({ length: 6 }, (_, i) => ref.grammar("negation", i));
+    const plan: DayPlan = {
+      ...{ day: DAY0, dayEnd: DAY0 + DAY, stop: "A1", minutes: 20, pace: 30, cardPace: 9 },
+      ...{ lessonSize: 10, spread: 0, grammarSaved: 0 },
+      steps: [
+        { kind: "words", items: words.map(ref.newWord) },
+        { kind: "grammar", topic: "negation", items },
+      ],
+    };
+    const { day, dayEnd } = plan;
+    await kit.repo.append({ type: "TodayPlanned", lang: "nl", day, dayEnd, plan });
+    await kit.services.today();
+    await kit.services.todayCounted();
+    const reviewQueue = vi.fn(kit.services.reviewQueue);
+    const services = {
+      ...createMockServices({ latencyMs: 0, synced: true, native: true }),
+      ...kit.services,
+      reviewQueue,
+    } as AppServices;
+    const history = createMemoryHistory({ initialEntries: ["/review?from=today"] });
+    render(<App services={services} history={history} />);
+    return { server, reviewQueue, user: userEvent.setup() };
+  }
+
+  it("says so, never that no cards are due, also right after Try again", async () => {
+    const { reviewQueue, user } = await waiting(["raar", "gek"]);
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    for (let i = 0; i < 2; i++) {
+      const read = reviewQueue.mock.calls.length;
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(read));
+      await act(() => new Promise<void>((r) => setTimeout(r, 200)));
+      expect(screen.getByText(AWAY)).toBeVisible();
+      expect(screen.queryByText(/No cards are due/)).toBeNull();
+    }
   }, 60_000);
 });
