@@ -2,14 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import {
-  ComputerFrameContext,
-  PhoneSheet,
-  RESULT_RESTS,
-  RowLink,
-  shortcutBlocked,
-  useArmed,
-} from "@app/ui";
+import { ComputerFrameContext, PhoneSheet, RESULT_RESTS, shortcutBlocked, useArmed } from "@app/ui";
 import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
@@ -17,13 +10,13 @@ import { useServices } from "../../services/context.js";
 import type { DayWord } from "../../services/todayTypes.js";
 import type { TodayView } from "../../services/types.js";
 import { UpLink } from "../../shell/UpLink.js";
-import { LEVEL_ROW } from "../settings/places.js";
 import { pickContinue } from "../../textPages.js";
 import { openPart, tomorrowLine } from "../../todayText.js";
 import { Numbers, NextPart, dayNumbers, enterKey, wayOn } from "../lesson/NextPart.js";
 import { lessonFinished } from "../lessonToday.js";
 import { Beam } from "../today/Beam.js";
 import { useFirstWeek } from "../today/useMoreToday.js";
+import { ChangeLevel } from "./ChangeLevel.js";
 import "../lesson/lessonDone.css";
 
 /** A button takes no press that was meant for the last card (ms); useArmed adds its own 100. */
@@ -207,20 +200,7 @@ export function CardsEnd({
         </div>
       </PhoneSheet>
       {/* As at the end of a lesson (191): the first day is flashcards only. */}
-      {last && firstWeek ? (
-        <div className="ld-under">
-          <ul className="k-list">
-            <li>
-              <RowLink
-                label="Change my level"
-                link={
-                  <Link to="/settings" search={{ section: "words" }} hash={LEVEL_ROW} replace />
-                }
-              />
-            </li>
-          </ul>
-        </div>
-      ) : null}
+      {last && firstWeek ? <ChangeLevel /> : null}
     </section>
   );
 }

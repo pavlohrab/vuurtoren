@@ -20,6 +20,8 @@ import { answersSaved } from "../answerSaves.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { todayQuery } from "../../todayQuery.js";
+import { useFirstWeek } from "../today/useMoreToday.js";
+import { ChangeLevel } from "./ChangeLevel.js";
 import "../lesson/lessonDone.css";
 
 /** Where the × and the end go: back to Today, else to Words. */
@@ -327,6 +329,7 @@ export function ReviewEnd({
     return () => window.removeEventListener("keydown", key);
   }, [computer, cameAt]);
   const day = useDayNow(ways.readAt);
+  const firstWeek = useFirstWeek(!!day?.progress.finished);
   const { main, rest } = useActions({
     ...ways,
     due,
@@ -360,6 +363,7 @@ export function ReviewEnd({
         <div className="review-end-actions">{main}</div>
       </PhoneSheet>
       <div className="review-end-actions">{rest}</div>
+      {day?.progress.finished && firstWeek ? <ChangeLevel /> : null}
     </section>
   );
 }

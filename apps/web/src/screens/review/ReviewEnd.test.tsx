@@ -282,6 +282,41 @@ describe("while today's flashcards are open", () => {
   });
 });
 
+describe("the first day done through Words (191)", () => {
+  async function end(more: Partial<AppServices>) {
+    const { user } = review(
+      { ...(await cardsThen(1)), moreDueCards: async () => [], ...more },
+      "/review?from=words",
+    );
+    await answerAll(user, 1);
+    await screen.findByRole("heading", { name: "Your review is done" });
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    return screen.queryByRole("link", { name: "Change my level" });
+  }
+
+  it("has Change my level under the buttons in the first week", async () => {
+    const row = await end({ today: cardsBehind, firstWeek: async () => true });
+    const to = new URL(row!.getAttribute("href")!, "http://x");
+    expect([to.pathname, to.search, to.hash]).toEqual([
+      "/settings",
+      "?section=words",
+      "#starter-h",
+    ]);
+    const back = screen.getByRole("link", { name: /^Back to Words/ });
+    expect(back.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row!.closest(".k-btn")).toBeNull();
+  });
+
+  it("has none after the first week", async () => {
+    expect(await end({ today: cardsBehind, firstWeek: async () => false })).toBeNull();
+  });
+
+  it("has none while the day still has a lesson", async () => {
+    const today = async () => dayOf([cards(2, 2), lesson(7, 6)]);
+    expect(await end({ today, firstWeek: async () => true })).toBeNull();
+  });
+});
+
 /** Local time on a day of December 2026 (21 is a Monday). */
 const at = (day: number, hour: number, minute = 0) =>
   new Date(2026, 11, day, hour, minute).getTime();
