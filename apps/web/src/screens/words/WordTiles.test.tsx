@@ -159,6 +159,32 @@ describe("the tiles of Words, pressed", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/words"));
   });
 
+  it("Words asks for its two slips only", async () => {
+    const slips = vi.fn(some({ met: MET }));
+    open({ slips });
+    await tile(READ);
+    expect(slips).toHaveBeenCalledWith("practice", expect.objectContaining({ only: "words" }));
+    expect(slips).not.toHaveBeenCalledWith(
+      "practice",
+      expect.not.objectContaining({ only: "words" }),
+    );
+  });
+
+  it("Learn new words that finds nothing goes back to Words and says so", async () => {
+    const { user, history } = open({ startMoreWords: async () => [] });
+    await user.click(await tile(LEARN));
+    expect(
+      await screen.findByText(
+        "There is nothing to practice here right now. Choose another exercise.",
+        {},
+        slow,
+      ),
+    ).toBeVisible();
+    expect(history.location.pathname).toBe("/words");
+    // The lesson's entry is gone: Back does not open it again.
+    expect(history.location.state.__TSR_index).toBe(0);
+  });
+
   it("no line explains a tile", async () => {
     open();
     await tile(READ);

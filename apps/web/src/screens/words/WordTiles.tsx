@@ -42,7 +42,7 @@ export function WordTiles({
   /** The profile is read. Before it there is only the room. */
   read: boolean;
 }) {
-  const { slips, fresh, error, retry } = usePracticeSlips(read);
+  const { slips, fresh, error, retry } = usePracticeSlips(read, "words");
   const review = useReview(read && !anki);
   const mode = anki ? "anki" : "own";
   const there = useKept(mode, anki ? [] : ["more", "met"], slips && isThere(slips));

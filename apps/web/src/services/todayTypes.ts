@@ -145,11 +145,12 @@ export interface TodayDataServices {
   storyEndSeen(): Promise<void>;
   /**
    * `noVoice` is what the page knows about a Dutch voice, so that the words named are those that
-   * the lesson asks. With `only` the other slips are left empty and nothing is read for them.
+   * the lesson asks. With `only` the other slips are left empty and nothing is read for them:
+   * `more` is Today's one, `words` the two that Words shows, `more` and `met`.
    */
   slips(
     place: "today" | "practice",
-    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" },
+    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" | "words" },
   ): Promise<Slips>;
   /**
    * A lesson of the words that `more` names, with one exercise for each. A call while it is being
