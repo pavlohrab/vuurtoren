@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
-import type { AppServices } from "../services/types.js";
+import type { AppServices, TodayView } from "../services/types.js";
 import { layout } from "./testLayout.js";
 import { todayBadge } from "./todayBadge.js";
 
@@ -293,8 +293,11 @@ describe.each(["/lesson", "/review"])("no menus on %s", (url) => {
 
 it("a lesson that could not be prepared still has a way out, without menus", async () => {
   layout("phone");
+  const services = demo({ day: "normal" });
+  const view = atLesson((await services.today())!);
   renderApp("/lesson?from=library", {
-    ...demo({ day: "normal" }),
+    ...services,
+    today: async () => view,
     startToday: async () => {
       throw new Error("no lesson");
     },
@@ -333,9 +336,16 @@ describe("the day's numbers at 4:00 and when the app comes back", () => {
 });
 
 /** A day whose number the test changes, with how often it was read. */
-async function counted() {
+/** The day once its flashcards are done: /lesson has the lesson. */
+const atLesson = (view: TodayView): TodayView => ({
+  ...view,
+  next: { index: 2, of: 2, left: 13, done: 0 },
+});
+
+async function counted(lesson = false) {
   const services = demo({ day: "normal" });
-  const view = (await services.today())!;
+  const read = (await services.today())!;
+  const view = lesson ? atLesson(read) : read;
   const day = { left: 40 };
   const today = vi.fn(async () => ({ ...view, progress: { ...view.progress, left: day.left } }));
   return { services: { ...services, today }, day, today };
@@ -397,7 +407,7 @@ describe("the way into a lesson and out of it", () => {
 describe("the badge after an answer", () => {
   it("is read again after a lesson, a review or practice", async () => {
     computer();
-    const { services, day } = await counted();
+    const { services, day } = await counted(true);
     const history = renderApp("/library", services);
     await screen.findByLabelText("40 left today");
     act(() => history.push("/lesson"));
@@ -437,7 +447,7 @@ describe("the badge after an answer", () => {
     "is right when you leave %s during an answer",
     async (url) => {
       computer();
-      const { services, day } = await counted();
+      const { services, day } = await counted(true);
       const save = held(services.answerExercise, day);
       const history = renderApp(url, {
         ...services,
@@ -456,7 +466,7 @@ describe("the badge after an answer", () => {
 
   it.each(["/review", "/lesson"])("is not read for the cards of %s", async (url) => {
     computer();
-    const { services, today } = await counted();
+    const { services, today } = await counted(url === "/lesson");
     const answerReview = vi.fn(services.answerReview);
     const answerExercise = vi.fn(services.answerExercise);
     renderApp(url, {
