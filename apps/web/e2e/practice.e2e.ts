@@ -141,7 +141,8 @@ test("the words you tapped leave Words once they are practiced", async ({ page }
   await expect(slip).toHaveCount(0);
   expect(await seen()).toEqual([]);
   await page.reload();
-  await expect(page.getByRole("link", { name: /^Review \d/ })).toBeVisible();
+  // Practice starts no flashcard (300), so a new learner has no Review tile here.
+  await expect(page.getByRole("link", { name: /^Learn new words \d/ })).toBeVisible();
   await expect(page.locator("[data-held]")).toHaveCount(0);
   await expect(slip).toHaveCount(0);
 });

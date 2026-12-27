@@ -37,27 +37,19 @@ for (const [width, height] of [
       });
     }
 
-    test("the list opens in 200 ms, and its link has room for a finger", async ({ page }) => {
+    test("the list opens in 200 ms, and its count has room for a finger", async ({ page }) => {
       await page.goto("/?demo&day=normal");
-      const count = page.getByRole("button", { name: "40 to practice today" });
-      const link = page.getByRole("link", { name: "Review the cards as flashcards" });
+      // The list has no link of its own: Continue opens the flashcards (300).
+      const count = page.getByRole("button", { name: "72 to practice today" });
       await expect(count).toBeVisible();
       expect((await count.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(link).toHaveCount(0);
       await count.click();
       const list = page.locator(".td-list");
       const seconds = () =>
         list.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration));
       expect(await seconds()).toBe(0.2);
       await expect(list).toHaveJSProperty("inert", false);
-      await list.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
-      const hit = await link.evaluate((e) => {
-        e.scrollIntoView({ block: "center" });
-        const { left, top, height } = e.getBoundingClientRect();
-        const at = (y: number) => e.contains(document.elementFromPoint(left + 20, y));
-        return [at(top + height / 2 - 21), at(top + height / 2 + 21)];
-      });
-      expect(hit).toEqual([true, true]);
+      await expect(list.getByRole("link")).toHaveCount(0);
       await page.emulateMedia({ reducedMotion: "reduce" });
       expect(await seconds()).toBeLessThan(0.001);
     });
