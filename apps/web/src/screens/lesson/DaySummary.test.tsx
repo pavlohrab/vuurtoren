@@ -270,6 +270,16 @@ describe("the end of a day's lesson", () => {
     await waitFor(() => expect(history.location.href).toBe("/review?from=today"));
   });
 
+  it("the last of several lessons says that its line is about that lesson", async () => {
+    await finish({
+      lesson: 4,
+      wrong: 1,
+      parts: [cards(20, 20), lessonOf(4, 0, 4), cards(20, 20, 2), lessonOf(0, 2, 2, 2)],
+    });
+    expect(number("exercises")).toHaveTextContent("6");
+    expect(screen.getByText("1 of 2 right the first time in this lesson")).toBeVisible();
+  });
+
   it("in the first week: what comes tomorrow, and the level", async () => {
     await finish({ lesson: 4, firstWeek: true });
     expect(await screen.findByText("Tomorrow: 8 words come back.")).toBeVisible();

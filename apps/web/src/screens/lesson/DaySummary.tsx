@@ -218,7 +218,7 @@ export function DaySummary({ state, lesson, view, ahead, onNext }: DaySummaryPro
           )}
           {ends && words > 0 ? (
             <p className="ld-small">
-              {right} of {words} right the first time
+              {right} of {words} right the first time{of > 1 ? " in this lesson" : ""}
             </p>
           ) : null}
           {next ? (
