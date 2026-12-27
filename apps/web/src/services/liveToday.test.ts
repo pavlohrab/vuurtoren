@@ -142,12 +142,12 @@ describe("the day's plan is made once", () => {
     expect(await plansMade(kit.repo)).toHaveLength(1);
   });
 
-  it("the first day: 10 new words from A1, 1 part, 2 minutes", async () => {
+  it("the first day: 10 new words from A1, 1 part, 4 minutes", async () => {
     const t = await look(await setup());
     expect(t.plan.steps.map((s) => s.kind)).toEqual(["words"]);
     expect(t.stepNames).toEqual(["Your words"]);
     expect(t.progress).toMatchObject({ total: 10, done: 0, lessons: 1 });
-    expect([t.plan.stop, t.minutes, t.minutesLeft, t.size]).toEqual(["A1", 2, 2, 10]);
+    expect([t.plan.stop, t.minutes, t.minutesLeft, t.size]).toEqual(["A1", 4, 4, 10]);
   });
 
   it("words in Anki: no plan, no lesson, no event", async () => {

@@ -7,6 +7,7 @@ import { grammarSets } from "./grammar.js";
 import {
   daySize,
   daySplit,
+  FIRST_DAY_CARD_PACE,
   FIRST_DAY_NEW_WORDS,
   grammarShare,
   type Minutes,
@@ -92,7 +93,8 @@ export function buildDayPlan(input: DayPlanInput): DayPlan {
       ref.newWord,
     );
     const items = [...words, ...input.cards.map((c) => c.ref)].slice(0, FIRST_DAY_NEW_WORDS);
-    return { ...head, steps: step("words", items), spread: 0, grammarSaved: 0 };
+    const steps = step("words", items);
+    return { ...head, cardPace: FIRST_DAY_CARD_PACE, steps, spread: 0, grammarSaved: 0 };
   }
 
   const size = daySize(minutes, pace);
