@@ -65,17 +65,14 @@ type Queue = Awaited<ReturnType<TodayKit["services"]["reviewQueue"]>>;
 const wordsOf = (q: Queue) => q.cards.map((c) => c.word);
 const idOf = (q: Queue, word: string) => q.cards.find((c) => c.word === word)!.cardId;
 const head = async (kit: TodayKit) => (await kit.repo.head()).seq;
-/** The database without the time of a read. */
-const counts = async (kit: TodayKit) => {
-  const { native: _native, ...n } = await kit.services.reviewOverview();
-  return {
-    ...n,
-    decks: await kit.services.nativeDecks(),
-    states: (await kit.repo.words("nl")).map((w) => [w.key, w.state, w.noteIds]),
-    waiting: await kit.services.savedWaiting(),
-    due: await kit.todayWords(),
-  };
-};
+/** What the screens count, and how the words stand. */
+const counts = async (kit: TodayKit) => ({
+  overview: await kit.services.reviewOverview(),
+  decks: await kit.services.nativeDecks(),
+  states: (await kit.repo.words("nl")).map((w) => [w.key, w.state, w.noteIds]),
+  waiting: await kit.services.savedWaiting(),
+  due: await kit.todayWords(),
+});
 
 describe("a word of the list without a card", () => {
   it("is asked as an ordinary new flashcard, front first, between the due ones", async () => {
@@ -139,6 +136,17 @@ describe("a word of the list without a card", () => {
     expect(next).toMatchObject({ due: 2, fresh: 1 });
     // Undo asks it again, as any other card.
     await kit.services.undoReview(id, reviewId);
+    expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "gracht", "card1", "brug"]);
+  });
+
+  it("I know it on its first flashcard takes the word off the list, and Undo brings it back", async () => {
+    const kit = await setup([...DUE, ...NEW]);
+    const { newWord, cardId } = (await kit.services.reviewQueue()).cards[1]!;
+    const { undo } = await kit.services.markKnown!(await kit.services.inspectWord(newWord!));
+    expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "brug", "card1"]);
+    // An answer that was still on its way changes nothing.
+    expect(await kit.services.answerReview(cardId, 3, 1000)).toMatchObject({ elsewhere: true });
+    await kit.services.undoKnown(undo!);
     expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "gracht", "card1", "brug"]);
   });
 
