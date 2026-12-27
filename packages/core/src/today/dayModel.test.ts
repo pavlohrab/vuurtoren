@@ -629,7 +629,7 @@ describe("the day's plan over many days", () => {
   });
 
   it(
-    "the A1 goals take 5 months for one in four, and 8 for half, at 20 minutes on 5 days a week",
+    "measured, not decided: the A1 goals take 5 months for one in four and 8 for half, at 20 minutes on 5 days a week, and who does half of each day does not reach them in 400 days",
     { timeout: 120_000 },
     () => {
       const learners = Array.from({ length: 24 }, (_, i) => mixed(i));
@@ -640,10 +640,12 @@ describe("the day's plan over many days", () => {
       expect([months(0.25), months(0.5)]).toEqual([5, 8]);
       // Measured on 27 December 2026: half of the learners are there on day 252.
       expect(Math.abs(quantile(reached, 0.5) - 252)).toBeLessThanOrEqual(25.2);
-      // Not in 400 days: who does half of each day, as the grammar comes after the flashcards, and
-      // three who forget much.
       const late = learners.filter((_, i) => reached[i] === null);
+      // All 6 who do half of each day, since the grammar comes after the flashcards. A fact about
+      // the day as it is, no aim: when fewer are late, the day got better and the 6 goes down.
+      expect(learners.filter((o) => o.effort === 0.5)).toHaveLength(6);
       expect(late.filter((o) => o.effort === 0.5)).toHaveLength(6);
+      // And three who forget much.
       expect(late.filter((o) => o.effort !== 0.5 && o.right < 0.83)).toHaveLength(3);
       expect(late).toHaveLength(9);
       // The day of 0.5.2 took 4 to 9 months. Who remembers 88% and does the whole list is as fast.
