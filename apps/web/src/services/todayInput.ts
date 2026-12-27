@@ -23,13 +23,15 @@ import {
   MINUTES,
   MINUTES_DEFAULT,
   type Minutes,
+  OPEN_DAYS,
   PACE_DAYS,
-  STAGGER,
+  type Rung,
   type StopLevel,
   awayDays,
   byDue,
-  creditOf,
+  cardPaceOf,
   daySize,
+  goalAsks,
   isIgnored,
   newWordRange,
   nextStudyDayStart,
@@ -40,7 +42,13 @@ import {
   retrievability,
   studyDayStart,
 } from "@app/core";
-import type { GivenAnswer, NativeCardFacts, VuurtorenRepository, WordInfo } from "@app/db";
+import type {
+  GivenAnswer,
+  NativeCardFacts,
+  Remembered,
+  VuurtorenRepository,
+  WordInfo,
+} from "@app/db";
 import { topicOrder } from "./topicOrder.js";
 import type { LessonSize, Settings } from "./types.js";
 
@@ -48,11 +56,15 @@ const DAY_MS = 86_400_000;
 const ignoredIn = (info: ReadonlyMap<string, WordInfo>, key: string): boolean =>
   isIgnored(key, (k) => info.get(k)?.state === "ignored");
 const STOPS: readonly StopLevel[] = ["A1", "A2", "B1", "B2"];
-/** A scheduled word of a lower level comes early only this far from due and from its last answer. */
-const EARLY_FROM_DUE_MS = 14 * DAY_MS;
-const EARLY_SINCE_ANSWER_MS = 5 * DAY_MS;
+/** A word that is not due has no sentence for this long after its last one. */
+const SENTENCE_GAP_MS = 2 * DAY_MS;
 /** New words listed for a day; the biggest day holds 180 items. */
 const NEW_LISTED = 200;
+/** More words than the places for sentences of the longest day: 45 minutes hold 180 of 15 seconds. */
+const SPARE_ENOUGH = 200;
+/** Words that are counted together, and words whose right days are read together. */
+const SPARE_AT_ONCE = 400;
+const SPARE_READ = 2 * SPARE_AT_ONCE;
 
 /** What a plan has read by the time its topics are counted. */
 export interface PlanRead {
@@ -172,7 +184,6 @@ export async function dayPlanInput(
     cardIds: dayCards.ids,
     cardById,
     items,
-    fresh,
     info,
     ...(away
       ? {
@@ -190,9 +201,26 @@ export async function dayPlanInput(
   const dueKeys = new Set([...cards, ...dueItems].map((e) => e.key));
   const checksNow = knownChecks.filter((k) => !(listed.has(ref.known(k)) && dueKeys.has(k)));
 
+  // Without this read the day has no sentences, and its flashcards and grammar as ever.
+  const able = await orElse(
+    () =>
+      ableWords({
+        ...{ repo, lang, day, stop, started, items, info, startDay },
+        due: dueKeys,
+        checked: new Set(knownChecks),
+        starterWords: o.starterWords,
+      }),
+    { due: new Set<string>(), spare: 0 },
+  );
+
   const first = before === null && !ahead && started.length === 0;
   const minutes = minutesOf(o.settings);
-  const pace = paceOf(await repo.paceDays(lang, day, PACE_DAYS));
+  const [exerciseDays, cardDays, looked] = await Promise.all([
+    repo.paceDays(lang, day, PACE_DAYS),
+    repo.cardPaceDays(lang, day, PACE_DAYS),
+    lookedUpInLesson(repo, lang, started),
+  ]);
+  const pace = paceOf(exerciseDays);
   const size = daySize(minutes, pace);
 
   const practiced = new Set(items.map((i) => i.key));
@@ -208,36 +236,31 @@ export async function dayPlanInput(
     ofLevel: await levelKeys(o.starterWords, stop),
   });
   let level = [...words.stop, ...words.lower];
-  let early: DueEntry[] = [];
   if (first) {
     const story = (await orElse(async () => (await o.firstStory?.(stop)) ?? null, null)) ?? [];
     const open = new Set(words.stopAndAbove);
     const met = [...new Set(story)].filter((k) => open.has(k) && !FUNCTION_WORDS.has(k));
     level = [...new Set([...met.slice(0, FIRST_DAY_NEW_WORDS), ...words.stop])];
-  } else if (words.savedLevel.length + level.length < size) {
-    const taken = new Set([
-      ...cards.map((c) => c.key),
-      ...dueItems.map((i) => i.key),
-      ...doneToday,
-      ...checked,
-    ]);
-    early = await orElse(() => earlyWords({ ...o, started, items, info, taken, cardKeys }), []);
   }
 
   // A learner without starter words ("Not now") gets no tapped words (S5, S13).
-  const tapped =
-    words.tapped.length > 0 && starterLevelsHeld(await repo.nativeDecks(lang, day)).length > 0
-      ? words.tapped
-      : [];
+  // A card read already tells it for most; the decks also have starter cards that are all on hold.
+  const hasStarter = async () =>
+    [...started, ...fresh].some((c) => starterLevelOf(c.deck) !== null) ||
+    starterLevelsHeld(await repo.nativeDecks(lang, day)).length > 0;
+  const tapped = words.tapped.length > 0 && (await hasStarter()) ? words.tapped : [];
+  level = level.slice(0, NEW_LISTED);
   const last = [...words.fromAnki, ...tapped].slice(0, NEW_LISTED);
+  // A word looked up in a lesson comes in any case: from the end of a list, or from a higher level.
+  const inLists = new Set([...words.savedLevel, ...words.saved, ...level, ...last]);
+  const lookedNew = [...looked].filter((k) => words.all.has(k) && !inLists.has(k));
+  last.push(...lookedNew.slice(0, NEW_LISTED));
 
   // New cards that are no new word: the other side of a word you started, or a card without a word.
   // They come after what is due, a few a day. Without any new word they take the places of new
   // words. With new words and nothing due the words fill the day (S12), so these wait.
   const due = cards.length + dueItems.length;
-  const noWords = [words.savedLevel, words.saved, level, early, last].every(
-    (list) => list.length === 0,
-  );
+  const noWords = [words.savedLevel, words.saved, level, last].every((list) => list.length === 0);
   if (first || due > 0 || noWords) {
     const { few, most } = newWordRange(minutes, size);
     const places = first
@@ -245,12 +268,7 @@ export async function dayPlanInput(
       : noWords
         ? Math.max(few, Math.min(most, size - due))
         : few;
-    const busy = new Set([
-      ...doneToday,
-      ...checked,
-      ...cards.map((c) => c.key),
-      ...early.map((e) => e.key),
-    ]);
+    const busy = new Set([...doneToday, ...checked, ...cards.map((c) => c.key)]);
     const others = fresh.filter((c) => {
       if (c.key === null) return true;
       if (!cardKeys.has(c.key) || busy.has(c.key) || ignored(c.key)) return false;
@@ -278,6 +296,9 @@ export async function dayPlanInput(
     first,
     minutes,
     pace,
+    cardPace: cardPaceOf(cardDays),
+    able,
+    looked: [...looked],
     lessonSize: lessonSizeOf(o.settings),
     cardKeys,
     cards,
@@ -285,8 +306,7 @@ export async function dayPlanInput(
     knownChecks: checksNow,
     savedLevel: words.savedLevel,
     saved: words.saved,
-    level: level.slice(0, NEW_LISTED),
-    early,
+    level,
     tapped: last,
     grammar: { topics, allMastered, saved: lastPlan[0]?.grammarSaved ?? 0 },
     away,
@@ -353,7 +373,6 @@ function dueEntries(o: {
   /** The cards that were answered. */
   cardById: ReadonlyMap<number, NativeCardFacts>;
   items: readonly DueItem[];
-  fresh: readonly { key: string | null }[];
   info: ReadonlyMap<string, WordInfo>;
   /** The chance that the learner still knows it, for a day back. */
   recall?: { card: (s: CardSchedule) => number; item: (i: DueItem) => number };
@@ -380,7 +399,7 @@ function dueEntries(o: {
       due: i.due,
       ...(recall ? { recall: recall.item(i) } : {}),
     }));
-  return { cards, items: onceWithCard(items, new Set(o.fresh.flatMap((c) => c.key ?? []))) };
+  return { cards, items: oncePerWord(items) };
 }
 
 /**
@@ -393,9 +412,8 @@ export async function dueWordsLeft(
   lang: string,
   { day, dayEnd }: Pick<DayPlan, "day" | "dayEnd">,
 ): Promise<DueEntry[]> {
-  const [started, fresh, infos, items, dayCards, today, reviewed, moved] = await Promise.all([
+  const [started, infos, items, dayCards, today, reviewed, moved] = await Promise.all([
     repo.nativeCardFacts(lang),
-    repo.nativeFresh(lang),
     repo.words(lang, { statesOnly: true }),
     repo.practiceDue(lang),
     repo.nativeDayPlan(lang, day, day),
@@ -409,7 +427,6 @@ export async function dueWordsLeft(
     cardIds: dayCards.ids,
     cardById: new Map(started.map((c) => [c.id, c])),
     items,
-    fresh,
     info: new Map(infos.map((w) => [w.key, w])),
   });
   const taken = new Set([
@@ -424,17 +441,14 @@ export async function dueWordsLeft(
   });
 }
 
-/**
- * Of a word whose card waits, only the skill that came due first: its first answer starts the card,
- * and a card's review does all exercises of the word (S9), so the list would ask one and count more.
- */
-function onceWithCard(due: readonly DueEntry[], waiting: ReadonlySet<string>): DueEntry[] {
+/** Of each word only the skill that came due first: a word is one flashcard, whatever is due of it. */
+function oncePerWord(due: readonly DueEntry[]): DueEntry[] {
   const first = new Map<string, DueEntry>();
   for (const e of due) {
     const had = first.get(e.key);
-    if (!had || e.due < had.due || (e.due === had.due && e.ref < had.ref)) first.set(e.key, e);
+    if (!had || byDue(e, had) < 0) first.set(e.key, e);
   }
-  return due.filter((e) => !waiting.has(e.key) || first.get(e.key) === e);
+  return due.filter((e) => first.get(e.key) === e);
 }
 
 /**
@@ -561,9 +575,11 @@ function newWordLists(
   const fromAnki: string[] = [];
   /** The stop's words of levels under the chosen one. */
   const under: string[] = [];
+  const all = new Set<string>();
   for (const c of neverPracticed(o)) {
     const { key, state } = c;
     if (listed.has(key) || o.doneToday.has(key)) continue;
+    all.add(key);
     const starter = starterLevelOf(c.deck);
     // A word the learner saved counts as "learning" from the start, before its first answer.
     if (c.saved) (o.ofLevel.has(key) ? savedLevel : saved).push(key);
@@ -587,7 +603,10 @@ function newWordLists(
     )
     .sort((a, b) => (b.lastLookupAt ?? 0) - (a.lastLookupAt ?? 0) || (a.key < b.key ? -1 : 1))
     .map((w) => w.key);
+  for (const key of tapped) all.add(key);
   return {
+    /** Every new word, also one of a higher level, which is in no list here. */
+    all,
     savedLevel,
     saved,
     stop: [...bands.get(o.stop)!, ...under],
@@ -599,84 +618,129 @@ function newWordLists(
 }
 
 /**
- * Words of lower levels on a schedule whose rung is under the one the stop's words goal asks: more
- * than 14 days from due and last answered more than 5 days ago, the furthest from due first.
+ * The words looked up in a lesson (301), the last one first, whose card had no answer since. A word
+ * without a card is one of them until it has one that is answered.
  */
-async function earlyWords(o: {
+export async function lookedUpInLesson(
+  repo: VuurtorenRepository,
+  lang: string,
+  started: readonly NativeCardFacts[],
+): Promise<Set<string>> {
+  const answered = lastAnswers([], started);
+  const open = [...(await repo.lessonLookups(lang))].filter(
+    ([key, at]) => (answered.get(key) ?? 0) < at,
+  );
+  return new Set(open.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([key]) => key));
+}
+
+/** The words ready for a sentence (300): remembered on two study days, and not forgotten today. */
+export const readyWords = (remembered: ReadonlyMap<string, Remembered>, day: number): Set<string> =>
+  new Set(
+    [...remembered].flatMap(([key, r]) =>
+      r.rightDays >= OPEN_DAYS && (r.again === null || r.again < day) ? [key] : [],
+    ),
+  );
+
+interface AbleRead {
   repo: VuurtorenRepository;
   starterWords: PlanSources["starterWords"];
   lang: string;
   day: number;
   stop: StopLevel;
   started: readonly NativeCardFacts[];
-  items: Awaited<ReturnType<VuurtorenRepository["practiceDue"]>>;
+  items: readonly DueItem[];
   info: ReadonlyMap<string, WordInfo>;
-  /** Words the plan has already, or that were answered today. */
-  taken: ReadonlySet<string>;
-  cardKeys: ReadonlySet<string>;
-}): Promise<DueEntry[]> {
-  const goal = new Map(
-    STAGGER[o.stop].filter((s) => s.level !== o.stop).map((s) => [s.level, s.rung]),
-  );
-  if (goal.size === 0) return [];
+  startDay: number | null;
+  /** Words with a card or an exercise that is due in the day. */
+  due: ReadonlySet<string>;
+  /** Words marked I know it that wait for their check. */
+  checked: ReadonlySet<string>;
+}
+
+/**
+ * Which words can have a sentence: the due ones that were remembered on a day before, and how many
+ * are ready for one without being due.
+ */
+async function ableWords(o: AbleRead): Promise<{ due: Set<string>; spare: number }> {
+  const remembered = await o.repo.remembered(o.lang);
+  const due = [...o.due].filter((key) => (remembered.get(key)?.rightDays ?? 0) > 0);
+  const spare = await spareWords({ ...o, remembered, enough: SPARE_ENOUGH });
+  return { due: new Set(due), spare: spare.length };
+}
+
+/**
+ * The ready words that can have a sentence without being due. The last sentence of each was right
+ * and more than two days ago, and it has not passed Write. A word that the goal asks a step further
+ * (179) is `early`, and its last sentence may have been wrong. One remembered today only has to be
+ * without a sentence today.
+ */
+async function spareWords(
+  o: AbleRead & {
+    remembered: ReadonlyMap<string, Remembered>;
+    /** To count them: stop looking when there are this many, and do not say which are `early`. */
+    enough?: number;
+  },
+): Promise<{ key: string; early: boolean }[]> {
+  /** The words with a card that is not on hold, with the level of its starter deck. */
+  const decks = new Map<string, StopLevel | null>();
+  for (const c of o.started) {
+    if (c.suspended || c.key === null) continue;
+    const level = starterLevelOf(c.deck);
+    if (level !== null || !decks.has(c.key))
+      decks.set(c.key, level === null ? null : starterBand(level));
+  }
+  const asked = lastAnswers(o.items, []);
+  const keys = [...readyWords(o.remembered, o.day)].filter((key) => {
+    if (!decks.has(key) || o.due.has(key) || o.checked.has(key) || ignoredIn(o.info, key))
+      return false;
+    const today = o.remembered.get(key)!.lastAt >= o.day;
+    return (asked.get(key) ?? -Infinity) < o.day - (today ? 0 : SENTENCE_GAP_MS);
+  });
+  if (keys.length === 0) return [];
+
+  const starter = await orElse(async () => o.starterWords(), []);
   const byRank = new Map<string, StopLevel>();
-  for (const w of await orElse(async () => o.starterWords(), []))
+  for (const w of starter)
     if (!byRank.has(starterKey(w)))
       byRank.set(starterKey(w), starterBand(starterLevelOfRank(w.rank)));
-  const candidates = [
-    ...o.started
-      .filter((c) => !c.suspended && c.key !== null)
-      .map((c) => {
-        const deck = starterLevelOf(c.deck);
-        const level = deck === null ? byRank.get(c.key!) : starterBand(deck);
-        const { due, lastReview } = c.schedule!;
-        return { ref: ref.card(c.id), key: c.key!, due, lastReview, level };
-      }),
-    ...o.items
-      .filter((i) => !o.cardKeys.has(i.key))
-      .map((i) => ({
-        ref: ref.item(i.key, i.skill),
-        key: i.key,
-        due: i.due,
-        lastReview: i.lastReview ?? 0,
-        level: byRank.get(i.key),
-      })),
-  ].filter(
-    (c) =>
-      c.level !== undefined &&
-      goal.has(c.level) &&
-      c.due - o.day > EARLY_FROM_DUE_MS &&
-      o.day - c.lastReview > EARLY_SINCE_ANSWER_MS &&
-      !o.taken.has(c.key) &&
-      !ignoredIn(o.info, c.key),
+  const further = (key: string, rung: Rung) =>
+    goalAsks({ stop: o.stop, level: decks.get(key) ?? byRank.get(key) ?? null, rung });
+  const { enough = Infinity } = o;
+  const words: { key: string; rung: Rung; ready: boolean }[] = [];
+  let ready = 0;
+  let rungs: Awaited<ReturnType<VuurtorenRepository["rungDays"]>> = new Map();
+  for (let i = 0; i < keys.length && ready < enough; i += SPARE_AT_ONCE) {
+    if (i % SPARE_READ === 0) rungs = await o.repo.rungDays(o.lang, keys.slice(i, i + SPARE_READ));
+    for (const key of keys.slice(i, i + SPARE_AT_ONCE)) {
+      const days = rungs.get(key) ?? [];
+      const passed = days.filter((r) => r.rightDays >= OPEN_DAYS).map((r) => r.rung);
+      // Two remembered days are Understand.
+      const rung = Math.max(1, ...passed) as Rung;
+      const rightOn = Math.max(...days.map((r) => r.lastDay));
+      const last = asked.get(key);
+      const wasRight = last === undefined || last < nextStudyDayStart(rightOn);
+      const today = o.remembered.get(key)!.lastAt >= o.day;
+      const word = { key, rung, ready: today || (rung < 3 && wasRight) };
+      words.push(word);
+      if (word.ready) ready++;
+    }
+  }
+  // The goal also counts the rung a word had before the start day, on one right answer. A long read:
+  // a count asks it only while it needs more words, and only of those that are not in it yet.
+  const asks =
+    ready < enough
+      ? words
+          .filter((w) => !(w.ready && enough < Infinity) && further(w.key, w.rung))
+          .map((w) => w.key)
+      : [];
+  const before = asks.length > 0 ? await o.repo.rungsBefore(o.lang, o.startDay, asks) : null;
+  const goal = new Set(
+    asks.filter((key) => further(key, Math.max(1, before?.get(key) ?? 0) as Rung)),
   );
-  if (candidates.length === 0) return [];
-
-  const startDay = await o.repo.startDay(o.lang);
-  const keys = [...new Set(candidates.map((c) => c.key))];
-  const [passed, before, marks] = await Promise.all([
-    o.repo.passedRungs(o.lang, keys),
-    o.repo.rungsBefore(o.lang, startDay, keys),
-    o.repo.knownMarks(o.lang),
-  ]);
-  const marked = new Set(marks.map((m) => m.key));
-  const seen = new Set<string>();
-  return candidates
-    .sort((a, b) => b.due - a.due || (a.ref < b.ref ? -1 : 1))
-    .filter((c) => {
-      if (seen.has(c.key)) return false;
-      seen.add(c.key);
-      const known = o.info.get(c.key)?.state === "known";
-      const rung = creditOf({
-        passed: passed.get(c.key) ?? 0,
-        before: before.get(c.key) ?? 0,
-        marked: marked.has(c.key),
-        cardKnown: known && o.cardKeys.has(c.key),
-      });
-      return rung < goal.get(c.level!)!;
-    })
-    .slice(0, NEW_LISTED)
-    .map(({ ref: r, key, due }) => ({ ref: r, key, due }));
+  return words.flatMap(({ key, ready }) => {
+    const early = goal.has(key);
+    return early || ready ? [{ key, early }] : [];
+  });
 }
 
 /** The study day that holds `now`. */

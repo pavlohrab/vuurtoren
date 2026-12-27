@@ -211,6 +211,31 @@ describe("a second import of a card that is here", () => {
     expect(await scheduleOf(d)).toEqual(LATER.cards[0]!.schedule);
   });
 
+  it("two answers in one second, both Good, do not stop it", async () => {
+    // Good pressed twice on the last card of a session: Anki keeps both answers.
+    const twice = (...later: number[]) => {
+      const f = file({ id: 20, answers: [-10, [-10, 3, "learn"], ...later] });
+      f.reviews![1]!.at += 400;
+      return f;
+    };
+    const d = await one(async (x) => {
+      await bring(x, twice());
+      expect(await reviewsOf(x)).toHaveLength(2);
+      await bring(x, twice(6));
+    });
+    expect((await reviewsOf(d)).map((r) => r.at)).toEqual(twice(6).reviews!.map((r) => r.at));
+    expect(await scheduleOf(d)).toEqual(twice(6).cards[0]!.schedule);
+
+    // Two devices that each import the file for the first time, the second one later.
+    const [a, b] = [await device("a"), await device("b")];
+    await bring(a, twice());
+    await bring(b, twice(6));
+    const ofA = await a.repo.exportEvents();
+    expect((await a.repo.importEvents(await b.repo.exportEvents())).failed).toEqual([]);
+    expect((await b.repo.importEvents(ofA)).failed).toEqual([]);
+    for (const x of [a, b]) expect(await reviewsOf(x)).toHaveLength(3);
+  });
+
   it("also when the event holds the whole file, as 0.4.9 writes it", async () => {
     const d = await one(async (x) => {
       await x.repo.append(FIRST);

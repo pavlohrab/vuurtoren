@@ -14,6 +14,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
+import { studyDays } from "./studyTables.js";
 import type { AppEvent, Remembered, SqlDriver, SyncEvent } from "./types.js";
 
 const HOUR = 3_600_000;
@@ -306,8 +307,8 @@ describe("word_rung", () => {
       { key: "hond", firstAt: D3, reachedAt: [null, null, null] },
       { key: "kat", firstAt: D1, reachedAt: [D2, null, D3] },
     ]);
-    // The exercises, the cards, their answers, and two for where the words are; not one for each word.
-    expect(reads).toBe(5);
+    // The exercises, the cards with their answers, and two for where the words are; not one for each word.
+    expect(reads).toBe(4);
     expect(await repo.wordSteps("de")).toEqual([]);
   });
 
@@ -558,6 +559,27 @@ describe("remembered: the days a word's flashcard was remembered on", () => {
       ["bank", 2],
       ["bank~bench", 1],
     ]);
+  });
+
+  it("of two cards answered at one moment the order of their ids decides, in both reads", async () => {
+    const days = [];
+    for (const ratings of [
+      [1, 3],
+      [3, 1],
+    ] as const) {
+      const { repo } = await device();
+      await repo.append({
+        ...added([]),
+        notes: [{ id: 1, notetypeId: "t", fields: ["x"], tags: [], key: "bank" }],
+        cards: [card(1), { ...card(2), noteId: 1, ord: 1 }],
+      } as AppEvent);
+      for (const [i, rating] of ratings.entries()) await repo.append(says(i + 1, D1, rating));
+      for (const id of [1, 2]) await repo.append(says(id, D2));
+      const all = await repo.remembered("nl");
+      expect(await repo.remembered("nl", ["bank"])).toEqual(all);
+      days.push(all.get("bank")!.rightDays);
+    }
+    expect(days).toEqual([1, 2]);
   });
 
   it("reads only the words asked, by the index", async () => {
@@ -1355,5 +1377,35 @@ describe("random histories of two devices", () => {
     expect(await a.repo.topicScores("nl", NOW)).toEqual(want.scores);
     expect(await a.repo.studyDays("nl", 0)).toEqual(want.days);
     expect(await a.repo.paceDays("nl", NOW * 2, 999)).toEqual(await paceFromAnswers(a.repo));
+  });
+});
+
+describe("studyDays", () => {
+  const zone = process.env["TZ"];
+  afterEach(() => {
+    if (zone === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = zone;
+  });
+
+  it.each(["Europe/Amsterdam", "America/New_York", "Asia/Kolkata", "Pacific/Auckland"])(
+    "finds the study day of each hour of a year in %s, with its clock changes",
+    (tz) => {
+      process.env["TZ"] = tz;
+      const from = Date.UTC(2026, 0, 1);
+      const hours = Array.from({ length: 366 * 24 * 2 }, (_, i) => from + i * 30 * 60_000);
+      const dayOf = studyDays();
+      expect(hours.map(dayOf)).toEqual(hours.map(studyDayStart));
+      expect(hours.map((at) => studyDays()(at - 1))).toEqual(
+        hours.map((at) => studyDayStart(at - 1)),
+      );
+      // The zone was in use: a day of 23 and one of 25 hours, but for India.
+      const days = [...new Set(hours.map(dayOf))];
+      const lengths = new Set(days.slice(1).map((d, i) => (d - days[i]!) / HOUR));
+      expect([...lengths].sort()).toEqual(tz === "Asia/Kolkata" ? [24] : [23, 24, 25]);
+    },
+  );
+
+  it("a time that no clock can show has no day", () => {
+    expect(studyDays()(9e15)).toBeNaN();
   });
 });

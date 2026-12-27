@@ -54,13 +54,12 @@ export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices
       starterWords: deps.starterWords,
       firstStory: deps.firstStory,
     });
-    // New words and checks of marked words do not come back, and neither do early words (S13).
-    const early = new Set(input.early.map((e) => e.ref));
+    // New words and checks of marked words do not come back, and a place for a sentence is no word.
     const backIn = (of: DayPlanInput) =>
       buildDayPlan(of)
         .steps.filter((s) => s.kind === "words")
         .flatMap((s) => s.items)
-        .filter((r) => !r.startsWith("n:") && !r.startsWith("k:") && !early.has(r));
+        .filter((r) => !r.startsWith("n:") && !r.startsWith("k:"));
     // Tomorrow's first look counts the topics that are not counted yet, and their grammar takes
     // places from the words. So the number is also read with those topics full.
     const topics = input.grammar.topics.map((t) =>
@@ -69,17 +68,7 @@ export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices
     const plans = [backIn(input), backIn({ ...input, grammar: { ...input.grammar, topics } })];
     // A card that no lesson can ask is asked on Review, so it stays.
     const out = await cannotAsk([...new Set(plans.flat())].filter((r) => parseRef(r).type !== "c"));
-    /** A word with two skills due is one word. */
-    const words = (back: readonly ItemRef[]) =>
-      new Set(
-        back
-          .filter((r) => !out.has(r))
-          .map((r) => {
-            const p = parseRef(r);
-            return p.type === "x" ? p.key : r;
-          }),
-      ).size;
-    return { items: Math.min(...plans.map(words)) };
+    return { items: Math.min(...plans.map((back) => back.filter((r) => !out.has(r)).length)) };
   }
 
   // One look with what else a done day asks at the same time.

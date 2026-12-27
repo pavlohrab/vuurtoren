@@ -303,7 +303,75 @@ type Answer = readonly [key: string, at: number, rating: number, from: number];
 const BLANK = 1;
 const LESSON = 2;
 
-/** See `Repository.remembered`: from the answers on the cards, in the order they were given. */
+/**
+ * What `remembered` asks of an answer, as the last digit of its time in the read of all cards: Again,
+ * no right answer (or one with a hint), a right one, and a right one in a lesson.
+ */
+const GIVEN = `CASE WHEN r.rating = 1 THEN 1
+  WHEN r.source = 'practice' THEN CASE WHEN r.rating > 2 THEN 4 ELSE 2 END
+  WHEN r.source = 'cloze' AND r.rating = 2 THEN 2 ELSE 3 END`;
+/** The rating and place that count the same as each of `GIVEN`. */
+const AS_GIVEN: Readonly<Record<number, readonly [rating: number, from: number]>> = {
+  1: [1, 0],
+  2: [2, LESSON],
+  3: [3, 0],
+  4: [3, LESSON],
+};
+
+/**
+ * The answers of each word by time, from the text of each card (the ms after `since`, then a digit of
+ * `GIVEN`). `unsure`: words with two answers of the same moment, or with a time that is no whole
+ * number, which are read by themselves.
+ */
+function answersOf(
+  cards: readonly (readonly [key: string, again: number | null, list: string])[],
+  since: number,
+): { given: Answer[]; unsure: Set<string> } {
+  const words = new Map<string, Answer[]>();
+  const unsure = new Set<string>();
+  for (const [key, again, list] of cards) {
+    let answers = words.get(key);
+    if (!answers) words.set(key, (answers = []));
+    for (const text of list.split(",")) {
+      const n = Number(text);
+      const as = AS_GIVEN[n % 10];
+      const at = since + Math.floor(n / 10);
+      if (!as || !Number.isSafeInteger(n)) unsure.add(key);
+      else if (at > (again ?? 0)) answers.push([key, at, as[0], as[1]]);
+    }
+  }
+  for (const [key, answers] of words) {
+    answers.sort((a, b) => a[1] - b[1]);
+    if (answers.some((a, i) => a[1] === answers[i - 1]?.[1])) unsure.add(key);
+  }
+  return { given: [...words.values()].flat(), unsure };
+}
+
+const DAY_MS = 86_400_000;
+
+/** `studyDayStart` for thousands of times: it is slow, so it is worked out once for a day. */
+export function studyDays(): (at: number) => number {
+  /** The study days in each day of UTC, whatever the time zone and its clock changes. */
+  const starts = new Map<number, number[]>();
+  return (at) => {
+    const n = Math.floor(at / DAY_MS);
+    let days = starts.get(n);
+    if (!days) {
+      days = [studyDayStart(n * DAY_MS)];
+      for (;;) {
+        const next = nextStudyDayStart(days.at(-1)!);
+        if (!(next < (n + 1) * DAY_MS)) break;
+        days.push(next);
+      }
+      starts.set(n, days);
+    }
+    let day = days[0]!;
+    for (const d of days) if (d <= at) day = d;
+    return day;
+  };
+}
+
+/** See `Repository.remembered`: from the answers on the cards, those of each word in the order they were given. */
 function rememberedOf(
   answers: readonly Answer[],
   /** The word and study day of each right answer with a hint. */
@@ -312,11 +380,9 @@ function rememberedOf(
   const words = new Map<string, Remembered>();
   /** The day of the last answer so far. */
   const dayOf = new Map<string, number>();
-  let day = NaN;
-  let dayEnd = -Infinity;
+  const studyDayOf = studyDays();
   for (const [key, at, rating, from] of answers) {
-    // Worked out once a day: this is slow for thousands of answers.
-    if (at >= dayEnd) [day, dayEnd] = [studyDayStart(at), nextStudyDayStart(at)];
+    const day = studyDayOf(at);
     if (!Number.isFinite(day)) continue;
     let w = words.get(key);
     if (!w) {
@@ -390,31 +456,27 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
       );
       return rememberedOf(...(await withHelp(rows as unknown as Answer[])));
     }
-    // The word of each card in a read of its own: with a join for each of 50,000 answers this takes
-    // three times as long.
-    const cards = new Map(
-      (
-        (await packedRows(
-          driver,
-          "c.id, n.key, coalesce(c.again_at, 0)",
-          "c.id",
-          `FROM native_cards c JOIN native_notes n ON n.id = c.note_id
-          WHERE c.lang = ? AND n.key IS NOT NULL`,
-          [lang],
-        )) as [number, string, number][]
-      ).map(([id, key, again]) => [id, { key, again }] as const),
+    // A row for each card, so that its word comes once: with a join for each of 50,000 answers this
+    // takes three times as long.
+    const [row] = await driver.exec(
+      `SELECT json_group_array(json_array(n.key, c.again_at, g.list)) AS list,
+              (SELECT min(at) FROM native_reviews WHERE lang = ?1) AS since
+         FROM (SELECT r.card_id, group_concat((r.at - s.since) || ${GIVEN}) AS list
+                 FROM (SELECT min(at) AS since FROM native_reviews WHERE lang = ?1) s
+                 CROSS JOIN native_reviews r INDEXED BY native_reviews_lang
+                WHERE r.lang = ?1 AND r.rating > 0 GROUP BY r.card_id) g
+         JOIN native_cards c ON c.id = g.card_id AND c.lang = ?1
+         JOIN native_notes n ON n.id = c.note_id AND n.key IS NOT NULL`,
+      [lang],
     );
-    const rows = (await answers("r.card_id", "native_reviews r", [])) as [
-      number,
-      number,
-      number,
-      number,
-    ][];
-    const given = rows.flatMap(([id, at, rating, from]): Answer[] => {
-      const card = cards.get(id);
-      return card && at > card.again ? [[card.key, at, rating, from]] : [];
-    });
-    return rememberedOf(...(await withHelp(given)));
+    const since = Number(row?.["since"] ?? 0);
+    const cards = JSON.parse(String(row?.["list"] ?? "[]")) as [string, number | null, string][];
+    const { given, unsure } = answersOf(cards, since);
+    const words = rememberedOf(...(await withHelp(given)));
+    // The time alone does not say which of these answers came first; their ids do.
+    if (unsure.size > 0)
+      for (const [key, r] of await remembered(lang, [...unsure])) words.set(key, r);
+    return new Map([...words].sort(([, a], [, b]) => a.firstAt - b.firstAt));
   }
 
   return {
@@ -425,21 +487,23 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
       before: number,
       days: number,
     ): Promise<{ cards: number; ms: number }[]> {
-      const rows = await driver.exec(
-        `SELECT r.at, r.card_id, r.duration_ms AS ms FROM ${OWN_REVIEWS}
+      const rows = (await packedRows(
+        driver,
+        "r.at, r.card_id, r.duration_ms",
+        "r.at DESC",
+        `FROM ${OWN_REVIEWS}
           WHERE r.lang = ?1 AND r.at < ?2 AND r.source = 'vuurtoren'
             AND r.at >= (SELECT min(day) FROM (SELECT day FROM study_day
-                          WHERE lang = ?1 AND day < ?2 AND reviews > 0 ORDER BY day DESC LIMIT ?3))
-          ORDER BY r.at DESC`,
+                          WHERE lang = ?1 AND day < ?2 AND reviews > 0 ORDER BY day DESC LIMIT ?3))`,
         [lang, before, days],
-      );
+      )) as [number, number, number | null][];
       const byDay = new Map<number, { cards: Set<number>; ms: number }>();
-      for (const r of rows) {
-        const day = studyDayStart(Number(r["at"]));
+      for (const [at, card, ms] of rows) {
+        const day = studyDayStart(at);
         let d = byDay.get(day);
         if (!d) byDay.set(day, (d = { cards: new Set(), ms: 0 }));
-        d.cards.add(Number(r["card_id"]));
-        d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, whole(Number(r["ms"]))));
+        d.cards.add(card);
+        d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, whole(Number(ms))));
       }
       return [...byDay.values()].slice(0, days).map((d) => ({ cards: d.cards.size, ms: d.ms }));
     },
@@ -448,19 +512,16 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
       lang: string,
       keys: readonly string[],
     ): Promise<Map<string, { rung: Rung; rightDays: number; lastDay: number }[]>> {
-      const rows = await driver.exec(
-        `SELECT key, rung, right_days, last_day FROM word_rung
-          WHERE lang = ? AND key IN (SELECT value FROM json_each(?)) ORDER BY key, rung`,
+      const rows = (await packedRows(
+        driver,
+        "key, rung, right_days, last_day",
+        "key, rung",
+        "FROM word_rung WHERE lang = ? AND key IN (SELECT value FROM json_each(?))",
         [lang, JSON.stringify(keys)],
-      );
+      )) as [string, Rung, number, number][];
       const words = new Map<string, { rung: Rung; rightDays: number; lastDay: number }[]>();
-      for (const r of rows) {
-        const key = String(r["key"]);
-        const of = {
-          rung: Number(r["rung"]) as Rung,
-          rightDays: Number(r["right_days"]),
-          lastDay: Number(r["last_day"]),
-        };
+      for (const [key, rung, rightDays, lastDay] of rows) {
+        const of = { rung, rightDays, lastDay };
         const list = words.get(key);
         if (list) list.push(of);
         else words.set(key, [of]);
