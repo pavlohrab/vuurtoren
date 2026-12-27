@@ -500,6 +500,8 @@ describe("a word that was heard today", () => {
     const rest = refs.filter((r) => r !== ref.item(first[0]!.key, "recall"));
     const next = await kit.practice.lessonFromRefs(rest, plan);
     expect(keysOf(next)).toEqual(new Set(first.slice(1).map((e) => e.key)));
+    // The day has the answer. It waits for none of the others: without English they are no flashcards.
+    expect((await kit.services.today())!.progress).toMatchObject({ total: 1, done: 1, left: 0 });
   });
 
   it("is not asked by ear again once the voice is gone", async () => {

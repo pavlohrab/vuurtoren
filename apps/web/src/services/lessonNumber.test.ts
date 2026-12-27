@@ -6,12 +6,15 @@ import {
   ALL_SKILLS,
   type DayPlan,
   type Exercise,
+  type ItemRef,
   type Rng,
   type Skill,
   UNGRADED,
   createRng,
   holdsLine,
+  isDone,
   lessonHolds,
+  parseRef,
 } from "@app/core";
 import type { AppEvent, SqlDriver } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
@@ -346,8 +349,29 @@ async function changeAWord(kit: TodayKit, rng: Rng) {
   kit.practice.invalidate();
 }
 
+const isPlace = (r: string) => r.startsWith("s:");
+
+/** The items in the parts that are done without an answer: words ignored or marked since. */
+async function goneOf(kit: TodayKit, { plan }: TodayView): Promise<number> {
+  const { repo, today } = kit;
+  const { done, out } = await today.openFacts("nl", plan);
+  const given = await repo.answersBetween("nl", plan.day, plan.dayEnd);
+  const cards = new Set((await repo.cardAnswers("nl", plan.day, plan.dayEnd)).map((r) => r.cardId));
+  const words = await repo.nativeCardFacts("nl", [...cards]);
+  const keys = new Set(words.flatMap((c) => c.key ?? []));
+  const refs = new Set(given.flatMap((a) => a.planRefs ?? []));
+  const answered = (r: ItemRef) => {
+    const p = parseRef(r);
+    return p.type === "c" ? cards.has(p.cardId) : "key" in p ? keys.has(p.key) : refs.has(r);
+  };
+  const none = today.notAskedOn(plan.day);
+  return [...new Set(itemsOf(plan))].filter(
+    (r) => isDone(r, done) && !answered(r) && !out.has(r) && !none.has(r),
+  ).length;
+}
+
 /** The parts add up to the day's count, and each says what it holds. */
-function partsAddUp(view: TodayView, line: string) {
+async function partsAddUp(kit: TodayKit, view: TodayView, line: string) {
   const { parts, holds, progress } = view;
   const head = Number(/(\d+)(?: done| to practice today)$/.exec(countLine(view)!)![1]);
   expect(
@@ -357,8 +381,9 @@ function partsAddUp(view: TodayView, line: string) {
   expect(parts.reduce((n, p) => n + p.total - p.done, 0)).toBe(progress.left);
   // A word that was ignored or marked since is in the count as done, and in what no part holds.
   holds.forEach((h, i) => expect(total(h!), line).toBeLessThanOrEqual(parts[i]!.total));
-  const open = holds.reduce((n, h) => n + total(h!), 0) - progress.left;
-  expect(open, line).toBeGreaterThanOrEqual(0);
+  const held = holds.reduce((n, h) => n + total(h!), 0);
+  expect(held - progress.left, line).toBeGreaterThanOrEqual(0);
+  expect(head - held, line).toBe(await goneOf(kit, view));
   expect(view.lessonSteps, line).toHaveLength(parts.length);
   mostTopics = Math.max(mostTopics, view.plan.steps.filter((s) => s.kind === "grammar").length);
   mostRounds = Math.max(mostRounds, ...parts.map((p) => p.round ?? 0));
@@ -372,13 +397,13 @@ async function told(kit: TodayKit, l: Learner, line: string): Promise<TodayView>
   const unsaid = first.next !== null && "left" in first.next && first.next.left === null;
   expect(first.holds.includes(null) || unsaid, line).toBe(first.counting);
   if (!first.counting) {
-    partsAddUp(first, line);
+    await partsAddUp(kit, first, line);
     return first;
   }
   await kit.services.todayCounted();
   const view = (await kit.services.today(opts))!;
   expect([view.counting, view.holds.includes(null)], line).toEqual([false, false]);
-  partsAddUp(view, line);
+  await partsAddUp(kit, view, line);
   return view;
 }
 
@@ -434,10 +459,13 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
       const places = (v: TodayView) => v.holds.reduce((n, h) => n + (h!.sentences ?? 0), 0);
       // The places without a word leave the day with its last flashcard, and only then.
       if (cardsOpen(after)) expect(grows ? Math.min(back, 0) : back, line).toBe(0);
-      else expect(back, line).toBeGreaterThanOrEqual(places(after) - places(view));
+      else if (grows) expect(back, line).toBeGreaterThanOrEqual(places(after) - places(view));
+      else expect(back, line).toBe(places(after) - places(view));
       expect(view.progress.left + back - after.progress.left, line).toBe(chosen.length);
       continue;
     }
+    const placesOut = () => [...on.today.notAskedOn(view.plan.day)].filter(isPlace).length;
+    const outBefore = placesOut();
     const start = await on.services.startToday(opts);
     if (!start) {
       if (next) {
@@ -463,6 +491,8 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     const left = (next as { left: number }).left - asked.length;
     expect(left, line).toBeGreaterThanOrEqual(0);
     expect(left, line).toBeLessThanOrEqual(holds.sentences ?? 0);
+    // Exactly those places are left out from here on.
+    if (!grows) expect(placesOut() - outBefore, line).toBe(left);
     expect(start.before.done + asked.length + left, line).toBe(total(holds));
     // The counts of the lesson's screen say the same.
     const counts = lessonCounts(initSession(start.exercises, undefined, start.before));
