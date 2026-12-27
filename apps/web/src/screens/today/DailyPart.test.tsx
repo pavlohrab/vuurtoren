@@ -152,6 +152,26 @@ describe("Today's story and news", () => {
     },
   );
 
+  it.each([
+    "{broken",
+    "",
+    "null",
+    "5",
+    "{}",
+    '{"story":"yes","news":2}',
+    '{"story":true,"news":"2"}',
+  ])("with a stored shape of %j keeps the usual room", async (stored) => {
+    const room = (await waiting(stored))!;
+    expect(room.querySelector(".dp-story")).not.toBeNull();
+    expect(room.querySelectorAll(".dp-list > li")).toHaveLength(3);
+    expect(room.querySelector(".dp-more")).toBeNull();
+  });
+
+  it.each(['"300"', "-5", "0", "1e999"])("ignores a stored height of %s", async (height) => {
+    const stored = `{"story":true,"news":2,"height":${height},"width":${window.innerWidth}}`;
+    expect((await waiting(stored))!.style.height).toBe("");
+  });
+
   it("has on a computer the computer's form while it loads", async () => {
     layout("computer");
     const room = (await waiting(null))!;

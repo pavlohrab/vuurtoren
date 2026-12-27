@@ -6,7 +6,7 @@ import { dayMonth } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { newsTextId } from "../../services/news.js";
 import type { ShelfEntry } from "../../services/todayTypes.js";
-import { readLocal, writeLocal } from "../../storage/local.js";
+import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
 import { StoryCover } from "../library/LibraryTextCover.js";
 import { useReaderPrefs } from "../reader/readerPrefs.js";
 import { useLocalDay, useOpenDaily } from "./useOpenDaily.js";
@@ -16,7 +16,7 @@ import "./dailyPart.css";
 /** The shape of the last part, kept for the room while the next one loads. */
 const SHAPE_KEY = "vuurtoren.today.noShelf";
 /** Stored when the last shelf had nothing: then no room is kept. */
-const NONE = "1";
+const NONE = 1;
 /** The news items that show before "more". */
 const NEWS_SHOWN = 3;
 
@@ -24,15 +24,23 @@ interface Shape {
   story: boolean;
   news: number;
   /** The part's height, which holds at this window width only. */
-  height?: number;
-  width?: number;
+  height?: number | undefined;
+  width?: number | undefined;
 }
 
-/** `null` when the last shelf had nothing. */
+/** `null` when the last shelf had nothing. A missing or broken value gets the usual room. */
 function lastShape(): Shape | null {
-  const stored = readLocal(SHAPE_KEY);
+  const stored = readLocalJSON(SHAPE_KEY);
   if (stored === NONE) return null;
-  return stored === null ? { story: true, news: NEWS_SHOWN } : (JSON.parse(stored) as Shape);
+  const { story, news, height, width } = (stored ?? {}) as Partial<Record<keyof Shape, unknown>>;
+  if (typeof story !== "boolean" || typeof news !== "number")
+    return { story: true, news: NEWS_SHOWN };
+  return {
+    story,
+    news,
+    height: Number.isFinite(height) && (height as number) > 0 ? (height as number) : undefined,
+    width: width as number | undefined,
+  };
 }
 
 export function DailyPart() {
@@ -48,7 +56,7 @@ export function DailyPart() {
   // A failed re-read leaves the last shelf on screen, so its room is kept too.
   const none = shelf.data ? shelf.data.length === 0 : shelf.isError;
   useEffect(() => {
-    if (none) writeLocal(SHAPE_KEY, NONE);
+    if (none) writeLocalJSON(SHAPE_KEY, NONE);
   }, [none]);
 
   if (!daily) return null;
@@ -93,7 +101,7 @@ function Part({ entries }: { entries: ShelfEntry[] }) {
     const keep = () => {
       const height = element.offsetHeight;
       const shape: Shape = { story: hasStory, news: news.length };
-      writeLocal(SHAPE_KEY, JSON.stringify({ ...shape, height, width: window.innerWidth }));
+      writeLocalJSON(SHAPE_KEY, { ...shape, height, width: window.innerWidth });
     };
     keep();
     if (typeof ResizeObserver === "undefined") return;
