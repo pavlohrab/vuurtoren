@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { GESTURE } from "./gesture.js";
 
 /**
@@ -6,9 +6,10 @@ import { GESTURE } from "./gesture.js";
  * after the screen arrived (`arrivedAt`, a `performance.now()` time). Put `onPointerDownCapture`
  * on the button and call `take()` in its `onClick`. A click with no pointerdown before it (a key
  * on a focused button) counts, also after a press that the browser took for a scroll: that one
- * ends in a pointercancel and gives no click.
+ * ends in a pointercancel and gives no click. A ref is for a screen that changes in its place: it is
+ * read at the press.
  */
-export function useArmed(arrivedAt: number): {
+export function useArmed(arrivedAt: number | RefObject<number>): {
   onPointerDownCapture(): void;
   take(): boolean;
 } {
@@ -22,7 +23,8 @@ export function useArmed(arrivedAt: number): {
   }, []);
   return {
     onPointerDownCapture() {
-      armed.current = performance.now() > arrivedAt + GESTURE.armMs;
+      const from = typeof arrivedAt === "number" ? arrivedAt : arrivedAt.current;
+      armed.current = performance.now() > from + GESTURE.armMs;
     },
     take() {
       const was = armed.current;

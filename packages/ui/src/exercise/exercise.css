@@ -112,7 +112,7 @@
   justify-content: flex-start;
 }
 @media (hover: hover) and (pointer: fine) {
-  :root :is(.k-lesson, .ex-look) .ex-choice:hover:not(:disabled) {
+  :root :is(.k-lesson, .ex-look) .ex-choice:hover:not(:disabled, .ex-choice--words) {
     background: var(--surface-2);
   }
 }
@@ -401,6 +401,69 @@
   border-radius: 0;
   background: none;
   color: var(--accent);
+}
+
+/* ---------- The words after an answer ---------- */
+/* A word is as high as its letters. What a finger can press goes on into the space between the lines
+   and the words, and moves nothing. */
+:is(.ex-card, .ex-strip) .k-tok {
+  position: relative;
+}
+:is(.ex-card, .ex-strip) .k-tok::after {
+  content: "";
+  position: absolute;
+  inset: -0.22em -0.12em;
+}
+/* A right answer that was typed, as words in the place of its field and with its look: a field has
+   none of the text's own spacing, and a line of it stands in the middle. */
+.ex-said {
+  display: inline-grid;
+  align-content: center;
+  /* As a field cuts it. `hidden` would take its text off the line of the sentence. */
+  overflow: clip;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: pre;
+}
+/* The word in a blank is higher than its box, which would cut its frame: the box has it. */
+.ex-said.ex-blank-field .k-tok:is([data-wc-word], :focus-visible) {
+  outline: none;
+}
+:root .ex-said.ex-blank-field:has([data-wc-word]) {
+  outline: 1.5px solid var(--accent);
+}
+:root .ex-said.ex-blank-field:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+/* On a phone it has 6 px around it that are not drawn. */
+:root .k-lesson:not([data-parts]) .ex-said.ex-blank-field {
+  outline-offset: -7px;
+}
+.ex-said.ex-input--tall {
+  display: block;
+  align-content: normal;
+  overflow: auto;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.ex-choice--words {
+  cursor: default;
+}
+/* Both take the place of a control as the answer comes, and their color goes on from its color. */
+@starting-style {
+  :root :is(.k-lesson, .ex-look) .ex-choice.ex-choice--words {
+    border-color: var(--line-strong);
+    background: var(--sheet);
+  }
+  :root .k-lesson .ex-said.ex-said:is(.ex-input--tall, [data-parts] *) {
+    border-color: var(--accent);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  :root .k-lesson .ex-built .ex-piece.ex-piece[data-word]:hover {
+    --tint: color-mix(in srgb, var(--ink) 6%, transparent);
+    background-image: linear-gradient(var(--tint), var(--tint));
+  }
 }
 
 /* ---------- The main button in the bottom bar ---------- */

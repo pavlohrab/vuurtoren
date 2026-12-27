@@ -120,6 +120,8 @@ export function useExerciseKeys({
       // answer, so there Space still plays, unless it was reached with Tab.)
       const pressed =
         ev.target instanceof HTMLButtonElement &&
+        // A tile of an answered sentence is a word, as in any other text.
+        !ev.target.matches("[data-word]") &&
         (!ev.target.matches(".ex-continue") || ownsEnter(ev));
       if (ev.key === " " && !typingNow && onSpeak && !pressed) {
         const before =

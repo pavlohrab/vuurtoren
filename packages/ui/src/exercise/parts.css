@@ -278,7 +278,7 @@
   font: 500 44px/1.22 var(--font-reading);
   letter-spacing: -0.02em;
 }
-:root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled))) .ex-built {
+:root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled, [data-word]))) .ex-built {
   border-color: transparent;
 }
 /* In the right order: its line and its words are green, as a typed answer is. */
@@ -301,7 +301,7 @@
   opacity: 1;
 }
 @media (hover: hover) and (pointer: fine) {
-  :root .k-lesson[data-parts] .ex-built .ex-piece:hover:not(:disabled) {
+  :root .k-lesson[data-parts] .ex-built .ex-piece:hover:not(:disabled, [data-word]) {
     color: var(--accent);
   }
 }
@@ -548,7 +548,7 @@
   visibility: hidden;
 }
 /* After the answer only the sentence counts. The words keep their room, so nothing moves. */
-:root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled))) .ex-pieces {
+:root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled, [data-word]))) .ex-pieces {
   visibility: hidden;
 }
 
@@ -608,7 +608,7 @@
   font-size: 20px;
   font-weight: 600;
 }
-:root .k-lesson[data-parts] .ex-choice:not(:disabled) {
+:root .k-lesson[data-parts] .ex-choice:not(:disabled, .ex-choice--words) {
   border-color: var(--tower);
 }
 
