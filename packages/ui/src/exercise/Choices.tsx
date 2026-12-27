@@ -75,6 +75,12 @@ export function Choices({
         const inside = (
           <>
             <kbd className="ex-key">{i + 1}</kbd>
+            {words ? (
+              // It is no button, which would say that it was pressed.
+              <span className="k-sr">
+                {c === submitted ? "Your answer, right" : "The right answer"}
+              </span>
+            ) : null}
             <span
               className={cn(mode === "gender" && "ex-gender", dutchChoice(e) && "ex-dutch")}
               lang={dutchChoice(e) ? "nl" : undefined}

@@ -27,6 +27,7 @@ import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
 import { GeneratedSession } from "./GeneratedSession.js";
+import type { WordInspectorHandle } from "../useWordInspector.js";
 import { MenuButton } from "../library/MenuButton.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 
@@ -49,6 +50,8 @@ interface Props {
   onChanged: () => void;
   /** Made with AI for the unit (not from the book): no page, no "More like this". */
   generated?: boolean;
+  /** The word card, for the practice made from this exercise. */
+  inspector?: WordInspectorHandle;
 }
 
 /** One sound for a check, also of many items: right when all that have an answer to compare are. */
@@ -663,6 +666,7 @@ export function BookExercise(props: Props) {
         <GeneratedSession
           label={`Exercise ${exercise.number}`}
           exercises={generated}
+          inspector={props.inspector}
           onDone={(c, t) => {
             setGenerated(null);
             leftAt.current = performance.now();
