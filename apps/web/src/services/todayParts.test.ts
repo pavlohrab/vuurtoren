@@ -19,6 +19,7 @@ import {
   DAY0,
   HOUR,
   type Kit,
+  MIN,
   type TodayKit,
   answer,
   answered,
@@ -27,6 +28,7 @@ import {
   dueItems,
   memoryStorage,
   plansMade,
+  playCards,
   scheduleDue,
   stateSet,
   sync,
@@ -519,6 +521,78 @@ describe("a list of 0.5.2", () => {
       await kit.repo.append(topicAnswered("negation", AT_9 - HOUR, [r]));
     expect(kinds(await look(kit))).toEqual(["cards 0/4", "lesson 6/6", "lesson 0/6"]);
   });
+});
+
+describe("another device answers in the middle of a lesson", () => {
+  const start = async () => {
+    const plan = planOf({ words: cRefs(3), sentences: 6 });
+    const a = await withPlan(plan, [...due(3), ...spare(5)], { deviceId: "a" });
+    const b = await todaySetup({ deviceId: "b", starter: [], topicSentences: TOPICS });
+    await review(a);
+    await sync(a, b);
+    for (const kit of [a, b]) await look(kit);
+    const open = async (kit: TodayKit) => graded((await kit.services.startToday())!.exercises);
+    return { a, b, open, ofA: await open(a), ofB: await open(b) };
+  };
+
+  it("the lesson opened again has the places and the words that are left, on both", async () => {
+    const { a, b, open, ofA, ofB } = await start();
+    expect(ofA.map((e) => e.key)).toEqual(ofB.map((e) => e.key));
+    await answer(a, ofA[0]!);
+    for (const e of ofB.slice(1, 4)) await answer(b, e);
+    await sync(a, b);
+    expect([(await look(a)).progress, (await look(b)).progress]).toMatchObject([
+      { total: 9, done: 7 },
+      { total: 9, done: 7 },
+    ]);
+    const [restA, restB] = [await open(a), await open(b)];
+    expect(refsOf(restA)).toEqual(sRefs(6).slice(4));
+    expect([refsOf(restB), restB.map((e) => e.key)]).toEqual([
+      refsOf(restA),
+      restA.map((e) => e.key),
+    ]);
+    const asked = [...ofA.slice(0, 4), ...restA].map((e) => e.key);
+    expect(new Set(asked).size).toBe(6);
+  });
+
+  it("a lesson that stays open there is answered to its end, and the day ends on both", async () => {
+    const { a, b, ofA, ofB } = await start();
+    for (const e of ofB.slice(0, 2)) await answer(b, e);
+    await sync(a, b);
+    // It is still on the screen of the first device, with the two that the other one answered.
+    for (const e of ofA) await answer(a, e);
+    await sync(a, b);
+    for (const kit of [a, b])
+      expect((await look(kit)).progress).toMatchObject({ total: 9, done: 9, finished: true });
+  });
+});
+
+it("a lesson opened before 4:00 and answered after it does the new day's places", async () => {
+  const kit = await withPlan(planOf({ words: cRefs(10), sentences: 6 }), due(60));
+  await review(kit);
+  kit.clock.set(DAY0 + DAY - MIN);
+  await look(kit);
+  const late = graded((await kit.services.startToday())!.exercises);
+  expect(late).toHaveLength(6);
+  kit.clock.set(DAY0 + DAY + MIN);
+  for (const e of late) await answer(kit, e);
+  const v = await look(kit);
+  expect(v.plan.day).toBe(DAY0 + DAY);
+  const places = v.plan.steps.find((s) => s.kind === "sentences")!.items;
+  expect(places.length).toBeGreaterThan(6);
+  expect(v.progress.done).toBe(6);
+  // Its flashcards are all there, and a word with a sentence in the night gets no second one.
+  expect(v.next).toEqual({ review: v.parts[0]!.total });
+  await playCards(kit);
+  const words: string[] = [];
+  for (let next; (next = await kit.services.startToday()); )
+    for (const e of graded(next.exercises)) {
+      if (e.planRefs![0]!.startsWith("s:")) words.push(e.key);
+      await answer(kit, e);
+    }
+  expect(words).toHaveLength(places.length - 6);
+  expect(words.filter((key) => late.some((e) => e.key === key))).toEqual([]);
+  expect((await look(kit)).progress.finished).toBe(true);
 });
 
 it("yesterday's open places read the same on every device", async () => {
