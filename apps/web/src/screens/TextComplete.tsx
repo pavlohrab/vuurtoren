@@ -153,7 +153,7 @@ export function TextComplete({
         {levelLine ? (
           <p className="text-done-day">
             Say which common words you know already, one by one.{" "}
-            <Link to="/words/sort" className="text-done-level">
+            <Link to="/words/sort" search={{ check: "1" }} className="text-done-level">
               Check your level
             </Link>
           </p>

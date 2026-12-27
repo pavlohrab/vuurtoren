@@ -84,7 +84,7 @@ function Part({
 export function useCardsSearch(): Record<string, string> {
   const progress = useLevelProgress().data;
   const current = progress ? currentLevel(progress) : null;
-  return { pile: current ? `level:${current.level}` : OWN_LEVEL };
+  return { pile: current ? `level:${current.level}` : OWN_LEVEL, check: "1" };
 }
 
 export const WordLevels: FunctionComponent<

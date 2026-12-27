@@ -1,5 +1,6 @@
 /**
  * Sort new words (`/words/sort?pile=&word=`): the head of the page for WordStack, and the card of the word in the address.
+ * With `check` it was opened as Check your level, and says so.
  */
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Search } from "lucide-react";
@@ -16,13 +17,17 @@ import "./sortWords.css";
 const TOP_CARD = ".word-stack-card:not(.word-stack-card--under, .k-swipe-copy)";
 
 export function SortWords() {
-  const { pile, word } = useSearch({ from: "/words/sort" });
+  const { pile, word, check } = useSearch({ from: "/words/sort" });
   const navigate = useNavigate();
   const go = (search: { pile?: string; word?: string | undefined }) => {
     const to = { pile, word, ...search };
     void navigate({
       to: "/words/sort",
-      search: { ...(to.pile ? { pile: to.pile } : {}), ...(to.word ? { word: to.word } : {}) },
+      search: {
+        ...(to.pile ? { pile: to.pile } : {}),
+        ...(to.word ? { word: to.word } : {}),
+        ...(check ? { check } : {}),
+      },
       replace: true,
     });
   };
@@ -31,7 +36,7 @@ export function SortWords() {
     <div className="page sw" data-look="0.5">
       <WordStack
         head={(left) => ({
-          title: "Sort new words",
+          title: check ? "Check your level" : "Sort new words",
           line: `Say which words you know already, so they are not taught again. ${
             hasMouse()
               ? `Press the right arrow key for “I know it”, the left arrow key for “${left}”.`

@@ -187,12 +187,22 @@ describe("Sort new words, the page", () => {
     await user.click(await screen.findByRole("link", { name: /^Check your level/ }));
     await screen.findByRole("radiogroup", { name: "Which words" });
     await screen.findByRole("radio", { name: /^A1 1 to 500$/ });
+    // The page says what was opened.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Check your level");
     expect(screen.getByRole("radio", { name: "Met while reading" })).not.toBeChecked();
     read();
     await waitFor(() =>
       expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/ to /),
     );
     vi.unstubAllGlobals();
+  });
+
+  it("keeps the title Check your level on another set and with a word card", async () => {
+    const { user, history } = open("/words/sort?pile=level:1&check=1");
+    await user.click(await screen.findByRole("radio", { name: "Learning" }));
+    await waitFor(() => expect(history.location.search).toContain("pile=learning"));
+    expect(history.location.search).toContain("check=");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Check your level");
   });
 
   it("the count goes on past 200", async () => {
