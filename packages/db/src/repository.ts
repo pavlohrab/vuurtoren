@@ -1538,6 +1538,19 @@ export async function createRepository(
         return rows[0] ? textGrammar(rows[0]) : null;
       }),
 
+    // One call for the Grammar overview, which counts every text's hits.
+    allTextGrammar: () =>
+      read(async () => {
+        const rows = (await packedRows(
+          driver,
+          "text_id, version, json(hits)",
+          "text_id",
+          "FROM text_grammar",
+          [],
+        )) as [string, number, GrammarHit[]][];
+        return rows.map(([textId, version, hits]) => ({ textId, version, hits }));
+      }),
+
     grammarPlaces: () =>
       read(async () => {
         const rows = (await packedRows(

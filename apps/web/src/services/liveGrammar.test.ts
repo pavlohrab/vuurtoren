@@ -221,6 +221,75 @@ describe("live grammar", () => {
     expect(o.missing).toBe(1);
   });
 
+  /** The repository, with every call counted by method name. */
+  function counted() {
+    const calls: Record<string, number> = {};
+    const proxy = new Proxy(repo, {
+      get(target, name) {
+        const value = Reflect.get(target, name) as unknown;
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          calls[String(name)] = (calls[String(name)] ?? 0) + 1;
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    return { calls, repo: proxy };
+  }
+
+  /** Ten texts with two sentences each, all different, their grammar stored; t10 is newest. */
+  async function tenTexts() {
+    for (const [k, w] of [..."abcdefghij"].entries()) {
+      const id = `t${String(k + 1).padStart(2, "0")}`;
+      await addText(id, `Morgen ga ik naar ${w}. Gisteren kocht hij een ${w}.`);
+      await grammar().textGrammar(id);
+    }
+  }
+
+  it("reads the grammar of all texts in one call for the overview", async () => {
+    await tenTexts();
+    const c = counted();
+    expect(await grammar(chunkText, { repo: c.repo }).grammarOverview()).toEqual({
+      counts: { inversion: 20 },
+      textCounts: { inversion: 10 },
+      texts: 10,
+      missing: 0,
+    });
+    expect(c.calls).toEqual({ listTexts: 1, allTextGrammar: 1 });
+  });
+
+  it("stops reading at the text where a topic has enough sentences", async () => {
+    await tenTexts();
+    const c = counted();
+    const ex = await grammar(chunkText, { repo: c.repo }).grammarExamples(["inversion"], {
+      limit: 3,
+    });
+    expect(ex.library.map((e) => e.sentence)).toEqual([
+      "Morgen ga ik naar j.",
+      "Gisteren kocht hij een j.",
+      "Morgen ga ik naar i.",
+    ]);
+    expect(c.calls).toEqual({ listTexts: 1, textGrammar: 2, getText: 2 });
+  });
+
+  it("keeps its results with a text that has no grammar stored and the server down", async () => {
+    await addText("t1", TEXT);
+    await grammar().textGrammar("t1");
+    await addText("t2", "Nu werkt het niet goed.");
+    fail = true;
+    const g = grammar();
+    expect(await g.grammarOverview()).toEqual({
+      counts: { inversion: 2 },
+      textCounts: { inversion: 1 },
+      texts: 1,
+      missing: 1,
+    });
+    expect((await g.grammarExamples(["inversion"])).library.map((e) => e.sentence)).toEqual([
+      "Morgen ga ik naar school.",
+      "Gisteren kocht hij een fiets.",
+    ]);
+  });
+
   it("gives library examples first, then Tatoeba, and degrades without the server", async () => {
     await addText("t1", TEXT);
     const g = grammar();

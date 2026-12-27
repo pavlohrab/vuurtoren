@@ -1636,6 +1636,8 @@ export interface Repository {
   activity(sinceMs: number): Promise<ActivityEntry[]>;
   /** Stored grammar hits of a text (null when none are stored for its current content). */
   textGrammar(textId: string): Promise<TextGrammar | null>;
+  /** `textGrammar` of every text that has one stored, in one call. */
+  allTextGrammar(): Promise<TextGrammar[]>;
   /** Where the grammar found in the analyzed texts is: the start of each hit. */
   grammarPlaces(): Promise<{ textId: string; topic: string; start: number }[]>;
   /** The topic of each stored grammar hit, for every text that has them, newest text first. */
