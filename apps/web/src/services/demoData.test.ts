@@ -1,7 +1,9 @@
 import { starterKey, starterLevelOfRank } from "@app/anki";
+import { textDifficulty } from "@app/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createMockServices } from "./mock.js";
 import { MOCK_EXERCISES } from "./mockPractice.js";
+import { storyToStart } from "./stories.js";
 import type { MockDay } from "./mockToday.js";
 import { loadStarterWords } from "./starterWords.js";
 
@@ -228,4 +230,40 @@ describe("the demo does what its guide and the app say", () => {
       "Hij is naar huis gelopen. (lopen)",
     );
   });
+});
+
+describe("the demo's tiles and Today agree with what they open", () => {
+  const demo = (day: MockDay) =>
+    createMockServices({ latencyMs: 0, native: true, demoLibrary: true, synced: true, day });
+
+  it("Your mistakes and the words you met give one exercise for each word they count", async () => {
+    const s = demo("normal");
+    const { mistakes, met } = await s.slips("today");
+    for (const slip of [mistakes!, met!]) {
+      const asked = await s.startPractice({ keys: slip.keys, size: slip.keys.length });
+      expect(asked.map((e) => e.key).sort()).toEqual([...slip.keys].sort());
+    }
+  });
+
+  it("the day back leaves due words out, so its line says more than the days", async () => {
+    const view = (await demo("back").today())!;
+    expect(view.plan.spread).toBeGreaterThan(0);
+  });
+
+  it("on the first day there is no text yet, and the story to start is at A1", async () => {
+    const s = demo("first");
+    expect(await s.listTexts()).toEqual([]);
+    expect(storyToStart(await s.storyShelf())?.level).toBe("A1");
+  });
+
+  it.each(["normal", "first"] as const)(
+    "Today says of a news item what its page says (%s day)",
+    async (day) => {
+      const s = demo(day);
+      for (const item of await s.todayShelf()) {
+        const { plans } = (await s.getReading(await s.openNews(item.date, item.slug)))!;
+        expect(item.known).toBeCloseTo(textDifficulty(plans).coverage, 2);
+      }
+    },
+  );
 });

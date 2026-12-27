@@ -364,6 +364,16 @@ const lessonOf = (of: readonly Word[], name: string): Exercise[] =>
       answer: gloss,
     };
   });
+/**
+ * One exercise for each word of "Your mistakes" or "Words you met", so that their page asks as many
+ * as the tile counts: `pool`'s exercise of the word, else its meaning. Null for other words.
+ */
+export function slipExercises(keys: readonly string[], pool: readonly Exercise[]) {
+  const words = [...MET, ...MISTAKES].filter(([key]) => keys.includes(key));
+  if (keys.length < 2 || words.length !== keys.length) return null;
+  return lessonOf(words, "slip").map((e) => pool.find((p) => p.key === e.key) ?? e);
+}
+
 /** Each word of Words you know in a sentence: the sentence, its English and three other words. */
 const KNOWN_SENTENCES: Record<string, readonly [string, string, readonly string[]]> = {
   melk: [
@@ -547,7 +557,8 @@ export function createMockToday(
       cardPace: CARD_PACE[listed] ?? 12,
       lessonSize: LESSON_SIZE,
       steps,
-      spread: 0,
+      // On the day back, due words are left out of the list.
+      spread: day === "back" ? DUE.length : 0,
       grammarSaved: 0,
       ...(day === "back" ? { away: { days: awayDays } } : {}),
     };
