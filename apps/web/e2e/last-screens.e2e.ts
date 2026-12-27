@@ -3,7 +3,7 @@
  * the pages of More with Back and without a network, and the tour from Settings.
  */
 import { expect, test } from "@playwright/test";
-import { go, title } from "./dayWalk.js";
+import { go, title, start } from "./dayWalk.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { answerQuestions, passIntro } from "./onboarding.js";
 import { addText } from "./reader.js";
@@ -25,7 +25,7 @@ for (const [width, height] of [
       await passIntro(page);
       await answerQuestions(page);
       await expect(title(page, "Today")).toBeVisible();
-      await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
+      await expect(start(page)).toBeVisible();
       await expect(page.locator(".tour-card")).toHaveCount(0);
 
       await go(page, "Library");

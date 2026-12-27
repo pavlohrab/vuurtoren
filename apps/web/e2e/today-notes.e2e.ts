@@ -1,4 +1,5 @@
 /** Today's loading state and the lines above its card, in a real browser. */
+import { start } from "./dayWalk.js";
 import { type Page, expect, test } from "@playwright/test";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
@@ -30,7 +31,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await watchCard(page);
     await page.goto("/?demo&day=normal");
-    await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible({ timeout: 20_000 });
+    await expect(start(page)).toBeVisible({ timeout: 20_000 });
     const seen = await page.evaluate(
       () => (window as unknown as { cardSeen: Record<string, number[]> }).cardSeen,
     );
@@ -75,8 +76,10 @@ for (const [width, height] of [
     const heights = new Set<number>();
     for (const day of ["normal", "done", "none", "firstdone", "back", "monday", "anki"]) {
       await page.goto(`/?demo&day=${day}`);
-      // The last part of the page: all that the sheet shows is there then.
-      await expect(page.locator(".opt")).toBeVisible({ timeout: 20_000 });
+      // The last parts of the page: all that the sheet shows is there then. The first day, once it
+      // is done, has nothing optional.
+      await expect(page.locator(".dp-story").first()).toBeVisible({ timeout: 20_000 });
+      if (day !== "firstdone") await expect(page.locator(".opt")).toBeVisible({ timeout: 20_000 });
       const seen = await page.evaluate(() => (window as unknown as { sheets: number[] }).sheets);
       expect(seen, day).toHaveLength(1);
       heights.add(seen[0]!);

@@ -1,4 +1,5 @@
 /** Today's browser tests. */
+import { start } from "./dayWalk.js";
 import { type Page, expect, test } from "@playwright/test";
 import { WIDTHS, recordViewTransitions, still, holdTransition, types } from "./motionStills.js";
 import { SIZES } from "./phoneSupport.js";
@@ -132,8 +133,7 @@ for (const size of SIZES) {
           await expect(
             reading.getByRole("link", { name: /^(Continue|Start reading)/ }),
           ).toBeVisible();
-          if (demo.includes("day=normal"))
-            await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
+          if (demo.includes("day=normal")) await expect(start(page)).toBeVisible();
           else await expect(page.locator(".td-plate")).toHaveCount(0);
         };
         // What the last answer was is known from the first visit on.
@@ -173,9 +173,9 @@ for (const [width, height] of PAGE_SIZES) {
   test(`Today at ${width} x ${height}, and with larger text`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/?demo&day=normal");
-    const start = page.getByRole("link", { name: "Start lesson" });
-    await expect(start).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole("button", { name: "40 to practice today" })).toBeVisible();
+    const go = start(page);
+    await expect(go).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "72 to practice today" })).toBeVisible();
     // The week beside the title is a link that a finger can hit.
     const week = page.getByRole("link", { name: "Days in a row: 12. Open Progress" });
     const hit = (await week.boundingBox())!;
@@ -207,7 +207,7 @@ for (const [width, height] of PAGE_SIZES) {
 test("Today: two columns from 1000 px of page, in the thirds of the goals", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo&day=normal");
-  await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
+  await expect(start(page)).toBeVisible();
   const optional = page.getByRole("region", { name: "Optional" });
   const reading = page.locator(".td-reading");
   const third = page.locator(".td-goals .k-goal-name").last();
@@ -228,7 +228,7 @@ test.describe("Today on a tablet on its side", () => {
     await page.goto("/?demo&day=normal");
     const title = page.locator("#content h1").first();
     const edge = page.locator(".k-psheet");
-    await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible({ timeout: 20_000 });
+    await expect(start(page)).toBeVisible({ timeout: 20_000 });
     const sizes = async () => [
       await title.evaluate((el) => getComputedStyle(el).fontSize),
       await page.locator(".td-title").evaluate((el) => getComputedStyle(el).fontSize),
