@@ -197,18 +197,40 @@ function over(kit: TodayKit) {
       await waitFor(() => expect(lessons.length).toBe(had + 1), { timeout: 5000 });
       return lessons[had]!;
     },
+    /** Presses the tile of tapped words: a run of as many flashcards as it said, all answered. */
+    async flashcards(wrong: string[] = []) {
+      const tile = await slip(MET);
+      const said = numberOn(tile);
+      const { met } = await kit.services.slips("practice", { asCards: true });
+      const ids = await kit.services.metCards("practice");
+      await app.user.click(tile);
+      await waitFor(
+        () =>
+          expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", `0 of ${said}`),
+        { timeout: 5000 },
+      );
+      expect(ids).toHaveLength(said);
+      for (const [i, id] of ids.entries())
+        await kit.services.answerReview(id, wrong.includes(met!.keys[i]!) ? 1 : 3, 2000);
+    },
+    /** Exercises of these words, answered. */
+    async exercises(keys: string[], wrong: string[] = []) {
+      const lesson = await kit.services.startPractice!({ keys, size: keys.length });
+      for (const e of graded(lesson)) await answer(kit, e, !wrong.includes(e.key));
+    },
     async finish(lesson: Exercise[], wrong: string[] = []) {
       for (const e of graded(lesson)) await answer(kit, e, !wrong.includes(e.key.split("~")[0]!));
     },
   };
 }
 
-/** Words shows its tiles, and has none: a person without a flashcard has no Review either (0.5.3). */
-const noTiles = () =>
+/** Words has read its tiles, and the one of tapped words is not there; Review is, with cards. */
+const noMet = () =>
   waitFor(
     () => {
-      expect(document.querySelector(".wt .k-slips")).not.toBeNull();
-      expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(0);
+      expect(screen.getByRole("link", { name: /^Review/ })).toBeVisible();
+      expect(document.querySelector("[data-held]")).toBeNull();
+      expect(screen.queryByRole("link", { name: MET })).toBeNull();
     },
     { timeout: 5000 },
   );
@@ -221,13 +243,10 @@ describe("Practice, over the real services", () => {
   it("the tapped words, practiced once, are gone", async () => {
     const app = await practiceOn({ tapped: ["gracht", "brug", "fiets", "markt"] });
     expect(numberOn(await slip(MET))).toBe(4);
-    const lesson = await app.start(MET);
-    await app.finish(lesson, ["brug"]);
-    app.again();
-    expect((await slip(SLIP.mistakes)).textContent).toMatch(/1.*brug/);
+    await app.flashcards(["brug"]);
     for (let visit = 0; visit < 2; visit++) {
       app.again("/words");
-      await noTiles();
+      await noMet();
     }
   });
 
@@ -261,9 +280,9 @@ describe("Practice, over the real services", () => {
     const met = await slip(MET);
     expect(met.textContent).toContain("gracht");
     expect(numberOn(met)).toBe(1);
-    await app.finish(await app.start(MET));
+    await app.flashcards();
     app.again("/words");
-    await noTiles();
+    await noMet();
   });
 
   it("a tapped word whose meaning you saved is in no slip, and no ~ shows", async () => {
@@ -279,13 +298,15 @@ describe("Practice, over the real services", () => {
       tapped: ["gracht", "brug", "fiets", "markt"],
       due: 3,
     });
-    for (const name of [SLIP.met, SLIP.mistakes]) {
-      const said = numberOn(await slip(name));
-      const lesson = await app.start(name);
-      expect([String(name), app.graded(lesson).length]).toEqual([String(name), said]);
-      await app.finish(lesson, ["brug", "fiets"]);
-      app.again();
-    }
+    await app.flashcards();
+    // The exercises come later than the flashcards, so their misses stay.
+    app.kit.clock.set(AT_9 + HOUR);
+    await app.exercises(["brug", "fiets"], ["brug", "fiets"]);
+    app.again();
+    const said = numberOn(await slip(SLIP.mistakes));
+    const lesson = await app.start(SLIP.mistakes);
+    expect(app.graded(lesson).length).toBe(said);
+    await app.finish(lesson);
     app.again();
     const day = (await app.kit.services.today!())!;
     const row = await screen.findByRole("link", { name: /Open Today/ });
@@ -309,7 +330,11 @@ describe("Practice, over the real services", () => {
       OPTIONS_KEY,
       JSON.stringify({ skills: ["listening"], size: 10, ai: false }),
     );
-    const app = await practiceOn({ tapped: ["gracht", "brug"] });
+    // With words in Anki the tapped words stay a lesson.
+    const app = await practiceOn({
+      tapped: ["gracht", "brug"],
+      kit: { profile: { mode: "connected" } },
+    });
     expect(app.graded(await app.start(MET))).toHaveLength(2);
   });
 });

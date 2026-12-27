@@ -60,11 +60,13 @@ export function WordTiles({
   const links = (id: Kind, { keys }: { keys: string[] }) =>
     id === "more" ? (
       <Link {...learnNewWords("words")} />
-    ) : (
+    ) : anki ? (
       <Link
         to="/practice"
         search={{ words: keys.join(","), start: "1", all: "1", from: "words" }}
       />
+    ) : (
+      <Link to="/review" search={{ more: "met", from: "words" }} />
     );
   return (
     <div className="wt">

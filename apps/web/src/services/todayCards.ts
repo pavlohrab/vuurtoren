@@ -92,7 +92,7 @@ export function createTodayCards(
     },
     async metCards(place = "practice") {
       if (!wordsHere(await deps.profile())) return [];
-      const { met } = await deps.services().slips(place);
+      const { met } = await deps.services().slips(place, { asCards: true });
       return firstCards(met?.keys ?? [], met?.keys.length ?? 0);
     },
   };

@@ -158,7 +158,7 @@ export function Today() {
     MoveWords: () => <MoveWords />,
     Coast: () => <Coast />,
     DailyPart: () => <DailyPart />,
-    Optional: () => <Optional view={view} known={!today.loading} desk={desk} />,
+    Optional: () => <Optional view={view} known={!today.loading} anki={anki} desk={desk} />,
   };
   const lateNotes = <LateNotes late={late} />;
   // The notes and the first card stand on the sheet. A computer has the coast beside them.

@@ -26,8 +26,8 @@ describe("Today, Optional", () => {
     expect(links.map((l) => l.textContent?.match(/^[A-Z][a-z]+( [a-z]+)*/)?.[0])).toHaveLength(5);
     const met = within(o).getByRole("link", { name: /Words you met while reading/ });
     const to = new URL(met.getAttribute("href")!, "http://x");
-    expect(to.pathname).toBe("/practice");
-    expect([...to.searchParams.keys()].sort()).toEqual(["from", "start", "words"]);
+    // Flashcards, as new words start as flashcards (300).
+    expect(to.pathname + to.search).toBe("/review?more=met&from=today");
     expect(within(o).getByRole("link", { name: /Your mistakes this week/ })).toBeVisible();
     const more = within(o).getByRole("link", { name: /^Learn new words 10 / });
     const lesson = new URL(more.getAttribute("href")!, "http://x");
@@ -42,6 +42,15 @@ describe("Today, Optional", () => {
       "/exam/lezen",
     );
     expect(o.querySelector(".k-btn--primary")).toBeNull();
+  });
+
+  it("with words in Anki the words you met stay a lesson", async () => {
+    renderApp("/", demo({ mode: "connected" }));
+    const o = await optional();
+    const met = await within(o).findByRole("link", { name: /Words you met while reading/ });
+    const to = new URL(met.getAttribute("href")!, "http://x");
+    expect(to.pathname).toBe("/practice");
+    expect([...to.searchParams.keys()].sort()).toEqual(["from", "start", "words"]);
   });
 
   it("no words to meet: the slip is gone", async () => {

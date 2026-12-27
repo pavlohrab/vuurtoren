@@ -60,8 +60,8 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),
   );
   await page.goto("/?demo");
-  await page.goto("/words?demo");
-  await page.getByRole("link", { name: /^Words you met while reading/ }).click();
+  // A lesson of the demo's words met while reading; its tile on Words opens flashcards.
+  await page.goto("/practice?words=zus,gracht,trein,vertrekken,boek,reis,duren&start=1&from=words");
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await expect(page.locator(".practice-move")).toHaveCount(1);
