@@ -905,7 +905,7 @@ describe("the first visit in its new order", () => {
     await user.click(await screen.findByRole("button", { name: LEVELS.A2 }));
     const slider = await screen.findByRole("slider");
     expect(slider).toHaveAttribute("aria-valuetext", "20 minutes");
-    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    expect(screen.getByText(/you reach the A2 goals in about 10 to 22 months/)).toBeVisible();
     // jsdom has no arrow keys for a range: what they do.
     fireEvent.change(slider, {
       target: { value: String(Number((slider as HTMLInputElement).value) + 1) },
@@ -961,7 +961,7 @@ describe("the first visit in its new order", () => {
     );
     setup({ languageProfile: async () => defaultProfile("nl") });
     expect(await screen.findByRole("slider")).toHaveAttribute("aria-valuetext", "45 minutes");
-    expect(screen.getByText(/the B1 goals in about 7 to 14 months/)).toBeVisible();
+    expect(screen.getByText(/the B1 goals in about 9 to 21 months/)).toBeVisible();
   });
 
   it.each([

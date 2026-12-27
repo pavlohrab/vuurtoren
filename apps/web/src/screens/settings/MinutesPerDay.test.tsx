@@ -91,7 +91,7 @@ describe("Minutes a day, at most", () => {
     const s = await slider();
     expect(s).toHaveAttribute("aria-valuetext", "20 minutes");
     expect(screen.getByText("20 minutes")).toBeVisible();
-    const line = screen.getByText(/you reach the A2 goals in about 9 to 21 months/);
+    const line = screen.getByText(/you reach the A2 goals in about 10 to 22 months/);
     expect(line).toBeVisible();
     expect(line).toHaveAttribute("aria-live", "polite");
   });
@@ -99,14 +99,14 @@ describe("Minutes a day, at most", () => {
   it("names the goals from where the learner is now, not from where they began", async () => {
     row({ minutesPerDay: 20, began: "A1", level: "A2" });
     await slider();
-    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    expect(screen.getByText(/you reach the A2 goals in about 10 to 22 months/)).toBeVisible();
     expect(screen.queryByText(/the A1 goals/)).toBeNull();
   });
 
   it("names the next goals once those of the learner's stop are done", async () => {
     row({ minutesPerDay: 20, level: "A1", reached: true });
     await slider();
-    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    expect(screen.getByText(/you reach the A2 goals in about 10 to 22 months/)).toBeVisible();
     expect(screen.queryByText(/the A1 goals/)).toBeNull();
   });
 
@@ -114,7 +114,7 @@ describe("Minutes a day, at most", () => {
     row({ minutesPerDay: 20 });
     stepUp(await slider());
     expect(screen.getByText("30 minutes")).toBeVisible();
-    expect(screen.getByText(/you reach the A2 goals in about 6 to 12 months/)).toBeVisible();
+    expect(screen.getByText(/you reach the A2 goals in about 7 to 14 months/)).toBeVisible();
   });
 
   it("keeps the room of the longest line, which a screen reader does not hear", async () => {
@@ -126,7 +126,7 @@ describe("Minutes a day, at most", () => {
       expect(r).toHaveAttribute("aria-hidden", "true");
       expect(r.textContent).toBe("");
     }
-    expect(rooms[3]!.getAttribute("data-room")).toContain("9 to 21 months");
+    expect(rooms[3]!.getAttribute("data-room")).toContain("10 to 22 months");
   });
 
   it("three quick steps save once, and not the old new words a day", async () => {
@@ -189,7 +189,7 @@ describe("the slider with its sentence, without saving", () => {
     render(<MinutesSlider value={20} start="A2" label="Minutes a day" onChange={onChange} />);
     const s = screen.getByRole("slider", { name: "Minutes a day" });
     expect(s).toHaveAttribute("aria-valuetext", "20 minutes");
-    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    expect(screen.getByText(/you reach the A2 goals in about 10 to 22 months/)).toBeVisible();
     stepUp(s);
     expect(onChange).toHaveBeenCalledWith(30);
   });

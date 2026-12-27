@@ -5,10 +5,10 @@ import { minutesStart, minutesText } from "./minutesText.js";
 describe("the line under Minutes a day", () => {
   it("the kept texts, word for word", () => {
     expect(minutesText("A2", 20)).toBe(
-      "If you study 20 minutes on 5 days a week, you reach the A2 goals in about 9 to 21 months. This is an estimate. If you save many words from outside your level, you reach the goals later, because you learn those words in the same minutes. Reading is not counted in the minutes.",
+      "If you study 20 minutes on 5 days a week, you reach the A2 goals in about 10 to 22 months. This is an estimate. If you save many words from outside your level, you reach the goals later, because you learn those words in the same minutes. Reading is not counted in the minutes.",
     );
     expect(minutesText("zero", 20)).toBe(
-      "If you study 20 minutes on 5 days a week, you reach the A1 goals in about 4 to 9 months and the A2 goals in about 10 to 23 months. This is an estimate. If you save many words from outside your level, you reach the goals later, because you learn those words in the same minutes. Reading is not counted in the minutes.",
+      "If you study 20 minutes on 5 days a week, you reach the A1 goals in about 4 to 11 months and the A2 goals in about 10 to 27 months. This is an estimate. If you save many words from outside your level, you reach the goals later, because you learn those words in the same minutes. Reading is not counted in the minutes.",
     );
     expect(minutesText("A2", 10)).toBe(
       "We have no good estimate of how long A2 takes at 10 minutes a day. Reading is not counted in the minutes.",
@@ -28,9 +28,16 @@ describe("the line under Minutes a day", () => {
       ),
     );
     expect(cells).toEqual([
-      ...["-", "9 to 27", "5 to 12|13 to 33", "4 to 9|10 to 23", "3 to 5|7 to 13", "2 to 3|5 to 9"],
-      ...["-", "-", "13 to 30", "9 to 21", "6 to 12|12 to 26", "4 to 8|8 to 15"],
-      ...["-", "-", "-", "-", "14 to 27", "7 to 14"],
+      ...[
+        "-",
+        "10 to 28",
+        "6 to 16|15 to 39",
+        "4 to 11|10 to 27",
+        "2 to 6|6 to 16",
+        "1 to 4|4 to 10",
+      ],
+      ...["-", "-", "15 to 31", "10 to 22", "7 to 14|14 to 32", "4 to 9|8 to 20"],
+      ...["-", "-", "-", "-", "15 to 35", "9 to 21"],
     ]);
   });
 
@@ -43,7 +50,7 @@ describe("the line under Minutes a day", () => {
   });
 
   it("with no number, a start from zero hears about A1", () => {
-    expect(minutesText("zero", 10)).toContain("the A1 goals in about 9 to 27 months.");
+    expect(minutesText("zero", 10)).toContain("the A1 goals in about 10 to 28 months.");
     expect(minutesText("B1", 20)).toBe(
       "We have no good estimate of how long B1 takes at 20 minutes a day. Reading is not counted in the minutes.",
     );
