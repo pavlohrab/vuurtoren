@@ -60,6 +60,7 @@ async function review(n: number) {
     },
     lastReview: real.lastReview,
     moreDueCards: real.moreDueCards,
+    today: real.today,
     answerReview: async (cardId, rating, ms, at, seen) => {
       answered.push(cardId);
       if (slow.on && (await new Promise<boolean>((go) => slow.waiting.push(go))))

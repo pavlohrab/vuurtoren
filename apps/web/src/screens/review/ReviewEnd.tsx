@@ -1,5 +1,5 @@
 /** Review without a card: the page when nothing is due, and the end after the last card. */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -16,8 +16,10 @@ import { plural } from "../../format.js";
 import { play as playSound, useFeel } from "../../practice/feel.js";
 import { noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
+import { answersSaved } from "../answerSaves.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { todayQuery } from "../../todayQuery.js";
 import "../lesson/lessonDone.css";
 
 /** Where the × and the end go: back to Today, else to Words. */
@@ -65,6 +67,23 @@ function useMoreDue(readAt: number) {
   });
 }
 
+/** The day after the last answer. Undefined while it is asked, null when it can't be said. */
+function useDayNow(readAt: number) {
+  const services = useServices();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["review", "dayNow", readAt],
+    queryFn: async () => {
+      await answersSaved();
+      return qc
+        .fetchQuery({ ...todayQuery(services, qc), staleTime: 0, retry: false })
+        .catch(() => null);
+    },
+    gcTime: 0,
+    retry: false,
+  }).data;
+}
+
 /**
  * Whether Today would offer new words now (244): the answer about due words is there and says none
  * is left, and no new word was begun after the list today. Undefined while that is asked.
@@ -87,6 +106,7 @@ function useOffersNew(due: ReturnType<typeof useMoreDue>, readAt: number) {
  * new words, while Today offers them. The words you are learning stand only where nothing else is
  * offered, and not after extra new words, so at most two ways are on the page. With `dueFirst` the
  * due words lead, as on Today. `main` has the filled button, which a phone has on its sheet.
+ * While flashcards of Today's list are open no more words are offered: they come first.
  */
 function useActions({
   from,
@@ -95,21 +115,26 @@ function useActions({
   onLearning,
   readAt,
   due,
+  day,
   dueFirst,
   enter,
   afterNew,
 }: Ways & {
   due: ReturnType<typeof useMoreDue>;
+  day: ReturnType<typeof useDayNow>;
   /** The cards that ended were extra new words. */
   afterNew: boolean;
   dueFirst?: boolean;
   enter?: ReactNode;
 }) {
   const offersNew = useOffersNew(due, readAt);
+  // Not known yet counts as open, so no offer shows and then goes.
+  const open =
+    day === undefined || !!day?.parts.some((p) => p.kind === "cards" && p.done < p.total);
   const nothingElse = offersNew === false && !due.data?.length;
   const home = reviewHome(from);
   const search = (more: "new" | "learning" | "due") => ({ more, ...(from ? { from } : {}) });
-  const ids = due.data ?? [];
+  const ids = open ? [] : (due.data ?? []);
   const lead = dueFirst && ids.length > 0;
   const back = (
     <Link to={home.to} className={`k-btn k-btn--${lead ? "secondary" : "primary"} k-btn--lg`}>
@@ -130,7 +155,7 @@ function useActions({
         </Link>
         <p className="review-end-hint">{NEW_TEXTS.moreDueHint}</p>
       </>
-    ) : offersNew ? (
+    ) : offersNew && !open ? (
       <Link
         to="/review"
         search={search("new")}
@@ -141,7 +166,7 @@ function useActions({
       </Link>
     ) : null;
   const learning =
-    !afterNew && nothingElse ? (
+    !afterNew && !open && nothingElse ? (
       <Link
         to="/review"
         search={search("learning")}
@@ -211,7 +236,8 @@ export function EmptyReview({
   // With due words left the line would not be true, so it waits for them.
   const none = !due.isPending && !due.data?.length;
   const computer = useContext(ComputerFrameContext);
-  const { main, rest } = useActions({ ...ways, due, afterNew, dueFirst: true });
+  const day = useDayNow(ways.readAt);
+  const { main, rest } = useActions({ ...ways, due, day, afterNew, dueFirst: true });
   const top = (
     <>
       {away ??
@@ -300,9 +326,11 @@ export function ReviewEnd({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [computer, cameAt]);
+  const day = useDayNow(ways.readAt);
   const { main, rest } = useActions({
     ...ways,
     due,
+    day,
     afterNew,
     enter:
       computer && keys ? (
