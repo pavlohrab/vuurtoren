@@ -222,7 +222,8 @@ export function createMockNative(
             .filter((c) => {
               if (extra.kind === "new") return !c.schedule && !today.includes(c);
               if (extra.kind === "learning") return c.schedule && !isDue(c);
-              return extra.ids?.includes(c.card.cardId) && !today.includes(c);
+              // An answered one leaves by itself.
+              return extra.ids?.includes(c.card.cardId) && isDue(c) && !today.includes(c);
             })
             .slice(0, extra.count)
         : [];

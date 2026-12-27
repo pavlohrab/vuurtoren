@@ -51,6 +51,13 @@ async function answer(n: number, from = 0) {
     );
   }
 }
+/** Turns `n` flashcards and says Good, or fewer when the run ends. */
+async function review(n: number) {
+  for (let i = 0; i < n; i++) {
+    await userEvent.click(await screen.findByRole("button", { name: /^Show answer/ }));
+    await userEvent.keyboard("3");
+  }
+}
 /** The end of a lesson takes no tap in its first moment. */
 const endRested = () => act(() => new Promise((done) => setTimeout(done, 450)));
 const backToToday = async () => {
@@ -121,7 +128,7 @@ describe("the card of a finished day", () => {
     const services = demo();
     const asked = vi.spyOn(services, "moreDue");
     renderApp("/", services);
-    await screen.findByRole("link", { name: /^(Start|Continue) lesson/ });
+    await screen.findByRole("link", { name: "Continue" });
     expect(asked).not.toHaveBeenCalled();
   });
 
@@ -130,7 +137,7 @@ describe("the card of a finished day", () => {
     const more = await link(DUE_10);
     expect(more).toHaveClass("k-btn--secondary");
     expect(screen.getByText("Done for today")).toBeVisible();
-    expect(screen.getByText("4 lessons, 20 minutes")).toBeVisible();
+    expect(screen.getByText("59 flashcards, 1 lesson, 20 minutes")).toBeVisible();
     expect(screen.getByText("This leaves fewer words for the next days.")).toBeVisible();
     expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();
     expect(screen.queryByText(/Tomorrow:/)).toBeNull();
@@ -148,7 +155,7 @@ describe("the card of a finished day", () => {
     const services = demo({ day: "clear" });
     const slips = vi.fn(services.slips);
     renderApp("/", { ...services, slips });
-    expect(await link(NEW_10)).toBeVisible();
+    expect(await link(NEW_10)).toHaveAttribute("href", "/review?more=new&from=today");
     expect(screen.queryByText("They come back in the next days.")).toBeNull();
     // No speech in this browser.
     expect(slips).toHaveBeenCalledWith("today", { noVoice: true });
@@ -216,7 +223,7 @@ describe("a slow or a failing service", () => {
     const due = later<Awaited<ReturnType<AppServices["moreDue"]>>>();
     renderApp("/", { ...services, moreDue: () => due.promise });
     expect(await screen.findByText("Done for today")).toBeVisible();
-    expect(screen.getByRole("button", { name: "40 of 40 done" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "72 of 72 done" })).toBeVisible();
     const room = card().querySelector(".td-more")!;
     expect(room).toBeTruthy();
     expect(within(card()).queryByRole("link")).toBeNull();
@@ -271,17 +278,17 @@ describe("the way through a finished day", () => {
       [3, "3 more words that are due"],
     ] as const) {
       await userEvent.click(await link(`Practice ${words}`));
-      await answer(n);
+      await review(n);
       await backToToday();
-      expect(await screen.findByRole("button", { name: "40 of 40 done" })).toBeVisible();
-      expect(screen.getByText("4 lessons, 20 minutes")).toBeVisible();
+      expect(await screen.findByRole("button", { name: "72 of 72 done" })).toBeVisible();
+      expect(screen.getByText("59 flashcards, 1 lesson, 20 minutes")).toBeVisible();
     }
     await userEvent.click(await link(NEW_10));
-    await answer(10);
+    await review(10);
     await backToToday();
     expect(await screen.findByText(TOMORROW)).toBeVisible();
     expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();
-    expect(screen.getByRole("button", { name: "40 of 40 done" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "72 of 72 done" })).toBeVisible();
   }, 60_000);
 
   it("the end of a due lesson has the next ones, until none is left", async () => {
@@ -318,15 +325,14 @@ describe("the way through a finished day", () => {
 
   it("left halfway: the answers stay, and the button has the words that are left", async () => {
     const { history } = renderApp("/", demo({ day: "done" }));
-    await userEvent.click(await link(DUE_10));
-    await answer(4);
-    await userEvent.click(screen.getByRole("button", { name: "Close the lesson" }));
+    const more = await link(DUE_10);
+    expect(more).toHaveAttribute("href", "/review?more=due&from=today");
+    await userEvent.click(more);
+    await review(4);
+    await userEvent.click(await screen.findByRole("button", { name: /^Close|^Back to Today/ }));
     await waitFor(() => expect(history.location.pathname).toBe("/"));
     // 13 were due and 4 are answered.
-    await userEvent.click(await link("Practice 9 more words that are due"));
-    await screen.findByRole("region", { name: "Exercise" });
-    const bar = screen.getByRole("progressbar", { name: "This lesson" });
-    expect(bar).toHaveAttribute("aria-valuetext", "1 of 9");
+    expect(await link("Practice 9 more words that are due")).toBeVisible();
   }, 30_000);
 
   it("asks all three again when someone comes back to Today, and after a hide", async () => {

@@ -329,7 +329,11 @@ describe("the demo's day moves on", () => {
       expect((await s.moreDue())!.refs).toHaveLength(ids.length);
       const { cards } = await s.reviewQueue({ kind: "due", count: ids.length, ids });
       expect(cards.map((c) => c.cardId)).toEqual(ids);
-      for (const id of ids) await s.answerReview(id, 3, 1000);
+      await s.answerReview(ids[0]!, 3, 1000);
+      // The queue of the same run is without the answered one.
+      const rest = await s.reviewQueue({ kind: "due", count: ids.length, ids });
+      expect(rest.cards.map((c) => c.cardId)).toEqual(ids.slice(1));
+      for (const id of ids.slice(1)) await s.answerReview(id, 3, 1000);
       more.push(ids.length);
     }
     expect(more).toEqual([10, 10, 3]);

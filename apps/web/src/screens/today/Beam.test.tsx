@@ -101,6 +101,38 @@ describe("after a lesson", () => {
     expect(fills()).toHaveLength(0);
   });
 
+  it("the flashcards light their piece too, and the lesson stands on the card", async () => {
+    const services = demo({ day: "normal" });
+    const app = renderApp("/", services);
+    await start();
+    const { cards } = await services.reviewQueue();
+    for (const c of cards) await services.answerReview(c.cardId, 3, 1000);
+    lessonFinished(1);
+    await app.hideAndShow();
+    await waitFor(() => expect(fills()).toHaveLength(1));
+    expect(fills()[0]!.frames).toEqual([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }]);
+    expect(sparks()).toHaveLength(0);
+    expect(await screen.findByRole("heading", { level: 2, name: "Lesson" })).toBeVisible();
+  });
+
+  it("with rounds only the end of a round lights its piece", async () => {
+    const services = demo({ day: "normal" });
+    await services.saveSettings({ mixRounds: true });
+    const app = renderApp("/", services);
+    await start();
+    const { cards } = await services.reviewQueue();
+    for (const c of cards.slice(0, 20)) await services.answerReview(c.cardId, 3, 1000);
+    lessonFinished(1);
+    await app.hideAndShow();
+    await screen.findByRole("heading", { level: 2, name: "Lesson" });
+    expect(fills()).toHaveLength(0);
+    services.finishDayLesson!(2);
+    lessonFinished(2);
+    await app.hideAndShow();
+    await screen.findByRole("heading", { level: 2, name: "Flashcards" });
+    await waitFor(() => expect(fills()).toHaveLength(1));
+  });
+
   it("a tap ends it all, and reaches its button", async () => {
     const { history } = renderApp("/", demo({ day: "walk" }));
     await finishLesson();
@@ -120,7 +152,7 @@ describe("after a lesson", () => {
       expect(old).toHaveAttribute("aria-hidden", "true");
       expect(old).toHaveAttribute("inert");
     }
-    expect(screen.getByText(/^Lesson 2 of 4/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "18 of 40 done" })).toBeVisible();
   });
 
   it("the last lesson turns the light, and five sparks leave the lantern", async () => {
