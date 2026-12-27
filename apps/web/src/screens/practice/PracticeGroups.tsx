@@ -169,8 +169,7 @@ export function PracticeGroups({
   const [wordsRef, wordsHeight] = usePlace(
     // Under "words.computer" and "cards.phone" a device has kept the height of more slips.
     `known.${at}`,
-    // Under 400 px a phone's cards take one more line.
-    wide ? 84 : window.innerWidth < 400 ? 146 : 124,
+    wide ? 84 : 124,
     !!slips && !error,
     !hasWords,
   );
