@@ -361,6 +361,23 @@ describe("the day of flashcards and one lesson", () => {
             expect(kinds(p)[1]).toBeGreaterThanOrEqual(3);
           }
   });
+  it("new words are at most about half of the minutes while words are due", () => {
+    const cards = due(400);
+    const most = [3, 5, 8, 10, 15, 23];
+    for (const [i, minutes] of MINUTES.entries())
+      for (const cardPace of [3, 5, 9])
+        for (const able of [known(cards), known([])])
+          for (const grammar of [topics(), topics(90, 90)]) {
+            const p = buildDayPlan(cardDay({ minutes, cardPace, cards, able, grammar }));
+            const fresh = kinds(p)[1]!;
+            expect(fresh).toBeGreaterThanOrEqual(3);
+            expect(fresh).toBeLessThanOrEqual(most[i]!);
+            // The places that new words leave go to due cards.
+            expect(kinds(p)[0]).toBe(words(p).length - fresh);
+          }
+  });
+  // Not run here: at 5 minutes a day that saved-up grammar fills is over too, as the words keep
+  // 60 seconds. `saved` is 0 below.
   it("the minutes hold, but for the 3 new words", () => {
     for (const minutes of MINUTES)
       for (const pace of [15, 30, 60])
@@ -408,6 +425,14 @@ describe("the day of flashcards and one lesson", () => {
     const p = buildDayPlan(cardDay({ ...full, knownChecks: keysOf(300) }));
     expect(ofKind(p, "k")).toEqual(keysOf(10).map(ref.known));
     expect(words(p).slice(0, 4)).toEqual([...keysOf(3).map(ref.known), ref.card(0)]);
+  });
+  it("checks take at most a quarter of the flashcards", () => {
+    for (const minutes of MINUTES)
+      for (const cardPace of [9, 30, 60]) {
+        const p = buildDayPlan(cardDay({ ...full, minutes, cardPace, knownChecks: keysOf(300) }));
+        const checks = ofKind(p, "k").length;
+        expect(checks).toBe(Math.min(10, Math.floor(words(p).length / 4)));
+      }
   });
   it("words of lower levels don't come early as flashcards", () => {
     const p = buildDayPlan(cardDay({ level: [], early: due(50, 1000), cards: due(5) }));
@@ -457,13 +482,21 @@ describe("the day of flashcards and one lesson", () => {
     it("a word that is not due and not new is not in the list", () => {
       expect(looked(["huis"])).toEqual(looked([]));
     });
-    it("take a place of the level or of the saved words, whichever they are", () => {
+    it("all come today, also saved ones at 5 minutes with a pile", () => {
+      const keys = ["saved40", "saved41", "saved42"];
+      const p = looked(keys, { minutes: 5, saved: savedKeys(80) });
+      expect(newKeys(p)).toEqual(keys);
+    });
+    it("go first, and 3 in 10 of the places left are for the level", () => {
       const lists = { saved: savedKeys(80), cards: due(20), able: known([], 9) };
       // 10 new words: 3 for the level, 7 for the saved words.
       const keys = newKeys(looked(["level400", "saved50"], lists));
       expect(keys).toEqual(["level400", "saved50", ...savedKeys(6), "level0", "level1"]);
       const many = newKeys(looked(named("tapped", 20), { ...lists, tapped: named("tapped", 30) }));
-      expect(many).toEqual([...named("tapped", 7), ...named("level", 3)]);
+      expect(many).toEqual(named("tapped", 10));
+      // 10 new words, 5 looked up: of the 5 places left, 2 are for the level.
+      const half = newKeys(looked(named("tapped", 5), { ...lists, tapped: named("tapped", 30) }));
+      expect(half).toEqual([...named("tapped", 5), ...savedKeys(3), "level0", "level1"]);
       const alone = { ...lists, level: [], saved: [], tapped: named("tapped", 30) };
       expect(newKeys(looked(named("tapped", 20), alone))).toEqual(named("tapped", 10));
     });

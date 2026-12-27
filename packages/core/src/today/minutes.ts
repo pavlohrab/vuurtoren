@@ -50,7 +50,9 @@ export function daySize(minutes: Minutes, pace: number): number {
 
 /** New words of a day: at least `few` when old ones fill it, never more than `most`. */
 export function newWordRange(minutes: Minutes, size: number): { few: number; most: number } {
-  return { few: Math.max(1, Math.round(size / 10)), most: Math.round(minutes / 2) };
+  const most = Math.round(minutes / 2);
+  // Flashcards are quicker than exercises, so a tenth of them can pass the limit.
+  return { few: Math.min(most, Math.max(1, Math.round(size / 10))), most };
 }
 
 export function grammarShare(minutes: Minutes, size: number, allMastered: boolean): number {
