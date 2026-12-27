@@ -371,6 +371,21 @@ describe("rounds (304)", () => {
     expect(await plansMade(kit.repo)).toHaveLength(1);
   });
 
+  it("words whose English the server could not say don't keep a round open", async () => {
+    const words = [ref.newWord("raar"), ...cRefs(39)];
+    const kit = await withPlan(planOf({ words }), due(39), {
+      settings: { mixRounds: true },
+      wordCards: {
+        dictionaryHere: async () => ({ found: {}, pack: false }),
+        searchDictionary: () => Promise.reject(new Error("no internet")),
+      },
+    });
+    await look(kit);
+    const first = await review(kit);
+    expect((await look(kit)).next).toEqual({ review: 39 - first });
+    expect((await kit.today.reviewPlan({ part: true }))!.open).toHaveLength(39 - first);
+  });
+
   it("a card on hold and one that nothing can ask don't keep a round open", async () => {
     const words = [...cRefs(39), ref.newWord("raar")];
     const kit = await withPlan(planOf({ words, sentences: 1 }), due(39), {

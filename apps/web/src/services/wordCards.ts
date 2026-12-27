@@ -72,6 +72,13 @@ export interface MadeCards {
 /** A question that failed is not asked again sooner. */
 const AGAIN_MS = 10_000;
 
+/** What was made on a study day. `able`: words that can have a card whose id is not chosen yet. */
+const noneKept = (day: number) => ({
+  day,
+  cards: new Map<string, UnsavedCard | null>(),
+  able: new Map<string, UnsavedCard>(),
+});
+
 /** The card of a word that Review asks: the one with a date first, never one on hold. */
 export function askedCard(cards: readonly NativeCard[]): NativeCard | undefined {
   const place = (c: NativeCard) => c.schedule?.due ?? c.position;
@@ -95,7 +102,7 @@ export function createWordCards(deps: WordCardsDeps) {
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
   /** The card of each word looked at in this study day; null for one without English. */
-  let kept: { day: number; cards: Map<string, UnsavedCard | null> } = { day: 0, cards: new Map() };
+  let kept = noneKept(0);
   /** Every unsaved card that was given out, by its id. */
   const byId = new Map<number, UnsavedCard>();
   /** What the server said of a lemma. */
@@ -163,21 +170,18 @@ export function createWordCards(deps: WordCardsDeps) {
    * These cards, each on an id that no card of another word has: its own, else the first free one of
    * a row that the language and the word give. So devices with the same cards choose the same id.
    */
-  async function onFreeIds(
-    cards: readonly UnsavedCard[],
-    db: Pick<VuurtorenRepository, "nativeWordsNow" | "nativeMerged" | "nativeCardFacts"> = repo,
-  ): Promise<UnsavedCard[]> {
+  async function onFreeIds(cards: readonly UnsavedCard[]): Promise<UnsavedCard[]> {
     const out = [...cards];
     if (out.length === 0) return out;
     const lang = await deps.lang();
-    const [words, merged] = await Promise.all([db.nativeWordsNow(lang), db.nativeMerged(lang)]);
+    const [words, merged] = await Promise.all([repo.nativeWordsNow(lang), repo.nativeMerged(lang)]);
     const cardNow = new Map([...merged.cards].flatMap(([to, from]) => from.map((id) => [id, to])));
     const idOf = (card: UnsavedCard) => card.event.cards[0]!.id;
     const keyOf = (card: UnsavedCard) => card.event.notes[0]!.key;
     const storedAs = (card: UnsavedCard) => cardNow.get(idOf(card)) ?? idOf(card);
     let open = out.map((_, i) => i);
     for (let turn = 0; ; turn++) {
-      const facts = await db.nativeCardFacts(
+      const facts = await repo.nativeCardFacts(
         lang,
         open.map((i) => storedAs(out[i]!)),
       );
@@ -209,14 +213,17 @@ export function createWordCards(deps: WordCardsDeps) {
   /** The cards of these words, which have none. It writes nothing and waits for no server. */
   async function make(
     keys: readonly string[],
-    /** How early the look that asks needs it. */
-    { turn }: { turn?: () => Turn } = {},
+    /**
+     * `look`: only which words can't have a card, for Today. `made` then has no card whose id is not
+     * known yet, and the ids are not read. `turn`: how early Today needs it.
+     */
+    { look, turn }: { look?: true; turn?: () => Turn } = {},
   ): Promise<MadeCards> {
     const now = clock();
     const day = studyDayStart(now);
-    if (kept.day !== day) kept = { day, cards: new Map() };
-    const { cards } = kept;
-    const open = [...new Set(keys)].filter((key) => !cards.has(key));
+    if (kept.day !== day) kept = noneKept(day);
+    const { cards, able } = kept;
+    const open = [...new Set(keys)].filter((key) => !cards.has(key) && !able.has(key));
     const later: string[] = [];
     if (open.length > 0) {
       const db = turn ? takeTurn(repo, turn) : repo;
@@ -234,7 +241,6 @@ export function createWordCards(deps: WordCardsDeps) {
       for (const w of starter)
         for (const key of starterKeys(w))
           if (wanted.has(key) && !listed.has(key)) listed.set(key, w);
-      const fresh: UnsavedCard[] = [];
       for (const key of open) {
         const w = listed.get(key);
         const lemma = lemmaOf(key);
@@ -246,15 +252,17 @@ export function createWordCards(deps: WordCardsDeps) {
           const note = await (key === starterKey(w) ? starterNote : starterSecondNote)(w, tags);
           req = { profile, context: { source: "reading" }, word: w.word, key, note };
         }
-        if (req) fresh.push({ key, event: firstCardOf(req, now) });
+        if (req) able.set(key, { key, event: firstCardOf(req, now) });
         else if (here.pack || said.has(lemma)) cards.set(key, null);
         else later.push(key);
       }
-      for (const card of await onFreeIds(fresh, db)) {
-        cards.set(card.key, card);
-        byId.set(card.event.cards[0]!.id, card);
-      }
       if (later.length > 0) ask(later.map(lemmaOf));
+    }
+    const fresh = look ? [] : [...new Set(keys)].flatMap((key) => able.get(key) ?? []);
+    for (const card of await onFreeIds(fresh)) {
+      cards.set(card.key, card);
+      able.delete(card.key);
+      byId.set(card.event.cards[0]!.id, card);
     }
     const made = new Map<string, UnsavedCard>();
     const without: string[] = [];
@@ -309,7 +317,7 @@ export function createWordCards(deps: WordCardsDeps) {
     },
     /** Words or meanings changed. A card on the screen can still be answered. */
     forget: () => {
-      kept = { day: 0, cards: new Map() };
+      kept = noneKept(0);
     },
   };
 }

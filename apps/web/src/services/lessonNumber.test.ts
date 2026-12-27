@@ -570,7 +570,6 @@ it("some of these days had two topics, and some had rounds", () =>
   expect([mostTopics > 1, mostRounds > 1]).toEqual([true, true]));
 
 describe("what Today said and what Start asks", () => {
-  const keysOf = (xs: readonly Exercise[]) => graded(xs).map((e) => e.key);
   const doneDays = async (kit: TodayKit) =>
     (await kit.repo.doneDays("nl")).filter((day) => day === DAY0);
   /** Six due words, of which the last two have no English and no sentence. */

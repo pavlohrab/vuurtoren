@@ -665,7 +665,7 @@ export async function answer(
  * asks them as flashcards now (300); more due words by an old link and the answers of a device with
  * 0.5.2 still go this way. Null when no word is open.
  */
-export async function wordsLesson(kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> {
+async function wordsLesson(kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> {
   const now = await kit.today.reviewPlan();
   if (!now) return null;
   const { plan } = now;

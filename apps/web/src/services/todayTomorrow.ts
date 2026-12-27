@@ -36,13 +36,14 @@ export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices
     if (words.length === 0) return new Set();
     const keys = words.map((w) => w.key);
     const held = onHold(await repo.nativeKeyCards(lang, [...new Set(keys)], day));
-    const look = () => wordsWithoutCard(keys, held, deps.wordCards);
-    let { none, soon } = await look();
+    const look = () => wordsWithoutCard(keys, held, deps.wordCards, { look: true });
+    const first = await look();
+    const { soon } = first;
+    let { none } = first;
     if (soon) {
       // The server is asked what these mean. Tomorrow's list has the answer, so the number waits.
-      const asked = soon;
       await (practice.serverLimit ?? timeLimit)(SILENT_MS).wait(
-        () => asked,
+        () => soon,
         undefined,
         () => true,
       );

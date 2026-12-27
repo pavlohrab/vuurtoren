@@ -466,6 +466,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (words.length > 0) {
       const keys = words.map((w) => w.key);
       const { none, later, soon } = await wordsWithoutCard(keys, held, deps.wordCards, {
+        look: true,
         turn: turnNow,
       });
       for (const { r, key } of words) {
