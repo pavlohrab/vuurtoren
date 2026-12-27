@@ -844,7 +844,7 @@ export function ExerciseCard({
                     (parts === "phone" && e.kind === "use")
                   }
                   choices={e.choices}
-                  waits={!!onWord && dutchPrompt && dutchQuestion(e)}
+                  waits={!!onWord && (blank || e.kind === "say")}
                   onWord={
                     answered && onWord && dutchPrompt && dutchQuestion(e)
                       ? (form, el, alone) => onWord(form, alone ? form : askedIn, el)
