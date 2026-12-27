@@ -36,9 +36,8 @@ words**.
 
 At the top of **Words** you can start one of these:
 
-- **Review** asks the words you have already started to learn, when it is time to see them again.
-- **Learn new words** starts a lesson with new words. When you have learned them, they come back in
-  Review.
+- **Review** shows the cards that are due.
+- **Learn new words** gives you the next new words, up to 10 at a time.
 - **Words you met while reading** is a lesson with the words you tapped in a text and have not
   practiced yet.
 

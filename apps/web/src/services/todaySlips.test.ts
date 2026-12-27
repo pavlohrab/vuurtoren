@@ -590,9 +590,12 @@ describe("Words you know", () => {
     expect(await kit.repo.cardAnswers("nl", DAY0, DAY0 + D)).toEqual([]);
     expect((await kit.services.today())!.progress).toEqual(progress);
     const given = await kit.repo.practiceAnswers("nl");
-    expect(given.filter((a) => a.key.startsWith("ken")).map((a) => a.result).sort()).toEqual([
-      0, 1, 1, 1, 1,
-    ]);
+    expect(
+      given
+        .filter((a) => a.key.startsWith("ken"))
+        .map((a) => a.result)
+        .sort(),
+    ).toEqual([0, 1, 1, 1, 1]);
   });
 
   it("a new card is there once it was remembered on two days, and not while it is forgotten", async () => {

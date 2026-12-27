@@ -9,7 +9,7 @@ Your lessons for the day are on **Today** (see [Your day](your-day.md)).
 
 Open **Practice** when you want to do more. You can choose:
 
-- **Words you know** or **Your mistakes this week**.
+- **Words you know**, which are words you remembered before, or **Your mistakes this week**.
 - a **Grammar** topic.
 - one kind of exercise, such as **Put the words in order** or **Say this sentence**.
 - **Match the pairs**, a game that isn't counted.
