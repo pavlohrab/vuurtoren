@@ -28,7 +28,7 @@ import {
 import { WORDS_NOW, withMerged, wordsNow } from "./cards-merge.js";
 import { insertMany, packedRows } from "./driver-core.js";
 import { OWN_REVIEWS } from "./today.js";
-import type { Remembered, SqlDriver, SqlValue, StudyDay } from "./types.js";
+import type { AppEvent, Remembered, SqlDriver, SqlValue, StudyDay } from "./types.js";
 
 /** What one event adds to the study day of `at`. Without counts, the learner was only active. */
 export interface StudyFact {
@@ -401,20 +401,116 @@ function rememberedOf(
   return words;
 }
 
+/** Events that change nothing that `remembered` reads, or only the words that they name. */
+const KEEPS_REMEMBERED: ReadonlySet<string> = new Set<AppEvent["type"]>([
+  "CardReviewed",
+  "ClozeAnswered",
+  "ExerciseAnswered",
+  "ReadingPlace",
+  "ReadingProgress",
+  "SentencesGenerated",
+  "SettingChanged",
+  "StaircaseUpdated",
+  "TextRangeSeen",
+  "TodayPlanned",
+  "WordLookedUp",
+  "WordStateSet",
+]);
+/** With more new events than this all answers are read again. */
+const MOST_NEW = 500;
+
+/** What `remembered` found for all words of a language, up to the event at `seq`. */
+interface KeptRemembered {
+  /** The study day and the time zone of the read. */
+  of: string;
+  seq: number;
+  words: ReadonlyMap<string, Remembered>;
+}
+
+/** By their first answer, so that every read gives the same order. */
+const inOrder = (words: Iterable<[string, Remembered]>): Map<string, Remembered> =>
+  new Map(
+    [...words].sort(([k, a], [l, b]) => a.firstAt - b.firstAt || (k < l ? -1 : k > l ? 1 : 0)),
+  );
+
 /**
  * Read queries (unserialised: the repository wraps them in its mutex). `isNative` says whether the
- * words of a language are in Vuurtoren.
+ * words of a language are in Vuurtoren. `kept` holds the answers of `remembered`, by language: a
+ * write that is not only new events in the log has to empty it.
  */
-export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Promise<boolean>) {
+export function studyQueries(
+  driver: SqlDriver,
+  isNative: (lang: string) => Promise<boolean>,
+  kept = new Map<string, KeptRemembered>(),
+  now: () => number = Date.now,
+) {
   /**
    * Read from the answers and not stored, so it is right after an undo, a merge, a sync and in
-   * another time zone.
+   * another time zone. The answer for all words is kept for the study day: the events since then,
+   * of this app or of another program, say which words are read again.
    */
   async function remembered(
     lang: string,
     keys?: readonly string[],
   ): Promise<Map<string, Remembered>> {
     if (!(await isNative(lang))) return new Map();
+    if (keys) return (await readRemembered(lang, keys)).words;
+    const of = `${studyDayStart(now())} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+    const had = kept.get(lang);
+    const next =
+      (had?.of === of && (await broughtUpToDate(lang, had))) ||
+      ({ of, ...(await readRemembered(lang)) } satisfies KeptRemembered);
+    kept.set(lang, next);
+    return new Map(next.words);
+  }
+
+  /** `had` with the words of the events since then read again, or null when that is not enough. */
+  async function broughtUpToDate(
+    lang: string,
+    had: KeptRemembered,
+  ): Promise<KeptRemembered | null> {
+    const events = await driver.exec(
+      `SELECT rowid AS seq, type, CASE type
+                WHEN 'CardReviewed' THEN coalesce(json_extract(payload, '$.corrects'), id)
+                WHEN 'ExerciseAnswered' THEN json_extract(payload, '$.key') END AS of
+         FROM events WHERE rowid > ? ORDER BY rowid LIMIT ${MOST_NEW + 1}`,
+      [had.seq],
+    );
+    if (events.length === 0) return had;
+    if (events.length > MOST_NEW || events.some((e) => !KEEPS_REMEMBERED.has(String(e["type"]))))
+      return null;
+    const seq = Number(events.at(-1)!["seq"]);
+    const named = (type: AppEvent["type"]) =>
+      events.flatMap((e) => (e["type"] === type ? [String(e["of"])] : []));
+    const reviews = named("CardReviewed");
+    // An exercise says that a right answer in a lesson had a hint.
+    const exercises = named("ExerciseAnswered");
+    const keys = new Set(exercises);
+    if (exercises.length > 0) {
+      const words = await wordsNow(driver, lang);
+      for (const key of exercises) keys.add(words.get(key) ?? key);
+    }
+    if (reviews.length > 0)
+      for (const row of await driver.exec(
+        `SELECT DISTINCT n.key FROM native_reviews r
+           JOIN native_cards c ON c.id = r.card_id
+           JOIN native_notes n ON n.id = c.note_id AND n.key IS NOT NULL
+          WHERE r.id IN (SELECT value FROM json_each(?))`,
+        [JSON.stringify(reviews)],
+      ))
+        keys.add(String(row["key"]));
+    if (keys.size === 0) return { ...had, seq };
+    const words = new Map(had.words);
+    for (const key of keys) words.delete(key);
+    const { words: read } = await readRemembered(lang, [...keys]);
+    return { ...had, seq, words: inOrder([...words, ...read]) };
+  }
+
+  /** `seq`: the newest event at the read of all words. */
+  async function readRemembered(
+    lang: string,
+    keys?: readonly string[],
+  ): Promise<{ seq: number; words: Map<string, Remembered> }> {
     const answers = (columns: string, from: string, params: readonly SqlValue[]) =>
       packedRows(
         driver,
@@ -454,13 +550,15 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
           CROSS JOIN native_reviews r ON r.card_id = c.id AND +r.at > coalesce(c.again_at, 0)`,
         [JSON.stringify(keys), lang],
       );
-      return rememberedOf(...(await withHelp(rows as unknown as Answer[])));
+      const words = rememberedOf(...(await withHelp(rows as unknown as Answer[])));
+      return { seq: 0, words: inOrder(words) };
     }
     // A row for each card, so that its word comes once: with a join for each of 50,000 answers this
     // takes three times as long.
     const [row] = await driver.exec(
       `SELECT json_group_array(json_array(n.key, c.again_at, g.list)) AS list,
-              (SELECT min(at) FROM native_reviews WHERE lang = ?1) AS since
+              (SELECT min(at) FROM native_reviews WHERE lang = ?1) AS since,
+              (SELECT max(rowid) FROM events) AS seq
          FROM (SELECT r.card_id, group_concat((r.at - s.since) || ${GIVEN}) AS list
                  FROM (SELECT min(at) AS since FROM native_reviews WHERE lang = ?1) s
                  CROSS JOIN native_reviews r INDEXED BY native_reviews_lang
@@ -475,8 +573,8 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
     const words = rememberedOf(...(await withHelp(given)));
     // The time alone does not say which of these answers came first; their ids do.
     if (unsure.size > 0)
-      for (const [key, r] of await remembered(lang, [...unsure])) words.set(key, r);
-    return new Map([...words].sort(([, a], [, b]) => a.firstAt - b.firstAt));
+      for (const [key, r] of (await readRemembered(lang, [...unsure])).words) words.set(key, r);
+    return { seq: Number(row?.["seq"] ?? 0), words: inOrder(words) };
   }
 
   return {

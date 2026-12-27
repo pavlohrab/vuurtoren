@@ -150,4 +150,17 @@ describe("the words looked up in a lesson", () => {
     // The next lesson of the day has not begun.
     expect(await services.lookedUpInLesson(["g:articles:3"])).toEqual([]);
   });
+
+  it("leave out one from when the clock of the device was ahead", async () => {
+    const { kit } = await setup({ events: usedApp(), storage: memoryStorage() });
+    const { services, repo, clock } = kit;
+    clock.set(AT_9 + 365 * DAY);
+    await repo.append(looked("later"));
+    clock.set(AT_9);
+    await services.today();
+    await repo.append(topicAnswered("articles", AT_9 + HOUR, ["g:articles:1"]));
+    clock.set(AT_9 + 2 * HOUR);
+    await repo.append(looked("sluis"));
+    expect(await services.lookedUpInLesson(["g:articles:1"])).toEqual(["sluis"]);
+  });
 });

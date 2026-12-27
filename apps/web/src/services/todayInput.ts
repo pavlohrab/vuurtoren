@@ -222,7 +222,7 @@ export async function dayPlanInput(
   const [exerciseDays, cardDays, looked] = await Promise.all([
     repo.paceDays(lang, day, PACE_DAYS),
     repo.cardPaceDays(lang, day, PACE_DAYS),
-    lookedUpInLesson(repo, lang, started),
+    lookedUpInLesson(repo, lang, started, dayEnd),
   ]);
   const pace = paceOf(exerciseDays);
   const size = daySize(minutes, pace);
@@ -644,16 +644,18 @@ function newWordLists(
 
 /**
  * The words looked up in a lesson (301), the last one first, whose card had no answer since. A word
- * without a card is one of them until it has one that is answered.
+ * without a card is one of them until it has one that is answered. A lookup at `dayEnd` or later is
+ * from when the clock of a device was ahead: no answer would come after it.
  */
 export async function lookedUpInLesson(
   repo: VuurtorenRepository,
   lang: string,
   started: readonly NativeCardFacts[],
+  dayEnd: number,
 ): Promise<Set<string>> {
   const answered = lastAnswers([], started);
   const open = [...(await repo.lessonLookups(lang))].filter(
-    ([key, at]) => (answered.get(key) ?? 0) < at,
+    ([key, at]) => at < dayEnd && (answered.get(key) ?? 0) < at,
   );
   return new Set(open.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([key]) => key));
 }

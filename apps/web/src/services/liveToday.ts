@@ -432,10 +432,28 @@ export function createLiveToday(deps: LiveTodayDeps) {
   /** Until then no sentence is asked again of a server that was away. */
   let awayTill = 0;
 
+  /** `sentenceWords` of the plan, with the newest event that it was read with. */
+  let ready: { of: string; words: Promise<string[]> } | null = null;
+  /** It reads all cards and words, so it is read again only after something was written. */
+  async function readyNow(lang: string, plan: DayPlan): Promise<string[]> {
+    const { deviceId, seq } = await repo.head();
+    const of = JSON.stringify([lang, plan.day, plan.dayEnd, plan.stop, deviceId, seq]);
+    if (ready?.of === of) return ready.words;
+    const mine = {
+      of,
+      words: sentenceWords({ repo, lang, plan, starterWords: deps.starterWords }),
+    };
+    ready = mine;
+    mine.words.catch(() => {
+      if (ready === mine) ready = null;
+    });
+    return mine.words;
+  }
+
   /** The words that can have a sentence of the day now, in their order. */
   async function wordsNow(lang: string, plan: DayPlan): Promise<string[]> {
     if (unusable.day !== plan.day) unusable = { day: plan.day, keys: new Set() };
-    const words = await sentenceWords({ repo, lang, plan, starterWords: deps.starterWords });
+    const words = await readyNow(lang, plan);
     return words.filter((key) => !unusable.keys.has(key));
   }
 
@@ -1242,6 +1260,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     noteNotAsked,
     /** The screen found no Dutch voice at its last look or Start. */
     voiceOff: () => noVoice,
+    /** A sync changed the tables, maybe without a new event. */
+    invalidate: () => void (ready = null),
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: ({
       later,

@@ -642,6 +642,29 @@ describe("what is done", () => {
       expect((await start()).before).toEqual({ done: 6, right: 5 });
     });
 
+    it("the words for its sentences are looked for again only when something was written", async () => {
+      const { kit, asked } = await halfway();
+      const looks = vi.spyOn(kit.repo, "remembered");
+      const searches = async () => {
+        looks.mockClear();
+        await look(kit);
+        await look(kit);
+        return looks.mock.calls.length;
+      };
+      await look(kit);
+      expect(await searches()).toBe(0);
+      await answer(kit, asked[0]!);
+      expect(await searches()).toBe(1);
+      // A sync can change the tables without a new event.
+      kit.dropCaches();
+      expect(await searches()).toBe(1);
+      // A read that fails is asked again.
+      await answer(kit, asked[1]!);
+      looks.mockRejectedValueOnce(new Error("busy"));
+      await expect(look(kit)).rejects.toThrow("busy");
+      expect((await look(kit)).progress.done).toBe(7);
+    });
+
     it("before reads the first answer of the day", async () => {
       const { kit, asked, start } = await halfway();
       const [first, second] = asked;

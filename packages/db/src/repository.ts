@@ -336,6 +336,9 @@ export interface ImportResult {
  */
 export const PROJECTION_VERSION = 25;
 
+/** For a write that changes the study tables only by the events that it adds to the log. */
+const ADDS = { adds: true } as const;
+
 /** Wrap every query function in the repository's queue. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
   fns: T,
@@ -512,8 +515,17 @@ export async function createRepository(
   };
   /** Writes nothing: a call with a better turn may pass it. */
   const read = <T>(fn: () => Promise<T>): Promise<T> => queue(() => looks.reading(fn), "read");
-  /** May write: every call asked after it waits for it. */
-  const write = <T>(fn: () => Promise<T>): Promise<T> => queue(fn, "write");
+  /** What the reads of `remembered` found, for the next one. */
+  const rememberedKept: NonNullable<Parameters<typeof studyQueries>[2]> = new Map();
+  /**
+   * May write: every call asked after it waits for it. `adds`: the study tables change only by the
+   * events that it adds to the log.
+   */
+  const write = <T>(fn: () => Promise<T>, { adds = false } = {}): Promise<T> =>
+    queue(() => {
+      if (!adds) rememberedKept.clear();
+      return fn();
+    }, "write");
 
   const wasVersion = Number((await driver.exec("PRAGMA user_version"))[0]?.["user_version"] ?? 0);
   await migrate(driver);
@@ -591,6 +603,7 @@ export async function createRepository(
    * whose database is in the browser's worker does it there.
    */
   async function replayAll(): Promise<ImportResult["failed"]> {
+    rememberedKept.clear();
     const counted = probe?.applied !== undefined;
     const t0 = probe?.replayed ? performance.now() : 0;
     try {
@@ -896,7 +909,7 @@ export async function createRepository(
         if (act.length) inLog(act.at(-1)!.hlc);
         for (const { id } of act) if (id > newestOwn) newestOwn = id;
         return done;
-      });
+      }, ADDS);
       if (isKept) kept.drop(name);
       return stored;
     } catch (e) {
@@ -1531,7 +1544,7 @@ export async function createRepository(
         }),
       ),
 
-    ...serialised(studyQueries(driver, isNative), read),
+    ...serialised(studyQueries(driver, isNative, rememberedKept, now), read),
 
     ...serialised(courseQueries(driver), read),
 
@@ -1868,7 +1881,7 @@ export async function createRepository(
         if (fresh.length) inLog(fresh.at(-1)!.hlc);
         if (result.rebuilt) behind = false;
         return result;
-      }),
+      }, ADDS),
 
     takeJoinedProfiles: (devices, sentId = "") =>
       write(() =>
@@ -2169,7 +2182,7 @@ export async function createRepository(
           "INSERT INTO meta (key, value) VALUES ('sync_state', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
           [JSON.stringify(state)],
         );
-      }),
+      }, ADDS),
 
     events: (sinceId) =>
       read(async () =>
@@ -2218,8 +2231,10 @@ export async function createRepository(
     lessonLookups: (lang) =>
       read(async () => {
         const words = await wordsNow(driver, lang);
+        // The time of the tap itself: after the clock of a device was ahead, the clocks of its events
+        // stay there (`hlc`).
         const rows = await driver.exec(
-          `SELECT json_extract(payload, '$.key') AS key, MAX(hlc) AS last
+          `SELECT json_extract(payload, '$.key') AS key, MAX(created_at) AS last
              FROM events
             WHERE type = 'WordLookedUp' AND json_extract(payload, '$.lang') = ?
               AND json_extract(payload, '$.textId') = ?
@@ -2230,7 +2245,7 @@ export async function createRepository(
         return new Map(
           rows.map((r) => {
             const key = String(r["key"]);
-            return [words.get(key) ?? key, parseHlc(String(r["last"])).ms];
+            return [words.get(key) ?? key, Number(r["last"])];
           }),
         );
       }),
