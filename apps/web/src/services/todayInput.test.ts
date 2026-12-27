@@ -124,7 +124,7 @@ describe("the words that can have a sentence", () => {
 
   const twoDays = [reviewed(1, 9), reviewed(1, 6)];
   const spareOf = async (events: AppEvent[], stop: StopLevel = "A2", o = {}) =>
-    (await inputOf(await setup([cards([{ key: "kat", id: 1, ...o }]), ...events]), stop)).able!
+    (await inputOf(await setup([cards([{ key: "kat", id: 1, ...o }]), ...events]), stop)).able
       .spare;
 
   it.each<[string, AppEvent[], number]>([
@@ -210,8 +210,21 @@ describe("the words that can have a sentence", () => {
       freshCount: async () => 0,
       starterWords: async () => starterList(1, 10),
     });
-    expect(input.able!.spare).toBe(1);
+    expect(input.able.spare).toBe(1);
   });
+
+  it("stops looking when there are enough for the longest day, and not before", async () => {
+    const ids = Array.from({ length: 700 }, (_, i) => i + 1);
+    const words = (missed: number): AppEvent[] => [
+      cards(ids.map((id) => ({ key: `k${id}`, id }))),
+      ...[9, 6].flatMap((ago) => ids.map((id) => reviewed(id, ago))),
+      ...ids.slice(0, missed).map((id) => built(5, false, `k${id}`)),
+    ];
+    const spare = async (missed: number) => (await inputOf(await setup(words(missed)))).able.spare;
+    // A list has at most 180 places for sentences: 45 minutes of 15 seconds.
+    expect(await spare(0)).toBe(400);
+    expect(await spare(690)).toBe(10);
+  }, 30_000);
 
   it("one word with two cards counts once, and not when one of them is due", async () => {
     const two = (due: number) => [
@@ -242,9 +255,9 @@ describe("the words that can have a sentence", () => {
       reviewed(1, 9),
       reviewed(2, 6),
     ]);
-    expect((await inputOf(kit)).able!.spare).toBe(0);
+    expect((await inputOf(kit)).able.spare).toBe(0);
     await joinWords(kit.repo, "fiets", "fietsen");
-    expect((await inputOf(kit)).able!.spare).toBe(1);
+    expect((await inputOf(kit)).able.spare).toBe(1);
   });
 
   it("two devices make the same list", async () => {

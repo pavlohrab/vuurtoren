@@ -22,7 +22,6 @@ import {
   plansMade,
   refsOf,
   scheduleDue,
-  starterList,
   stateSet,
   todaySetup,
   usedApp,

@@ -60,6 +60,10 @@ const STOPS: readonly StopLevel[] = ["A1", "A2", "B1", "B2"];
 const SENTENCE_GAP_MS = 2 * DAY_MS;
 /** New words listed for a day; the biggest day holds 180 items. */
 const NEW_LISTED = 200;
+/** More words than the places for sentences of the longest day: 45 minutes hold 180 of 15 seconds. */
+const SPARE_ENOUGH = 200;
+/** Words whose sentences are looked up together. */
+const SPARE_AT_ONCE = 400;
 
 /** What a plan has read by the time its topics are counted. */
 export interface PlanRead {
@@ -658,7 +662,7 @@ interface AbleRead {
 async function ableWords(o: AbleRead): Promise<{ due: Set<string>; spare: number }> {
   const remembered = await o.repo.remembered(o.lang);
   const due = [...o.due].filter((key) => (remembered.get(key)?.rightDays ?? 0) > 0);
-  const spare = await spareWords({ ...o, remembered });
+  const spare = await spareWords({ ...o, remembered, enough: SPARE_ENOUGH });
   return { due: new Set(due), spare: spare.length };
 }
 
@@ -669,7 +673,11 @@ async function ableWords(o: AbleRead): Promise<{ due: Set<string>; spare: number
  * without a sentence today.
  */
 async function spareWords(
-  o: AbleRead & { remembered: ReadonlyMap<string, Remembered> },
+  o: AbleRead & {
+    remembered: ReadonlyMap<string, Remembered>;
+    /** To count them: stop looking when there are this many. */
+    enough?: number;
+  },
 ): Promise<{ key: string; early: boolean }[]> {
   /** The words with a card that is not on hold, with the level of its starter deck. */
   const decks = new Map<string, StopLevel | null>();
@@ -688,38 +696,40 @@ async function spareWords(
   });
   if (keys.length === 0) return [];
 
-  const [rungs, starter] = await Promise.all([
-    o.repo.rungDays(o.lang, keys),
-    orElse(async () => o.starterWords(), []),
-  ]);
+  const starter = await orElse(async () => o.starterWords(), []);
   const byRank = new Map<string, StopLevel>();
   for (const w of starter)
     if (!byRank.has(starterKey(w)))
       byRank.set(starterKey(w), starterBand(starterLevelOfRank(w.rank)));
   const further = (key: string, rung: Rung) =>
     goalAsks({ stop: o.stop, level: decks.get(key) ?? byRank.get(key) ?? null, rung });
-  const words = keys.map((key) => {
-    const days = rungs.get(key) ?? [];
-    const passed = days.filter((r) => r.rightDays >= OPEN_DAYS).map((r) => r.rung);
-    // Two remembered days are Understand.
-    const rung = Math.max(1, ...passed) as Rung;
-    return { key, rung, rightOn: Math.max(...days.map((r) => r.lastDay)) };
-  });
-  // The goal also counts the rung a word had before the start day, on one right answer.
-  const asks = words.filter((w) => further(w.key, w.rung)).map((w) => w.key);
-  const before =
-    asks.length > 0 ? await o.repo.rungsBefore(o.lang, o.startDay, asks) : new Map<string, Rung>();
-  const early = new Set(
-    asks.filter((key) => further(key, Math.max(1, before.get(key) ?? 0) as Rung)),
-  );
-  return words.flatMap(({ key, rung, rightOn }) => {
-    const last = asked.get(key);
-    const wasRight = last === undefined || last < nextStudyDayStart(rightOn);
-    const today = o.remembered.get(key)!.lastAt >= o.day;
-    return early.has(key) || today || (rung < 3 && wasRight)
-      ? [{ key, early: early.has(key) }]
-      : [];
-  });
+  const among = async (some: readonly string[]) => {
+    const rungs = await o.repo.rungDays(o.lang, some);
+    const words = some.map((key) => {
+      const days = rungs.get(key) ?? [];
+      const passed = days.filter((r) => r.rightDays >= OPEN_DAYS).map((r) => r.rung);
+      // Two remembered days are Understand.
+      const rung = Math.max(1, ...passed) as Rung;
+      return { key, rung, rightOn: Math.max(...days.map((r) => r.lastDay)) };
+    });
+    // The goal also counts the rung a word had before the start day, on one right answer.
+    const asks = words.filter((w) => further(w.key, w.rung)).map((w) => w.key);
+    const before = asks.length > 0 ? await o.repo.rungsBefore(o.lang, o.startDay, asks) : null;
+    const goal = new Set(
+      asks.filter((key) => further(key, Math.max(1, before?.get(key) ?? 0) as Rung)),
+    );
+    return words.flatMap(({ key, rung, rightOn }) => {
+      const last = asked.get(key);
+      const wasRight = last === undefined || last < nextStudyDayStart(rightOn);
+      const today = o.remembered.get(key)!.lastAt >= o.day;
+      const early = goal.has(key);
+      return early || today || (rung < 3 && wasRight) ? [{ key, early }] : [];
+    });
+  };
+  const found: { key: string; early: boolean }[] = [];
+  for (let i = 0; i < keys.length && found.length < (o.enough ?? Infinity); i += SPARE_AT_ONCE)
+    found.push(...(await among(keys.slice(i, i + SPARE_AT_ONCE))));
+  return found;
 }
 
 /** The study day that holds `now`. */
