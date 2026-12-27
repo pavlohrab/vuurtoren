@@ -1,5 +1,5 @@
 /** The lines about the day: how much there is, its lessons and the next one. */
-import { holdsLine, isItemRef, parseRef, partLine } from "@app/core";
+import { holdsLine, partLine } from "@app/core";
 import { plural } from "./format.js";
 import type { TodayView } from "./services/types.js";
 
@@ -119,16 +119,13 @@ export function nextHolds(v: TodayView): string | null {
 }
 
 /**
- * The card's line on a day back (TX-back). The second sentence speaks of the words that are due,
- * so it stays out when the day's list has none. Null on other days.
+ * The card's line on a day back (TX-back). The second sentence says that words come back little by
+ * little, so it stands only when due words did not fit in the day. Null on other days.
  */
 export function awayLine({ plan }: TodayView): string | null {
   if (!plan.away) return null;
   const first = `You were away for ${plural(plan.away.days, "day")}.`;
-  const due = plan.steps.some((s) =>
-    s.items.some((i) => isItemRef(i) && ["c", "x"].includes(parseRef(i).type)),
-  );
-  return due
+  return plan.spread > 0
     ? `${first} Your words come back little by little, with only a few new ones at first.`
     : first;
 }

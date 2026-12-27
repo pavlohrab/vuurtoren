@@ -317,18 +317,20 @@ describe("the rows of the day's list", () => {
 describe("the line about the days away", () => {
   const FIRST = "You were away for 16 days.";
   const BOTH = `${FIRST} Your words come back little by little, with only a few new ones at first.`;
-  const back = (days: number, items: ItemRef[]): TodayView => {
+  const back = (days: number, items: ItemRef[], spread = 0): TodayView => {
     const v = view([cards(4, 0)]);
-    return { ...v, plan: { ...v.plan, away: { days }, steps: [{ kind: "words", items }] } };
+    const steps: TodayView["plan"]["steps"] = [{ kind: "words", items }];
+    return { ...v, plan: { ...v.plan, away: { days }, steps, spread } };
   };
   it("nothing on a day that is no day back", () => {
     expect(awayLine(view([cards(4, 0)]))).toBeNull();
   });
-  it("both sentences when a word is due", () => {
-    expect(awayLine(back(16, [ref.card(1), ref.newWord("huis")]))).toBe(BOTH);
-    expect(awayLine(back(16, [ref.item("huis", "recall")]))).toBe(BOTH);
+  it("both sentences when due words are left out of the day", () => {
+    expect(awayLine(back(16, [ref.card(1), ref.newWord("huis")], 12))).toBe(BOTH);
+    expect(awayLine(back(16, [ref.item("huis", "recall")], 1))).toBe(BOTH);
   });
-  it("only the first when no word is due", () => {
+  it("only the first when every due word is in the day", () => {
+    expect(awayLine(back(16, [ref.card(1), ref.newWord("huis")]))).toBe(FIRST);
     expect(awayLine(back(16, [ref.newWord("huis"), ref.known("kat")]))).toBe(FIRST);
   });
   it("one day", () => {
