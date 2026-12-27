@@ -708,13 +708,13 @@ export async function cardOf(
   const id = (await kit.wordCards.ensure([p.key])).made.get(p.key);
   return id === undefined ? null : { key: p.key, id };
 }
-/** A speed of 30 seconds a flashcard, measured two days before: as many as exercises. */
-export const slowCards = (): AppEvent[] => [
+/** A speed of 30 seconds a flashcard, measured some days before: as many as exercises. */
+export const slowCards = (ago = 2): AppEvent[] => [
   cards([{ key: "traag", id: 9999, due: DAY0 + 90 * DAY, lastReview: DAY0 - 30 * DAY }]),
   {
-    ...(reviewed(9999, DAY0 - 2 * DAY) as Extract<AppEvent, { type: "CardReviewed" }>),
+    ...(reviewed(9999, DAY0 - ago * DAY) as Extract<AppEvent, { type: "CardReviewed" }>),
     durationMs: 30_000,
-    schedule: scheduleDue(DAY0 + 90 * DAY, DAY0 - 2 * DAY),
+    schedule: scheduleDue(DAY0 + 90 * DAY, DAY0 - ago * DAY),
     previous: scheduleDue(DAY0 + 90 * DAY, DAY0 - 30 * DAY),
   },
 ];

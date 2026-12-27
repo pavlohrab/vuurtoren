@@ -81,6 +81,7 @@ const steps = (...lists: { items: ItemRef[]; topic?: string }[]): DayPlan => ({
   stop: "A1",
   minutes: 20,
   pace: 30,
+  cardPace: 9,
   lessonSize: 10,
   steps: lists.map((s) => ({ kind: s.topic ? "grammar" : "words", ...s })),
   spread: 0,

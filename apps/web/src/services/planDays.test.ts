@@ -136,11 +136,8 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
     left: 0,
     finished: true,
   });
-  // Every item of the plan was asked, and none twice. Only the last places for sentences can be left
-  // over, when too few words were remembered.
-  const left = refs.filter((r) => !asked.includes(r));
-  expect(left).toEqual(refs.filter((r) => r.startsWith("s:")).slice(-left.length || Infinity));
-  expect(new Set(asked).size).toBe(asked.length);
+  // Every item of the plan was asked, and none twice.
+  expect([...asked].sort()).toEqual([...refs].sort());
   const cards = plan.steps.find((s) => s.kind === "words")?.items.length ?? 0;
   const seconds = cards * plan.cardPace! + (refs.length - cards) * plan.pace;
   return { total: refs.length, seconds, most: plan.minutes * 60 + plan.pace / 2, kinds, lessons };
