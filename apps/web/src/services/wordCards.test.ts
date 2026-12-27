@@ -323,21 +323,27 @@ describe("a word that changed meanwhile", () => {
   });
 
   it.each([
-    ["a new word", ref.newWord("grachten")],
-    ["a word practiced before", ref.item("grachten", "recall")],
-  ])("%s and a due card became one word: one flashcard, which does both", async (_, other) => {
+    ["a new word and a due card", ref.newWord("grachten"), { due: DAY0 - DAY }, []],
+    ["a new word and a card without an answer", ref.newWord("grachten"), {}, []],
+    [
+      "a word to check and a due card",
+      ref.known("grachten"),
+      { due: DAY0 - DAY },
+      [stateSet("grachten", "known")],
+    ],
+  ])("%s became one word: one flashcard, which does both", async (_, other, card, more) => {
     const kit = await setup([other, ref.card(7000)], {
       events: [
-        answered("grachten", DAY0 - 3 * DAY, { due: DAY0 - DAY }),
-        cards([{ key: "gracht", id: 7000 }]),
+        cards([{ key: "gracht", id: 7000, ...card }]),
         cards([{ key: "grachten", id: 7100 }]),
+        ...more,
       ],
     });
     await joinWords(kit.repo, "gracht", "grachten");
     const q = await kit.services.reviewQueue();
-    expect(q.cards).toHaveLength(1);
-    expect(q.remaining).toBe(1);
-    await kit.services.answerReview(q.cards[0]!.cardId, 3, 1000);
+    expect(q.cards.map((c) => c.cardId)).toEqual([7000]);
+    expect([q.due + q.fresh, q.remaining]).toEqual([1, 1]);
+    await kit.services.answerReview(7000, 3, 1000);
     expect((await kit.today.reviewPlan())!.open).toEqual([]);
     expect((await kit.services.reviewQueue()).cards).toEqual([]);
   });
