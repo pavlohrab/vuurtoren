@@ -9,6 +9,7 @@ import {
   type NativeWordAddedEvent,
   type StarterWord,
   VUURTOREN_NOTETYPE,
+  firstCardAt,
   firstCardOf,
   highlightSentence,
   starterKey,
@@ -58,8 +59,8 @@ export interface MadeCards {
   without: string[];
   /** Words whose English only the server can give, and it has not. */
   later: string[];
-  /** The open question to the server. */
-  soon: Promise<void> | null;
+  /** The open question to the server: whether it answered, in the end. */
+  soon: Promise<boolean> | null;
 }
 
 /** A question that failed is not asked again sooner. */
@@ -94,7 +95,7 @@ export function createWordCards(deps: WordCardsDeps) {
   /** What the server said of a lemma. */
   const said = new Map<string, Dictionary[string]>();
   const askedAt = new Map<string, number>();
-  let asking: Promise<void> | null = null;
+  let asking: Promise<boolean> | null = null;
 
   function ask(lemmas: readonly string[]): void {
     if (asking || !deps.searchDictionary) return;
@@ -110,8 +111,9 @@ export function createWordCards(deps: WordCardsDeps) {
         (got) => {
           for (const l of open)
             if (got[l]?.length || serverAnswered(got)) said.set(l, got[l] ?? []);
+          return serverAnswered(got);
         },
-        () => undefined,
+        () => false,
       )
       .finally(() => {
         if (asking === mine) asking = null;
@@ -151,6 +153,50 @@ export function createWordCards(deps: WordCardsDeps) {
     };
   }
 
+  /**
+   * These cards, each on an id that no card of another word has. Only the word and what is stored
+   * decide it, so devices with the same cards choose the same one.
+   */
+  async function onFreeIds(cards: readonly UnsavedCard[]): Promise<UnsavedCard[]> {
+    const out = [...cards];
+    if (out.length === 0) return out;
+    const lang = await deps.lang();
+    const [words, merged] = await Promise.all([repo.nativeWordsNow(lang), repo.nativeMerged(lang)]);
+    const cardNow = new Map([...merged.cards].flatMap(([to, from]) => from.map((id) => [id, to])));
+    const idOf = (card: UnsavedCard) => card.event.cards[0]!.id;
+    const keyOf = (card: UnsavedCard) => card.event.notes[0]!.key;
+    const storedAs = (card: UnsavedCard) => cardNow.get(idOf(card)) ?? idOf(card);
+    let open = out.map((_, i) => i);
+    for (let turn = 0; ; turn++) {
+      const facts = await repo.nativeCardFacts(
+        lang,
+        open.map((i) => storedAs(out[i]!)),
+      );
+      const stored = new Map(facts.map((c) => [c.id, c.key]));
+      /** Of the cards that are not stored either. */
+      const given = new Map(
+        out.flatMap((c, i) => (open.includes(i) ? [] : [[idOf(c), keyOf(c)] as const])),
+      );
+      open = open.filter((i) => {
+        const card = out[i]!;
+        const [id, key] = [idOf(card), keyOf(card)!];
+        const there = stored.get(storedAs(card));
+        const shown = byId.get(id);
+        const taken =
+          (there !== undefined && there !== (words.get(key) ?? key)) ||
+          (shown !== undefined && keyOf(shown) !== key) ||
+          (given.has(id) && given.get(id) !== key);
+        if (!taken) given.set(id, key);
+        return taken;
+      });
+      if (open.length === 0) return out;
+      for (const i of open) {
+        const card = cards[i]!;
+        out[i] = { key: card.key, event: firstCardAt(card.event, turn) };
+      }
+    }
+  }
+
   /** The cards of these words, which have none. It writes nothing and waits for no server. */
   async function make(keys: readonly string[]): Promise<MadeCards> {
     const now = clock();
@@ -174,6 +220,7 @@ export function createWordCards(deps: WordCardsDeps) {
       for (const w of starter)
         for (const key of starterKeys(w))
           if (wanted.has(key) && !listed.has(key)) listed.set(key, w);
+      const fresh: UnsavedCard[] = [];
       for (const key of open) {
         const w = listed.get(key);
         const lemma = lemmaOf(key);
@@ -185,12 +232,13 @@ export function createWordCards(deps: WordCardsDeps) {
           const note = await (key === starterKey(w) ? starterNote : starterSecondNote)(w, tags);
           req = { profile, context: { source: "reading" }, word: w.word, key, note };
         }
-        if (req) {
-          const card = { key, event: firstCardOf(req, now) };
-          cards.set(key, card);
-          byId.set(card.event.cards[0]!.id, card);
-        } else if (here.pack || said.has(lemma)) cards.set(key, null);
+        if (req) fresh.push({ key, event: firstCardOf(req, now) });
+        else if (here.pack || said.has(lemma)) cards.set(key, null);
         else later.push(key);
+      }
+      for (const card of await onFreeIds(fresh)) {
+        cards.set(card.key, card);
+        byId.set(card.event.cards[0]!.id, card);
       }
       if (later.length > 0) ask(later.map(lemmaOf));
     }
@@ -235,6 +283,7 @@ export function createWordCards(deps: WordCardsDeps) {
   return {
     make,
     ensure,
+    onFreeIds,
     /** The unsaved card with this id. */
     unsaved: (id: number) => byId.get(id),
     /** It is written, or its word has another card. */

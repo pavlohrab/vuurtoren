@@ -13,6 +13,7 @@ import {
   cards,
   closeAll,
   dueCards,
+  joinWords,
   saved,
   starterList,
   stateSet,
@@ -21,6 +22,7 @@ import {
   usedApp,
 } from "./todayTestKit.js";
 import { createAsked } from "./asked.js";
+import { timeLimit } from "./timeLimit.js";
 
 afterEach(closeAll);
 
@@ -137,6 +139,30 @@ describe("a word of the list without a card", () => {
     // Undo asks it again, as any other card.
     await kit.services.undoReview(id, reviewId);
     expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "gracht", "card1", "brug"]);
+  });
+
+  it("an answer that can't be saved leaves no card behind, and a second try writes both", async () => {
+    let fails = false;
+    const kit = await setup(NEW, {
+      driver: (d) => ({
+        ...d,
+        exec: (sql, params) =>
+          fails && sql.includes("INTO native_reviews")
+            ? Promise.reject(new Error("disk full"))
+            : d.exec(sql, params),
+      }),
+    });
+    const id = idOf(await kit.services.reviewQueue(), "gracht");
+    const seq = await head(kit);
+    fails = true;
+    await expect(kit.services.answerReview(id, 3, 2000)).rejects.toThrow("disk full");
+    // Neither of the two is written: they are one write.
+    expect(await head(kit)).toBe(seq);
+    expect(await kit.repo.nativeKeyCards("nl", ["gracht"], DAY0)).toEqual([]);
+    fails = false;
+    await kit.services.answerReview(id, 3, 2000);
+    const [held] = await kit.repo.nativeKeyCards("nl", ["gracht"], DAY0);
+    expect(held).toMatchObject({ card: { id }, answeredToday: true });
   });
 
   it("I know it on its first flashcard takes the word off the list, and Undo brings it back", async () => {
@@ -296,6 +322,110 @@ describe("a word that changed meanwhile", () => {
     expect((await kit.services.reviewQueue()).cards.map((c) => c.cardId)).toEqual([7000]);
   });
 
+  it.each([
+    ["a new word", ref.newWord("grachten")],
+    ["a word practiced before", ref.item("grachten", "recall")],
+  ])("%s and a due card became one word: one flashcard, which does both", async (_, other) => {
+    const kit = await setup([other, ref.card(7000)], {
+      events: [
+        answered("grachten", DAY0 - 3 * DAY, { due: DAY0 - DAY }),
+        cards([{ key: "gracht", id: 7000 }]),
+        cards([{ key: "grachten", id: 7100 }]),
+      ],
+    });
+    await joinWords(kit.repo, "gracht", "grachten");
+    const q = await kit.services.reviewQueue();
+    expect(q.cards).toHaveLength(1);
+    expect(q.remaining).toBe(1);
+    await kit.services.answerReview(q.cards[0]!.cardId, 3, 1000);
+    expect((await kit.today.reviewPlan())!.open).toEqual([]);
+    expect((await kit.services.reviewQueue()).cards).toEqual([]);
+  });
+
+  it("got another English by a sync: the next opening has it", async () => {
+    let gloss = "canal";
+    const kit = await setup(NEW, {
+      wordCards: {
+        dictionaryHere: async (lemmas) => ({
+          found: Object.fromEntries(
+            lemmas.map((l) => [l, [{ pos: "noun", glosses: [gloss], article: null }]]),
+          ),
+          pack: true,
+        }),
+      },
+    });
+    const glosses = async () => (await kit.services.reviewQueue()).cards.map((c) => c.gloss);
+    expect(await glosses()).toEqual(["canal", "canal"]);
+    gloss = "moat";
+    // Kept until something comes in.
+    expect(await glosses()).toEqual(["canal", "canal"]);
+    kit.dropCaches();
+    expect(await glosses()).toEqual(["moat", "moat"]);
+  });
+
+  describe("has an id that another word's card has", () => {
+    /** "sluis" on the id of the card of "gracht", away for a month. */
+    const other = (id: number) =>
+      cards([
+        { key: "sluis", id, noteId: id - 1, due: DAY0 + 30 * DAY, lastReview: DAY0 - 3 * DAY },
+      ]);
+    const keysOf = async (kit: TodayKit, key: string) =>
+      (await kit.repo.nativeKeyCards("nl", [key], DAY0)).map((h) => h.card);
+
+    it("since it was shown: the answer is for its own word, on a free id, and Undo finds it", async () => {
+      const kit = await setup([NEW[0]!, ...DUE]);
+      const id = idOf(await kit.services.reviewQueue(), "gracht");
+      await kit.repo.append(other(id));
+      kit.dropCaches();
+      const before = await keysOf(kit, "sluis");
+      const { reviewId } = await kit.services.answerReview(id, 1, 1000, undefined, 0);
+      expect(reviewId).not.toBe("");
+      expect(await keysOf(kit, "sluis")).toEqual(before);
+      const [card, ...more] = await keysOf(kit, "gracht");
+      expect(more).toEqual([]);
+      expect(card).toMatchObject({ schedule: { lastReview: AT_9 } });
+      expect(card!.id).not.toBe(id);
+      expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "card1"]);
+      // The screen still has the id that it was shown with.
+      kit.clock.set(AT_9 + 2 * MIN);
+      const retries = { day: DAY0, ids: [id] };
+      expect(wordsOf(await kit.services.reviewQueue(undefined, retries))[0]).toBe("gracht");
+      await kit.services.undoReview(id, reviewId);
+      expect((await keysOf(kit, "gracht"))[0]!.schedule).toBeUndefined();
+      expect(await keysOf(kit, "sluis")).toEqual(before);
+    });
+
+    it("before it was shown: two devices give it the same free id and make one card", async () => {
+      const [a, b] = await twoDevices();
+      const id = idOf(await a.services.reviewQueue(), "gracht");
+      await a.repo.append(other(id));
+      await sync(a, b);
+      const [onA, onB] = [await a.services.reviewQueue(), await b.services.reviewQueue()];
+      const free = idOf(onA, "gracht");
+      expect(free).not.toBe(id);
+      expect(idOf(onB, "gracht")).toBe(free);
+      await a.services.answerReview(free, 3, 1000);
+      b.clock.set(AT_9 + MIN);
+      await b.services.answerReview(free, 3, 1000);
+      await sync(a, b);
+      expect((await keysOf(a, "gracht")).map((c) => c.id)).toEqual([free]);
+      expect(await keysOf(b, "gracht")).toEqual(await keysOf(a, "gracht"));
+      expect(await a.repo.nativeCardReviews("nl", [free])).toHaveLength(2);
+      expect((await a.repo.nativeCard("nl", id))!.note.key).toBe("sluis");
+    });
+
+    it("the starter's own id: the word gets one of its own, and the level then skips it", async () => {
+      const kit = await setup(NEW, {
+        wordCards: { starterWords: async () => starterList(1, 500, { 7: "gracht" }) },
+      });
+      const id = 1_000_000_000_000 + 15;
+      await kit.repo.append(other(id));
+      const q = await kit.services.reviewQueue();
+      expect(q.cards[0]).toMatchObject({ word: "gracht", gloss: "english 7" });
+      expect(q.cards[0]!.cardId).toBeLessThan(1_000_000_000_000);
+    });
+  });
+
   /** Both have the same list, begun on the first, so that neither makes it again. */
   const twoDevices = async () => {
     const a = await setup([DUE[0]!, ...NEW], { deviceId: "a" });
@@ -414,6 +544,69 @@ describe("English", () => {
   });
 });
 
+describe("words that wait for the server", () => {
+  /** The server says something `after` ms, when Review waits no longer than 20. */
+  const slow = async (server: () => Promise<Record<string, never[]>>) => {
+    const came: boolean[] = [];
+    const kit = await setup(NEW, {
+      wordCards: {
+        dictionaryHere: async () => ({ found: {}, pack: false }),
+        searchDictionary: async () => {
+          await new Promise((r) => setTimeout(r, 60));
+          return server();
+        },
+      },
+      serverLimit: () => timeLimit(20, (late) => void late.then((yes) => came.push(yes))),
+    });
+    expect((await kit.services.reviewQueue()).cards).toEqual([]);
+    expect(came).toEqual([]);
+    await expect.poll(() => came).toHaveLength(1);
+    return came[0];
+  };
+
+  it("a late answer counts as one, so that lessons don't take the server for silent", async () => {
+    expect(await slow(async () => ({ gracht: [], brug: [] }))).toBe(true);
+  });
+
+  it("a late failure does not", async () => {
+    expect(await slow(() => Promise.reject(new Error("no internet")))).toBe(false);
+  });
+
+  it("Review says how many: they are not shown, and not taken for words without English", async () => {
+    let on = false;
+    const kit = await setup([DUE[0]!, ...NEW, ref.newWord("haven")], {
+      wordCards: {
+        dictionaryHere: async (lemmas) => ({
+          found: lemmas.includes("haven")
+            ? { haven: [{ pos: "noun", glosses: ["harbor"], article: "de" }] }
+            : {},
+          pack: false,
+        }),
+        searchDictionary: async (lemmas) => {
+          if (!on) throw new Error("no internet");
+          // It knows one of the two.
+          return Object.fromEntries(
+            lemmas.map((l) => [
+              l,
+              l === "gracht" ? [{ pos: "noun", glosses: ["canal"], article: null }] : [],
+            ]),
+          );
+        },
+      },
+    });
+    const first = await kit.services.reviewQueue();
+    expect([wordsOf(first), first.waits]).toEqual([["card0", "de haven"], 2]);
+    await kit.services.answerReview(100, 3, 1000);
+    await kit.services.answerReview(idOf(first, "de haven"), 3, 1000);
+    // Nothing but these two is left of the list.
+    expect(await kit.services.reviewQueue()).toMatchObject({ cards: [], waits: 2 });
+    on = true;
+    kit.clock.set(AT_9 + MIN);
+    const then = await kit.services.reviewQueue();
+    expect([wordsOf(then), then.waits]).toEqual([["gracht"], 0]);
+  });
+});
+
 describe("a check of I know it on Review", () => {
   /** "huis" remembered on two days, marked I know it yesterday, its check on today's list. */
   const checked = async (o: Kit = {}) => {
@@ -484,6 +677,88 @@ describe("a check of I know it on Review", () => {
     await kit.services.answerReview(7000, 1, 1000);
     const other = (await kit.repo.nativeCard("nl", 7001))!.card.schedule!;
     expect([(await card(kit)).due, other.due]).toEqual([DAY0 + DAY, DAY0 + DAY]);
+  });
+
+  describe("Undo and the word's other card", () => {
+    const second = {
+      key: "huis",
+      id: 7001,
+      due: DAY0 + 30 * DAY,
+      lastReview: DAY0 - 9 * DAY,
+      stability: 28,
+    };
+    const other = async (kit: TodayKit) => (await kit.repo.nativeCard("nl", 7001))!.card.schedule!;
+
+    it("gives it its date and memory back with the mark, and it is not on tomorrow's list", async () => {
+      const kit = await checked();
+      await kit.repo.append(cards([second]));
+      const before = [await card(kit), await other(kit)];
+      const { reviewId } = await kit.services.answerReview(7000, 1, 1000);
+      expect((await other(kit)).due).toBe(DAY0 + DAY);
+      expect((await other(kit)).stability).toBeLessThan(5);
+      await kit.services.undoReview(7000, reviewId);
+      expect([await card(kit), await other(kit)]).toEqual(before);
+      expect(await marks(kit)).toEqual(["huis"]);
+      kit.clock.set(AT_9 + DAY);
+      const items = (await kit.services.today())!.plan.steps.flatMap((s) => s.items);
+      expect(items).not.toContain(ref.card(7001));
+    });
+
+    it("named by its time, as the screen does before the answer is saved", async () => {
+      const kit = await checked({ asked: true });
+      await kit.repo.append(cards([second]));
+      const before = await other(kit);
+      const save = kit.services.keepReview!(7000, 1, 1000, AT_9);
+      const undo = kit.services.keepUndo!(7000, AT_9);
+      await save();
+      await undo();
+      expect(await other(kit)).toEqual(before);
+      expect(await marks(kit)).toEqual(["huis"]);
+    });
+
+    /** The second device has the word and its check too. */
+    const pair = async () => {
+      const a = await checked({ deviceId: "a" });
+      await a.repo.append(cards([second]));
+      const b = await todaySetup({ deviceId: "b", starter: [] });
+      await sync(a, b);
+      return [a, b] as const;
+    };
+
+    it("on both devices after a sync", async () => {
+      const [a, b] = await pair();
+      const before = await other(a);
+      const { reviewId } = await a.services.answerReview(7000, 1, 1000);
+      await sync(a, b);
+      expect((await other(b)).due).toBe(DAY0 + DAY);
+      a.clock.set(AT_9 + MIN);
+      await a.services.undoReview(7000, reviewId);
+      await sync(a, b);
+      for (const kit of [a, b]) {
+        expect(await other(kit)).toEqual(before);
+        expect(await marks(kit)).toEqual(["huis"]);
+      }
+    });
+
+    it.each(["before", "after"])(
+      "an answer of another device that comes in %s the Undo stays",
+      async (when) => {
+        const [a, b] = await pair();
+        const { reviewId } = await a.services.answerReview(7000, 1, 1000);
+        await sync(a, b);
+        b.clock.set(AT_9 + MIN);
+        await b.services.answerReview(7001, 3, 1000);
+        const answeredThere = await other(b);
+        if (when === "before") await sync(a, b);
+        a.clock.set(AT_9 + 2 * MIN);
+        await a.services.undoReview(7000, reviewId);
+        await sync(a, b);
+        for (const kit of [a, b]) {
+          expect(await other(kit)).toEqual(answeredThere);
+          expect(await marks(kit)).toEqual(["huis"]);
+        }
+      },
+    );
   });
 
   it("the day after a miss one Good sends it away for a few days (278)", async () => {
