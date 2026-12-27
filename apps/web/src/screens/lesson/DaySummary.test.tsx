@@ -136,6 +136,8 @@ async function finish({
     },
     today: async (o) => {
       const now = given.today!(o);
+      // Before the lesson nobody waits for it, so a failure is no error there.
+      now.catch(() => undefined);
       return began ? now : beforeIt;
     },
   };
