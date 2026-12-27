@@ -8,7 +8,11 @@ import type { Minutes } from "./minutes.js";
 /** A planned item, stable across devices. Formats in refs.ts. */
 export type ItemRef = string;
 
-export type StepKind = "words" | "grammar";
+/**
+ * `words` are the flashcards of the day: due cards, new words and checks. `sentences` holds places
+ * (`s:0`), whose words are chosen when the lesson opens.
+ */
+export type StepKind = "words" | "sentences" | "grammar";
 
 export type StopLevel = "A1" | "A2" | "B1" | "B2";
 
@@ -31,11 +35,13 @@ export interface DayPlan {
   dayEnd: number;
   stop: StopLevel;
   minutes: Minutes;
-  /** Seconds an item, the same on every device. */
+  /** Seconds an exercise, the same on every device. In a list of 0.5.2 seconds an item. */
   pace: number;
+  /** Seconds a flashcard. A list without it was made by 0.5.2 and has no sentences. */
+  cardPace?: number;
   /** The lesson size it was made with. The slots go by the setting; a new size makes a new plan. */
   lessonSize?: number;
-  /** Your words, then a step per grammar topic; an empty step is left out. */
+  /** The words, the sentences, then a step per grammar topic; an empty step is left out. */
   steps: PlanStep[];
   /** Due items that wait for later days. */
   spread: number;

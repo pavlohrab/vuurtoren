@@ -1,6 +1,7 @@
 import type {
   AnalyzedToken,
   Attempt,
+  DayPart,
   DayPlan,
   Exercise,
   ExerciseKind,
@@ -138,6 +139,8 @@ export interface TodayView {
   holds: (LessonHolds | null)[];
   /** The step of each lesson in `holds`, by its place in the plan. A day can have two on grammar. */
   lessonSteps: number[];
+  /** The day's flashcards together, then its lessons of sentences and grammar. */
+  parts: DayPart[];
   /**
    * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
    * many are done. When only cards are left that no lesson can ask, `review` is their number: they
@@ -269,6 +272,8 @@ export interface Settings {
   minutesPerDay: Minutes;
   /** Items in a lesson of Today (spec S25). */
   lessonSize: LessonSize;
+  /** Today goes in rounds: some flashcards, a few exercises, and again (off by default). */
+  mixRounds: boolean;
   /** Today shows the run of days; off, the days of the month. */
   daysInARow: boolean;
   /** The note about the new minutes: still to show, or seen. */

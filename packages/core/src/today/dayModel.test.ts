@@ -311,6 +311,8 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
           0.55 + 0.37 * (1 - Math.exp(-answers.length / 15)) - 0.15 * (1 - Math.exp(-gap / 45));
         right = luck() < chance(logit(within(p, 0.05, 0.99)) + skill);
         answers.push({ correct: right, at: now });
+      } else if (item.type === "s") {
+        throw new Error("The day of 0.5.2 has no sentences.");
       } else {
         const w = item.type === "c" ? words[item.cardId]! : byKey.get(item.key)!;
         if (!w.state) w.fromBuild = w.level < stop;

@@ -171,6 +171,10 @@ export interface TodayDataServices {
    * is null.
    */
   moreDueCards(): Promise<number[]>;
+  /** The cards of the next ten new words after the day's list, those looked up in a lesson first. */
+  moreNewCards(): Promise<number[]>;
+  /** The cards of the words that the slip of words met while reading names. */
+  metCards(): Promise<number[]>;
 }
 
 /** What each of the files behind Today's data gets. */

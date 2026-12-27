@@ -112,7 +112,7 @@ export function withoutStuck(
   for (const r of left) {
     const p = parseRef(r);
     if (p.type === "x") out.items.add(`${p.key}\u0000${p.skill}`);
-    else if (p.type === "g") out.planRefs.add(r);
+    else if (p.type === "g" || p.type === "s") out.planRefs.add(r);
     else if (p.type !== "c") out.keys.add(p.key);
   }
   return out;

@@ -30,7 +30,14 @@ describe("item refs", () => {
     expect(parseRef(ref.newWord("a:b"))).toEqual({ type: "n", key: "a:b" });
     expect(parseRef(ref.item("a:b", "form"))).toEqual({ type: "x", key: "a:b", skill: "form" });
   });
+  it("reads the place of a sentence", () => {
+    expect(ref.sentence(3)).toBe("s:3");
+    expect(parseRef("s:3")).toEqual({ type: "s", index: 3 });
+  });
   const malformed = [
+    "s:",
+    "s:x",
+    "s:-1",
     "",
     "fiets",
     "z:fiets",

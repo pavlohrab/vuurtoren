@@ -1854,7 +1854,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (p.type === "c") {
         const card = cards.get(p.cardId);
         if (card?.key && !card.suspended) keyOf.set(r, card.key);
-      } else if (p.type !== "g") keyOf.set(r, p.key);
+      } else if (p.type !== "g" && p.type !== "s") keyOf.set(r, p.key);
     }
     if (keyOf.size === 0) return new Set();
     const moved = read?.moved ?? (await repo.nativeWordsNow(lang));

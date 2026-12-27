@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { STAGGER } from "./stagger.js";
+import { describe, expect, it } from "vitest";
+import { goalAsks, STAGGER } from "./stagger.js";
 
 it("the stagger of each stop", () => {
   expect(STAGGER.B1).toEqual([
@@ -18,4 +18,21 @@ it("the stagger of each stop", () => {
       .flat()
       .every((p) => p.rung <= 3),
   ).toBe(true);
+});
+
+describe("a word of a lower level that the goal needs one step further (179)", () => {
+  it.each([
+    ["A2", "A1", 1, true],
+    ["A2", "A1", 2, false],
+    ["B1", "A1", 2, true],
+    ["B1", "A2", 1, true],
+    ["B1", "A2", 2, false],
+    ["B2", "A1", 0, false],
+    ["A2", "A2", 0, true],
+    ["A2", "A2", 1, false],
+    ["A1", "A2", 0, false],
+    ["A2", null, 0, false],
+  ] as const)("%s, a word of %s at %i: %s", (stop, level, rung, asks) =>
+    expect(goalAsks({ stop, level, rung })).toBe(asks),
+  );
 });

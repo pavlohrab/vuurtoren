@@ -66,7 +66,7 @@ async function movedOf(driver: SqlDriver, lang: string): Promise<Moved> {
 function followed(r: ItemRef, { cards, words }: Moved): ItemRef {
   if (!isItemRef(r)) return r;
   const p = parseRef(r);
-  if (p.type === "g") return r;
+  if (p.type === "g" || p.type === "s") return r;
   if (p.type === "c") return ref.card(cards.get(p.cardId) ?? p.cardId);
   const key = words.get(p.key) ?? p.key;
   if (p.type === "x") return ref.item(key, p.skill);

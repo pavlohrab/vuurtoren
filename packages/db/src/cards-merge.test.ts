@@ -1403,6 +1403,13 @@ describe("a merge and the day's plan", () => {
     expect(held!.plan.steps[0]!.items).toEqual(now);
   });
 
+  it("the places for sentences stay as they are", async () => {
+    const { repo } = await mixed(() => Promise.resolve(), [STARTER, NEAR], mergeOn, {
+      shared: (a) => a.append(planned("c:200", ref.sentence(0), ref.sentence(1))),
+    });
+    expect(await planNow(repo)).toEqual(["c:50", "s:0", "s:1"]);
+  });
+
   it("a word saved again after the merge has its own place in the plan", async () => {
     const { repo } = await mixed(
       (b) => b.append(added({ id: 30, origin: "vuurtoren", key: "fietsen", answers: 0 })),

@@ -70,6 +70,7 @@ function view(o: Of): TodayView {
     spentMinutes: o.spentMinutes ?? 0,
     holds: [],
     lessonSteps: [],
+    parts: [],
     next:
       o.next !== undefined
         ? o.next

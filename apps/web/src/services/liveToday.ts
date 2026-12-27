@@ -20,6 +20,7 @@ import {
   answerCard,
   answerRefs,
   buildDayPlan,
+  dayParts,
   isDone,
   lessonHolds,
   lessonSlots,
@@ -83,6 +84,14 @@ export interface LiveTodayDeps {
     lessonFromRefs(
       refs: readonly ItemRef[],
       plan: DayPlan,
+      opts?: TodayOptions,
+    ): Promise<Exercise[]>;
+    /**
+     * The sentences of the day's lesson: the first of `words` that can have one get the `places` in
+     * their order. It grades no card. Not there: the day has no sentences.
+     */
+    sentenceLesson?(
+      o: { places: readonly ItemRef[]; words: readonly string[]; plan: DayPlan },
       opts?: TodayOptions,
     ): Promise<Exercise[]>;
     freshCount: PlanSources["freshCount"];
@@ -844,6 +853,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       minutes: minutesFor(progress.total, plan.pace),
       minutesLeft: minutesFor(progress.left, plan.pace),
       counting,
+      parts: dayParts(plan, stand.done, size, not),
       stepNames: plan.steps.map((s) => nameOf(s, answers, lessons)),
       // A lesson's answer to a card has its time in the exercise already.
       spentMinutes: measuredMinutes(
