@@ -892,6 +892,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           card={card}
           {...colors}
           hits={hits}
+          focusTopic={focusTopic}
           english={english}
           grammar={grammar}
         />
