@@ -62,8 +62,8 @@ export function MoreWords({
           <span className={look}>{says}</span>
         ) : (
           <Link
-            to="/lesson"
-            search={{ [due ? "due" : "more"]: "1", from: "today" }}
+            to="/review"
+            search={{ more: due ? "due" : "new", from: "today" }}
             className={look}
             onClick={onClick}
           >

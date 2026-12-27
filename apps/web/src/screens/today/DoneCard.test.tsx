@@ -204,7 +204,7 @@ describe("the card of a finished day", () => {
       await services.weatherNoteSeen();
       renderApp("/", services);
       await screen.findByRole("button", { name: /to practice today|done$/ });
-      await screen.findByRole("link", { name: /^(Continue|Start reading)/ });
+      await screen.findByRole("link", { name: /^(Continue|Start) reading/ });
       expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
     },
   );

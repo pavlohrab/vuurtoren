@@ -22,7 +22,6 @@ export function TodaySkeleton() {
           </>
         }
         action={<span className="k-btn k-btn--lg td-act-wait k-skeleton" aria-hidden />}
-        beam={{ lessons: 1, done: 0, lit: false }}
         busy
       />
     </>

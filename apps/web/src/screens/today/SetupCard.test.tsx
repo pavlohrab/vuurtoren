@@ -11,6 +11,6 @@ it("without a level: the setup line, and no lesson card", async () => {
   expect(link).toHaveAttribute("href", "/welcome");
   expect(link).toHaveTextContent("Answer a few questions to get your first story at your level.");
   expect(link.closest(".td-plate")).not.toBeNull();
-  expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
   expect(screen.getAllByRole("link", { name: /Finish setting up/ })).toHaveLength(1);
 });

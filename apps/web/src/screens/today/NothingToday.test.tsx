@@ -24,7 +24,7 @@ describe("a day with nothing to do", () => {
     expect(await screen.findByRole("heading", { name: "No exercises today" })).toBeVisible();
     expect(await screen.findByRole("link", { name: "Learn 10 new words" })).toHaveAttribute(
       "href",
-      expect.stringMatching(/^\/lesson\?more=.*from=today$/),
+      "/review?more=new&from=today",
     );
     expect(main().queryByRole("link", { name: "Practice" })).toBeNull();
     expect(document.querySelectorAll(".k-btn--primary").length).toBeLessThanOrEqual(1);
@@ -127,7 +127,7 @@ describe("a day with nothing to do", () => {
 
   it("a day with words in its list does not ask", async () => {
     renderApp("/", { ...demo({ day: "normal" }), commonWordsAgain: async () => true });
-    expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeVisible();
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(screen.queryByRole("button", { name: /most common/ })).toBeNull();
   });
@@ -189,7 +189,7 @@ describe("words in Anki", () => {
       ),
     ).toBeVisible();
     expect(screen.queryByText(/to practice today/)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
   });
 });
 
@@ -198,27 +198,34 @@ describe("Enter on Today", () => {
   const blur = () => act(async () => (document.activeElement as HTMLElement).blur());
   const opened = async (services: AppServices) => {
     const app = renderApp("/", services);
-    await screen.findByRole("heading", { level: 2, name: /Your words|Done for today/ });
+    await screen.findByRole("heading", { level: 2, name: /Flashcards|Done for today/ });
     return app;
   };
 
-  it("starts the lesson, but not from a focused button", async () => {
+  it("starts the flashcards, but not from a focused button", async () => {
     const app = await opened(demo({ day: "normal" }));
     (await screen.findByRole("button", { name: /to practice today/ })).focus();
     await enter();
     expect(app.history.location.pathname).toBe("/");
     await blur();
     await enter();
+    await waitFor(() => expect(app.history.location.href).toBe("/review?from=today"));
+  });
+
+  it("starts the lesson once the flashcards are done", async () => {
+    const app = renderApp("/", demo({ day: "walk" }));
+    await screen.findByRole("heading", { level: 2, name: "Lesson" });
+    await enter();
     await waitFor(() => expect(app.history.location.pathname).toBe("/lesson"));
   });
 
-  it("pressed twice starts one lesson", async () => {
+  it("pressed twice starts one run", async () => {
     const app = await opened(demo({ day: "normal" }));
     const paths: string[] = [];
     app.history.subscribe(() => paths.push(app.history.location.pathname));
     await userEvent.keyboard("{Enter}{Enter}");
-    await waitFor(() => expect(paths).toContain("/lesson"));
-    expect(paths).toEqual(["/lesson"]);
+    await waitFor(() => expect(paths).toContain("/review"));
+    expect(paths).toEqual(["/review"]);
   });
 
   const visited = (app: ReturnType<typeof renderApp>) => {

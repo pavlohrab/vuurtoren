@@ -1,5 +1,5 @@
 /** The lines about the day: how much there is, its lessons and the next one. */
-import { type LessonHolds, isItemRef, minutesFor, parseRef, stepLine } from "@app/core";
+import { holdsLine, isItemRef, parseRef, partLine } from "@app/core";
 import { plural } from "./format.js";
 import type { TodayView } from "./services/types.js";
 
@@ -9,25 +9,113 @@ export function countLine({ counting, progress: { done, total } }: TodayView): s
   return done === 0 ? `${total} to practice today` : `${done} of ${total} done`;
 }
 
-/** A finished day: its lessons and the minutes they took. */
-export function doneLine({ progress, spentMinutes }: TodayView): string {
-  return `${plural(progress.lessons, "lesson")}, ${plural(Math.max(1, spentMinutes), "minute")}`;
+type Part = TodayView["parts"][number];
+/** A part of the day as the beam and the opened list show it: a run, or all of one round. */
+export interface Piece {
+  parts: readonly Part[];
+  total: number;
+  done: number;
+  seconds: number;
+  secondsLeft: number;
 }
 
-/** Null without lessons, or when only cards for Review are left, and while nothing is known. */
+const sum = (of: readonly Part[], what: "total" | "done" | "seconds" | "secondsLeft") =>
+  of.reduce((n, p) => n + p[what], 0);
+
+/** The parts of the day, with those of one round together. */
+export function piecesOf(parts: readonly Part[]): Piece[] {
+  const together: Part[][] = [];
+  for (const p of parts) {
+    const last = together.at(-1);
+    if (last && p.round !== undefined && last[0]!.round === p.round) last.push(p);
+    else together.push([p]);
+  }
+  return together.map((of) => ({
+    parts: of,
+    total: sum(of, "total"),
+    done: sum(of, "done"),
+    seconds: sum(of, "seconds"),
+    secondsLeft: sum(of, "secondsLeft"),
+  }));
+}
+
+/** The part that Continue opens, by its place in `parts`. -1 when there is none. */
+export function openPart({ next, parts }: TodayView): number {
+  if (!next) return -1;
+  const isOpen = (p: Part | undefined) => !!p && p.done < p.total;
+  if ("review" in next) return parts.findIndex((p) => p.kind === "cards" && isOpen(p));
+  // A lesson that can't be asked yet can stand before the one that opens.
+  const named = parts[next.index - 1];
+  return named?.kind === "lesson" && isOpen(named) ? next.index - 1 : parts.findIndex(isOpen);
+}
+
+const inMinutes = (seconds: number) => plural(Math.max(1, Math.round(seconds / 60)), "minute");
+const about = (seconds: number, begun: boolean) =>
+  `About ${inMinutes(seconds)}${begun ? " left" : ""}`;
+
+/** What Continue opens: the part, or the whole round while its flashcards are open. */
+function opens(v: TodayView): Piece | null {
+  const at = openPart(v);
+  const part = v.parts[at];
+  if (!part) return null;
+  if (part.kind === "lesson" || part.round === undefined) return piecesOf([part])[0]!;
+  return piecesOf(v.parts).find((p) => p.parts.includes(part))!;
+}
+
+/** "20 flashcards and 4 sentences": a round, or with `left` what is still open of it. */
+function roundLine({ parts }: Piece, left = false): string {
+  const said = parts.flatMap((p) => {
+    const n = left ? p.total - p.done : p.total;
+    if (n === 0) return [];
+    return p.kind === "cards" ? [plural(n, "flashcard")] : [partLine(left ? p.left : p.holds)];
+  });
+  const [first, rest] = said;
+  if (!rest) return first ?? "";
+  return rest.includes(" and ") ? `${first}, ${rest}` : `${first} and ${rest}`;
+}
+
+export const PART_NAMES = { cards: "Flashcards", lesson: "Lesson" } as const;
+
+/** A finished day: its flashcards, its lessons and the minutes they took. */
+export function doneLine({ parts, spentMinutes }: TodayView): string {
+  const cards = sum(
+    parts.filter((p) => p.kind === "cards"),
+    "total",
+  );
+  const lessons = parts.filter((p) => p.kind === "lesson").length;
+  return [
+    cards > 0 ? plural(cards, "flashcard") : "",
+    lessons > 0 ? plural(lessons, "lesson") : "",
+    plural(Math.max(1, spentMinutes), "minute"),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The first line of the opened list. Null on an empty day, and while nothing is known. */
 export function lessonsLine(v: TodayView): string | null {
-  const { total, done, finished, lessons, lessonsLeft } = v.progress;
-  if (total === 0 || lessons === 0 || v.counting) return null;
-  if (finished) return doneLine(v);
-  if (done === 0) return `${plural(lessons, "lesson")}, about ${plural(v.minutes, "minute")}`;
-  return lessonsLeft === 0 ? null : `${plural(lessonsLeft, "lesson")} left`;
+  const { total, done, finished } = v.progress;
+  if (total === 0 || v.counting) return null;
+  return finished ? doneLine(v) : about(sum(v.parts, "secondsLeft"), done > 0);
 }
 
-/** Null when no lesson has anything to ask, and while the lessons are not known. */
-export function nextLine({ next, plan, counting }: TodayView): string | null {
-  if (!next || "review" in next || next.left === null || counting) return null;
-  const about = plural(minutesFor(next.left, plan.pace), "minute");
-  return `Lesson ${next.index} of ${next.of}, about ${about}${next.done > 0 ? " left" : ""}`;
+/** How long the part that Continue opens takes. Null without one, and while nothing is known. */
+export function nextLine(v: TodayView): string | null {
+  const piece = v.counting ? null : opens(v);
+  return piece && about(piece.secondsLeft, piece.done > 0);
+}
+
+/** What the part that Continue opens holds, or what is left of it. Null while that is not known. */
+export function nextHolds(v: TodayView): string | null {
+  const piece = opens(v);
+  if (!piece) return null;
+  // While the server is asked about words, only the parts it is not asked about are known.
+  if (v.counting && (v.holds.length !== v.parts.length || !v.holds[openPart(v)])) return null;
+  const { parts, done, total } = piece;
+  const [part] = parts;
+  if (part!.kind === "lesson")
+    return done > 0 ? `You stopped after ${done} of ${total}` : partLine(part!.holds);
+  return part!.round === undefined ? holdsLine(part!.left) : roundLine(piece, true);
 }
 
 /**
@@ -52,55 +140,25 @@ export const LIT_AGAIN = "The lighthouse is lit again.";
 export const WEATHER_NOTE =
   "While you were away, the lighthouse weathered. Each lesson you finish repairs a part of it.";
 
-const sumOf = (all: readonly LessonHolds[]): LessonHolds =>
-  all.reduce(
-    (a, b) => ({
-      cards: a.cards + b.cards,
-      newWords: a.newWords + b.newWords,
-      exercises: a.exercises + b.exercises,
-      checks: a.checks + b.checks,
-      grammar: a.grammar + b.grammar,
-      from: null,
-    }),
-    { cards: 0, newWords: 0, exercises: 0, checks: 0, grammar: 0, from: null },
-  );
-
-/**
- * The rows of the opened list: each step of the day with what its own lessons hold, or how much is
- * done. A step with nothing to ask has none, so the rows add up to the day's count.
- */
-export function stepLines({ progress, holds, lessonSteps, stepNames }: TodayView) {
-  const isGrammar = (kind: string) => kind === "grammar";
-  // Each grammar step is one lesson, so what is left of the others is the rest.
-  const openGrammar = progress.steps
-    .filter((s) => isGrammar(s.kind) && s.done < s.total)
-    .reduce((n, s) => n + s.lessons, 0);
-  return progress.steps.flatMap((s, i) => {
-    if (s.total === 0) return [];
-    const grammar = isGrammar(s.kind);
-    const of = holds.flatMap((h, lesson) => (h && lessonSteps[lesson] === i ? [h] : []));
-    const line = stepLine(sumOf(of), {
-      total: s.total,
-      done: s.done,
-      lessons: s.lessons,
-      lessonsLeft: grammar ? s.lessons : progress.lessonsLeft - openGrammar,
-    });
-    return [
-      {
-        name: stepNames[i] ?? "",
-        line: grammar && s.done === 0 ? `Grammar, ${line}` : line,
-        done: s.done >= s.total,
-      },
-    ];
+/** The rows of the opened list: the parts of the day, or its rounds. */
+export function stepLines({ parts }: TodayView): { name: string; line: string; done: boolean }[] {
+  return piecesOf(parts).map((piece) => {
+    const { done, total, seconds } = piece;
+    const part = piece.parts[0]!;
+    const round = part.round !== undefined;
+    return {
+      name: round ? roundLine(piece) : PART_NAMES[part.kind],
+      line:
+        done >= total
+          ? `All ${total} done`
+          : done > 0
+            ? `${done} of ${total} done`
+            : round
+              ? about(seconds, false)
+              : partLine(part.holds),
+      done: done >= total,
+    };
   });
-}
-
-/** Whether a lesson that is still open has cards, or only cards for Review are left. */
-export function cardsLeft({ next, holds }: TodayView): boolean {
-  if (!next) return false;
-  if ("review" in next) return true;
-  const here = next.cards ?? holds[next.index - 1]?.cards ?? 0;
-  return here > 0 || holds.slice(next.index).some((h) => (h?.cards ?? 0) > 0);
 }
 
 /** The button for new words after the list, or on a day that had none (`finished` false). */

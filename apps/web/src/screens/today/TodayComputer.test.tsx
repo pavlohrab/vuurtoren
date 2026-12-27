@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const sheet = () => document.querySelector<HTMLElement>(".k-psheet")!;
-const start = () => screen.findByRole("link", { name: "Start lesson" });
+const start = () => screen.findByRole("link", { name: "Continue" });
 const reading = () => screen.findByRole("region", { name: /^(Continue reading|Next to read)$/ });
 
 describe("Today on a computer", () => {
@@ -157,7 +157,7 @@ describe("Today on a computer", () => {
     renderApp("/", demo({ day: "back" }));
     const note = await screen.findByText(/^You were away for/);
     // The dialog about the lighthouse can stand over the page.
-    expect(note.closest(".td-act")).toContainElement(screen.getByText("Start lesson"));
+    expect(note.closest(".td-act")).toContainElement(screen.getByText("Continue"));
   });
 
   it("no book stands under the line until it is known where the words are", async () => {
@@ -181,7 +181,7 @@ describe("Today on a computer", () => {
 
   it("the day's list lies over the page: Escape and a click beside it close it", async () => {
     renderApp("/", demo({ day: "normal" }));
-    const count = await screen.findByRole("button", { name: "40 to practice today" });
+    const count = await screen.findByRole("button", { name: "72 to practice today" });
     await userEvent.click(count);
     expect(count).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(document.querySelector(".td-step b")!);

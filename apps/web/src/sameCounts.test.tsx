@@ -61,7 +61,7 @@ describe("today's cards", () => {
     open("/", services());
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = within(nav).getByRole("link", { name: /^Words/ });
-    expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeVisible();
     expect(words).toHaveAccessibleName("Words");
     cleanup();
 

@@ -42,7 +42,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const start = () => screen.findByRole("link", { name: "Start lesson" });
+const start = () => screen.findByRole("link", { name: "Continue" });
 async function finishLesson() {
   await userEvent.click(await start());
   await screen.findByRole("button", { name: /sister/ });
@@ -135,12 +135,12 @@ describe("after a lesson", () => {
 
   it("after the last lesson Continue reading fills 150 ms after the light lands", async () => {
     renderApp("/", demo({ day: "walkend" }));
-    expect(await screen.findByRole("link", { name: /^(Continue|Start reading)$/ })).toHaveClass(
+    expect(await screen.findByRole("link", { name: /^(Continue|Start) reading$/ })).toHaveClass(
       "k-link",
     );
     await finishLesson();
     await waitFor(() => expect(sparks()).not.toHaveLength(0));
-    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    const button = screen.getByRole("link", { name: /^(Continue|Start) reading$/ });
     expect(button).toHaveClass("k-btn--primary");
     const [fill] = played.filter((p) => p.el === button);
     expect(fill!.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
@@ -158,7 +158,7 @@ describe("after a lesson", () => {
     renderApp("/", demo({ day: "walklit" }));
     await finishLesson();
     await waitFor(() => expect(sparks()).not.toHaveLength(0));
-    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    const button = screen.getByRole("link", { name: /^(Continue|Start) reading$/ });
     expect(button).toHaveClass("k-btn--primary");
     const [fill] = played.filter((p) => p.el === button);
     expect(fill?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);

@@ -17,6 +17,21 @@ interface MockCard {
   /** The word of the card's note, like a note's key in the app (vocab cards: their word). */
   key?: string;
   schedule?: CardSchedule;
+  /** A card of the demo's day that is not of today's list: it waits for a button after the list. */
+  later?: boolean;
+  /** Answered in this page, or before it on a day that is under way. */
+  answered?: boolean;
+}
+
+/** The cards of the demo's day: `due` and `fresh` are today's list, in its order. */
+export interface DemoCards {
+  due: readonly StarterWord[];
+  fresh: readonly StarterWord[];
+  /** How many of each were answered before the page opened. */
+  done: { due: number; fresh: number };
+  /** What the list has no room for. */
+  laterDue: readonly StarterWord[];
+  laterFresh: readonly StarterWord[];
 }
 
 const DECK = "Vuurtoren::Nederlands";
@@ -99,29 +114,43 @@ function demoCards(now: number): MockCard[] {
   ];
 }
 
-/** As many cards due as `due` says: the four above first, then words being learned. */
-function dueCards(
-  now: number,
-  { due, words }: { due: number; words: readonly StarterWord[] },
-): MockCard[] {
+/** The four above come first among the due ones. The numbers of the cards are those of the list. */
+function dayCards(now: number, demo: DemoCards): MockCard[] {
   const base = demoCards(now);
+  const card = (w: StarterWord, id: number) => {
+    const key = starterKey(w);
+    const of = vocab(id, w.article ? `${w.article} ${key}` : key, w.gloss, w.sentence ?? "", {
+      ...(w.translation ? { sentenceTranslation: w.translation } : {}),
+    });
+    return { ...of, key };
+  };
   const own = new Set(base.map((c) => c.key));
-  const more = words
-    .map((w) => ({ w, key: starterKey(w) }))
-    .filter(({ key }) => !own.has(key))
-    .map(({ w, key }, i) =>
-      vocab(
-        base.length + i + 1,
-        w.article ? `${w.article} ${key}` : key,
-        w.gloss,
-        w.sentence ?? "",
-        {
-          ...(w.translation ? { sentenceTranslation: w.translation } : {}),
-        },
-      ),
-    );
-  const schedule = base[0]!.schedule!;
-  return [...base, ...more].slice(0, due).map((c) => ({ ...c, schedule: c.schedule ?? schedule }));
+  const others = demo.due.filter((w) => !own.has(starterKey(w)));
+  const { schedule } = base[0]!;
+  const answered = answerCard(schedule, 3, now, ctx);
+  let id = 0;
+  const list = <T>(of: readonly T[], make: (one: T, id: number, at: number) => MockCard) =>
+    of.map((one, at) => make(one, ++id, at));
+  return [
+    ...list([...base, ...others].slice(0, demo.due.length), (c, id, at) => ({
+      ...("card" in c ? c : card(c, id)),
+      ...(at < demo.done.due
+        ? { schedule: answered, answered: true }
+        : { schedule: ("schedule" in c ? c.schedule : null) ?? schedule! }),
+    })),
+    ...list(demo.fresh, (w, id, at) => ({
+      ...card(w, id),
+      ...(at < demo.done.fresh && { schedule: answered, answered: true }),
+    })),
+    ...list(demo.laterDue, (w, id) => ({ ...card(w, id), schedule: schedule!, later: true })),
+    ...list(demo.laterFresh, (w, id) => ({ ...card(w, id), later: true })),
+  ];
+}
+
+export interface MockDayCards {
+  answered: { cardId: number; key: string }[];
+  laterDue: { cardId: number; key: string }[];
+  laterFresh: { cardId: number; key: string }[];
 }
 
 export function createMockNative(
@@ -131,9 +160,13 @@ export function createMockNative(
     save: (p: LanguageProfile) => Promise<void>;
   },
   now: () => number = Date.now,
-  demo?: { due: number; words: readonly StarterWord[] },
-): NativeServices & { todayWords(): { key: string; due: number }[] } {
-  const cards = demo ? dueCards(now(), demo) : demoCards(now());
+  demo?: DemoCards,
+): NativeServices & {
+  todayWords(): { key: string; due: number }[];
+  /** What Today says of the cards: which were answered, and which wait after its list. */
+  dayCards(): MockDayCards;
+} {
+  const cards = demo ? dayCards(now(), demo) : demoCards(now());
   const starter = new Set<number>();
   let starterFrom = 1;
   // Near matches merged or kept apart in Settings → Cards and new words (mergeWords).
@@ -141,11 +174,16 @@ export function createMockNative(
   const keptApart = new Set<string>();
   const undo = new Map<
     string,
-    { cardId: number; schedule: CardSchedule | undefined; at: number }
+    { cardId: number; schedule: CardSchedule | undefined; answered: boolean; at: number }
   >();
   let seq = 0;
   let tuning: TuningInfo = { tuned: false, at: null, reviewsUsed: 0, history: 6 };
   const isDue = (c: MockCard) => !c.schedule || c.schedule.due <= now();
+  /** Today's cards, or on a day whose list is done the words that are still due. */
+  const offered = () => {
+    const open = cards.filter((c) => isDue(c) && (!c.later || c.answered));
+    return open.length > 0 ? open : cards.filter((c) => isDue(c) && c.schedule);
+  };
   const view = (c: MockCard): ReviewCard => {
     const p = previewCard(c.schedule, now(), ctx);
     const intervals = {} as Record<CardRating, string>;
@@ -153,25 +191,32 @@ export function createMockNative(
     return { ...c.card, isNew: !c.schedule, intervals };
   };
   const native = () => profile.current().mode === "native";
+  const named = (of: MockCard[]) => of.map((c) => ({ cardId: c.card.cardId, key: c.key! }));
   return {
+    dayCards: () => ({
+      answered: named(cards.filter((c) => c.answered)),
+      laterDue: named(cards.filter((c) => c.later && !c.answered && c.schedule)),
+      laterFresh: named(cards.filter((c) => c.later && !c.answered && !c.schedule)),
+    }),
     /** The words of today's cards (Words → Due), each with when its card came due. */
     todayWords() {
       if (!native()) return [];
       const start = new Date(now()).setHours(0, 0, 0, 0);
-      return cards
-        .filter((c) => isDue(c) && c.key)
+      return offered()
+        .filter((c) => c.key)
         .map((c) => ({ key: c.key!, due: c.schedule?.due ?? start }))
         .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));
     },
     async reviewOverview() {
       await wait();
       if (!native()) return { native: false, due: 0, fresh: 0 };
-      const due = cards.filter((c) => c.schedule && isDue(c)).length;
-      return { native: true, due, fresh: cards.filter((c) => !c.schedule).length };
+      const now = offered();
+      const due = now.filter((c) => c.schedule).length;
+      return { native: true, due, fresh: now.length - due };
     },
     async reviewQueue(extra) {
       await wait();
-      const today = cards.filter(isDue);
+      const today = extra ? cards.filter((c) => isDue(c) && (!c.later || c.answered)) : offered();
       const more = extra
         ? cards
             .filter((c) => {
@@ -198,8 +243,14 @@ export function createMockNative(
       const c = cards.find((x) => x.card.cardId === cardId);
       if (!c) throw new Error("This card no longer exists.");
       const reviewId = String(++seq);
-      undo.set(reviewId, { cardId, schedule: c.schedule, at: now() });
+      undo.set(reviewId, {
+        cardId,
+        schedule: c.schedule,
+        answered: c.answered ?? false,
+        at: now(),
+      });
       c.schedule = answerCard(c.schedule, rating, now(), ctx);
+      c.answered = true;
       return { reviewId };
     },
     async undoReview(cardId, reviewId) {
@@ -209,6 +260,7 @@ export function createMockNative(
       if (u && c) {
         if (u.schedule) c.schedule = u.schedule;
         else delete c.schedule;
+        c.answered = u.answered;
       }
       undo.delete(reviewId);
     },

@@ -1,32 +1,28 @@
-/** The lesson card: the next lesson of the day, how long it takes, what it holds, and Start. */
+/** The card of the day: its flashcards or its lesson, how long that takes, what it holds, and Continue. */
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
-import { holdsLine } from "@app/core";
 import type { TodayView } from "../../services/types.js";
 import { TODAY_KEY } from "../../todayQuery.js";
-import { awayLine, nextLine } from "../../todayText.js";
+import { PART_NAMES, awayLine, nextHolds, nextLine, openPart } from "../../todayText.js";
 import { answersSaved, isSaving } from "../answerSaves.js";
 import { CommonWordsLine } from "./CommonWords.js";
 import { NextLevel } from "./NextLevel.js";
 import { Bar, PlateRows } from "./PlateRows.js";
 import { TodaySkeleton } from "./TodaySkeleton.js";
 
+/** Continue opens the flashcards while one is open, and else the lesson. */
+const wayOf = (view: TodayView) =>
+  view.parts[openPart(view)]?.kind === "cards" ? "/review" : "/lesson";
+
 const capital = (line: string) => line.charAt(0).toUpperCase() + line.slice(1);
 
-/** The step of the list that lesson `index` belongs to; null while that is not known. */
-function stepName({ stepNames, holds, lessonSteps }: TodayView, index: number): string | null {
-  if (stepNames.length === 1) return stepNames[0]!;
-  // Another topic can still take the place of one whose lesson is not made.
-  return holds[index - 1] ? (stepNames[lessonSteps[index - 1]!] ?? null) : null;
-}
-
-/** Start waits this long for the new card (ms), and then opens the lesson as it is. */
+/** Continue waits this long for the new card (ms), and then goes on as the old one says. */
 const CARD_WAIT = 2000;
 
 /**
- * Start opens the lesson that the card says. When the card is known to be old, it waits until the
- * day is read again; `waiting` is true meanwhile.
+ * Continue opens what the card says. When the card is known to be old, it waits until the day is
+ * read again; `waiting` is true meanwhile.
  */
 function useStart() {
   const qc = useQueryClient();
@@ -59,8 +55,8 @@ function useStart() {
     waits = false;
     if (!here.current) return;
     const now = qc.getQueryData<TodayView | null>(TODAY_KEY);
-    if (now?.counting || (now?.next && !("review" in now.next)))
-      await navigate({ to: "/lesson", search: { from: "today" } });
+    if (now?.next) await navigate({ to: wayOf(now), search: { from: "today" } });
+    else if (now?.counting) await navigate({ to: "/lesson", search: { from: "today" } });
     if (here.current) setWaiting(false);
   };
   const onClick = (e: MouseEvent) => {
@@ -76,60 +72,32 @@ function useStart() {
 }
 
 export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: boolean }) {
-  const { next, progress } = view;
   const { waiting, onClick } = useStart();
+  const part = view.parts[openPart(view)];
   // Nothing is known of a list that is still made.
-  if (!next) return <TodaySkeleton />;
-  const button = `k-btn k-btn--lg k-btn--${quiet ? "secondary" : "primary"}`;
-  if ("review" in next) {
-    const holds = { cards: next.review, newWords: 0, exercises: 0, checks: 0, grammar: 0 };
-    return (
-      <PlateRows
-        view={view}
-        title="Review"
-        line={capital(holdsLine({ ...holds, from: null }))}
-        note={awayLine(view)}
-        action={
-          <Link to="/review" search={{ from: "today" }} className={button}>
-            Start
-          </Link>
-        }
-        under={<NextLevel />}
-        beam={{ lessons: progress.lessons, done: progress.lessons, lit: true }}
-      />
-    );
-  }
-  const { index, of, left, done } = next;
-  const begun = done > 0;
-  const holds = view.holds[index - 1];
-  const second = begun
-    ? left === null
-      ? null
-      : `You stopped after ${done} of ${done + left}`
-    : holds
-      ? capital(holdsLine(holds))
-      : null;
+  if (!part) return <TodaySkeleton />;
+  const holds = nextHolds(view);
   return (
     <PlateRows
       view={view}
-      title={stepName(view, index)}
+      title={PART_NAMES[part.kind]}
       note={awayLine(view)}
       line={
         <>
           <span>{nextLine(view) ?? <Bar width="60%" />}</span>
-          <span>{second ?? <Bar width="54%" />}</span>
+          <span>{holds === null ? <Bar width="54%" /> : capital(holds)}</span>
         </>
       }
       action={
         <Link
-          to="/lesson"
+          to={wayOf(view)}
           search={{ from: "today" }}
-          className={button}
+          className={`k-btn k-btn--lg k-btn--${quiet ? "secondary" : "primary"}`}
           aria-busy={waiting || undefined}
           onClick={onClick}
         >
           {waiting ? <span className="k-spinner" aria-hidden="true" /> : null}
-          {begun ? "Go on" : "Start lesson"}
+          Continue
         </Link>
       }
       under={
@@ -138,11 +106,6 @@ export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: 
           <NextLevel />
         </>
       }
-      beam={{
-        lessons: of,
-        done: index - 1 + (left === null ? 0 : done / (done + left)),
-        lit: index > 1 || begun,
-      }}
     />
   );
 }

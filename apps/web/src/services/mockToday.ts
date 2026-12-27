@@ -1,25 +1,26 @@
 /**
- * Today in demo mode. The normal day is the mock's, 4 lessons and nothing done yet;
- * the other days are the rows of the spec's table of states.
+ * Today in demo mode. The normal day is the mock's, 59 flashcards and one lesson with nothing done
+ * yet; the other days are the rows of the spec's table of states.
  */
 import {
   type DayMark,
   type DayPlan,
   type Exercise,
   type GoalPart,
+  type ItemRef,
   LESSON_SIZE,
   type LanguageProfile,
   MINUTES_DEFAULT,
   type PlanStep,
+  type StopLevel,
+  type DoneFacts,
   awayStage,
   dayParts,
-  isDone,
-  lessonHolds,
-  lessonSlots,
   minutesFor,
-  nextLesson,
   nextStudyDayStart,
-  parseRef,
+  openLessons,
+  partHolds,
+  partSlots,
   planProgress,
   ref,
   stepOfLesson,
@@ -28,8 +29,9 @@ import {
 } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { MOCK_MEANINGS } from "./mockPractice.js";
+import type { MockDayCards } from "./mockNative.js";
 import type { Slips, TodayDataServices, Weather } from "./todayTypes.js";
-import type { AppServices, TodayServices } from "./types.js";
+import type { AppServices, TodayServices, TodayView } from "./types.js";
 
 const DAYS = ["normal", "half", "done", "first", "none", "back", "kinds"] as const;
 /**
@@ -206,41 +208,82 @@ const LONG: readonly Exercise[] = [
   },
 ];
 
-/** Seconds an item, so that 40 items are 20 minutes. */
-const PACE = 30;
+/** Seconds an exercise and a flashcard, so that the minutes are the mock's. */
+const PACE: Partial<Record<Listed, number>> = { back: 28, kinds: 30, walk: 30, walkback: 30 };
+const CARD_PACE: Partial<Record<Listed, number>> = { first: 24 };
 const AWAY_DAYS = 16;
 const AWAY: Partial<Record<MockDay, number>> = { back1: 6, back2: 9 };
 
+/** The days by what their list holds. A day of the end of a lesson has lessons only, four short ones. */
+type Listed = (typeof DAYS)[number] | "walk" | "walkback";
+interface Holds {
+  due: number;
+  fresh: number;
+  sentences: number;
+  grammar: number;
+}
+const LESSONS_ONLY: Holds = { due: 0, fresh: 0, sentences: 32, grammar: 8 };
+const NORMAL: Holds = { due: 49, fresh: 10, sentences: 7, grammar: 6 };
+const HOLDS: Record<Listed, Holds> = {
+  normal: NORMAL,
+  half: NORMAL,
+  done: NORMAL,
+  first: { due: 0, fresh: 10, sentences: 0, grammar: 0 },
+  none: { due: 0, fresh: 0, sentences: 0, grammar: 0 },
+  back: { due: 40, fresh: 4, sentences: 4, grammar: 7 },
+  kinds: LESSONS_ONLY,
+  walk: LESSONS_ONLY,
+  walkback: LESSONS_ONLY,
+};
+function listedOf(asked: MockDay): Listed {
+  if (!isEnd(asked)) return asked;
+  const end = ENDS[asked];
+  if ("walk" in end) return end.day === "back" ? "walkback" : "walk";
+  return end.day;
+}
+
 const list = <T>(n: number, item: (i: number) => T) => Array.from({ length: n }, (_, i) => item(i));
+const TOPIC = "separable-verbs";
 
-const words = (cards: number, fresh: number): PlanStep => ({
-  kind: "words",
-  items: [
-    ...list(cards, (i) => ref.card(i + 1)),
-    ...list(fresh, (i) => ref.newWord(`woord${i + 1}`)),
-  ],
-});
-const grammar: PlanStep = {
-  kind: "grammar",
-  topic: "separable-verbs",
-  items: list(8, (i) => ref.grammar("separable-verbs", i + 1)),
+const stepsOf = (h: Holds, freshKeys: readonly string[]): PlanStep[] => {
+  const steps: PlanStep[] = [
+    {
+      kind: "words",
+      items: [
+        ...list(h.due, (i) => ref.card(i + 1)),
+        ...list(h.fresh, (i) => ref.newWord(freshKeys[i] ?? `woord${i + 1}`)),
+      ],
+    },
+    { kind: "sentences", items: list(h.sentences, ref.sentence) },
+    { kind: "grammar", topic: TOPIC, items: list(h.grammar, (i) => ref.grammar(TOPIC, i + 1)) },
+  ];
+  return steps.filter((s) => s.items.length > 0);
 };
 
-/** What is done of the list: cards and new words by their numbers, and the grammar. */
-const facts = (cards: number, fresh: number, grammarDone: boolean) => ({
-  items: new Set<string>(),
-  keys: new Set(list(fresh, (i) => `woord${i + 1}`)),
-  cards: new Set(list(cards, (i) => i + 1)),
-  planRefs: new Set(grammarDone ? grammar.items : []),
-  marked: new Set<string>(),
-});
-const DONE: Partial<Record<string, ReturnType<typeof facts>>> = {
-  half: facts(14, 0, true),
-  done: facts(22, 10, true),
-};
+/** The flashcards that were answered before the page opened, and whether the lesson was. */
+function doneBefore(asked: MockDay): { due: number; fresh: number; lesson: boolean } {
+  const day = listedOf(asked);
+  const { due, fresh } = HOLDS[day];
+  if (day === "done" || asked === "firstdone") return { due, fresh, lesson: true };
+  return day === "half"
+    ? { due: 20, fresh: 4, lesson: false }
+    : { due: 0, fresh: 0, lesson: false };
+}
+
+/** What `createMockNative` makes the day's cards of: how many, and the words that wait after them. */
+export function cardsOfDay(asked: MockDay) {
+  const { due, fresh } = HOLDS[listedOf(asked)];
+  return {
+    due,
+    fresh,
+    done: doneBefore(asked),
+    laterDue: laterDueOf(asked),
+    laterFresh: moreUsedOn(asked) ? [] : MORE,
+  };
+}
 
 /** Word, the word with its article, English. */
-type Word = readonly [key: string, shown: string, gloss: string];
+export type Word = readonly [key: string, shown: string, gloss: string];
 const MET: Word[] = [
   ["zus", "de zus", "sister"],
   ["gracht", "de gracht", "canal"],
@@ -274,7 +317,7 @@ const MORE: Word[] = [
 const DUE = [...MET, ...MISTAKES];
 /** Ten more of them, for the day with three lessons. */
 const DUE_TOO: Word[] = [
-  ["fiets", "de fiets", "bicycle"],
+  ["boot", "de boot", "boat"],
   ["huis", "het huis", "house"],
   ["brug", "de brug", "bridge"],
   ["school", "de school", "school"],
@@ -285,6 +328,11 @@ const DUE_TOO: Word[] = [
   ["straat", "de straat", "street"],
   ["winkel", "de winkel", "shop"],
 ];
+const moreUsedOn = (asked: MockDay): boolean => isEnd(asked) && ENDS[asked].moreUsed;
+/** The words that are due and wait until the list is done. */
+const laterDueOf = (asked: MockDay): Word[] =>
+  [...DUE, ...DUE_TOO].slice(0, isEnd(asked) ? ENDS[asked].due : DUE.length);
+
 /** One exercise for each of these words. */
 const lessonOf = (of: readonly Word[], name: string): Exercise[] =>
   of.map(([key, shown, gloss], i) => {
@@ -309,6 +357,8 @@ const slip = (of: readonly Word[]) => ({
   words: of.slice(0, 3).map(([, shown]) => shown),
 });
 
+const idsOf = (of: MockDayCards["laterDue"]) => of.map((c) => c.cardId);
+
 /** As many of the demo's exercises as the card says, some of them twice when it has fewer. */
 const fill = (of: readonly Exercise[], n: number): Exercise[] =>
   list(n, (i) => {
@@ -322,6 +372,8 @@ const GRAMMAR_KINDS = new Set<Exercise["kind"]>([
   "verb-form",
   "adjective-e",
 ]);
+/** Those with a whole sentence, for the places of the day's list. */
+const SENTENCE_KINDS = new Set<Exercise["kind"]>(["cloze-choice", "cloze-typed", "scramble"]);
 /** Exercises that need the Dutch voice. */
 const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
 
@@ -336,10 +388,15 @@ export function createMockToday(
   wait: () => Promise<void>,
   deps: {
     profile: () => LanguageProfile;
-    lesson: (kind: "words" | "grammar") => Promise<Exercise[]>;
+    lesson: () => Promise<Exercise[]>;
     answer: AppServices["answerExercise"];
     shelf: () => Awaited<ReturnType<TodayDataServices["todayShelf"]>>;
     daysInARow: () => boolean;
+    mixRounds?: () => boolean;
+    /** The flashcards of the day, and what was answered of them. */
+    cards?: () => MockDayCards;
+    /** The new words of the list. */
+    freshKeys?: readonly string[] | undefined;
     day?: MockDay;
     now?: () => number;
   },
@@ -350,82 +407,108 @@ export function createMockToday(
   const awayDays = AWAY[asked] ?? AWAY_DAYS;
   const clock = deps.now ?? Date.now;
   const here = () => wordsHere(deps.profile());
-  const stop = day === "first" || asked === "common" ? "A1" : "A2";
+  const stop: StopLevel = day === "first" || asked === "common" ? "A1" : "A2";
   const afterWeek = asked === "monday" || asked === "mondayplain";
   const walk = end !== null && "walk" in end;
-  const done = asked === "firstdone" ? facts(0, 10, false) : (DONE[day] ?? facts(0, 0, false));
-  let moreUsed: boolean = end?.moreUsed ?? false;
-  const due = [...DUE, ...DUE_TOO].slice(0, end?.due ?? DUE.length);
+  const listed = listedOf(asked);
+  const before = doneBefore(asked);
+  /** What was answered of the lessons, in this page or before it. */
+  const planRefs = new Set<ItemRef>();
+  const NO_CARDS: MockDayCards = { answered: [], laterDue: [], laterFresh: [] };
+  const cards = () => deps.cards?.() ?? NO_CARDS;
+  /** The facts of the day as they are now. An answer that is taken back is open again. */
+  const facts = (): DoneFacts => {
+    const { answered } = cards();
+    return {
+      items: new Set(),
+      keys: new Set(answered.map((c) => c.key)),
+      cards: new Set(answered.map((c) => c.cardId)),
+      planRefs,
+      marked: new Set(),
+    };
+  };
+  let moreUsed = moreUsedOn(asked);
+  /** A new word after the list was begun, in a lesson or as a flashcard. */
+  const usedMore = () =>
+    moreUsed || cards().answered.some((c) => MORE.some(([key]) => key === c.key));
+  const due = laterDueOf(asked);
   /** The due words that were answered after the list. */
   const dueDone = new Set<string>();
-  const dueNow = () =>
-    here() && (day === "done" || (doneHere() && day !== "first"))
-      ? due.filter(([key]) => !dueDone.has(key))
-      : [];
-  /** Lessons that were finished in this page. A reload starts the demo again. */
-  let finished = 0;
-  /** The lesson that was done here was the last one. */
-  const doneHere = () => finished > 0 && progressOf(plan()).finished;
+  const dueNow = () => {
+    if (!here() || day === "first" || !(day === "done" || doneHere())) return [];
+    const had = new Set(cards().answered.map((c) => c.key));
+    return due.filter(([key]) => !dueDone.has(key) && !had.has(key));
+  };
   let noteSeen = false;
 
+  const steps = stepsOf(HOLDS[listed], deps.freshKeys ?? []);
+  if (before.lesson)
+    for (const r of steps.flatMap((s) => s.items)) if (/^[sg]:/.test(r)) planRefs.add(r);
   const plan = (): DayPlan => {
     const now = clock();
-    const steps: Record<typeof day, PlanStep[]> = {
-      normal: [words(22, 10), grammar],
-      half: [words(22, 10), grammar],
-      done: [words(22, 10), grammar],
-      first: [words(0, 10)],
-      none: [],
-      back: [words(28, 4), grammar],
-      kinds: [words(22, 10), grammar],
-    };
     return {
       day: studyDayStart(now),
       dayEnd: nextStudyDayStart(now),
       stop,
       minutes: MINUTES_DEFAULT,
-      pace: PACE,
+      pace: PACE[listed] ?? 40,
+      cardPace: CARD_PACE[listed] ?? 12,
       lessonSize: LESSON_SIZE,
-      steps: steps[day],
+      steps,
       spread: 0,
       grammarSaved: 0,
       ...(day === "back" ? { away: { days: awayDays } } : {}),
     };
   };
   const stepName = (step: PlanStep) =>
-    step.kind === "words" ? "Your words" : grammarTopic(step.topic!)!.title;
-  const progressOf = (p: DayPlan) => planProgress(p, done, LESSON_SIZE);
-  function lessonsOf(p: DayPlan) {
-    const slots = lessonSlots(p, LESSON_SIZE);
-    const next = nextLesson(p, done, LESSON_SIZE);
-    const words = slots.flatMap((s) => s.refs).map((r) => r.slice(2));
-    const had = next ? slots[next.index - 1]!.refs.filter((r) => isDone(r, done)).length : 0;
+    step.kind === "grammar" ? grammarTopic(step.topic!)!.title : "Your words";
+  const options = () => ({ mixRounds: deps.mixRounds?.() ?? false });
+  const slotsOf = (p: DayPlan) => partSlots(p, LESSON_SIZE, {}, options());
+  const progressOf = (p: DayPlan) => planProgress(p, facts(), LESSON_SIZE, {}, slotsOf(p));
+  const openOf = (p: DayPlan) => openLessons(p, facts(), LESSON_SIZE, {}, slotsOf(p));
+  /** The lesson that is open, also while a flashcard before it is. */
+  const lessonOpen = (p: DayPlan) => openOf(p).find((o) => o.step === "lesson");
+  /** The new words are all of the level on the first day. */
+  const from = day === "first" ? { stop, levelWords: new Set(deps.freshKeys ?? []) } : undefined;
+  function lessonsOf(p: DayPlan): Pick<TodayView, "holds" | "lessonSteps" | "next"> {
+    const slots = slotsOf(p);
+    const next = openOf(p)[0];
     return {
-      holds: slots.map((s) => lessonHolds(s.refs, { stop, levelWords: new Set(words) })),
+      holds: slots.map((s) => partHolds(s.refs, from)),
       lessonSteps: slots.map((s) => stepOfLesson(p, s)),
-      next: next && {
-        index: next.index,
-        of: next.of,
-        left: next.refs.length,
-        done: had,
-        ...(had > 0 && { cards: lessonHolds(next.refs).cards }),
-      },
+      next: !next
+        ? null
+        : next.step === "cards"
+          ? { review: next.refs.length }
+          : {
+              index: next.index,
+              of: next.of,
+              left: next.refs.length,
+              done: next.planned - next.refs.length,
+            },
     };
   }
+  /** How many parts of the day are done. */
+  const partsDone = (p = plan()) => {
+    const { lessons, lessonsLeft } = progressOf(p);
+    return lessons - lessonsLeft;
+  };
 
   /** The next lesson is done. */
   function finishLesson() {
-    const refs = nextLesson(plan(), done, LESSON_SIZE)?.refs;
-    if (!refs) return;
-    finished += 1;
-    for (const r of refs) {
-      const p = parseRef(r);
-      if (p.type === "c") done.cards.add(p.cardId);
-      else if (p.type === "n") done.keys.add(p.key);
-      else done.planRefs.add(r);
-    }
+    for (const r of lessonOpen(plan())?.refs ?? []) planRefs.add(r);
   }
   if (asked === "walkend" || asked === "walklit") for (let i = 0; i < 3; i++) finishLesson();
+  const atOpen = progressOf(plan()).done;
+  /** Something of the list was done in this page. A reload starts the demo again. */
+  const worked = () => progressOf(plan()).done > atOpen;
+  /** The list was finished here. */
+  const doneHere = () => worked() && progressOf(plan()).finished;
+  /** A day counts with as many answers as a lesson has. */
+  const countsNow = () => {
+    const { done, finished } = progressOf(plan());
+    return done >= LESSON_SIZE || (finished && done > 0);
+  };
 
   /** The days that counted, by how many study days ago each was. */
   function history() {
@@ -439,7 +522,7 @@ export function createMockToday(
     if (day === "back") {
       for (let ago = 1; ago <= awayDays; ago++) mark(ago, "missed");
       for (let ago = awayDays + 1; ago <= awayDays + 6; ago++) mark(ago, "counted");
-      if (finished > 0) mark(0, "counted");
+      if (countsNow()) mark(0, "counted");
     } else if (day !== "first") {
       // The postcard's week has its free day on Saturday, as the mock draws it.
       const isFree = (ago: number) => {
@@ -448,8 +531,8 @@ export function createMockToday(
         return afterWeek ? date.getDay() === 6 : ago === 5;
       };
       for (let ago = 1; ago <= 13; ago++) mark(ago, isFree(ago) ? "free" : "counted");
-      if (DONE[day] || finished > 0) mark(0, "counted");
-    } else if (end || finished > 0) {
+      if (countsNow()) mark(0, "counted");
+    } else if (countsNow()) {
       mark(0, "counted");
     }
     const counted = Object.entries(marks).filter(([, m]) => m === "counted");
@@ -457,7 +540,7 @@ export function createMockToday(
     const thisMonth = counted.filter(([at]) => new Date(Number(at)).getMonth() === month).length;
     // A run that was broken, or not begun, starts with the lesson done here.
     const fresh = day === "back" || day === "first";
-    const current = !fresh ? counted.length : Math.min(finished, 1);
+    const current = !fresh ? counted.length : countsNow() ? 1 : 0;
     // Switched off, there is no run and no free day.
     const on = deps.daysInARow();
     if (!on)
@@ -479,7 +562,7 @@ export function createMockToday(
       return {
         met: null,
         mistakes: null,
-        more: (end || doneHere()) && here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+        more: (end || doneHere()) && here() ? { ...slip(MORE), usedToday: usedMore() } : null,
         topics: [],
       };
     return {
@@ -488,7 +571,7 @@ export function createMockToday(
           ? null
           : { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
       mistakes: asked === "onlynew" ? null : slip(MISTAKES),
-      more: here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+      more: here() ? { ...slip(MORE), usedToday: usedMore() } : null,
       topics: DEMO_TOPICS.map(([id, right, of]) => ({
         id,
         title: grammarTopic(id)!.title,
@@ -506,17 +589,20 @@ export function createMockToday(
       if (!here()) return null;
       const p = plan();
       const progress = progressOf(p);
+      const parts = dayParts(p, facts(), LESSON_SIZE, {}, from, options());
+      const seconds = (of: "seconds" | "secondsLeft") => parts.reduce((n, x) => n + x[of], 0);
+      const minutes = (s: number) => (s > 0 ? minutesFor(s, 1) : 0);
       return {
         plan: p,
         progress,
         counting: false,
         size: LESSON_SIZE,
-        minutes: minutesFor(progress.total, PACE),
-        minutesLeft: minutesFor(progress.left, PACE),
+        minutes: minutes(seconds("seconds")),
+        minutesLeft: minutes(seconds("secondsLeft")),
         stepNames: p.steps.map(stepName),
-        spentMinutes: progress.done ? minutesFor(progress.done, PACE) : 0,
+        spentMinutes: minutes(seconds("seconds") - seconds("secondsLeft")),
         ...lessonsOf(p),
-        parts: dayParts(p, done, LESSON_SIZE),
+        parts,
       };
     },
     todayCounted: () => wait(),
@@ -524,30 +610,29 @@ export function createMockToday(
       await wait();
       if (!here()) return null;
       const p = plan();
-      const lesson = nextLesson(p, done, LESSON_SIZE);
+      const lesson = lessonOpen(p);
       if (!lesson) return null;
-      const pool =
-        day === "kinds" || walk
-          ? []
-          : await deps.lesson(lesson.step === "grammar" ? "grammar" : "words");
-      const ofStep =
-        lesson.step === "grammar" ? pool.filter((e) => GRAMMAR_KINDS.has(e.kind)) : pool;
+      const said = (e: Exercise) => !opts?.noVoice || !isListening(e);
+      const pool = day === "kinds" || walk ? [] : await deps.lesson();
+      const { sentences = 0, grammar } = partHolds(lesson.refs);
+      const some = (kinds: ReadonlySet<Exercise["kind"]>, n: number) =>
+        n > 0
+          ? fill(
+              pool.filter((e) => kinds.has(e.kind)),
+              n,
+            )
+          : [];
+      const had = lesson.planned - lesson.refs.length;
       return {
         lesson,
-        stepName: stepName(p.steps[stepOfLesson(p, lesson)]!),
+        stepName: "Lesson",
         // The lesson of kinds is as long as its list; the others as their card says.
         exercises: walk
           ? lessonOf(MET.slice(0, 1), "walk")
           : day === "kinds"
-            ? (asked === "long" ? LONG : KINDS).filter((e) => !opts?.noVoice || !isListening(e))
-            : fill(
-                ofStep.filter((e) => !opts?.noVoice || !isListening(e)),
-                lesson.refs.length,
-              ),
-        before: {
-          done: lessonsOf(p).next!.done,
-          right: lessonsOf(p).next!.done,
-        },
+            ? (asked === "long" ? LONG : KINDS).filter(said)
+            : [...some(SENTENCE_KINDS, sentences), ...some(GRAMMAR_KINDS, grammar)],
+        before: { done: had, right: had },
       };
     },
     async answerExercise(exercise, attempt) {
@@ -557,14 +642,14 @@ export function createMockToday(
     },
     finishDayLesson(index) {
       // Once for each lesson, also when its end is reported again.
-      if (nextLesson(plan(), done, LESSON_SIZE)?.index === index) finishLesson();
+      if (lessonOpen(plan())?.index === index) finishLesson();
     },
     textsRead: () => answer([]),
     finishedTexts: () => answer([]),
     todayHistory: () => answer(history()),
     todayCounts: () => {
       const answers = progressOf(plan()).done;
-      return answer({ counts: answers >= LESSON_SIZE, answers, size: LESSON_SIZE });
+      return answer({ counts: countsNow(), answers, size: LESSON_SIZE });
     },
     weekPostcard: (weekStart) => {
       if (!afterWeek) return answer(null);
@@ -607,13 +692,9 @@ export function createMockToday(
     weather: () => {
       const lit = asked === "lit";
       if (day !== "back" && !lit) return answer(null);
-      if (walk || finished > 0) {
-        const { lessons, lessonsLeft, finished } = progressOf(plan());
-        const stage = Math.max(
-          0,
-          awayStage(awayDays) - (lessons - lessonsLeft),
-        ) as Weather["stage"];
-        return answer({ stage, lit: finished, days: awayDays, note: false });
+      if (walk || partsDone() > 0) {
+        const stage = Math.max(0, awayStage(awayDays) - partsDone()) as Weather["stage"];
+        return answer({ stage, lit: progressOf(plan()).finished, days: awayDays, note: false });
       }
       const stage = lit ? 0 : awayStage(awayDays);
       return answer({ stage, lit, days: awayDays, note: !lit && !noteSeen });
@@ -644,10 +725,19 @@ export function createMockToday(
       const refs = left.slice(0, 10).map(([key]) => ref.item(key, "recognition"));
       return answer(left.length > 0 ? { refs, left: left.length } : null);
     },
-    // The demo's due words are its due cards, which Review has by itself.
-    moreDueCards: () => answer([]),
-    moreNewCards: () => answer([]),
-    metCards: () => answer([]),
+    moreDueCards: () => {
+      const keys = new Set(
+        dueNow()
+          .slice(0, 10)
+          .map(([key]) => key),
+      );
+      return answer(idsOf(cards().laterDue.filter((c) => keys.has(c.key))));
+    },
+    moreNewCards: () => answer(here() && !usedMore() ? idsOf(cards().laterFresh) : []),
+    metCards: () => {
+      const met = new Set(MET.map(([key]) => key));
+      return answer(day === "first" ? [] : idsOf(cards().laterDue.filter((c) => met.has(c.key))));
+    },
     async startMoreDue() {
       await wait();
       return lessonOf(dueNow().slice(0, 10), "due");

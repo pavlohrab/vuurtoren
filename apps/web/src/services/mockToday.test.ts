@@ -15,16 +15,18 @@ const answerWith = (s: ReturnType<typeof demo>, ex: Exercise) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Today in demo mode", () => {
-  it("is a normal day: 40 items, 4 lessons, 20 minutes, words then Separable verbs", async () => {
-    const services = createMockServices({ latencyMs: 0, native: true });
-    const t = (await services.today())!;
-    expect(t.progress).toMatchObject({ total: 40, done: 0, lessons: 4 });
+  it("is the mock's normal day: 59 flashcards, then one lesson, 20 minutes", async () => {
+    const t = (await demo().today())!;
+    expect(t.progress).toMatchObject({ total: 72, done: 0, lessons: 2 });
     expect([t.minutes, t.minutesLeft, t.size]).toEqual([20, 20, 10]);
-    expect(t.stepNames).toEqual(["Your words", "Separable verbs"]);
-    expect(t.plan.steps.map((s) => s.items.length)).toEqual([32, 8]);
-    const start = (await services.startToday())!;
-    expect([start.stepName, start.lesson.index, start.lesson.of]).toEqual(["Your words", 1, 4]);
-    expect(start.exercises.length).toBeGreaterThan(0);
+    expect(t.parts).toMatchObject([
+      { kind: "cards", total: 59, done: 0, holds: { cards: 49, newWords: 10, from: null } },
+      { kind: "lesson", total: 13, done: 0, holds: { sentences: 7, grammar: 6 } },
+    ]);
+    expect(t.next).toEqual({ review: 59 });
+    const start = (await demo().startToday())!;
+    expect([start.stepName, start.lesson.index, start.lesson.of]).toEqual(["Lesson", 2, 2]);
+    expect(start.exercises).toHaveLength(13);
   });
 
   it("a text read to its end is among the finished texts", async () => {
@@ -134,25 +136,29 @@ describe("the data of Today in demo mode", () => {
   });
 
   it.each([
-    ["half", 40, 22],
-    ["done", 40, 40],
+    ["half", 72, 24],
+    ["done", 72, 72],
     ["first", 10, 0],
     ["none", 0, 0],
-    ["back", 40, 0],
+    ["back", 55, 0],
   ] as const)("the day %s has %i items, %i done", async (day, total, done) => {
     const s = demo({ day });
-    expect((await s.today())!.progress).toMatchObject({ total, done });
-    expect((await s.startToday()) === null).toBe(total === done);
+    const t = (await s.today())!;
+    expect(t.progress).toMatchObject({ total, done });
+    // The first day has flashcards only.
+    expect((await s.startToday()) === null).toBe(
+      !t.parts.some((p) => p.kind === "lesson" && p.done < p.total),
+    );
   });
 
-  it.each(["normal", "half", "first", "back"] as const)(
+  it.each(["normal", "half", "back"] as const)(
     "the lesson of the day %s has as many exercises as its card says",
     async (day) => {
       const s = demo({ day });
-      const { next } = (await s.today())!;
+      const { parts } = (await s.today())!;
       const { exercises, before } = (await s.startToday({ noVoice: true }))!;
       const asked = exercises.filter((e) => !UNGRADED.has(e.kind));
-      expect(next).toMatchObject({ left: asked.length, done: before.done });
+      expect(parts[1]).toMatchObject({ total: asked.length, done: before.done });
       expect(new Set(asked.map((e) => e.id)).size).toBe(asked.length);
       expect(asked.map((e) => e.kind)).not.toContain("dictation");
     },
@@ -168,7 +174,7 @@ describe("the data of Today in demo mode", () => {
 
   it("reads the day from the address in a development build", async () => {
     vi.stubGlobal("location", { search: "?day=done" });
-    expect((await demo().today())!.progress).toMatchObject({ total: 40, done: 40 });
+    expect((await demo().today())!.progress).toMatchObject({ total: 72, done: 72 });
   });
 });
 
@@ -192,74 +198,159 @@ it("the first day done stands at A1, with its words started", async () => {
 });
 
 describe("the demo's day moves on", () => {
-  const finish = async (s: ReturnType<typeof demo>) => {
+  type Demo = ReturnType<typeof demo>;
+  /** Answers the first `n` flashcards of the list, or all that are open, as Review does. */
+  const review = async (s: Demo, n = Infinity, rating: 1 | 3 = 3) => {
+    const { cards } = await s.reviewQueue();
+    for (const c of cards.slice(0, n)) await s.answerReview(c.cardId, rating, 1000);
+    return cards;
+  };
+  const finish = async (s: Demo) => {
     const { lesson } = (await s.startToday())!;
     s.finishDayLesson!(lesson.index);
     return lesson;
   };
+  const stands = async (s: Demo) => {
+    const { progress, next, parts } = (await s.today())!;
+    return { done: progress.done, next, parts: parts.map((p) => p.done) };
+  };
 
-  it("a finished lesson counts, and the next one opens with what it holds", async () => {
-    const s = demo();
+  it("Review has the flashcards of the list, each once", async () => {
+    const s = demo({ day: "normal" });
+    const cards = await review(s, 0);
+    expect(cards).toHaveLength(59);
+    expect(cards.filter((c) => c.isNew)).toHaveLength(10);
+    expect(new Set(cards.map((c) => c.cardId)).size).toBe(59);
+    expect(cards.every((c) => c.layout !== "vocab" || (c.word && c.gloss && c.sentence))).toBe(
+      true,
+    );
+    expect(await s.reviewOverview()).toMatchObject({ due: 49, fresh: 10 });
+  });
+
+  it("the flashcards are answered, then the lesson is next, and then the day is done", async () => {
+    const s = demo({ day: "normal" });
+    await review(s, 20);
+    expect(await stands(s)).toEqual({ done: 20, next: { review: 39 }, parts: [20, 0] });
+    await review(s);
+    expect(await stands(s)).toEqual({
+      done: 59,
+      next: { index: 2, of: 2, left: 13, done: 0 },
+      parts: [59, 0],
+    });
     await finish(s);
-    const t = (await s.today())!;
-    expect(t.progress).toMatchObject({ total: 40, done: 10, left: 30, lessonsLeft: 3 });
-    expect(t.next).toMatchObject({ index: 2, of: 4, done: 0 });
-    expect(t.holds[1]).toMatchObject({ grammar: 8 });
-    const next = (await s.startToday())!;
-    expect([next.lesson.index, next.exercises.length, next.before.done]).toEqual([
-      2,
-      t.next && "left" in t.next ? t.next.left : 0,
-      0,
-    ]);
-    expect(await s.todayCounts()).toMatchObject({ counts: true, answers: 10 });
-  });
-
-  it("a lesson that was only begun does not count, and one end counts once", async () => {
-    const s = demo();
-    await s.startToday();
-    expect((await s.today())!.progress.done).toBe(0);
-    s.finishDayLesson!(1);
-    s.finishDayLesson!(1);
-    expect((await s.today())!.progress.done).toBe(10);
-  });
-
-  it("after the last lesson the day is done as in the state done", async () => {
-    const s = demo();
-    for (let i = 0; i < 4; i++) await finish(s);
     const t = (await s.today())!;
     const done = demo({ day: "done" });
     expect([t.next, t.progress.finished]).toEqual([null, true]);
+    expect(t.spentMinutes).toBe(20);
     expect(await s.startToday()).toBeNull();
     expect(await s.moreDue()).toEqual(await done.moreDue());
     expect(await s.todayHistory()).toEqual(await done.todayHistory());
   });
 
-  it("back after time away, a lesson counts the day and clears one stage", async () => {
+  it("an answer that is taken back opens its flashcard again", async () => {
+    const s = demo({ day: "normal" });
+    const { cards } = await s.reviewQueue();
+    const { reviewId } = await s.answerReview(cards[0]!.cardId, 3, 1000);
+    expect((await stands(s)).done).toBe(1);
+    await s.undoReview(cards[0]!.cardId, reviewId);
+    expect((await stands(s)).done).toBe(0);
+    expect((await s.reviewQueue()).cards).toHaveLength(59);
+  });
+
+  it("with rounds the same day is cut in three, also when the setting changes halfway", async () => {
+    const s = demo({ day: "normal" });
+    const before = (await s.today())!;
+    await s.saveSettings({ mixRounds: true });
+    const t = (await s.today())!;
+    expect(t.parts.map((p) => [p.round, p.kind, p.total])).toEqual([
+      [1, "cards", 20],
+      [1, "lesson", 4],
+      [2, "cards", 20],
+      [2, "lesson", 3],
+      [3, "cards", 19],
+      [3, "lesson", 6],
+    ]);
+    expect([t.plan, t.progress.total, t.minutes]).toEqual([before.plan, 72, before.minutes]);
+    expect(t.next).toEqual({ review: 20 });
+
+    await review(s, 20);
+    expect((await stands(s)).next).toEqual({ index: 2, of: 6, left: 4, done: 0 });
+    const first = (await s.startToday())!;
+    expect(first.exercises).toHaveLength(4);
+    s.finishDayLesson!(first.lesson.index);
+    expect(await stands(s)).toMatchObject({ done: 24, next: { review: 20 } });
+    // Off again: what was done stays done, and the flashcards that are left come first.
+    await s.saveSettings({ mixRounds: false });
+    expect(await stands(s)).toEqual({ done: 24, next: { review: 39 }, parts: [20, 4] });
+    await s.saveSettings({ mixRounds: true });
+    for (const [cards, exercises] of [
+      [20, 3],
+      [19, 6],
+    ] as const) {
+      await review(s, cards);
+      expect((await s.startToday())!.exercises).toHaveLength(exercises);
+      await finish(s);
+    }
+    expect((await s.today())!.progress).toMatchObject({ done: 72, finished: true });
+  });
+
+  it("a lesson that was only begun does not count, and one end counts once", async () => {
+    const s = demo({ day: "walk" });
+    await s.startToday();
+    expect((await stands(s)).done).toBe(0);
+    s.finishDayLesson!(1);
+    s.finishDayLesson!(1);
+    expect(await stands(s)).toMatchObject({ done: 18, next: { index: 2, of: 4 } });
+    expect(await s.todayCounts()).toMatchObject({ counts: true, answers: 18 });
+  });
+
+  it("back after time away, the flashcards count the day and clear one stage", async () => {
     const s = demo({ day: "back" });
     const before = (await s.weather())!;
-    await finish(s);
+    expect((await s.reviewQueue()).cards).toHaveLength(44);
+    await review(s);
     expect((await s.weather())!.stage).toBe(before.stage - 1);
     expect(await s.todayHistory()).toMatchObject({ current: 1 });
   });
 
   it("the first day done in the demo offers what the state firstdone offers", async () => {
     const s = demo({ day: "first" });
-    await finish(s);
+    expect(await review(s)).toHaveLength(10);
+    expect((await s.today())!.next).toBeNull();
     const done = demo({ day: "firstdone" });
     expect((await s.slips("today")).more).toEqual((await done.slips("today")).more);
     expect(await s.moreDue()).toBeNull();
   });
+
+  it("after the list the buttons have cards: the due words, then ten new ones", async () => {
+    const s = demo({ day: "due23" });
+    const more: number[] = [];
+    for (let ids = await s.moreDueCards(); ids.length; ids = await s.moreDueCards()) {
+      expect((await s.moreDue())!.refs).toHaveLength(ids.length);
+      const { cards } = await s.reviewQueue({ kind: "due", count: ids.length, ids });
+      expect(cards.map((c) => c.cardId)).toEqual(ids);
+      for (const id of ids) await s.answerReview(id, 3, 1000);
+      more.push(ids.length);
+    }
+    expect(more).toEqual([10, 10, 3]);
+    expect(await s.moreDue()).toBeNull();
+    const fresh = await s.moreNewCards();
+    expect(fresh).toHaveLength(10);
+    const { cards } = await s.reviewQueue({ kind: "new", count: 10 });
+    expect(cards.map((c) => c.cardId)).toEqual(fresh);
+    await s.answerReview(fresh[0]!, 3, 1000);
+    expect((await s.slips("today")).more!.usedToday).toBe(true);
+    expect((await s.today())!.progress).toMatchObject({ done: 72, finished: true });
+    expect(await demo({ day: "normal" }).metCards()).toHaveLength(7);
+  });
 });
 
-it("every lesson of the day opens in full, also after the ones before were answered", async () => {
-  const s = demo();
-  for (let i = 1; i <= 4; i++) {
-    const { lesson, exercises } = (await s.startToday())!;
-    expect([lesson.index, exercises.length]).toEqual([i, lesson.refs.length]);
-    for (const e of exercises) await answerWith(s, e);
-    if (lesson.step === "grammar")
-      for (const e of exercises)
-        expect(["separable", "perfect", "verb-form", "adjective-e"]).toContain(e.kind);
-    s.finishDayLesson!(i);
-  }
+it("a lesson has its sentences first and then the grammar, each exercise once", async () => {
+  const { exercises } = (await demo().startToday())!;
+  const kinds = exercises.map((e) => e.kind);
+  for (const kind of kinds.slice(0, 7))
+    expect(["cloze-choice", "cloze-typed", "scramble"]).toContain(kind);
+  for (const kind of kinds.slice(7))
+    expect(["separable", "perfect", "verb-form", "adjective-e"]).toContain(kind);
+  expect(new Set(exercises.map((e) => e.id)).size).toBe(13);
 });
