@@ -14,6 +14,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
+import { studyDays } from "./studyTables.js";
 import type { AppEvent, Remembered, SqlDriver, SyncEvent } from "./types.js";
 
 const HOUR = 3_600_000;
@@ -1376,5 +1377,35 @@ describe("random histories of two devices", () => {
     expect(await a.repo.topicScores("nl", NOW)).toEqual(want.scores);
     expect(await a.repo.studyDays("nl", 0)).toEqual(want.days);
     expect(await a.repo.paceDays("nl", NOW * 2, 999)).toEqual(await paceFromAnswers(a.repo));
+  });
+});
+
+describe("studyDays", () => {
+  const zone = process.env["TZ"];
+  afterEach(() => {
+    if (zone === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = zone;
+  });
+
+  it.each(["Europe/Amsterdam", "America/New_York", "Asia/Kolkata", "Pacific/Auckland"])(
+    "finds the study day of each hour of a year in %s, with its clock changes",
+    (tz) => {
+      process.env["TZ"] = tz;
+      const from = Date.UTC(2026, 0, 1);
+      const hours = Array.from({ length: 366 * 24 * 2 }, (_, i) => from + i * 30 * 60_000);
+      const dayOf = studyDays();
+      expect(hours.map(dayOf)).toEqual(hours.map(studyDayStart));
+      expect(hours.map((at) => studyDays()(at - 1))).toEqual(
+        hours.map((at) => studyDayStart(at - 1)),
+      );
+      // The zone was in use: a day of 23 and one of 25 hours, but for India.
+      const days = [...new Set(hours.map(dayOf))];
+      const lengths = new Set(days.slice(1).map((d, i) => (d - days[i]!) / HOUR));
+      expect([...lengths].sort()).toEqual(tz === "Asia/Kolkata" ? [24] : [23, 24, 25]);
+    },
+  );
+
+  it("a time that no clock can show has no day", () => {
+    expect(studyDays()(9e15)).toBeNaN();
   });
 });

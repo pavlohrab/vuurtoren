@@ -319,7 +319,7 @@ const AS_GIVEN: Readonly<Record<number, readonly [rating: number, from: number]>
 };
 
 /**
- * The answers of all cards by time, from the text of each card (the ms after `since`, then a digit of
+ * The answers of each word by time, from the text of each card (the ms after `since`, then a digit of
  * `GIVEN`). `unsure`: words with two answers of the same moment, or with a time that is no whole
  * number, which are read by themselves.
  */
@@ -327,29 +327,51 @@ function answersOf(
   cards: readonly (readonly [key: string, again: number | null, list: string])[],
   since: number,
 ): { given: Answer[]; unsure: Set<string> } {
-  const given: Answer[] = [];
+  const words = new Map<string, Answer[]>();
   const unsure = new Set<string>();
-  for (const [key, again, list] of cards)
+  for (const [key, again, list] of cards) {
+    let answers = words.get(key);
+    if (!answers) words.set(key, (answers = []));
     for (const text of list.split(",")) {
       const n = Number(text);
       const as = AS_GIVEN[n % 10];
-      if (!as || !Number.isSafeInteger(n)) {
-        unsure.add(key);
-        continue;
-      }
       const at = since + Math.floor(n / 10);
-      if (at > (again ?? 0)) given.push([key, at, ...as]);
+      if (!as || !Number.isSafeInteger(n)) unsure.add(key);
+      else if (at > (again ?? 0)) answers.push([key, at, as[0], as[1]]);
     }
-  given.sort((a, b) => a[1] - b[1]);
-  const lastAt = new Map<string, number>();
-  for (const [key, at] of given) {
-    if (lastAt.get(key) === at) unsure.add(key);
-    lastAt.set(key, at);
   }
-  return { given, unsure };
+  for (const [key, answers] of words) {
+    answers.sort((a, b) => a[1] - b[1]);
+    if (answers.some((a, i) => a[1] === answers[i - 1]?.[1])) unsure.add(key);
+  }
+  return { given: [...words.values()].flat(), unsure };
 }
 
-/** See `Repository.remembered`: from the answers on the cards, in the order they were given. */
+const DAY_MS = 86_400_000;
+
+/** `studyDayStart` for thousands of times: it is slow, so it is worked out once for a day. */
+export function studyDays(): (at: number) => number {
+  /** The study days in each day of UTC, whatever the time zone and its clock changes. */
+  const starts = new Map<number, number[]>();
+  return (at) => {
+    const n = Math.floor(at / DAY_MS);
+    let days = starts.get(n);
+    if (!days) {
+      days = [studyDayStart(n * DAY_MS)];
+      for (;;) {
+        const next = nextStudyDayStart(days.at(-1)!);
+        if (!(next < (n + 1) * DAY_MS)) break;
+        days.push(next);
+      }
+      starts.set(n, days);
+    }
+    let day = days[0]!;
+    for (const d of days) if (d <= at) day = d;
+    return day;
+  };
+}
+
+/** See `Repository.remembered`: from the answers on the cards, those of each word in the order they were given. */
 function rememberedOf(
   answers: readonly Answer[],
   /** The word and study day of each right answer with a hint. */
@@ -358,11 +380,9 @@ function rememberedOf(
   const words = new Map<string, Remembered>();
   /** The day of the last answer so far. */
   const dayOf = new Map<string, number>();
-  let day = NaN;
-  let dayEnd = -Infinity;
+  const studyDayOf = studyDays();
   for (const [key, at, rating, from] of answers) {
-    // Worked out once a day: this is slow for thousands of answers.
-    if (at >= dayEnd) [day, dayEnd] = [studyDayStart(at), nextStudyDayStart(at)];
+    const day = studyDayOf(at);
     if (!Number.isFinite(day)) continue;
     let w = words.get(key);
     if (!w) {
@@ -456,7 +476,7 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
     // The time alone does not say which of these answers came first; their ids do.
     if (unsure.size > 0)
       for (const [key, r] of await remembered(lang, [...unsure])) words.set(key, r);
-    return words;
+    return new Map([...words].sort(([, a], [, b]) => a.firstAt - b.firstAt));
   }
 
   return {
