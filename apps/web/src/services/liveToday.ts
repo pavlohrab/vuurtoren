@@ -65,7 +65,7 @@ import { type Practiced, answersOnDay, withoutGone, withoutStuck } from "./today
 import { sentenceWords } from "./todaySentences.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
-import type { WordCards } from "./wordCards.js";
+import type { MadeCards, WordCards } from "./wordCards.js";
 
 /** The name of the step with the day's words. */
 const YOUR_WORDS = "Your words";
@@ -399,7 +399,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
   /** Words whose English the numbers waited for once. */
   const askedFor = new Set<string>();
   const englishAsked = () => english?.wait ?? null;
-  function noteEnglish(later: readonly string[], soon: Promise<void> | null): void {
+  function noteEnglish(later: readonly string[], soon: MadeCards["soon"]): void {
     if (!soon || english || later.every((key) => askedFor.has(key))) return;
     for (const key of later) askedFor.add(key);
     const end = () => void (english = null);
@@ -410,12 +410,14 @@ export function createLiveToday(deps: LiveTodayDeps) {
     english = mine;
     mine.wait = serverLimit(SILENT_MS)
       .wait(
-        // It also ends when the question failed. The server answered when no word waits any more.
-        () => mine.open.then(async () => (await deps.wordCards.make(later)).later.length === 0),
+        () => soon,
         false,
         (answered) => answered,
       )
-      .then(() => void (mine.wait = null));
+      .then(
+        () => void (mine.wait = null),
+        () => void (mine.wait = null),
+      );
   }
 
   /** Words that no sentence was found for today, while the server answered. */
@@ -434,6 +436,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
   const isGrammar = (r: ItemRef) => parseRef(r).type === "g";
   const isFlashcard = (r: ItemRef) => !isPlace(r) && !isGrammar(r);
 
+  /** Open words without English here: all of them, and those the server is asked about right now. */
+  interface EnglishOf {
+    missing: Set<ItemRef>;
+    asking: Set<ItemRef>;
+  }
+
   /**
    * The open refs that can't be asked on this device now. This is the one place that says so, for
    * every number and for Start. Of the flashcards these are the words without a card and without
@@ -445,8 +453,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     plan: DayPlan,
     done: DoneFacts,
     held: ReadonlyMap<string, boolean>,
-    /** Gets those of them that the server is asked about at this moment. */
-    asking?: Set<ItemRef>,
+    /** Gets those of them whose English only the server can say. */
+    english?: EnglishOf,
   ): Promise<Set<ItemRef>> {
     const open = [...new Set(itemsOf(plan))].filter((r) => !isDone(r, done) && !isGrammar(r));
     const noted = notAskedOn(plan.day);
@@ -462,7 +470,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
       });
       for (const { r, key } of words) {
         if (none.has(key)) cannot.add(r);
-        if (soon && later.includes(key)) asking?.add(r);
+        if (!later.includes(key)) continue;
+        english?.missing.add(r);
+        if (soon) english?.asking.add(r);
       }
       noteEnglish(later, soon);
     }
@@ -637,13 +647,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
     lang: string,
     plan: DayPlan,
     given: Pick<Given, "facts" | "listCards">,
-  ): Promise<{ done: DoneFacts; cannot: ReadonlySet<ItemRef>; asking: ReadonlySet<ItemRef> }> {
+  ): Promise<{ done: DoneFacts; cannot: ReadonlySet<ItemRef> } & EnglishOf> {
     const { done, held } = await withGone(lang, plan, given);
-    const asking = new Set<ItemRef>();
-    const cannot = await cannotAsk(lang, plan, done, held, asking);
-    if (cannot.size > 0 && english) return { done, cannot, asking };
+    const of: EnglishOf = { missing: new Set(), asking: new Set() };
+    const cannot = await cannotAsk(lang, plan, done, held, of);
+    if (cannot.size > 0 && english) return { done, cannot, ...of };
     const stuck = new Set([...notAskedOn(plan.day), ...cannot]);
-    return { done: withoutStuck(plan, done, stuck), cannot, asking };
+    return { done: withoutStuck(plan, done, stuck), cannot, ...of };
   }
 
   async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {
@@ -1101,12 +1111,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (!now) return null;
     const { lang, plan } = now;
     const given = await givenFacts(lang, plan);
-    const { done, cannot, asking } = await finishedFacts(lang, plan, given);
+    const { done, cannot, asking, missing } = await finishedFacts(lang, plan, given);
     const refs = [...new Set(itemsOf(plan))];
     const open = refs.filter((r) => !isDone(r, done));
     if (refs.length > 0 && open.length === 0) void noteFinished(lang, plan).catch(() => undefined);
-    // Review waits for the English of its words itself, also when no number waits for it any more.
-    if (!part) return { plan, open: refs.filter((r) => !isDone(r, done) || asking.has(r)) };
+    // Review waits for the English of its words itself, and says how many still have none.
+    if (!part) return { plan, open: refs.filter((r) => !isDone(r, done) || missing.has(r)) };
     const settings = await deps.settings();
     const size = saidOf(plan)?.size ?? lessonSizeOf(settings);
     const lessons = grammar.lessonsOf(plan, given.answers);
@@ -1117,9 +1127,11 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const cards = slots.map((s) =>
       s.step === "cards" ? s.refs.filter((r) => !isDone(r, done) || asking.has(r)) : [],
     );
+    const mine = cards[at] ?? [];
     return {
       plan,
-      open: cards[at] ?? [],
+      // Words that wait don't hold the part open. With rounds they can be of a later one.
+      open: mine.length > 0 && !settings.mixRounds ? [...new Set([...mine, ...missing])] : mine,
       ...(cards.slice(at + 1).some((c) => c.length > 0) && { more: true as const }),
     };
   }

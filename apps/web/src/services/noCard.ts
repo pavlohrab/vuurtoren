@@ -3,13 +3,13 @@
  * its cards are on hold. The others get a card with their first answer, for which they need English
  * (wordCards.ts).
  */
-import type { WordCards } from "./wordCards.js";
+import type { MadeCards, WordCards } from "./wordCards.js";
 
 export interface NoCard {
   none: Set<string>;
   /** Part of `none`: only the server can say what these mean. `soon` is the question to it. */
   later: string[];
-  soon: Promise<void> | null;
+  soon: MadeCards["soon"];
 }
 
 /** `held` tells of each word with a card whether all of its cards are on hold. */

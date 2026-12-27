@@ -163,18 +163,21 @@ export function createWordCards(deps: WordCardsDeps) {
    * These cards, each on an id that no card of another word has: its own, else the first free one of
    * a row that the language and the word give. So devices with the same cards choose the same id.
    */
-  async function onFreeIds(cards: readonly UnsavedCard[]): Promise<UnsavedCard[]> {
+  async function onFreeIds(
+    cards: readonly UnsavedCard[],
+    db: Pick<VuurtorenRepository, "nativeWordsNow" | "nativeMerged" | "nativeCardFacts"> = repo,
+  ): Promise<UnsavedCard[]> {
     const out = [...cards];
     if (out.length === 0) return out;
     const lang = await deps.lang();
-    const [words, merged] = await Promise.all([repo.nativeWordsNow(lang), repo.nativeMerged(lang)]);
+    const [words, merged] = await Promise.all([db.nativeWordsNow(lang), db.nativeMerged(lang)]);
     const cardNow = new Map([...merged.cards].flatMap(([to, from]) => from.map((id) => [id, to])));
     const idOf = (card: UnsavedCard) => card.event.cards[0]!.id;
     const keyOf = (card: UnsavedCard) => card.event.notes[0]!.key;
     const storedAs = (card: UnsavedCard) => cardNow.get(idOf(card)) ?? idOf(card);
     let open = out.map((_, i) => i);
     for (let turn = 0; ; turn++) {
-      const facts = await repo.nativeCardFacts(
+      const facts = await db.nativeCardFacts(
         lang,
         open.map((i) => storedAs(out[i]!)),
       );
@@ -216,10 +219,11 @@ export function createWordCards(deps: WordCardsDeps) {
     const open = [...new Set(keys)].filter((key) => !cards.has(key));
     const later: string[] = [];
     if (open.length > 0) {
+      const db = turn ? takeTurn(repo, turn) : repo;
       const lemmaOf = (key: string) => splitMeaningKey(key).lemma;
       const lemmas = [...new Set(open.map(lemmaOf))];
       const [infos, starter, profile, here] = await Promise.all([
-        (turn ? takeTurn(repo, turn) : repo).wordsByKeys(await deps.lang(), open),
+        db.wordsByKeys(await deps.lang(), open),
         deps.starterWords().catch(() => []),
         deps.profile(),
         deps.dictionaryHere(lemmas),
@@ -246,7 +250,7 @@ export function createWordCards(deps: WordCardsDeps) {
         else if (here.pack || said.has(lemma)) cards.set(key, null);
         else later.push(key);
       }
-      for (const card of await onFreeIds(fresh)) {
+      for (const card of await onFreeIds(fresh, db)) {
         cards.set(card.key, card);
         byId.set(card.event.cards[0]!.id, card);
       }
