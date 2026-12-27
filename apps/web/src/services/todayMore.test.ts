@@ -36,6 +36,7 @@ import {
   todaySetup,
   usedApp,
   withoutEnglish,
+  startAny,
 } from "./todayTestKit.js";
 import { startDayOn } from "./todayEvents.js";
 import type { TodayOptions } from "./todayTypes.js";
@@ -64,7 +65,7 @@ async function finishDay(
   const asked: string[] = [];
   await kit.services.today(opts);
   for (;;) {
-    const next = await kit.services.startToday(opts);
+    const next = await startAny(kit, opts);
     if (!next) break;
     for (const e of graded(next.exercises)) {
       await answer(kit, e, right());

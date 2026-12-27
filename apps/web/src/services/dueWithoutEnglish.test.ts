@@ -14,6 +14,7 @@ import {
   todaySetup,
   usedApp,
   withoutEnglish,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -37,7 +38,7 @@ describe("due words without English on this device", () => {
     for (let day = AT_9, n = 0; n < 2; day = nextStudyDayStart(day) + 5 * HOUR, n++) {
       kit.clock.set(day);
       const { plan, progress } = (await kit.services.today())!;
-      for (let next; (next = await kit.services.startToday());)
+      for (let next; (next = await startAny(kit));)
         for (const e of next.exercises) await answer(kit, e);
       days.push({
         none: refsOf(plan, "x").filter((k) => none.includes(k)).length,

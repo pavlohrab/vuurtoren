@@ -22,6 +22,7 @@ import {
   type Skill,
   UNGRADED,
   defaultProfile,
+  openLessons,
   parseRef,
   planText,
   profileMode,
@@ -53,7 +54,8 @@ import { createTodayCards } from "./todayCards.js";
 import { createTodayServices } from "./todayServices.js";
 import { type WordCardsDeps, createWordCards } from "./wordCards.js";
 import { watchWrites } from "./studyWrites.js";
-import type { AppServices, Settings } from "./types.js";
+import type { TodayOptions } from "./todayTypes.js";
+import type { AppServices, Settings, TodayLesson } from "./types.js";
 
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
@@ -654,11 +656,34 @@ export async function answer(
     ms,
   });
 }
+/**
+ * A lesson of the list's open words, as the lessons of 0.5.2 asked them (`lessonFromRefs`). The day
+ * asks them as flashcards now (300); more due words by an old link and the answers of a device with
+ * 0.5.2 still go this way. Null when no word is open.
+ */
+export async function wordsLesson(kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> {
+  const now = await kit.today.reviewPlan();
+  if (!now) return null;
+  const { plan } = now;
+  const done = await kit.today.doneFacts("nl", plan);
+  const out = kit.today.notAskedOn(plan.day);
+  for (const lesson of openLessons(plan, done, plan.lessonSize ?? 10, { out })) {
+    if (lesson.step !== "words") continue;
+    const exercises = await kit.practice.lessonFromRefs(lesson.refs, plan, opts);
+    if (exercises.length > 0)
+      return { lesson, stepName: "Your words", exercises, before: { done: 0, right: 0 } };
+  }
+  return null;
+}
+/** The next lesson of the day, or while a flashcard is open a lesson of the list's words. */
+export const startAny = async (kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> =>
+  (await kit.services.startToday(opts)) ?? wordsLesson(kit, opts);
+
 /** Does one ref of the plan: a word through its lesson, a card or a new word on Review. */
 export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Promise<void> {
   const p = parseRef(r);
   if (p.type === "x" || p.type === "k") {
-    const ex = (await kit.services.startToday())!.exercises.find(
+    const ex = (await wordsLesson(kit))!.exercises.find(
       (e) =>
         !UNGRADED.has(e.kind) &&
         e.key === p.key &&
@@ -669,7 +694,9 @@ export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Prom
   } else if (p.type === "g") {
     await kit.repo.append(topicAnswered(p.topic, kit.clock.now(), [r]));
   } else if (p.type === "s") {
-    throw new Error(`No lesson has sentences yet: ${r}`);
+    const ex = (await kit.services.startToday())?.exercises.find((e) => e.planRefs?.includes(r));
+    if (!ex) throw new Error(`No exercise for ${r}`);
+    await answer(kit, ex, correct);
   } else {
     const id =
       p.type === "c"

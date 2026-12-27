@@ -24,6 +24,7 @@ import {
   dueItems,
   starterList,
   todaySetup as setup,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -103,7 +104,7 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
   const kinds: ExerciseKind[] = [];
   let lessons = 0;
   let n = day;
-  for (let next = await kit.services.startToday(); next; next = await kit.services.startToday()) {
+  for (let next = await startAny(kit); next; next = await startAny(kit)) {
     expect(++lessons).toBeLessThan(20);
     for (const e of next.exercises.filter((x: Exercise) => !UNGRADED.has(x.kind))) {
       const does = [...answerRefs(e), ...(e.cardId === undefined ? [] : [ref.card(e.cardId)])];

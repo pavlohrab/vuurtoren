@@ -58,6 +58,7 @@ import {
   todaySetup as setup,
   topicAnswered,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 import type { Settings } from "./types.js";
 
@@ -141,7 +142,7 @@ describe("the day's plan is made once", () => {
 
   it("words in Anki: no plan, no lesson, no event", async () => {
     const kit = await setup({ profile: { mode: "connected" }, events: dueItems(4, DAY0) });
-    expect([await kit.services.today(), await kit.services.startToday()]).toEqual([null, null]);
+    expect([await kit.services.today(), await startAny(kit)]).toEqual([null, null]);
     expect(await plansMade(kit.repo)).toEqual([]);
   });
 
@@ -245,7 +246,7 @@ describe("two devices", () => {
     for (const kit of [a, b]) {
       const t = await look(kit);
       expect([t.plan, t.progress.done]).toEqual([plan, 4]);
-      expect((await kit.services.startToday())!.lesson.refs[0]).toBe(refs[4]);
+      expect((await startAny(kit))!.lesson.refs[0]).toBe(refs[4]);
     }
   });
 
@@ -581,7 +582,7 @@ describe("what is done", () => {
 
   it("the minutes you spent, an answer counted once", async () => {
     const kit = await setup({ starter: [], events: [...usedApp(), dueCards(4)] });
-    for (const e of (await kit.services.startToday())!.exercises)
+    for (const e of (await startAny(kit))!.exercises)
       if (!UNGRADED.has(e.kind)) await answer(kit, e, true, 60_000);
     expect((await look(kit)).spentMinutes).toBe(4);
   });
@@ -595,29 +596,25 @@ describe("what is done", () => {
 
   it("before holds the answers of the slot", async () => {
     const kit = await setup({ events: [...usedApp(), dueCards(10)] });
-    const refs = (await kit.services.startToday())!.lesson.refs;
+    const refs = (await startAny(kit))!.lesson.refs;
     for (const [i, r] of refs.slice(0, 6).entries()) await answerRef(kit, r, i !== 2);
-    expect((await kit.services.startToday())!.before).toEqual({ done: 6, right: 5 });
+    expect((await startAny(kit))!.before).toEqual({ done: 6, right: 5 });
   });
 
   it("before reads the first answer of the day, also of an exercise", async () => {
     const kit = await setup({ starter: [], events: [...usedApp(), ...dueItems(4, DAY0)] });
-    const [first, second] = (await kit.services.startToday())!.exercises.filter(
-      (e) => !UNGRADED.has(e.kind),
-    );
+    const [first, second] = (await startAny(kit))!.exercises.filter((e) => !UNGRADED.has(e.kind));
     await answer(kit, first!, false);
     await answer(kit, first!, true);
     await answer(kit, second!, true);
-    expect((await kit.services.startToday())!.before).toEqual({ done: 2, right: 1 });
+    expect((await startAny(kit))!.before).toEqual({ done: 2, right: 1 });
   });
 
   it.each([0, 5])(
     "a card missed in a lesson is not right after it opens again (%i ms)",
     async (ms) => {
       const kit = await setup({ starter: [], events: [...usedApp(), dueCards(5)] });
-      const asked = (await kit.services.startToday())!.exercises.filter(
-        (e) => !UNGRADED.has(e.kind),
-      );
+      const asked = (await startAny(kit))!.exercises.filter((e) => !UNGRADED.has(e.kind));
       // On a device the card is saved a moment after the answer.
       const append = kit.repo.append.bind(kit.repo);
       vi.spyOn(kit.repo, "append").mockImplementation(async (e) => {
@@ -629,17 +626,17 @@ describe("what is done", () => {
       const reviews = await kit.repo.cardAnswers("nl", DAY0, DAY0 + DAY);
       // The miss grades the card Hard, which is right on Review.
       expect(reviews.map((r) => r.rating).sort()).toEqual([2, 3, 3, 3]);
-      expect((await kit.services.startToday())!.before).toEqual({ done: 4, right: 3 });
+      expect((await startAny(kit))!.before).toEqual({ done: 4, right: 3 });
     },
   );
 
   it("a mark I know it is no answer of the lesson", async () => {
     const kit = await setup({ starter: starterList(1, 20), events: usedApp() });
-    const { lesson } = (await kit.services.startToday())!;
+    const { lesson } = (await startAny(kit))!;
     const [marked, first] = lesson.refs.map((r) => r.slice(2));
     await kit.repo.append({ type: "WordStateSet", lang: "nl", key: marked!, state: "known" });
     await answerRef(kit, ref.newWord(first!));
-    const start = (await kit.services.startToday())!;
+    const start = (await startAny(kit))!;
     expect(start.lesson.refs).not.toContain(ref.newWord(marked!));
     expect(start.before).toEqual({ done: 1, right: 1 });
   });
@@ -657,7 +654,7 @@ describe("what is done", () => {
       changes: [{ cardId: 101, suspended: true }],
     });
     expect((await look(kit)).progress).toMatchObject({ total: 3, done: 3, finished: true });
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
   });
 });
 
@@ -700,7 +697,7 @@ describe("the words of the day", () => {
     });
     kit.clock.set(AT_9 + DAY);
     expect(refsOf((await look(kit)).plan, "n")).toContain(key);
-    const lesson = (await kit.services.startToday())!;
+    const lesson = (await startAny(kit))!;
     expect(lesson.exercises.map((e) => e.key)).toContain(key);
   });
 
@@ -922,7 +919,7 @@ describe("the stop's words", () => {
     const kit = await setup({ starter: [], events: tapped });
     const t = await look(kit);
     expect([t.plan.steps, t.progress.total, t.minutes]).toEqual([[], 0, 0]);
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
     await look(kit);
     expect(await plansMade(kit.repo)).toHaveLength(1);
     await kit.repo.append(saved(["mijn"]));
@@ -1111,7 +1108,7 @@ describe("the day's grammar", () => {
     const { plan, stepNames } = await look(kit);
     expect(plan.steps[0]!.topic).toBe("modal-verbs");
     expect(stepNames).toEqual(["Modal verbs (kunnen, willen, moeten, mogen)"]);
-    expect((await kit.services.startToday())!.stepName).toBe("Saying no (niet and geen)");
+    expect((await startAny(kit))!.stepName).toBe("Saying no (niet and geen)");
     await kit.repo.append(topicAnswered("negation", AT_9, [itemsOf(plan)[0]!]));
     expect((await look(kit)).stepNames).toEqual(["Saying no (niet and geen)"]);
   });
@@ -1217,7 +1214,7 @@ describe("the day's grammar", () => {
 describe("Start", () => {
   it("opens the next lesson with an exercise for each of its words", async () => {
     const kit = await setup({ starter: [], events: dueItems(12, DAY0) });
-    const start = (await kit.services.startToday())!;
+    const start = (await startAny(kit))!;
     expect(start.stepName).toBe("Your words");
     expect(start.lesson).toMatchObject({ step: "words", index: 1, of: 1, planned: 12 });
     const asked = start.exercises.filter((e) => e.kind !== "meet" && e.kind !== "pairs");
@@ -1231,7 +1228,7 @@ describe("Start", () => {
     for (const r of itemsOf((await look(kit)).plan)) await answerRef(kit, r);
     const t = await look(kit);
     expect([t.progress.finished, t.minutesLeft, t.minutes]).toEqual([true, 0, minutesFor(6, 30)]);
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
   });
 });
 
@@ -1872,7 +1869,7 @@ describe("the check of a word marked known", () => {
   it("a check of a word no longer marked is done, and a miss then changes nothing", async () => {
     const kit = await checkDue();
     const { total } = (await look(kit)).progress;
-    const check = (await kit.services.startToday())!.exercises.find((e) => e.knownCheck)!;
+    const check = (await startAny(kit))!.exercises.find((e) => e.knownCheck)!;
     // "Follow your practice here".
     await markNow(kit, { type: "WordStateCleared", lang: "nl", key: "gesprek" });
     expect((await look(kit)).progress).toMatchObject({ total, done: 1 });

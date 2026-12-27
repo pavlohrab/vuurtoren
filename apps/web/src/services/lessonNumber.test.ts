@@ -48,6 +48,7 @@ import {
   usedApp,
   waited,
   withoutEnglish,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -427,7 +428,7 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     expect(view.holds, where).toHaveLength(view.progress.lessons);
     // A sync between the look and Start changes nothing of what was said.
     if (other) await sync(kit, other);
-    const start = await on.services.startToday(opts);
+    const start = await startAny(on, opts);
     if (!start) {
       // What is left waits on Review: the day says how many, and ends there.
       const cards = (await on.today.reviewPlan())!.open.filter((r) => /^c:7\d\d$/.test(r));
@@ -477,7 +478,7 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
 async function run(l: Learner) {
   const kit = await setUp(l);
   if (l.anki) {
-    expect([await kit.services.today(), await kit.services.startToday()]).toEqual([null, null]);
+    expect([await kit.services.today(), await startAny(kit)]).toEqual([null, null]);
     return [];
   }
   if (!l.secondDevice) return theDay(l, kit);
@@ -568,20 +569,20 @@ describe("what Today said and what Start asks", () => {
     expect(v.progress.steps[0]).toMatchObject({ total: 4 });
     expect([total(v.holds[0]!), v.next]).toEqual([4, { index: 1, of: 1, left: 4, done: 0 }]);
     // The end of a lesson tells by this whether the study day turned under it.
-    expect((await kit.services.startToday())!.day).toBe((await kit.services.today())!.plan.day);
-    for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+    expect((await startAny(kit))!.day).toBe((await kit.services.today())!.plan.day);
+    for (const e of graded((await startAny(kit))!.exercises)) await answer(kit, e);
     expect((await look(kit)).progress).toMatchObject({ total: 4, done: 4, finished: true });
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
   });
 
   it("the voice of the screen counts, and one that comes back adds nothing to a lesson", async () => {
     const kit = await setup({ practice: { canHear: async () => true } });
     expect((await look(kit)).next).toMatchObject({ left: 6 });
     expect((await look(kit, { noVoice: true })).next).toMatchObject({ left: 4 });
-    expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(4);
+    expect(keysOf((await startAny(kit))!.exercises)).toHaveLength(4);
     expect((await look(kit)).next).toMatchObject({ left: 6 });
     // Gone since the look: only what can still be asked.
-    expect(keysOf((await kit.services.startToday({ noVoice: true }))!.exercises)).toHaveLength(4);
+    expect(keysOf((await startAny(kit, { noVoice: true }))!.exercises)).toHaveLength(4);
   });
 
   it("a card whose word nothing can ask waits on Review", async () => {
@@ -595,9 +596,9 @@ describe("what Today said and what Start asks", () => {
     const v = await look(kit);
     expect(v.progress).toMatchObject({ total: 3, lessons: 1 });
     expect(v.next).toMatchObject({ left: 2 });
-    for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+    for (const e of graded((await startAny(kit))!.exercises)) await answer(kit, e);
     expect((await look(kit)).next).toEqual({ review: 1 });
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
     await kit.services.answerReview(100, 3, 2000);
     expect((await look(kit)).progress).toMatchObject({ total: 3, finished: true });
   });
@@ -612,7 +613,7 @@ describe("what Today said and what Start asks", () => {
     });
     expect((await look(kit)).next).toMatchObject({ left: 2 });
     await kit.repo.append(cards([{ key: "leeg0", id: 101 }]));
-    expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(2);
+    expect(keysOf((await startAny(kit))!.exercises)).toHaveLength(2);
     expect((await look(kit)).next).toMatchObject({ left: 3 });
   });
 
@@ -623,7 +624,7 @@ describe("what Today said and what Start asks", () => {
       deps: { practice: { lessonFromRefs: async () => [], freshCount: async () => 0 } },
     });
     expect((await look(kit)).next).toMatchObject({ left: 4 });
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
     const v = await look(kit);
     expect([v.next, v.progress.total]).toEqual([{ review: 2 }, 2]);
   });
@@ -647,7 +648,7 @@ describe("what Today said and what Start asks", () => {
       { index: 1, of: 1, left: 4, done: 0 },
       4,
     ]);
-    const asked = graded((await kit.services.startToday())!.exercises);
+    const asked = graded((await startAny(kit))!.exercises);
     expect(asked).toHaveLength(4);
     for (const [i, e] of asked.entries()) {
       await answer(kit, e);
@@ -685,7 +686,7 @@ describe("what Today said and what Start asks", () => {
     let done = 0;
     for (let l = 0; l < 3; l++) {
       const said = (await look(kit)).next as { left: number };
-      const asked = graded((await kit.services.startToday())!.exercises);
+      const asked = graded((await startAny(kit))!.exercises);
       expect(asked).toHaveLength(said.left);
       for (const e of asked) {
         await answer(kit, e);
@@ -745,7 +746,7 @@ describe("what Today said and what Start asks", () => {
     });
     expect((await look(kit)).next).toMatchObject({ of: 2, left: 10 });
     await kit.services.saveSettings({ lessonSize: 5, minutesPerDay: 5 });
-    const { lesson, exercises } = (await kit.services.startToday())!;
+    const { lesson, exercises } = (await startAny(kit))!;
     expect([lesson.of, graded(exercises).length]).toEqual([2, 10]);
     expect((await look(kit)).next).toMatchObject({ of: 2, left: 5 });
   });
@@ -781,7 +782,7 @@ describe("what Today said and what Start asks", () => {
         { index: 1, of: 1, left: null, done: 0 },
       ]);
       // Start does not wait for it.
-      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      for (const e of graded((await startAny(kit))!.exercises)) await answer(kit, e);
       const after = await look(kit);
       expect([after.counting, after.progress.finished]).toEqual([true, false]);
       expect((await kit.services.todayCounts()).counts).toBe(false);
@@ -796,20 +797,20 @@ describe("what Today said and what Start asks", () => {
         5,
         { index: 1, of: 1, left: 1, done: 4, cards: 0 },
       ]);
-      expect(keysOf((await kit.services.startToday())!.exercises)).toEqual(["leeg0"]);
+      expect(keysOf((await startAny(kit))!.exercises)).toEqual(["leeg0"]);
     });
 
     it("Start waits for it when nothing else can be asked", async () => {
       const { kit, say } = await asking([...usedApp(), ...dueItems(2, DAY0 - DAY, empty)]);
       expect((await look(kit)).next).toMatchObject({ left: null });
-      const start = kit.services.startToday();
+      const start = startAny(kit);
       setTimeout(say, 50);
       expect(keysOf((await start)!.exercises)).toEqual(["leeg0"]);
     });
 
     it("Start waits for it when no look came first, as after a restart", async () => {
       const { kit, say } = await asking();
-      const start = kit.services.startToday();
+      const start = startAny(kit);
       setTimeout(say, 50);
       expect(keysOf((await start)!.exercises)).toContain("leeg0");
       expect((await look(kit)).next).toMatchObject({ left: 5 });
@@ -821,7 +822,7 @@ describe("what Today said and what Start asks", () => {
       fail();
       await kit.services.todayCounted();
       expect((await look(kit)).next).toMatchObject({ left: 4 });
-      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      for (const e of graded((await startAny(kit))!.exercises)) await answer(kit, e);
       expect((await look(kit)).progress).toMatchObject({ total: 4, finished: true });
       await vi.waitFor(async () => expect(await doneDays(kit)).toHaveLength(1));
       expect(searchDictionary).toHaveBeenCalledTimes(1);
@@ -843,7 +844,7 @@ describe("what Today said and what Start asks", () => {
       expect((await look(kit)).next).toMatchObject({ left: 4 });
       say();
       await new Promise((done) => setImmediate(done));
-      expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(4);
+      expect(keysOf((await startAny(kit))!.exercises)).toHaveLength(4);
       expect((await look(kit)).next).toMatchObject({ left: 5 });
     });
 
@@ -876,7 +877,7 @@ describe("what Today said and what Start asks", () => {
       });
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
       try {
-        const start = () => waited(async () => (await kit.services.startToday())!);
+        const start = () => waited(async () => (await startAny(kit))!);
         const first = await start();
         expect(first.ms).toBeLessThanOrEqual(15_000);
         for (const e of graded(first.result.exercises)) await answer(kit, e);
@@ -909,7 +910,7 @@ describe("what Today said and what Start asks", () => {
         await look(kit);
         await waited(() => kit.services.todayCounted());
         await vi.advanceTimersByTimeAsync(5000);
-        const { ms } = await waited(() => kit.services.startToday());
+        const { ms } = await waited(() => startAny(kit));
         expect(ms).toBeLessThanOrEqual(1000);
       } finally {
         vi.useRealTimers();
@@ -931,7 +932,7 @@ describe("what Today said and what Start asks", () => {
       });
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
       try {
-        const start = () => waited(async () => (await kit.services.startToday())!);
+        const start = () => waited(async () => (await startAny(kit))!);
         const first = await start();
         expect(first.ms).toBeGreaterThan(1000);
         for (const e of graded(first.result.exercises)) await answer(kit, e);
@@ -952,7 +953,7 @@ describe("what Today said and what Start asks", () => {
         vi.useRealTimers();
       }
       expect((await look(kit)).next).toMatchObject({ left: 4 });
-      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      for (const e of graded((await startAny(kit))!.exercises)) await answer(kit, e);
       const v = await look(kit);
       expect([v.counting, v.next, v.progress.finished]).toEqual([false, null, false]);
       expect((await kit.services.todayCounts()).counts).toBe(false);
@@ -970,7 +971,7 @@ describe("what Today said and what Start asks", () => {
       fail();
       await kit.services.todayCounted();
       await look(kit);
-      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      for (const e of graded((await startAny(kit))!.exercises)) await answer(kit, e);
       searchDictionary.mockRejectedValue(new Error("away"));
       kit.clock.set(AT_9 + 2 * MIN);
       expect((await look(kit)).progress).toMatchObject({ total: 4, finished: true });
@@ -994,7 +995,7 @@ describe("what Today said and what Start asks", () => {
       try {
         await waited(() => look(kit));
         await waited(() => kit.services.todayCounted());
-        const { result } = await waited(async () => (await kit.services.startToday())!);
+        const { result } = await waited(async () => (await startAny(kit))!);
         for (const e of graded(result.exercises)) await waited(() => answer(kit, e));
         const ends: [boolean, number][] = [];
         for (let i = 1; i <= 4; i++) {
@@ -1039,7 +1040,7 @@ describe("what Today said and what Start asks", () => {
       const kit = await learnerOf();
       expect((await numbers(kit)).next).toMatchObject({ left: 11 });
       kit.dropCaches();
-      expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(11);
+      expect(keysOf((await startAny(kit))!.exercises)).toHaveLength(11);
     });
 
     it.each([MIN / 3, 5 * MIN])(
@@ -1047,7 +1048,7 @@ describe("what Today said and what Start asks", () => {
       async (ms) => {
         const kit = await learnerOf();
         await numbers(kit);
-        const asked = graded((await kit.services.startToday())!.exercises);
+        const asked = graded((await startAny(kit))!.exercises);
         for (const e of asked.slice(0, 6)) await answer(kit, e);
         kit.dropCaches();
         kit.clock.set(AT_9 + ms);
@@ -1101,14 +1102,14 @@ describe("what Today said and what Start asks", () => {
       const v = await look(kit);
       expect([v.counting, v.plan.steps.map((s) => s.kind)]).toEqual([false, ["words", "grammar"]]);
       expect(v.plan).not.toEqual(first.plan);
-      const { exercises } = (await kit.services.startToday())!;
+      const { exercises } = (await startAny(kit))!;
       expect(graded(exercises)).toHaveLength((v.next as { left: number }).left);
     });
 
     it("Start pressed before that waits for it", async () => {
       const { kit, say } = await setUpCount();
       await look(kit);
-      const start = kit.services.startToday();
+      const start = startAny(kit);
       await say();
       const { exercises, lesson } = (await start)!;
       const v = await look(kit);
@@ -1133,7 +1134,7 @@ describe("what Today said and what Start asks", () => {
       await new Promise((done) => setImmediate(done));
       // Another part of the screen reads the list, which changes nothing of what was said.
       await kit.today.reviewPlan();
-      const { exercises, lesson } = (await kit.services.startToday())!;
+      const { exercises, lesson } = (await startAny(kit))!;
       expect([lesson.of, graded(exercises).length]).toEqual([2, 10]);
       expect((await look(kit)).plan.steps.map((s) => s.kind)).toEqual(["words", "grammar"]);
     });
@@ -1184,7 +1185,7 @@ describe("what Today said and what Start asks", () => {
         expect(result.progress).toMatchObject({ total: 12, lessons: 2 });
         const asked: number[] = [];
         for (let i = 0; i < 2; i++) {
-          const { exercises } = (await waited(() => kit.services.startToday())).result!;
+          const { exercises } = (await waited(() => startAny(kit))).result!;
           asked.push(graded(exercises).length);
           for (const e of graded(exercises)) await waited(() => answer(kit, e));
         }
@@ -1278,7 +1279,7 @@ describe("the count of Practice on the first opening of a day, while a sync runs
         expect((await kit.practice.practiceOverview(ask)).due).toBe(8);
         await kit.services.todayCounted();
         const { next } = (await kit.services.today())!;
-        const { exercises } = (await kit.services.startToday())!;
+        const { exercises } = (await startAny(kit))!;
         expect(next).toMatchObject({ left: graded(exercises).length });
       },
     );
@@ -1347,7 +1348,7 @@ describe("the count of Practice on the first opening of a day, while a sync runs
     const practice = await kit.practice.startPractice({ ...ask, size: 20, dueOnly: true });
     expect(graded(practice)).toHaveLength(11);
     await sync(kit, other);
-    const asked = graded((await kit.services.startToday())!.exercises);
+    const asked = graded((await startAny(kit))!.exercises);
     expect(asked).toHaveLength(11);
     for (const e of asked) await answer(kit, e);
     expect((await kit.services.today())!.progress).toMatchObject({ done: 11, finished: true });
