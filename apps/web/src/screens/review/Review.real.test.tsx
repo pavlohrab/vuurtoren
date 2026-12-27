@@ -491,7 +491,7 @@ describe("What is said when a save fails or takes long", () => {
 });
 
 describe("Review from Today with words whose English only the server can give", () => {
-  const AWAY = /could not reach its server/;
+  const AWAY = "We could not get the English of 2 words.";
 
   /** A list of such words alone, seen on Today a moment ago. */
   async function waiting(words: string[]) {
