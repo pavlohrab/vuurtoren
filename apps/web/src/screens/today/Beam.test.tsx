@@ -42,7 +42,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const start = () => screen.findByRole("link", { name: "Start lesson" });
+const start = () => screen.findByRole("link", { name: "Continue" });
 async function finishLesson() {
   await userEvent.click(await start());
   await screen.findByRole("button", { name: /sister/ });
@@ -101,6 +101,38 @@ describe("after a lesson", () => {
     expect(fills()).toHaveLength(0);
   });
 
+  it("the flashcards light their piece too, and the lesson stands on the card", async () => {
+    const services = demo({ day: "normal" });
+    const app = renderApp("/", services);
+    await start();
+    const { cards } = await services.reviewQueue();
+    for (const c of cards) await services.answerReview(c.cardId, 3, 1000);
+    lessonFinished(1);
+    await app.hideAndShow();
+    await waitFor(() => expect(fills()).toHaveLength(1));
+    expect(fills()[0]!.frames).toEqual([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }]);
+    expect(sparks()).toHaveLength(0);
+    expect(await screen.findByRole("heading", { level: 2, name: "Lesson" })).toBeVisible();
+  });
+
+  it("with rounds only the end of a round lights its piece", async () => {
+    const services = demo({ day: "normal" });
+    await services.saveSettings({ mixRounds: true });
+    const app = renderApp("/", services);
+    await start();
+    const { cards } = await services.reviewQueue();
+    for (const c of cards.slice(0, 20)) await services.answerReview(c.cardId, 3, 1000);
+    lessonFinished(1);
+    await app.hideAndShow();
+    await screen.findByRole("heading", { level: 2, name: "Lesson" });
+    expect(fills()).toHaveLength(0);
+    services.finishDayLesson!(2);
+    lessonFinished(2);
+    await app.hideAndShow();
+    await screen.findByRole("heading", { level: 2, name: "Flashcards" });
+    await waitFor(() => expect(fills()).toHaveLength(1));
+  });
+
   it("a tap ends it all, and reaches its button", async () => {
     const { history } = renderApp("/", demo({ day: "walk" }));
     await finishLesson();
@@ -120,7 +152,7 @@ describe("after a lesson", () => {
       expect(old).toHaveAttribute("aria-hidden", "true");
       expect(old).toHaveAttribute("inert");
     }
-    expect(screen.getByText(/^Lesson 2 of 4/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "18 of 40 done" })).toBeVisible();
   });
 
   it("the last lesson turns the light, and five sparks leave the lantern", async () => {
@@ -135,12 +167,12 @@ describe("after a lesson", () => {
 
   it("after the last lesson Continue reading fills 150 ms after the light lands", async () => {
     renderApp("/", demo({ day: "walkend" }));
-    expect(await screen.findByRole("link", { name: /^(Continue|Start reading)$/ })).toHaveClass(
+    expect(await screen.findByRole("link", { name: /^(Continue|Start) reading$/ })).toHaveClass(
       "k-link",
     );
     await finishLesson();
     await waitFor(() => expect(sparks()).not.toHaveLength(0));
-    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    const button = screen.getByRole("link", { name: /^(Continue|Start) reading$/ });
     expect(button).toHaveClass("k-btn--primary");
     const [fill] = played.filter((p) => p.el === button);
     expect(fill!.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
@@ -158,7 +190,7 @@ describe("after a lesson", () => {
     renderApp("/", demo({ day: "walklit" }));
     await finishLesson();
     await waitFor(() => expect(sparks()).not.toHaveLength(0));
-    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    const button = screen.getByRole("link", { name: /^(Continue|Start) reading$/ });
     expect(button).toHaveClass("k-btn--primary");
     const [fill] = played.filter((p) => p.el === button);
     expect(fill?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
@@ -243,7 +275,7 @@ describe("nothing plays", () => {
   });
 
   it.each([
-    ["more words", "/lesson?more=1&from=today"],
+    ["more words", "/review?more=new&from=today"],
     ["Practice", "/practice?words=huis&start=1"],
     ["a grammar topic", "/grammar/de-het/practice"],
   ])(
@@ -262,9 +294,10 @@ describe("nothing plays", () => {
       await waitFor(
         async () => {
           const go = screen.queryByRole("button", { name: /^(Continue|Finish)/ });
-          if (go) fireEvent.click(go);
-          else fireEvent.keyDown(document.body, { key: "1" });
-          expect(document.querySelector(".ld")).not.toBeNull();
+          const show = screen.queryByRole("button", { name: /^Show answer/ });
+          if (go ?? show) fireEvent.click((go ?? show)!);
+          else fireEvent.keyDown(document.body, { key: url.startsWith("/review") ? "3" : "1" });
+          expect(document.querySelector(".ld, .review-end")).not.toBeNull();
         },
         { timeout: 20_000, interval: 60 },
       );

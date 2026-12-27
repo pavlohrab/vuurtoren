@@ -8,7 +8,6 @@ import { PlateRows } from "./PlateRows.js";
 import { useFirstWeek, useMoreToday } from "./useMoreToday.js";
 
 export function DoneCard({ view }: { view: TodayView }) {
-  const { lessons } = view.progress;
   const { now, tomorrow } = useMoreToday();
   const firstWeek = useFirstWeek();
   return (
@@ -25,7 +24,6 @@ export function DoneCard({ view }: { view: TodayView }) {
             <NextLevel />
           </>
         }
-        beam={{ lessons, done: lessons, lit: true }}
       />
       {firstWeek ? (
         // Its room is kept while tomorrow is asked, and when the card itself says the line.

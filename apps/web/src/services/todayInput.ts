@@ -742,7 +742,7 @@ export async function spareWords(
   const further = (key: string, rung: Rung) =>
     goalAsks({ stop: o.stop, level: decks.get(key) ?? byRank.get(key) ?? null, rung });
   const { enough = Infinity } = o;
-  const words: { key: string; rung: Rung; ready: boolean }[] = [];
+  const words: (Omit<SentenceWord, "early"> & { rung: Rung; ready: boolean })[] = [];
   let ready = 0;
   let rungs: Awaited<ReturnType<VuurtorenRepository["rungDays"]>> = new Map();
   for (let i = 0; i < keys.length && ready < enough; i += SPARE_AT_ONCE) {

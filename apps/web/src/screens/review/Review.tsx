@@ -3,7 +3,9 @@
  * Space or "Show answer" for the back, then Again / Hard / Good / Easy with the next interval on
  * each button (keys 1–4; Space is Good) or a swipe: left Again, right Good, up Easy, down Hard.
  * Today's cards are the queue (due first, then new words within the daily limit). When they are
- * done, the session can go on with more new words or learning words ahead of time (`?more=`).
+ * done, the session can go on with more due or new words, the words met while reading, or learning
+ * words ahead of time (`?more=`). Opened from Today it is the first part of the day: its end leads
+ * on to the lesson (CardsEnd.tsx).
  * Answers can be taken back one by one (Undo or Z), also after a reload or on another day.
  * Vocabulary cards say their word (R replays it) and sentence: the audio pack's clip, else the
  * system voice; the word plays as the front shows, the sentence on reveal (Settings).
@@ -45,6 +47,7 @@ import { comesBack } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
+import type { KnownUndo } from "../../services/types.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useMenus } from "../../shell/pages.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
@@ -58,7 +61,11 @@ import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
 import { reviewCounts } from "./reviewCounts.js";
 import { useSheetBars } from "../../theme.js";
-import { EmptyReview, ReviewEnd, reviewHome } from "./ReviewEnd.js";
+import { useGoUp } from "../../shell/UpLink.js";
+import { todayQuery } from "../../todayQuery.js";
+import { answersSaved } from "../answerSaves.js";
+import { CardsEnd, cardsDone } from "./CardsEnd.js";
+import { EmptyReview, ReviewEnd, UndoNotice, reviewHome } from "./ReviewEnd.js";
 import "./review.css";
 
 /** Answers that can be taken back (newest last). */
@@ -68,6 +75,8 @@ interface Answered {
   at: number;
   /** Missing until it is saved, and for good when that failed. */
   reviewId?: string;
+  /** The word was marked "I know it". Without an undo it is not saved yet. */
+  known?: { undo?: KnownUndo };
   /** It used up one of the extra cards, so an undo gives that place back. */
   counted: boolean;
 }
@@ -79,17 +88,22 @@ interface Ahead {
   keep: boolean;
 }
 
+/** The end of the flashcards waits this long for the day, and then shows without it (ms). */
+const DAY_WAIT = 2000;
 /** An undo that takes longer than this shows on the answer buttons. */
 const UNDO_SHOWS_MS = 150;
 /** The pause between a card's word and its sentence. */
 const SENTENCE_PAUSE_MS = 600;
 
-/** How many extra cards one "Continue" asks for. */
-const MORE = { new: 10, learning: 20 } as const;
+/** What a run has after or without the day's cards. */
+const RUNS = ["new", "learning", "due", "met"] as const;
+type More = (typeof RUNS)[number];
 
-/** The extra cards a run starts with; the due words come as their own list. */
-const extraOf = (more: "new" | "learning" | "due" | null) =>
-  more === "new" || more === "learning" ? MORE[more] : 0;
+/** How many learning words one "Continue" asks for ahead of their date. */
+const MORE_LEARNING = 20;
+
+/** The extra cards a run starts with; the other words come as their own list. */
+const extraOf = (more: More | null) => (more === "learning" ? MORE_LEARNING : 0);
 
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
@@ -109,6 +123,12 @@ const LONG_WORD = 16;
 /** A sentence of this many letters is set smaller on a computer, as in a lesson. */
 const LONG_SENTENCE = 110;
 
+/** What failed, and then why. */
+function failed(what: string, e: unknown): string {
+  const why = errorText(e, what);
+  return why.startsWith(what) ? why : `${what} ${why}`;
+}
+
 export function Review() {
   usePageHeader("Review");
   const services = useServices();
@@ -117,8 +137,9 @@ export function Review() {
     from: "/review",
   });
   const home = reviewHome(from);
-  const more: "new" | "learning" | "due" | null =
-    moreParam === "new" || moreParam === "learning" || moreParam === "due" ? moreParam : null;
+  const more = RUNS.find((m) => m === moreParam) ?? null;
+  /** The flashcards of the day's list, which Continue on Today opened. */
+  const ofToday = from === "today" && !more;
   // The cards that come first. The one on screen leads, so no fetched queue replaces it.
   const [ahead, setAhead] = useState<readonly Ahead[]>([]);
   const [aheadFor, setAheadFor] = useState(more);
@@ -133,32 +154,38 @@ export function Review() {
   useLayoutEffect(() => {
     extraLeft.current = extraOf(more);
   }, [more]);
-  // The due words of this run, as their cards. An answered one leaves by itself.
-  const dueIds = useRef<number[]>(null);
+  // The words of this run, as their cards. An answered one leaves by itself.
+  const runIds = useRef<number[]>(null);
   const [round, setRound] = useState(0);
   /** Answers and undos saved here. A fetched queue carries the number it was read after. */
   const writes = useRef(0);
   // Extra cards taken back by an undo: their next answer uses a place again.
   const returned = useRef(new Set<number>());
   const queue = useQuery({
-    queryKey: ["review", "queue", more, round],
+    queryKey: ["review", "queue", more, ofToday, round],
     queryFn: async () => {
       // Answers still being saved, also those of a visit that was left, come first.
       while (reviewLine()) await reviewLine();
       const after = writes.current;
       const count = extraLeft.current;
       let asked: Parameters<typeof services.reviewQueue>[0] =
-        more && more !== "due" && count > 0 ? { kind: more, count } : undefined;
-      if (more === "due") {
-        const ids = (dueIds.current ??= await services.moreDueCards());
-        asked = { kind: "due", count: ids.length, ids };
+        more === "learning" && count > 0 ? { kind: more, count } : undefined;
+      if (more && more !== "learning") {
+        const ids = (runIds.current ??= await (more === "due"
+          ? services.moreDueCards()
+          : more === "new"
+            ? services.moreNewCards()
+            : services.metCards(from === "today" ? "today" : "practice")));
+        asked = { kind: more === "due" ? "due" : "new", count: ids.length, ids };
       }
       // The cards answered this session are kept while the app is open, so leaving the review
       // (Feedback, Back) and coming back still brings the missed ones back after their short wait.
       const retries = keptRetries();
-      const session = await (retries
-        ? services.reviewQueue(asked, retries)
-        : services.reviewQueue(asked));
+      const session = await (ofToday
+        ? services.reviewQueue(asked, retries, { today: true })
+        : retries
+          ? services.reviewQueue(asked, retries)
+          : services.reviewQueue(asked));
       return { ...session, after };
     },
     staleTime: Infinity,
@@ -399,6 +426,44 @@ export function Review() {
     setWork((n) => n - 1);
   }, []);
   const answeredKey = useRef("");
+  /** "I know it" on the first flashcard of a word: the card goes, with no answer. */
+  const know = useCallback(() => {
+    if (!card?.newWord || !services.keepKnown || undoing.current || answeredKey.current === cardKey)
+      return;
+    answeredKey.current = cardKey;
+    const { cardId } = card;
+    const known: { undo?: KnownUndo } = {};
+    const own: Answered = { card, at: Date.now(), counted: false, known };
+    setError(null);
+    riseNext.current = true;
+    setCardAt(performance.now());
+    setGone((g) => new Map(g).set(cardId, Infinity));
+    setAhead((list) => list.filter((a) => a.card.cardId !== cardId));
+    setTurn((t) => t + 1);
+    setGiven([...given.current.slice(-19), own]);
+    const store = services.keepKnown(card.newWord);
+    void save(async () => {
+      try {
+        const { undo } = await store();
+        if (undo) known.undo = undo;
+        else setGiven(given.current.filter((a) => a !== own));
+        const saved = ++writes.current;
+        setGone((g) => new Map(g).set(cardId, saved));
+        refreshAfterAnswer(qc);
+      } catch (e) {
+        const said = failed("The word could not be marked as known.", e);
+        setError({ text: said });
+        if (!alive.current) toast(said);
+        setGiven(given.current.filter((a) => a !== own));
+        setGone((g) => {
+          const next = new Map(g);
+          next.delete(cardId);
+          return next;
+        });
+        bring(card, false, latest.current.turned);
+      }
+    });
+  }, [card, cardKey, services, save, bring, setGiven, qc, toast]);
   const answer = useCallback(
     (rating: CardRating, thrown = false) => {
       if (!card || undoing.current || answeredKey.current === cardKey) return;
@@ -443,12 +508,12 @@ export function Review() {
           const firstAnswer = !previous.includes(cardId);
           if (firstAnswer) keepRetries({ day, ids: [...previous, cardId] });
           const uses = firstAnswer || returned.current.delete(cardId);
-          own.counted = !!more && more !== "due" && uses && (more === "learning" || !!card.isNew);
+          own.counted = more === "learning" && uses;
           if (own.counted) extraLeft.current = Math.max(0, extraLeft.current - 1);
           // The screen went while it was saved (Back, the ×): Review's count comes again elsewhere.
           if (!alive.current) void qc.invalidateQueries({ queryKey: ["review", "overview"] });
         } catch (e) {
-          const said = errorText(e, "The answer could not be saved.");
+          const said = failed("The answer could not be saved.", e);
           setError({ text: said });
           if (!alive.current) toast(said);
           setAnswerCount((n) => n - 1);
@@ -486,7 +551,8 @@ export function Review() {
     undoing.current++;
     setHeld(true);
     // Kept from the press, as an answer is, also when that answer is still on its way.
-    const undoOwn = own && services.keepUndo?.(own.card.cardId, own.reviewId ?? own.at);
+    const undoOwn =
+      own && !own.known ? services.keepUndo?.(own.card.cardId, own.reviewId ?? own.at) : undefined;
     const release = () => {
       undoing.current--;
       setHeld(undoing.current > 0);
@@ -494,6 +560,19 @@ export function Review() {
     void save(
       async () => {
         try {
+          if (own?.known) {
+            if (own.known.undo) await services.undoKnown!(own.known.undo);
+            writes.current++;
+            refreshAfterAnswer(qc);
+            setGone((g) => {
+              const next = new Map(g);
+              next.delete(own.card.cardId);
+              return next;
+            });
+            bring(own.card, true);
+            setTurn((t) => t + 1);
+            return;
+          }
           // Its save failed, so there is nothing to take back but the card.
           if (own && !own.reviewId) {
             await undoOwn?.();
@@ -641,7 +720,9 @@ export function Review() {
   }, [keys, card, shown, answerAt, reveal, takeBack, wordSaying, play]);
 
   const navigate = useNavigate();
-  const leave = () => void navigate({ to: home.to });
+  const goUp = useGoUp();
+  // From Today it goes back, so that Back on Today never opens the cards again.
+  const leave = () => (from === "today" ? goUp("/") : void navigate({ to: home.to }));
   const counts = reviewCounts({ answered: answerCount, retries: waiting, left: toGo });
   const rates = card && {
     again: comesBack(card.intervals[1]),
@@ -668,7 +749,37 @@ export function Review() {
     !(queue.isFetching && left > 0) &&
     !(error && !error.undo);
   useSheetBars(!useContext(ComputerFrameContext) && atEnd);
-  const empty = ended && answerCount === 0 && waiting === 0;
+  // The day as it is after the last answer. Its end shows when this is read.
+  const day = useQuery({
+    queryKey: ["review", "day", round, answerCount],
+    queryFn: async () => {
+      await answersSaved();
+      return Promise.race([
+        qc.fetchQuery({ ...todayQuery(services, qc), staleTime: 0, retry: false }),
+        new Promise<null>((r) => setTimeout(() => r(null), DAY_WAIT)),
+      ]).catch(() => null);
+    },
+    enabled: ofToday && ended,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  // The first day ends with its words, so its end waits for them too.
+  const lastEnd = ofToday && ended && !!day.data?.progress.finished;
+  const firstWords = useQuery({
+    queryKey: ["review", "firstDayWords", round, answerCount],
+    queryFn: () =>
+      Promise.race([
+        services.firstDayWords(),
+        new Promise<null>((r) => setTimeout(() => r(null), DAY_WAIT)),
+      ]).catch(() => null),
+    enabled: lastEnd,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const readingDay = ofToday && ended && (day.isPending || (lastEnd && firstWords.isPending));
+  // Opened again when all are done (a reload, an old link): the same end.
+  const ofDay = ofToday && ended && (answerCount > 0 || waiting > 0 || cardsDone(day.data));
+  const empty = ended && !readingDay && !ofDay && answerCount === 0 && waiting === 0;
   useFocusMode(!empty);
   useMenus(empty);
   // With words in Anki there is nothing to review here. Only the answer itself says so: an
@@ -686,16 +797,16 @@ export function Review() {
     from,
     readAt: queue.dataUpdatedAt,
     onDue: (ids: number[]) => {
-      dueIds.current = ids;
+      runIds.current = ids;
       setRound((r) => r + 1);
     },
     onNew: () => {
-      extraLeft.current = MORE.new;
+      runIds.current = null;
       // A second time the address stays as it is, so the round asks for the reading.
       if (more === "new") setRound((r) => r + 1);
     },
     onLearning: () => {
-      extraLeft.current = MORE.learning;
+      extraLeft.current = MORE_LEARNING;
       // A second time the address stays as it is, so the round asks for the reading.
       if (more === "learning") setRound((r) => r + 1);
     },
@@ -719,7 +830,7 @@ export function Review() {
       place="center"
       parts
       held={!!card && shown}
-      end={atEnd}
+      end={atEnd && !readingDay}
       contentKey={cardKey}
       swipe={swipe.handlers}
       onLeave={leave}
@@ -732,7 +843,8 @@ export function Review() {
             onClose={leave}
             share={counts.share}
             barText={`${counts.answered} of ${counts.answered + counts.toRetry + counts.toGo}`}
-            counts={{ ...counts, unit: "card" }}
+            // Today's end says what the whole day held, so it does not count this visit.
+            {...(ofToday && ended ? {} : { counts: { ...counts, unit: "card" as const } })}
             // The next card's word starts just after the press: the counts wait for the save too.
             quiet={speech.playing !== null || work > 0}
             undo={{ onUndo: () => takeBack(), ready: canUndo, showKey: keys }}
@@ -796,6 +908,7 @@ export function Review() {
           shown={shown}
           direction={swipe.direction}
           onReveal={reveal}
+          onKnown={card.newWord && services.keepKnown && services.undoKnown ? know : undefined}
           playing={speech.playing}
           keys={keys}
           onPlay={(which) => {
@@ -808,7 +921,7 @@ export function Review() {
             if (what) void play(which, what);
           }}
         />
-      ) : busy || (queue.isFetching && left > 0) ? (
+      ) : busy || readingDay || (queue.isFetching && left > 0) ? (
         <p className="review-end-lede" role="status">
           Checking for more cards…
         </p>
@@ -820,6 +933,15 @@ export function Review() {
             setError(null);
             void refresh();
           }}
+        />
+      ) : ofDay ? (
+        <CardsEnd
+          day={day.data ?? null}
+          firstWords={firstWords.data ?? []}
+          did={undo.length > 0}
+          waiting={waiting}
+          notice={<UndoNotice failed={undoFailed} />}
+          onMoreCards={() => setRound((r) => r + 1)}
         />
       ) : (
         <ReviewEnd {...ways} answers={answerCount} waiting={waiting} undoFailed={undoFailed} />
@@ -846,6 +968,7 @@ function CardView({
   shown,
   direction,
   onReveal,
+  onKnown,
   playing,
   keys,
   onPlay,
@@ -859,6 +982,8 @@ function CardView({
   /** The answer a let-go would give, on the card's edge. */
   direction: Direction | null;
   onReveal: () => void;
+  /** "I know it", on the first flashcard of a word. */
+  onKnown: (() => void) | undefined;
   playing: string | null;
   /** Keys for answers: only then does the word's speaker name R. */
   keys: boolean;
@@ -879,6 +1004,11 @@ function CardView({
       {meta.map((m) => (
         <span key={m}>{m}</span>
       ))}
+      {onKnown ? (
+        <button type="button" className="k-link review-known" onClick={onKnown}>
+          I know it
+        </button>
+      ) : null}
     </div>
   ) : null;
   const sayWord = card.spoken ? (

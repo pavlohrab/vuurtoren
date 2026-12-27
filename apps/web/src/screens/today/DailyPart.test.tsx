@@ -27,7 +27,7 @@ const waiting = async (stored: string | null) => {
   cleanup();
   if (stored !== null) localStorage.setItem(SHAPE, stored);
   renderApp("/", day({ todayShelf: never }));
-  await screen.findByRole("link", { name: "Start lesson" });
+  await screen.findByRole("link", { name: "Continue" });
   return document.querySelector<HTMLElement>(".dp");
 };
 
@@ -115,7 +115,7 @@ describe("Today's story and news", () => {
     const services = day({ todayShelf });
     const asked = vi.spyOn(services, "todayShelf");
     renderApp("/", services);
-    await screen.findByRole("link", { name: "Start lesson" });
+    await screen.findByRole("link", { name: "Continue" });
     await waitFor(() => expect(asked).toHaveBeenCalled());
     await waitFor(() => expect(document.querySelector(".dp")).toBeNull());
     expect(heading()).toBeNull();
@@ -289,7 +289,7 @@ describe("Today's story and news", () => {
     const services = demo({ day: "normal" });
     const todayShelf = vi.fn(services.todayShelf);
     const app = renderApp("/", { ...services, todayShelf });
-    await screen.findByRole("link", { name: "Start lesson" });
+    await screen.findByRole("link", { name: "Continue" });
     await waitFor(() => expect(todayShelf).toHaveBeenCalled());
     const asked = todayShelf.mock.calls.length;
     await app.hideAndShow();

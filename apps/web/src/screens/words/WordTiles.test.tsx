@@ -61,6 +61,31 @@ describe.each(["phone", "computer"] as const)("the tiles of Words on a %s", (kin
     expect(tiles).toEqual(["Review", "Learn new words", "Words you met while reading"]);
   });
 
+  it("Review is not there while a person has no flashcard, and comes with the first one", async () => {
+    const deck = { name: "Vuurtoren · Woorden 1–500", total: 500, due: 0, suspended: 0 };
+    const none = {
+      reviewOverview: async () => ({ native: true, due: 0, fresh: 10 }),
+      nativeDecks: async () => [{ ...deck, fresh: 500 }] as never,
+    };
+    open(none);
+    await tile(LEARN);
+    await waitFor(() => expect(screen.queryByRole("link", { name: /^Review/ })).toBeNull(), slow);
+    cleanup();
+    open({ ...none, lastReview: async () => ({ cardId: 1, reviewId: "1", at: 1 }) });
+    expect(await tile(/^Review 10/)).toBeVisible();
+  });
+
+  it("Review is there for someone with a deck of their own that was never answered", async () => {
+    open({
+      reviewOverview: async () => ({ native: true, due: 0, fresh: 5 }),
+      nativeDecks: async () =>
+        [{ name: "De Opmaat", total: 90, fresh: 90, due: 0, suspended: 0 }] as never,
+    });
+    expect(await tile(/^Review 5/)).toBeVisible();
+    await tile(LEARN);
+    expect(screen.getByRole("link", { name: /^Review 5/ })).toBeVisible();
+  });
+
   it("Learn new words is not there without new words, nor the words you met without any", async () => {
     open({ slips: some({}) });
     await tile(/^Review/);
@@ -171,7 +196,7 @@ describe("the tiles of Words, pressed", () => {
   });
 
   it("Learn new words that finds nothing goes back to Words and says so", async () => {
-    const { user, history } = open({ startMoreWords: async () => [] });
+    const { user, history } = open({ moreNewCards: async () => [] });
     await user.click(await tile(LEARN));
     expect(
       await screen.findByText(

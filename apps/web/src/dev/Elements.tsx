@@ -888,7 +888,7 @@ const LESSONS = {
 } as const;
 type LessonState = keyof typeof LESSONS;
 
-const COUNTS: Record<LessonState, LessonTopProps["counts"]> = {
+const COUNTS: Record<LessonState, NonNullable<LessonTopProps["counts"]>> = {
   task: { answered: 0, toRetry: 0, toGo: 10, unit: "exercise" },
   right: { answered: 9, toRetry: 0, toGo: 1, unit: "exercise" },
   wrong: { answered: 9, toRetry: 1, toGo: 1, unit: "exercise" },

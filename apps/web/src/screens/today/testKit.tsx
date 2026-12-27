@@ -19,6 +19,29 @@ export function demo(p: { mode?: "connected"; day?: Day; daysInARow?: boolean } 
 
 export const viewOf = async (day: Day): Promise<TodayView> => (await demo({ day }).today())!;
 
+type Part = TodayView["parts"][number];
+/** A part of the day for the beam: how many it has, how many are done, and its seconds. */
+export function partOf(
+  kind: Part["kind"],
+  total: number,
+  done = 0,
+  over: Partial<Part> = {},
+): Part {
+  const pace = kind === "cards" ? 12 : 40;
+  const holds = { cards: 0, newWords: 0, exercises: 0, checks: 0, grammar: 0, from: null };
+  const held = (n: number) => ({ ...holds, [kind === "cards" ? "cards" : "sentences"]: n });
+  return {
+    kind,
+    total,
+    done,
+    seconds: total * pace,
+    secondsLeft: (total - done) * pace,
+    holds: held(total),
+    left: held(total - done),
+    ...over,
+  };
+}
+
 export function renderApp(url: string, services: AppServices) {
   const history = createMemoryHistory({ initialEntries: [url] });
   render(<App services={services} history={history} />);

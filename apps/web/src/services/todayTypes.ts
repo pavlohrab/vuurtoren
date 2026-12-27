@@ -85,6 +85,15 @@ export interface Slips {
   topics: GrammarSlip[];
 }
 
+/** A word as the end of the first day shows it. */
+export interface DayWord {
+  key: string;
+  /** With its article. */
+  word: string;
+  /** Its English. */
+  gloss: string;
+}
+
 /** @public */
 export interface Weather {
   stage: 0 | 1 | 2 | 3;
@@ -183,6 +192,13 @@ export interface TodayDataServices {
   moreNewCards(): Promise<number[]>;
   /** The cards of the words that the slip of words met while reading names on that page. */
   metCards(place?: "today" | "practice"): Promise<number[]>;
+  /**
+   * The words of the learner's first day whose flashcard was answered, in the order of the list.
+   * Null on every other day, and for someone who studied before Vuurtoren had a day of theirs.
+   */
+  firstDayWords(): Promise<DayWord[] | null>;
+  /** The words looked up in the day's lesson of these places since its first answer. */
+  lookedUpInLesson(refs: readonly ItemRef[]): Promise<string[]>;
 }
 
 /** What each of the files behind Today's data gets. */

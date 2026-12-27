@@ -54,7 +54,7 @@ describe("the coast", () => {
         throw new Error("x");
       },
     });
-    expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeVisible();
     await waitFor(() => expect(screen.queryByText(/Grammar.*topics/)).toBeNull());
     expect(document.querySelector(".co-strip")).toBeNull();
   });
@@ -69,7 +69,7 @@ describe("the coast", () => {
     let fail: (e: Error) => void = () => {};
     const late = new Promise<RouteView>((_, reject) => (fail = reject));
     renderApp("/", { ...demo({ day: "normal" }), route: () => late });
-    await screen.findByRole("link", { name: "Start lesson" });
+    await screen.findByRole("link", { name: "Continue" });
     const room = () => document.querySelector<HTMLElement>(".co-wait");
     expect(room()).not.toBeNull();
     expect(room()).toBeVisible();

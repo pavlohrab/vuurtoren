@@ -39,8 +39,15 @@ import { createMockAI } from "./mockAI.js";
 import { createMockExam, demoAttempts } from "./mockExam.js";
 import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
-import { createMockNative } from "./mockNative.js";
-import { type MockDay, createMockToday, DEMO_TOPICS, dayFromAddress } from "./mockToday.js";
+import { type DemoCards, createMockNative } from "./mockNative.js";
+import {
+  type MockDay,
+  type Word,
+  cardsOfDay,
+  createMockToday,
+  DEMO_TOPICS,
+  dayFromAddress,
+} from "./mockToday.js";
 import { type MockRouteState, createMockRoute } from "./mockRoute.js";
 import { practicableTopics } from "./grammarLevels.js";
 import type { ShelfEntry } from "./todayTypes.js";
@@ -111,23 +118,19 @@ interface SimAnki {
   knownByYou?: boolean;
 }
 
-/** Due cards by day where it is not the normal day's 22, as Today counts them. */
-const DUE_BY_DAY: Partial<Record<MockDay, number>> = {
-  half: 8,
-  done: 13,
-  due23: 23,
-  back: 28,
-  back1: 28,
-  back2: 28,
-  first: 0,
-  firstdone: 0,
-  none: 0,
-  common: 0,
-  spent: 0,
-  clear: 0,
-  added: 0,
-  lit: 0,
-};
+/** The new words of the demo's first day. */
+const DEMO_FIRST_WORDS = [
+  "stad",
+  "fiets",
+  "dochter",
+  "helpen",
+  "park",
+  "oud",
+  "vallen",
+  "kijken",
+  "week",
+  "school",
+];
 const FREQ_DECK = "A Frequency Dictionary of Dutch";
 /** Demo words that show each inspector state: key -> simulated Anki state. */
 const DEMO_ANKI: Record<string, Partial<SimAnki>> = {
@@ -1027,22 +1030,50 @@ export function createMockServices(
   const sessionActivity: ActivityEntry[] = [];
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });
   const profile = createMockProfile(wait, options.native ? "native" : "connected");
-  const { todayWords, ...native } = createMockNative(
+  const demoCards = full || options.day || day !== "normal" ? demoDayCards() : undefined;
+  const { todayWords, dayCards, ...native } = createMockNative(
     wait,
     {
       current: profile.current,
       save: (p) => profile.services.saveLanguageProfile(p),
     },
     undefined,
-    full ? demoDueCards() : undefined,
+    demoCards,
+    demoCards && (() => openCards()),
   );
-  /** The cards due on the ?demo day: the four, and words that are being learned. */
-  function demoDueCards() {
-    const due = DUE_BY_DAY[day] ?? 22;
-    const learning = [...lexicon.values()].filter(
-      (e) => e.state === "learning" && DEMO_STARTER.has(e.key),
-    );
-    return { due, words: learning.map((e) => DEMO_STARTER.get(e.key)!) };
+  /** The flashcards of the demo's day: words that are being learned, and new ones. */
+  function demoDayCards(): DemoCards {
+    const { due, fresh, done, laterDue, laterFresh } = cardsOfDay(day);
+    const starter = ([key, , gloss]: Word): StarterWord => ({
+      rank: 0,
+      word: key,
+      pos: "",
+      ...DEMO_STARTER.get(key),
+      gloss,
+    });
+    const later = new Set([...laterDue, ...laterFresh].map(([key]) => key));
+    const isDue = (key: string) => !full || lexicon.get(key)?.state === "learning";
+    const isNew = (key: string) =>
+      !["known", "learning"].includes(lexicon.get(key)?.state ?? "unknown");
+    const words = [...DEMO_STARTER.values()].filter((w) => w.sentence && !later.has(starterKey(w)));
+    const dueWords = words.filter((w) => isDue(starterKey(w))).slice(0, due);
+    const taken = new Set(dueWords.map(starterKey));
+    const firstDays = DEMO_FIRST_WORDS.map((key) => DEMO_STARTER.get(key)!);
+    return {
+      due: dueWords,
+      fresh: (firstDay
+        ? firstDays
+        : words.filter(
+            (w) =>
+              ["noun", "verb", "adj"].includes(w.pos.toLowerCase()) &&
+              isNew(starterKey(w)) &&
+              !taken.has(starterKey(w)),
+          )
+      ).slice(0, fresh),
+      done,
+      laterDue: laterDue.map(starter),
+      laterFresh: laterFresh.map(starter),
+    };
   }
   const grammar = createMockGrammar(
     wait,
@@ -1151,19 +1182,23 @@ export function createMockServices(
       lastSegments.set(id, 1);
     }
   }
+  const { openCards, ...demoToday } = createMockToday(wait, {
+    profile: profile.current,
+    // From a practice store of its own: what was answered today leaves the next lesson whole.
+    lesson: () => createMockPractice(wait).startPractice({}),
+    answer: practice.answerExercise,
+    shelf: demoShelf,
+    daysInARow: () => settings.daysInARow,
+    mixRounds: () => settings.mixRounds,
+    cards: dayCards,
+    freshKeys: demoCards?.fresh.map(starterKey),
+    day,
+  });
   const services: AppServices = {
     ...profile.services,
     ...native,
     ...practice,
-    ...createMockToday(wait, {
-      profile: profile.current,
-      // From a practice store of its own: what was answered today leaves the next lesson whole.
-      lesson: () => createMockPractice(wait).startPractice({}),
-      answer: practice.answerExercise,
-      shelf: demoShelf,
-      daysInARow: () => settings.daysInARow,
-      day,
-    }),
+    ...demoToday,
     // The texts read to their end here, as the live services tell them.
     async finishedTexts() {
       await wait();

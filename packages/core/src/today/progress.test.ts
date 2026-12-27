@@ -337,6 +337,11 @@ describe("the flashcards and the lessons of a day", () => {
       { sentences: 10, grammar: 6 },
       { sentences: 2, grammar: 6 },
     ]);
+    expect(dayParts(long, facts, 10).map((p) => p.left)).toMatchObject([
+      { cards: 15 },
+      { sentences: 9, grammar: 6 },
+      { sentences: 2, grammar: 6 },
+    ]);
     // A list of 0.5.2 has no speed for flashcards.
     expect(dayParts(planOf({ words: 10, grammar: [] }), none, 10)[0]!.seconds).toBe(90);
   });
