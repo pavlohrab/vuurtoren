@@ -20,7 +20,7 @@ import {
   matchToken,
   normalizeKey,
 } from "@app/core";
-import { type VuurtorenRepository, type StoredText, type TextGrammar, contentHash } from "@app/db";
+import { type VuurtorenRepository, type StoredText, contentHash } from "@app/db";
 import { NlpError, type NlpClient } from "@app/nlp-client";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { nlpOutage } from "./liveSettings.js";
@@ -238,20 +238,19 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
   /**
    * Each analysed text with its hits: older hits as they are (the background round renews them),
    * computed when there are none; `missing` = texts that failed. After one failure only the
-   * bundled stories, which need no server. `fn` returns false to end at this text; `read` gives
-   * a text's stored grammar.
+   * bundled stories, which need no server. `read` gives the stored hits of a text, or as much of
+   * them as `fn` needs; `fn` returns false to end at this text.
    */
-  async function eachText(
-    fn: (textId: string, hits: GrammarHit[]) => Promise<void | false> | void,
-    read: (textId: string) => Promise<TextGrammar | null> = (id) => repo.textGrammar(id),
+  async function eachText<H>(
+    read: (textId: string) => Promise<H[] | null>,
+    fn: (textId: string, hits: (H | GrammarHit)[]) => Promise<void | false> | void,
   ): Promise<{ texts: number; missing: number }> {
     const summaries = (await repo.listTexts()).filter((t) => t.analyzed);
     let texts = 0;
     let missing = 0;
     let serverDown = false;
     for (const s of summaries) {
-      const stored = await read(s.id);
-      let hits: GrammarHit[] | null = stored ? stored.hits : null;
+      let hits: (H | GrammarHit)[] | null = await read(s.id);
       if (!hits) {
         try {
           hits = serverDown ? await bundled(s.id) : await once(s.id);
@@ -275,15 +274,20 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
   async function grammarOverview(): Promise<GrammarOverview> {
     const counts: Record<string, number> = {};
     const textCounts: Record<string, number> = {};
-    const all = new Map((await repo.allTextGrammar()).map((g) => [g.textId, g]));
+    const stored = new Map(
+      (await repo.allTextGrammarTopics()).map((g) => [
+        g.textId,
+        g.topics.map((topic) => ({ topic })),
+      ]),
+    );
     const { texts, missing } = await eachText(
+      async (id) => stored.get(id) ?? null,
       (_id, hits) => {
         for (const [topic, n] of Object.entries(countHits(hits))) {
           counts[topic] = (counts[topic] ?? 0) + n;
           textCounts[topic] = (textCounts[topic] ?? 0) + 1;
         }
       },
-      async (id) => all.get(id) ?? null,
     );
     return { counts, textCounts, texts, missing };
   }
@@ -300,7 +304,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     const out: { example: LibraryGrammarExample; hit: GrammarHit; text: StoredText }[] = [];
     const last: typeof out = [];
     const seen = new Set<string>();
-    await eachText(async (textId, hits) => {
+    await eachText(storedGrammar, async (textId, hits) => {
       const wanted = hits.filter((h) => detects.has(h.topic));
       if (!wanted.length) return;
       const text = await repo.getText(textId);

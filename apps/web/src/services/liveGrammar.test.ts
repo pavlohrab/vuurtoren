@@ -246,7 +246,7 @@ describe("live grammar", () => {
     }
   }
 
-  it("reads the grammar of all texts in one call for the overview", async () => {
+  it("reads only the topics of all texts, in one call, for the overview", async () => {
     await tenTexts();
     const c = counted();
     expect(await grammar(chunkText, { repo: c.repo }).grammarOverview()).toEqual({
@@ -255,7 +255,27 @@ describe("live grammar", () => {
       texts: 10,
       missing: 0,
     });
-    expect(c.calls).toEqual({ listTexts: 1, allTextGrammar: 1 });
+    expect(c.calls).toEqual({ listTexts: 1, allTextGrammarTopics: 1 });
+  });
+
+  it("counts older grammar as it is, and a text in which none was found, without the server", async () => {
+    await addText("t1", TEXT);
+    await grammar().textGrammar("t1");
+    const { hits } = (await repo.textGrammar("t1"))!;
+    const save = (textId: string, content: string, version: number, found: typeof hits) =>
+      repo.saveTextGrammar({ textId, contentHash: contentHash(content), version, hits: found });
+    await save("t1", TEXT, GRAMMAR_VERSION - 1, hits);
+    await addText("t2", "Nu werkt het niet goed.");
+    await save("t2", "Nu werkt het niet goed.", GRAMMAR_VERSION, []);
+    fail = true;
+    const c = counted();
+    expect(await grammar(chunkText, { repo: c.repo }).grammarOverview()).toEqual({
+      counts: { inversion: 2 },
+      textCounts: { inversion: 1 },
+      texts: 2,
+      missing: 0,
+    });
+    expect(c.calls).toEqual({ listTexts: 1, allTextGrammarTopics: 1 });
   });
 
   it("stops reading at the text where a topic has enough sentences", async () => {

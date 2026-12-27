@@ -333,7 +333,6 @@ describe("projections", () => {
     await repo.append(importText("t2", "Ik werk niet."));
     // The text list needs only the topics, not the notes and places (0.7 MB on 66 texts).
     expect(await repo.allTextGrammarTopics()).toEqual([{ textId: "t1", topics: ["inversion"] }]);
-    expect(await repo.allTextGrammar()).toEqual([{ textId: "t1", version: 1, hits }]);
 
     // Replays give the same projection.
     await repo.rebuild();

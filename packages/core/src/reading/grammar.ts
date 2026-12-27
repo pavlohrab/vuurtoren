@@ -50,7 +50,7 @@ export function hitsInSentence(hits: readonly GrammarHit[], sent: number): Gramm
 }
 
 /** Number of hits per topic id. */
-export function countHits(hits: readonly GrammarHit[]): Record<string, number> {
+export function countHits(hits: readonly Pick<GrammarHit, "topic">[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const h of hits) out[h.topic] = (out[h.topic] ?? 0) + 1;
   return out;
