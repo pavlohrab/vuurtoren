@@ -3,8 +3,16 @@
  * time. It is read from the database at each look, so two devices agree after a sync. The day's list
  * does not change.
  */
-import { type DayPlan, type DueEntry, type Exercise, type ItemRef, UNGRADED } from "@app/core";
+import {
+  type DayPlan,
+  type DueEntry,
+  type Exercise,
+  type ItemRef,
+  UNGRADED,
+  parseRef,
+} from "@app/core";
 import { type Turn, takeTurn } from "@app/db";
+import { SILENT_MS, timeLimit } from "./timeLimit.js";
 import { dueWordsLeft } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices, TodayOptions } from "./todayTypes.js";
 
@@ -56,6 +64,48 @@ export function createTodayMore(
     }
   }
 
+  /**
+   * The first ten of `due` that Review can ask here, with their cards. The server is waited for only
+   * when there are fewer, and it is asked what the others mean.
+   */
+  async function firstCards(
+    due: readonly DueEntry[],
+    { day }: DayPlan,
+  ): Promise<{ ref: ItemRef; id: number }[]> {
+    const none = list.notAskedOn(day);
+    const open = due.filter((e) => !none.has(e.ref));
+    const limit = (practice.serverLimit ?? timeLimit)(SILENT_MS);
+    for (let waited = false; ; waited = true) {
+      const found: { ref: ItemRef; id: number }[] = [];
+      const later: string[] = [];
+      for (let from = 0; from < open.length && found.length < MORE; from += MORE) {
+        const next = open.slice(from, from + MORE).map((e) => ({ ...e, p: parseRef(e.ref) }));
+        const words = next.flatMap(({ key, p }) => (p.type === "c" ? [] : [key]));
+        const { made, without } =
+          words.length > 0
+            ? await deps.wordCards.ensure(words)
+            : { made: new Map<string, number>(), without: [] };
+        later.push(...words.filter((key) => !made.has(key) && !without.includes(key)));
+        found.push(
+          ...next.flatMap(({ key, p, ref }) => {
+            const id = p.type === "c" ? p.cardId : made.get(key);
+            return id === undefined ? [] : [{ ref, id }];
+          }),
+        );
+      }
+      const { soon } =
+        found.length < MORE && later.length > 0 && !waited
+          ? await deps.wordCards.make(later)
+          : { soon: null };
+      if (!soon) return found.slice(0, MORE);
+      await limit.wait(
+        () => soon,
+        undefined,
+        () => true,
+      );
+    }
+  }
+
   /** Each answer names its ref, so that every device knows it was asked as more due. */
   function marked(exercises: readonly Exercise[], words: readonly DueEntry[]): Exercise[] {
     const refOf = new Map(words.map((e) => [e.key, e.ref]));
@@ -100,7 +150,7 @@ export function createTodayMore(
         waiting++;
         try {
           const now = await read();
-          const words = now ? await firstAskable(now.due, now.plan, list.voiceOff(), MORE) : [];
+          const words = now ? await firstCards(now.due, now.plan) : [];
           if (!now || words.length === 0) {
             said = null;
             return null;
@@ -113,27 +163,12 @@ export function createTodayMore(
         }
       }),
     async moreDueCards() {
-      const found = await list.listNow();
-      if (!found) return [];
-      const due = await dueWordsLeft(repo, await deps.lang(), found.plan);
-      // Review has only the cards of the list: it goes on when those are answered, although a
-      // lesson of the list may still be open.
-      const planned = new Set(found.plan.steps.flatMap((s) => s.items));
-      if (due.length === 0 || due.some((e) => planned.has(e.ref))) return [];
-      const facts = await repo.nativeCardFacts(await deps.lang());
-      const cardOf = new Map(
-        facts
-          .filter((c) => !c.suspended)
-          // The one that came due first stays.
-          .sort((a, b) => b.schedule!.due - a.schedule!.due)
-          .map((c) => [c.key, c.id]),
-      );
-      // The card that is due, where the word names one: a word can have a second card.
-      return due
-        .flatMap((e) =>
-          e.ref.startsWith("c:") ? Number(e.ref.slice(2)) : (cardOf.get(e.key) ?? []),
-        )
-        .slice(0, MORE);
+      const now = await list.listNow();
+      // Review goes on when the flashcards of the list are answered, although a lesson of it may
+      // still be open.
+      if (!now || now.cardsOpen) return [];
+      const due = await dueWordsLeft(repo, await deps.lang(), now.plan);
+      return (await firstCards(due, now.plan)).map((c) => c.id);
     },
     startMoreDue: (opts) =>
       (making ??= lesson(opts).finally(() => {

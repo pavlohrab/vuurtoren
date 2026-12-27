@@ -484,6 +484,7 @@ export async function todaySetup(o: Kit = {}) {
         built++;
         return practice.lessonFromRefs(refs, plan, opts);
       },
+      sentenceLesson: practice.sentenceLesson,
       freshCount: async (id) => counts[id] ?? 0,
       grammarAhead: practice.grammarAhead,
       grammarShown: practice.grammarShown,
@@ -508,6 +509,7 @@ export async function todaySetup(o: Kit = {}) {
           }
         : {}),
     },
+    wordCards: { make: (keys) => wordCards.make(keys), ensure: (keys) => wordCards.ensure(keys) },
     starterWords: async () => starter,
     ...o.deps,
   };

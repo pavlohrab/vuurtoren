@@ -206,6 +206,11 @@ const planFor = (
     settings: async () => DEFAULT_SETTINGS,
     profile,
     practice: { lessonFromRefs: async () => [], freshCount: async () => 0 },
+    // Without a card: the words of these tests that have none are not asked.
+    wordCards: {
+      make: async (keys) => ({ made: new Map(), without: [...keys], later: [], soon: null }),
+      ensure: async (keys) => ({ made: new Map(), without: [...keys] }),
+    },
     starterWords: loadStarterWords,
     now,
   }).reviewPlan;

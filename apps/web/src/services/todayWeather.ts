@@ -5,6 +5,7 @@ import {
   daysBack,
   isDone,
   lessonSlots,
+  partSlots,
   studyDayHere,
   studyDayStart,
   weatherLayers,
@@ -16,6 +17,7 @@ import { addDays, firstFinishes, studiedDays } from "./todayDays.js";
 import { factsAtEnd } from "./todayDone.js";
 import { lessonSizeOf, lessonSizeOn } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices, Weather } from "./todayTypes.js";
+import type { Settings } from "./types.js";
 
 /** The most layers that `weatherLayers` gives. */
 const LAYERS = [1, 2, 3, 4] as const;
@@ -25,11 +27,24 @@ const noteKey = (lang: string) => `weatherNote:${lang}`;
 const layerKey = (lang: string, back: number, n: number) =>
   `weather:${lang}:${localDate(back)}:${n}`;
 
-/** The lessons of a list that are finished, each with an answer of its own that day. */
-function lessonsDone(plan: DayPlan, size: number, given: DoneFacts, done: DoneFacts): number {
+/**
+ * The parts of a list that are finished, its flashcards and its lessons, each with an answer of its
+ * own that day. A list of 0.5.2 keeps its lessons, so that no layer comes back by the update.
+ */
+function lessonsDone(
+  plan: DayPlan,
+  size: number,
+  given: DoneFacts,
+  done: DoneFacts,
+  { mixRounds }: Pick<Settings, "mixRounds">,
+): number {
   // A lesson of words that are all gone or marked "I know it" was not done by the learner.
   const answers: DoneFacts = { ...given, marked: new Set() };
-  return lessonSlots(plan, size).filter(
+  const slots =
+    plan.cardPace === undefined
+      ? lessonSlots(plan, size)
+      : partSlots(plan, size, {}, { mixRounds });
+  return slots.filter(
     ({ refs }) => refs.every((r) => isDone(r, done)) && refs.some((r) => isDone(r, answers)),
   ).length;
 }
@@ -77,8 +92,9 @@ export function createTodayWeather(
               lessonSizeOn(plan, settings),
               given,
               await deps.list.doneFacts(lang, plan),
+              settings,
             )
-          : lessonsDone(plan, plan.lessonSize ?? size, given, done);
+          : lessonsDone(plan, plan.lessonSize ?? size, given, done, settings);
       out.set(day, lessons);
     }
     return out;

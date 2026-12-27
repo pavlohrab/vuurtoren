@@ -11,7 +11,9 @@ import {
   parseRef,
   wordsHere,
 } from "@app/core";
+import { onHold, wordsWithoutCard } from "./noCard.js";
 import { routePlace } from "./routePlace.js";
+import { SILENT_MS, timeLimit } from "./timeLimit.js";
 import { dayPlanInput, windowOf } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
@@ -19,21 +21,34 @@ import type { TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 const FULL = 99;
 
 export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices, "tomorrowDue"> {
-  const { repo, practice, list } = deps;
+  const { repo, practice } = deps;
 
-  /** The words among `refs` that no lesson can ask on this device, as Today leaves them out. */
-  async function cannotAsk(refs: readonly ItemRef[]): Promise<Set<ItemRef>> {
-    const noVoice = list.voiceOff();
-    const look = async () => {
-      const can = await practice.askableRefs?.(refs, { noVoice });
-      return new Set(refs.filter((r) => can !== undefined && !can.has(r)));
-    };
-    const cannot = await look();
-    const question = cannot.size > 0 ? practice.englishAsked?.() : null;
-    if (!question) return cannot;
-    // The server is asked what these mean. Tomorrow's list has the answer, so the number waits.
-    await question;
-    return look();
+  /** The words among `refs` that no flashcard can ask on this device, as Today leaves them out. */
+  async function cannotAsk(
+    lang: string,
+    day: number,
+    refs: readonly ItemRef[],
+  ): Promise<Set<ItemRef>> {
+    const words = refs.flatMap((r) => {
+      const p = parseRef(r);
+      return "key" in p ? [{ r, key: p.key }] : [];
+    });
+    if (words.length === 0) return new Set();
+    const keys = words.map((w) => w.key);
+    const held = onHold(await repo.nativeKeyCards(lang, [...new Set(keys)], day));
+    const look = () => wordsWithoutCard(keys, held, deps.wordCards);
+    let { none, soon } = await look();
+    if (soon) {
+      // The server is asked what these mean. Tomorrow's list has the answer, so the number waits.
+      const asked = soon;
+      await (practice.serverLimit ?? timeLimit)(SILENT_MS).wait(
+        () => asked,
+        undefined,
+        () => true,
+      );
+      ({ none } = await look());
+    }
+    return new Set(words.flatMap(({ r, key }) => (none.has(key) ? [r] : [])));
   }
 
   async function tomorrowDue() {
@@ -66,8 +81,7 @@ export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices
       practice.topicCounted?.(t.topic) === false ? { ...t, fresh: FULL } : t,
     );
     const plans = [backIn(input), backIn({ ...input, grammar: { ...input.grammar, topics } })];
-    // A card that no lesson can ask is asked on Review, so it stays.
-    const out = await cannotAsk([...new Set(plans.flat())].filter((r) => parseRef(r).type !== "c"));
+    const out = await cannotAsk(lang, window.day, [...new Set(plans.flat())]);
     return { items: Math.min(...plans.map((back) => back.filter((r) => !out.has(r)).length)) };
   }
 

@@ -47,7 +47,7 @@ import {
   takeTurn,
 } from "@app/db";
 import type { GrammarAhead, OpenQuestion, RefFacts } from "./livePractice.js";
-import { type CardMaker, onHold, wordsWithoutCard } from "./noCard.js";
+import { onHold, wordsWithoutCard } from "./noCard.js";
 import { routePlace, stopOfList } from "./routePlace.js";
 import {
   type PlanSources,
@@ -65,6 +65,7 @@ import { type Practiced, answersOnDay, withoutGone, withoutStuck } from "./today
 import { sentenceWords } from "./todaySentences.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
+import type { WordCards } from "./wordCards.js";
 
 /** The name of the step with the day's words. */
 const YOUR_WORDS = "Your words";
@@ -140,8 +141,8 @@ export interface LiveTodayDeps {
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
     countTopics?(topics: readonly string[]): Promise<boolean>;
   };
-  /** The first cards of words without one. Without it every word of the list can be a flashcard. */
-  wordCards?: CardMaker;
+  /** The first cards of words without one. */
+  wordCards: Pick<WordCards, "make" | "ensure">;
   starterWords: () => Promise<readonly StarterWord[]>;
   firstStory?: (stop: StopLevel) => Promise<readonly string[] | null>;
   /** Saves the level found on this device in the profile, when it has none. */
@@ -684,7 +685,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
   }
 
   /** The list of now and whether Today shows it as finished, for the days that count. Makes none. */
-  async function listNow(): Promise<{ plan: DayPlan; total: number; finished: boolean } | null> {
+  async function listNow(): Promise<{
+    plan: DayPlan;
+    total: number;
+    finished: boolean;
+    /** A flashcard of the list still needs an answer. */
+    cardsOpen: boolean;
+  } | null> {
     if (!wordsHere(await deps.profile())) return null;
     const lang = await deps.lang();
     const plan = (await repo.planAt(lang, clock()))?.plan;
@@ -692,10 +699,16 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const given = await givenFacts(lang, plan);
     const twice = onCard(plan, given);
     const all = [...new Set(itemsOf(plan))].filter((r) => !twice.has(r));
-    if (await cardsLeft(lang, plan, given)) return { plan, total: all.length, finished: false };
+    if (await cardsLeft(lang, plan, given))
+      return { plan, total: all.length, finished: false, cardsOpen: true };
     const { done, cannot } = await finishedFacts(lang, plan, given);
-    const total = all.filter((r) => !cannot.has(r) || parseRef(r).type === "c").length;
-    return { plan, total, finished: all.length > 0 && all.every((r) => isDone(r, done)) };
+    const open = all.filter((r) => !isDone(r, done));
+    return {
+      plan,
+      total: all.filter((r) => !cannot.has(r)).length,
+      finished: all.length > 0 && open.length === 0,
+      cardsOpen: open.some((r) => isFlashcard(r) && !cannot.has(r)),
+    };
   }
 
   /** Whether a card of the list still needs an answer: told in one read, and often enough. */

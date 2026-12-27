@@ -428,6 +428,7 @@ export function createLiveServices(
       topicCounted,
       freshCount: practice.freshCount,
     },
+    wordCards: { make: (keys) => wordCards.make(keys), ensure: (keys) => wordCards.ensure(keys) },
     starterWords: loadStarterWords,
     firstStory: async (stop) => {
       const shelf = await stories.services.storyShelf();
