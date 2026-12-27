@@ -47,6 +47,7 @@ import { comesBack } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
+import type { KnownUndo } from "../../services/types.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useMenus } from "../../shell/pages.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
@@ -74,6 +75,8 @@ interface Answered {
   at: number;
   /** Missing until it is saved, and for good when that failed. */
   reviewId?: string;
+  /** The word was marked "I know it". Without an undo it is not saved yet. */
+  known?: { undo?: KnownUndo };
   /** It used up one of the extra cards, so an undo gives that place back. */
   counted: boolean;
 }
@@ -417,6 +420,44 @@ export function Review() {
     setWork((n) => n - 1);
   }, []);
   const answeredKey = useRef("");
+  /** "I know it" on the first flashcard of a word: the card goes, with no answer. */
+  const know = useCallback(() => {
+    if (!card?.newWord || !services.keepKnown || undoing.current || answeredKey.current === cardKey)
+      return;
+    answeredKey.current = cardKey;
+    const { cardId } = card;
+    const known: { undo?: KnownUndo } = {};
+    const own: Answered = { card, at: Date.now(), counted: false, known };
+    setError(null);
+    riseNext.current = true;
+    setCardAt(performance.now());
+    setGone((g) => new Map(g).set(cardId, Infinity));
+    setAhead((list) => list.filter((a) => a.card.cardId !== cardId));
+    setTurn((t) => t + 1);
+    setGiven([...given.current.slice(-19), own]);
+    const store = services.keepKnown(card.newWord);
+    void save(async () => {
+      try {
+        const { undo } = await store();
+        if (undo) known.undo = undo;
+        else setGiven(given.current.filter((a) => a !== own));
+        const saved = ++writes.current;
+        setGone((g) => new Map(g).set(cardId, saved));
+        refreshAfterAnswer(qc);
+      } catch (e) {
+        const said = `Could not mark the word as known. ${errorText(e)}`;
+        setError({ text: said });
+        if (!alive.current) toast(said);
+        setGiven(given.current.filter((a) => a !== own));
+        setGone((g) => {
+          const next = new Map(g);
+          next.delete(cardId);
+          return next;
+        });
+        bring(card, false, latest.current.turned);
+      }
+    });
+  }, [card, cardKey, services, save, bring, setGiven, qc, toast]);
   const answer = useCallback(
     (rating: CardRating, thrown = false) => {
       if (!card || undoing.current || answeredKey.current === cardKey) return;
@@ -504,7 +545,8 @@ export function Review() {
     undoing.current++;
     setHeld(true);
     // Kept from the press, as an answer is, also when that answer is still on its way.
-    const undoOwn = own && services.keepUndo?.(own.card.cardId, own.reviewId ?? own.at);
+    const undoOwn =
+      own && !own.known ? services.keepUndo?.(own.card.cardId, own.reviewId ?? own.at) : undefined;
     const release = () => {
       undoing.current--;
       setHeld(undoing.current > 0);
@@ -512,6 +554,19 @@ export function Review() {
     void save(
       async () => {
         try {
+          if (own?.known) {
+            if (own.known.undo) await services.undoKnown!(own.known.undo);
+            writes.current++;
+            refreshAfterAnswer(qc);
+            setGone((g) => {
+              const next = new Map(g);
+              next.delete(own.card.cardId);
+              return next;
+            });
+            bring(own.card, true);
+            setTurn((t) => t + 1);
+            return;
+          }
           // Its save failed, so there is nothing to take back but the card.
           if (own && !own.reviewId) {
             await undoOwn?.();
@@ -833,6 +888,7 @@ export function Review() {
           shown={shown}
           direction={swipe.direction}
           onReveal={reveal}
+          onKnown={card.newWord && services.keepKnown && services.undoKnown ? know : undefined}
           playing={speech.playing}
           keys={keys}
           onPlay={(which) => {
@@ -891,6 +947,7 @@ function CardView({
   shown,
   direction,
   onReveal,
+  onKnown,
   playing,
   keys,
   onPlay,
@@ -904,6 +961,8 @@ function CardView({
   /** The answer a let-go would give, on the card's edge. */
   direction: Direction | null;
   onReveal: () => void;
+  /** "I know it", on the first flashcard of a word. */
+  onKnown: (() => void) | undefined;
   playing: string | null;
   /** Keys for answers: only then does the word's speaker name R. */
   keys: boolean;
@@ -924,6 +983,11 @@ function CardView({
       {meta.map((m) => (
         <span key={m}>{m}</span>
       ))}
+      {onKnown ? (
+        <button type="button" className="k-link review-known" onClick={onKnown}>
+          I know it
+        </button>
+      ) : null}
     </div>
   ) : null;
   const sayWord = card.spoken ? (

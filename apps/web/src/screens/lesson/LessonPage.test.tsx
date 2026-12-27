@@ -570,6 +570,82 @@ it("back from a grammar page, a second go that is all that is left still comes",
   expect(startToday).toHaveBeenCalledOnce();
 });
 
+describe("a word looked up in a lesson (301d)", () => {
+  const SENTENCE = "Een boot vaart door de grachten.";
+  const asks = (id: string) =>
+    ({
+      id,
+      kind: "cloze-typed",
+      skill: "recall",
+      key: "gracht",
+      instruction: "Fill in the missing word",
+      prompt: {
+        text: "Een boot vaart door de ____.",
+        sentence: SENTENCE,
+        blank: [23, 31],
+        hint: "canal",
+      },
+      answer: "grachten",
+    }) as Exercise;
+  /** The lesson with its first answer given, wrong, so that the sentence stands in the panel. */
+  async function answered() {
+    const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+    const recordLookup = vi.fn<AppServices["recordLookup"]>(async () => {});
+    const services = {
+      ...base,
+      recordLookup,
+      today: async () => dayOf([lessonOf(2)]),
+      startToday: async () => ({
+        lesson: { step: "lesson", refs: ["s:0", "s:1"], index: 1, of: 1 },
+        stepName: "Lesson",
+        exercises: [asks("a"), asks("b")],
+        before: { done: 0, right: 0 },
+      }),
+      inspectForm: async (form: string) => ({
+        ...(await base.inspectForm("onbekendwoord", SENTENCE)),
+        key: form === "grachten" ? "gracht" : form,
+        lemma: form,
+        surface: form,
+        glosses: ["x"],
+      }),
+    } as unknown as AppServices;
+    const history = createMemoryHistory({ initialEntries: ["/lesson?from=today"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    const press = async (word: string) => {
+      // The card that is open has the word too.
+      const lesson = document.querySelector<HTMLElement>(".k-lesson")!;
+      const [el] = await within(lesson).findAllByRole("button", { name: word }, { timeout: 5000 });
+      await user.click(el!);
+      await screen.findByRole("region", { name: word });
+    };
+    await inLesson();
+    await act(() => new Promise<void>((r) => setTimeout(r, 350)));
+    await user.type(screen.getByRole("textbox"), "xx{Enter}");
+    await waitFor(() => expect(panel()).not.toBeNull());
+    await resultRested();
+    return { user, press, recordLookup };
+  }
+
+  it("is written down once, the exercise's own word too", async () => {
+    const { user, press, recordLookup } = await answered();
+    await press("boot");
+    await waitFor(() => expect(recordLookup.mock.calls).toEqual([["lesson", "boot"]]));
+    await press("grachten");
+    await waitFor(() => expect(recordLookup).toHaveBeenLastCalledWith("lesson", "gracht"));
+    await press("boot");
+    // The same word in the next exercise of this lesson.
+    await user.click(within(panel()!).getByRole("button", { name: /^Continue/ }));
+    await screen.findByRole("textbox");
+    await act(() => new Promise<void>((r) => setTimeout(r, 350)));
+    await user.type(screen.getByRole("textbox"), "xx{Enter}");
+    await waitFor(() => expect(panel()).not.toBeNull());
+    await resultRested();
+    await press("boot");
+    expect(recordLookup).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("what is a flashcard is not asked in a lesson", () => {
   const demo = (more: Partial<AppServices> = {}, at = "/lesson") => {
     const startToday = vi.fn<AppServices["startToday"]>();

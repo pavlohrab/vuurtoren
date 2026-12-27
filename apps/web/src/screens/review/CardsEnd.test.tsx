@@ -229,6 +229,60 @@ describe("the flashcards of today are done", () => {
   });
 });
 
+describe("I know it on the first flashcard of a word (193)", () => {
+  /** Two cards; the first is a new word that can be marked. */
+  async function first() {
+    const full = await mock().reviewQueue();
+    const [a, b] = full.cards as [(typeof full.cards)[0], (typeof full.cards)[0]];
+    let known = false;
+    const undo = { noteId: 1 } as never;
+    const markKnown = vi.fn(async () => {
+      known = true;
+      return { undo };
+    });
+    const undoKnown = vi.fn(async () => {
+      known = false;
+    });
+    const answerReview = vi.fn<AppServices["answerReview"]>(async () => ({ reviewId: "1" }));
+    const keepKnown = vi.fn(() => markKnown);
+    const made = await run({
+      more: {
+        reviewQueue: async () => {
+          const cards = [{ ...a, isNew: true, newWord: "fiets" }, b].slice(known ? 1 : 0);
+          return { ...full, cards, remaining: cards.length, waiting: 0, nextDue: null };
+        },
+        keepKnown,
+        undoKnown,
+        answerReview,
+      },
+    });
+    return { ...made, keepKnown, undoKnown, answerReview, undo };
+  }
+
+  it("marks the word without an answer, and Undo brings its card back", async () => {
+    const { user, keepKnown, undoKnown, answerReview, undo } = await first();
+    expect(await screen.findByText("de fiets")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "I know it" }));
+    await waitFor(() => expect(screen.queryByText("de fiets")).toBeNull());
+    expect(keepKnown).toHaveBeenCalledWith("fiets");
+    // The next card is no new word.
+    expect(await screen.findByRole("button", { name: /Show answer/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
+    await user.keyboard("z");
+    expect(await screen.findByText("de fiets")).toBeVisible();
+    expect(undoKnown).toHaveBeenCalledWith(undo);
+    expect(answerReview).not.toHaveBeenCalled();
+  });
+
+  it("does not turn the card, and is there on its answer too", async () => {
+    const { user } = await first();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    expect(screen.getByRole("button", { name: "I know it" })).toBeVisible();
+    expect(document.querySelectorAll("[data-rate]")).toHaveLength(4);
+  });
+});
+
 describe("Review with more words", () => {
   it.each([
     ["new", "today", "moreNewCards", undefined, "new"],

@@ -1188,9 +1188,7 @@ describe("Review", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: "Words" });
     await userEvent.click(words);
-    expect(
-      await screen.findByRole("link", { name: "Review 2 cards and 2 new words" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("link", { name: /^Review 4/ })).toBeVisible();
     expect(words.querySelector(".nav-badge")).toBeNull();
   });
 

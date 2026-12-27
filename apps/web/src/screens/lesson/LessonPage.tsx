@@ -11,7 +11,8 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useContext, useEffect, useRef, useState } from "react";
-import { type Exercise, UNGRADED } from "@app/core";
+import { type Exercise, studyDayStart, UNGRADED } from "@app/core";
+import { LESSON_LOOKUP } from "@app/db";
 import { ComputerFrameContext, PageSheet, PhoneSheet, shortcutBlocked, useToast } from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
@@ -51,6 +52,17 @@ const SOON = 300;
 const DAY_WAIT = 2000;
 /** Kept with the lesson in memory, for coming back to its second goes, which no list knows of. */
 let began: TodayLesson | null = null;
+/** The words looked up in a lesson, kept while the app is open, so that each is written down once. */
+let looked = { lesson: "", keys: new Set<string>() };
+
+/** Whether this is the first time that the word is looked up in this lesson. */
+function firstLook(day: TodayLesson, key: string): boolean {
+  const lesson = `${studyDayStart(Date.now())}:${day.lesson.index}`;
+  if (looked.lesson !== lesson) looked = { lesson, keys: new Set() };
+  if (looked.keys.has(key)) return false;
+  looked.keys.add(key);
+  return true;
+}
 
 type DayPhase =
   | { name: "loading" }
@@ -151,12 +163,19 @@ function Lesson() {
   const services = useServices();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const inspector = useWordInspector("reading");
+  const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
+  const inspector = useWordInspector("reading", undefined, {
+    onLookup: (key) => {
+      if (phase.name !== "session" || !phase.day || !firstLook(phase.day, key)) return;
+      services
+        .recordLookup(LESSON_LOOKUP, key)
+        .catch((e) => console.warn("The lookup was not saved.", e));
+    },
+  });
   const computer = useContext(ComputerFrameContext);
   const leave = useLeaveLesson();
   const saved = useLessonSaved();
   useSoundUnlock();
-  const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
   const [run, setRun] = useState(0);
   const startedAt = useRef(0);
   /** The day as Today said it when the lesson began, for the room its end will need. */

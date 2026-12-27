@@ -66,9 +66,7 @@ describe("today's cards", () => {
     cleanup();
 
     open("/words", services());
-    expect(
-      await screen.findByRole("link", { name: /^Review 3 cards and 2 new words$/ }),
-    ).toBeVisible();
+    expect(await screen.findByRole("link", { name: /^Review 5/ })).toBeVisible();
   });
 
   it("the view Due holds the words of the cards that Review counts", async () => {

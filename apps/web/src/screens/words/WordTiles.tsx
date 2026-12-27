@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { splitMeaningKey } from "@app/core";
+import { starterLevelOf } from "@app/anki";
 import { Slip } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { Slips } from "../../services/todayTypes.js";
@@ -68,7 +69,7 @@ export function WordTiles({
   return (
     <div className="wt">
       <div className="k-slips" ref={ref} style={slips || error ? undefined : { minHeight: height }}>
-        {anki ? null : (
+        {anki || review.never ? null : (
           <Slip
             title="Review"
             {...(review.count === undefined ? {} : { big: num.format(review.count) })}
@@ -100,6 +101,8 @@ export function WordTiles({
 
 const num = new Intl.NumberFormat("en");
 const SHOWN = 3;
+/** Kept, so that the tile does not come and go while the cards are read. */
+const NEVER = "vuurtoren.words.tiles.never";
 
 /** The cards that Review has now, and its first words. */
 function useReview(enabled: boolean) {
@@ -114,14 +117,31 @@ function useReview(enabled: boolean) {
     queryFn: () => services.dueWords({ limit: SHOWN }),
     enabled,
   });
+  const none = !!now.data && now.data.due + (now.data.waiting ?? 0) === 0;
+  // The starter words are cards too, and no one saved them.
+  const has = useQuery({
+    queryKey: ["review", "has-cards"],
+    queryFn: async () =>
+      !!(await services.lastReview()) ||
+      (await services.nativeDecks()).some((d) => d.total > 0 && starterLevelOf(d.name) === null),
+    enabled: enabled && none,
+  });
+  const [was] = useState(() => readLocal(NEVER) === "1");
+  const never = now.data ? none && (has.isPending ? was : has.data === false) : was;
+  const known = !!now.data && !(none && has.isPending);
+  useEffect(() => {
+    if (known) writeLocal(NEVER, never ? "1" : "0");
+  }, [known, never]);
   const count = now.data && now.data.due + (now.data.waiting ?? 0) + now.data.fresh;
   return {
     count,
+    /** The person has had no flashcard yet, so there is nothing to review. */
+    never,
     words: count
       ? (first.data ?? []).map(({ key, article }) =>
           [article, splitMeaningKey(key).lemma].filter(Boolean).join(" "),
         )
       : [],
-    settled: !now.isPending && !first.isPending,
+    settled: !now.isPending && !first.isPending && !(none && has.isPending),
   };
 }
