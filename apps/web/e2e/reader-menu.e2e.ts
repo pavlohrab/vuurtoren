@@ -1,4 +1,7 @@
-/** With the Reading mode menu or More open, a tap beside it closes the menu and does nothing else. */
+/**
+ * With the Reading mode menu or More open, a tap beside it closes the menu and does nothing else.
+ * The buttons of the bar work at the first tap.
+ */
 import { expect, type Page, test } from "@playwright/test";
 import { withControls } from "./phoneSupport.js";
 import { CARD, openStory } from "./reader.js";
@@ -102,6 +105,47 @@ for (const touch of [true, false]) {
       }
     }
 
+    for (const menu of [MODE, MORE] as Menu[]) {
+      const other = menu === MODE ? MORE : MODE;
+      const name = menu === MODE ? "Reading mode" : "More";
+
+      test(`${name}: the bar's buttons work at the first tap`, async ({ page }) => {
+        await openStory(page, { pages: "turn" });
+        const open = () =>
+          withControls(page, async () => {
+            await page.getByRole("button", { name: menu.button }).click({ timeout: 2000 });
+            await expect(page.locator(menu.menu)).toBeVisible({ timeout: 2000 });
+          });
+        const tapOn = async (selector: string) => {
+          const box = (await page.locator(selector).boundingBox())!;
+          await tap(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+        };
+
+        await open();
+        await tapOn(".rbar .ribbon");
+        await expect(page.locator(".rbar .ribbon")).toHaveAttribute("aria-pressed", "true");
+        await expect(page.locator(menu.menu)).toHaveCount(0);
+
+        await open();
+        await tapOn(menu === MODE ? ".rbar [aria-label='More reading options']" : ".rbar-mode");
+        await expect(page.locator(other.menu)).toBeVisible();
+        await expect(page.locator(menu.menu)).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(page.locator(other.menu)).toHaveCount(0);
+
+        // The title is no button of its own here: it only closes the menu.
+        await open();
+        await tapOn(".rbar-title");
+        await expect(page.locator(menu.menu)).toHaveCount(0);
+        await page.waitForTimeout(700);
+        await expect(page).toHaveURL(/\/read\//);
+
+        await open();
+        await tapOn(".rbar-back");
+        await expect(page).not.toHaveURL(/\/read\//);
+      });
+    }
+
     test("moving the slider closes More and goes on to that place", async ({ page }) => {
       await openStory(page, { pages: "turn" });
       await withControls(page, async () => {
@@ -118,6 +162,20 @@ for (const touch of [true, false]) {
 
 test.describe("a computer", () => {
   test.use({ viewport: COMPUTER });
+  test("More: the bar's buttons work at the first click", async ({ page }) => {
+    await openStory(page, { pages: "turn" });
+    const open = async () => {
+      await page.getByRole("button", { name: MORE.button }).click();
+      await expect(page.locator(MORE.menu)).toBeVisible();
+    };
+    await open();
+    await page.locator(".rbar .ribbon").click({ timeout: 2000 });
+    await expect(page.locator(".rbar .ribbon")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(MORE.menu)).toHaveCount(0);
+    await open();
+    await page.locator(".rbar-back").click({ timeout: 2000 });
+    await expect(page).not.toHaveURL(/\/read\//);
+  });
   for (const pages of ["turn", "scroll"]) {
     test(`More, ${pages}: a click beside it only closes it`, async ({ page }) => {
       await openStory(page, { pages });
