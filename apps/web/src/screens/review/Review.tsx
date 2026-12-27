@@ -757,7 +757,20 @@ export function Review() {
     staleTime: Infinity,
     gcTime: 0,
   });
-  const readingDay = ofToday && ended && day.isPending;
+  // The first day ends with its words, so its end waits for them too.
+  const lastEnd = ofToday && ended && !!day.data?.progress.finished;
+  const firstWords = useQuery({
+    queryKey: ["review", "firstDayWords", round, answerCount],
+    queryFn: () =>
+      Promise.race([
+        services.firstDayWords(),
+        new Promise<null>((r) => setTimeout(() => r(null), DAY_WAIT)),
+      ]).catch(() => null),
+    enabled: lastEnd,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const readingDay = ofToday && ended && (day.isPending || (lastEnd && firstWords.isPending));
   // Opened again when all are done (a reload, an old link): the same end.
   const ofDay = ofToday && ended && (answerCount > 0 || waiting > 0 || cardsDone(day.data));
   const empty = ended && !readingDay && !ofDay && answerCount === 0 && waiting === 0;
@@ -917,6 +930,7 @@ export function Review() {
       ) : ofDay ? (
         <CardsEnd
           day={day.data ?? null}
+          firstWords={firstWords.data ?? []}
           answers={answerCount}
           waiting={waiting}
           notice={<UndoNotice failed={undoFailed} />}

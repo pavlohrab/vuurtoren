@@ -7,6 +7,7 @@ import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
+import type { DayWord } from "../../services/todayTypes.js";
 import type { TodayView } from "../../services/types.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { pickContinue } from "../../textPages.js";
@@ -30,6 +31,7 @@ export const cardsDone = (day: TodayView | null | undefined): day is TodayView =
 
 export function CardsEnd({
   day,
+  firstWords,
   answers,
   waiting,
   notice,
@@ -37,6 +39,8 @@ export function CardsEnd({
 }: {
   /** The day after the last answer. Null when it could not be read. */
   day: TodayView | null;
+  /** The words of the learner's first day; empty on every other day. */
+  firstWords: readonly DayWord[];
   /** How many were answered in this visit. */
   answers: number;
   /** Missed cards that come back in a few minutes. */
@@ -51,6 +55,7 @@ export function CardsEnd({
   const end = useRef<HTMLElement>(null);
   const next = day && openPart(day) >= 0 ? day : null;
   const last = !!day?.progress.finished;
+  const first = last ? firstWords : [];
   const at = day ? lastCards(day) : 0;
   const done = day?.parts[at - 1];
 
@@ -104,7 +109,11 @@ export function CardsEnd({
     waiting > 0
       ? "Almost done"
       : last
-        ? "Done for today"
+        ? first.length === 0
+          ? "Done for today"
+          : first.length === 1
+            ? "Your first word"
+            : `Your first ${first.length} words`
         : done?.round === undefined
           ? "Your flashcards are done"
           : `${plural(done.total, "flashcard")} ${done.total === 1 ? "is" : "are"} done`;
@@ -134,8 +143,28 @@ export function CardsEnd({
               minutes.
             </p>
           ) : null}
-          {last ? <Numbers of={dayNumbers(day!)} animated={moving(feel)} /> : null}
-          {last && tomorrowSays ? <p className="ld-small">{tomorrowSays}</p> : null}
+          {first.length > 0 ? (
+            <>
+              <ul className="ld-first">
+                {first.map(({ key, word, gloss }) => (
+                  <li key={key}>
+                    <b lang="nl">{word}</b> <span>{gloss}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>Done for today, {plural(Math.max(1, day!.spentMinutes), "minute")}</p>
+            </>
+          ) : last ? (
+            <Numbers of={dayNumbers(day!)} animated={moving(feel)} />
+          ) : null}
+          {last && tomorrowSays ? (
+            <p className="ld-small">{tomorrowSays}</p>
+          ) : last && firstWeek && tomorrow.isPending ? (
+            // Its room, so that the buttons stay where they are.
+            <p className="ld-small ld-room" aria-hidden>
+              Tomorrow: 10 words come back.
+            </p>
+          ) : null}
           {next ? <NextPart day={next} onClick={onNext} /> : null}
           {notice}
         </div>

@@ -150,7 +150,7 @@ function dayCards(now: number, demo: DemoCards): MockCard[] {
 }
 
 export interface MockDayCards {
-  answered: { cardId: number; key: string }[];
+  answered: { cardId: number; key: string; word: string; gloss: string }[];
   laterDue: { cardId: number; key: string }[];
   laterFresh: { cardId: number; key: string }[];
 }
@@ -195,7 +195,12 @@ export function createMockNative(
   const named = (of: MockCard[]) => of.map((c) => ({ cardId: c.card.cardId, key: c.key! }));
   return {
     dayCards: () => ({
-      answered: named(cards.filter((c) => c.answered)),
+      answered: cards
+        .filter((c) => c.answered)
+        .map(({ card, key }) => ({
+          ...{ cardId: card.cardId, key: key! },
+          ...{ word: card.word ?? key!, gloss: card.gloss ?? "" },
+        })),
       laterDue: named(cards.filter((c) => c.later && !c.answered && c.schedule)),
       laterFresh: named(cards.filter((c) => c.later && !c.answered && !c.schedule)),
     }),

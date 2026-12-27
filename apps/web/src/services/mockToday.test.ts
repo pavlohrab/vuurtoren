@@ -249,6 +249,16 @@ describe("the demo's day moves on", () => {
     expect(await s.todayHistory()).toEqual(await done.todayHistory());
   });
 
+  it("the first day has its words once they are answered, and no other day has them", async () => {
+    const s = demo({ day: "first" });
+    expect(await s.firstDayWords()).toEqual([]);
+    await review(s);
+    const words = (await s.firstDayWords())!;
+    expect(words).toHaveLength(10);
+    expect(words.every((w) => w.word.endsWith(w.key) && w.gloss)).toBe(true);
+    expect(await demo({ day: "done" }).firstDayWords()).toBeNull();
+  });
+
   it("an answer that is taken back opens its flashcard again", async () => {
     const s = demo({ day: "normal" });
     const { cards } = await s.reviewQueue();

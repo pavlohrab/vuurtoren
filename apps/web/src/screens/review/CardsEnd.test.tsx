@@ -330,11 +330,113 @@ describe("the flashcards were all there was today", () => {
     expect(await screen.findByText("Tomorrow: 10 words come back.")).toBeVisible();
   });
 
+  it("the line for tomorrow has its room before it is read", async () => {
+    let give = () => {};
+    const tomorrowDue = async () => {
+      await new Promise<void>((r) => (give = r));
+      return { items: 10 };
+    };
+    const { user } = await run({ day, more: { firstWeek: async () => true, tomorrowDue } });
+    await answerAll(user, 2);
+    await title("Done for today");
+    await waitFor(() => expect(document.querySelector(".ld-room")).not.toBeNull());
+    expect(screen.queryByText(/Tomorrow:/, { ignore: "[aria-hidden]" })).toBeNull();
+    await act(async () => give());
+    expect(await screen.findByText(/Tomorrow:/, { ignore: "[aria-hidden]" })).toBeVisible();
+    expect(document.querySelector(".ld-room")).toBeNull();
+  });
+
   it("without a text to read Back to Today is the filled one", async () => {
     const { user } = await run({ day, more: { listTexts: async () => [] } });
     await answerAll(user, 2);
     await title("Done for today");
     await waitFor(() => expect(link(/^Back to Today/)).toHaveClass("k-btn--primary"));
+  });
+});
+
+describe("the first day (its words, as in the mock)", () => {
+  const WORDS = [
+    { key: "stad", word: "de stad", gloss: "city" },
+    { key: "helpen", word: "helpen", gloss: "to help" },
+    { key: "park", word: "het park", gloss: "park" },
+  ];
+  const day = (done: number) => dayOf([cards(2, done)], { spentMinutes: 4 });
+  const first = (n: number): Partial<AppServices> => ({
+    firstDayWords: async () => WORDS.slice(0, n),
+    firstWeek: async () => true,
+    tomorrowDue: async () => ({ items: n }),
+  });
+  const words = () => [...document.querySelectorAll(".ld-first li")].map((li) => li.textContent);
+
+  it("ends with its words, the line of the day and what comes back tomorrow", async () => {
+    const { user } = await run({ day, more: first(3) });
+    await answerAll(user, 2);
+    expect(await title("Your first 3 words")).toHaveFocus();
+    expect(words()).toEqual(["de stad city", "helpen to help", "het park park"]);
+    expect(screen.getByText("de stad")).toHaveAttribute("lang", "nl");
+    expect(screen.getByText("Done for today, 4 minutes")).toBeVisible();
+    expect(await screen.findByText("Tomorrow: 3 words come back.")).toBeVisible();
+    // The words stand in the place of the numbers.
+    expect(document.querySelector(".ld-nums")).toBeNull();
+    expect(await screen.findByRole("link", { name: /^(Continue|Start) reading/ })).toHaveClass(
+      "k-btn--primary",
+    );
+    expect(document.querySelectorAll(".k-btn--primary")).toHaveLength(1);
+  });
+
+  it("a reload shows the same words", async () => {
+    await run({ n: 0, day: () => day(2), more: first(3) });
+    await title("Your first 3 words");
+    expect(words()).toHaveLength(3);
+  });
+
+  it("one word is one word", async () => {
+    const { user } = await run({
+      ...{ n: 1, more: first(1) },
+      day: (done) => dayOf([cards(1, done)], { spentMinutes: 1 }),
+    });
+    await answerAll(user, 1);
+    await title("Your first word");
+    expect(screen.getByText("Done for today, 1 minute")).toBeVisible();
+  });
+
+  it.each([
+    ["every word was known", async () => []],
+    ["it is the second day", async () => null],
+    [
+      "the words can't be read",
+      async () => {
+        throw new Error("no");
+      },
+    ],
+  ])("when %s it ends as other days do", async (_, firstDayWords) => {
+    const { user } = await run({ day, more: { firstDayWords } });
+    await answerAll(user, 2);
+    await title("Done for today");
+    expect(number("flashcards")).toHaveTextContent("2");
+    expect(words()).toEqual([]);
+  });
+
+  it("the end does not come before its words are read", async () => {
+    let give = () => {};
+    const firstDayWords = async () => {
+      await new Promise<void>((r) => (give = r));
+      return WORDS;
+    };
+    const { user } = await run({ day, more: { ...first(3), firstDayWords } });
+    await answerAll(user, 2);
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)));
+    expect(screen.queryByRole("heading", { name: /Done for today|Your first/ })).toBeNull();
+    await act(async () => give());
+    await title("Your first 3 words");
+  });
+
+  it("a part of the day that is not the last asks for no words", async () => {
+    const firstDayWords = vi.fn(async () => WORDS);
+    const { user } = await run({ more: { firstDayWords } });
+    await answerAll(user, 2);
+    await title(DONE);
+    expect(firstDayWords).not.toHaveBeenCalled();
   });
 });
 

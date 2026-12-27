@@ -765,6 +765,17 @@ export function createMockToday(
       const met = new Set(MET.map(([key]) => key));
       return answer(day === "first" ? [] : idsOf(cards().laterDue.filter((c) => met.has(c.key))));
     },
+    firstDayWords: () => {
+      if (day !== "first" || !here()) return answer(null);
+      const of = new Map(cards().answered.map((c) => [c.key, c]));
+      return answer(
+        (deps.freshKeys ?? []).flatMap((key) => {
+          const c = of.get(key);
+          return c ? [{ key, word: c.word, gloss: c.gloss }] : [];
+        }),
+      );
+    },
+    lookedUpInLesson: () => answer([]),
     async startMoreDue() {
       await wait();
       return lessonOf(dueNow().slice(0, 10), "due");
