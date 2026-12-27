@@ -337,6 +337,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
     (await repo.nativeDecks(lang, now())).find((d) => d.name === deck)?.options ??
     DEFAULT_DECK_OPTIONS;
 
+  /** Whether a stored card is of the word that `made` was shown for, also after a merge. */
+  async function isCardOf(lang: string, v: NativeCardView, made: UnsavedCard): Promise<boolean> {
+    const key = made.event.notes[0]!.key!;
+    return v.note.key === ((await repo.nativeWordsNow(lang)).get(key) ?? key);
+  }
+
   /**
    * What an answer to a card that was not written yet is for: the card its word got meanwhile, from
    * another device or added by hand, or the card itself. Null when there is nothing to answer.
@@ -357,7 +363,44 @@ export function createLiveNative(deps: LiveNativeDeps) {
     }
     // Taken out of the reviews meanwhile.
     if (held.length > 0) return null;
-    return { v: viewOf(made, await optionsOf(lang, made.event.cards[0]!.deck)), add: made.event };
+    // Another word can have got its id since it was shown.
+    const [free = made] = (await deps.wordCards?.onFreeIds([made])) ?? [];
+    const { id, deck } = free.event.cards[0]!;
+    if (id !== made.event.cards[0]!.id) wentTo.set(made.event.cards[0]!.id, id);
+    return { v: viewOf(free, await optionsOf(lang, deck)), add: free.event };
+  }
+
+  /**
+   * The word's other cards as they were before a missed check, by the card and the time of its
+   * answer, for the Undo. After a reload they are not known, and those cards stay for tomorrow.
+   */
+  const movedBy = new Map<string, NativeCardChange[]>();
+  const answerId = (cardId: number, at: number) => `${cardId}:${at}`;
+
+  /** What puts these cards back, unless another device changed one of them since. */
+  function backFrom(
+    held: readonly NativeKeyCard[],
+    moved: readonly NativeCardChange[],
+  ): NativeCardChange[] {
+    return moved.flatMap(({ cardId, due, memory, merged }) => {
+      const card = held.find((h) => h.card.id === cardId)?.card;
+      const before = card?.schedule;
+      if (!card || !before) return [];
+      const after = {
+        ...before,
+        ...(due ? { due: due.at } : {}),
+        ...(memory ? { stability: memory.stability, difficulty: memory.difficulty } : {}),
+      };
+      const { position, suspended = false } = card;
+      return [
+        {
+          cardId,
+          schedule: before,
+          ...(merged ? { merged } : {}),
+          was: { cardId, schedule: after, suspended, position },
+        },
+      ];
+    });
   }
 
   /**
@@ -382,6 +425,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return (await missedCheck(repo, lang, key, at)).flatMap((e): AppEvent[] => {
       if (e.type !== "NativeCardsChanged") return [e];
       const changes = e.changes.filter((c) => c.cardId !== cardId);
+      movedBy.set(answerId(cardId, at), backFrom(held, changes));
       return changes.length > 0 ? [{ ...e, changes }] : [];
     });
   }
@@ -400,7 +444,14 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const { marks } = await repo.practiceHistory(lang, { cards: [], keys: [key], since: at });
     const last = marks.filter((m) => m.key === key).at(-1);
     if (!last || last.known || last.at < at || last.at - at > WITH_ANSWER_MS) return [];
-    return [{ type: "WordStateSet", lang, key, state: "known" }];
+    const changes = movedBy.get(answerId(id, at)) ?? [];
+    return [
+      // This takes the word's mark away, so the mark comes after it.
+      ...(changes.length > 0
+        ? [{ type: "NativeCardsChanged", lang, reason: "undo", changes } satisfies AppEvent]
+        : []),
+      { type: "WordStateSet", lang, key, state: "known" },
+    ];
   }
 
   async function saveReview(
@@ -417,7 +468,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     let cardId = await repo.nativeCardNow(lang, cardOfShown(shownId));
     let v = await repo.nativeCard(lang, cardId);
     let add: AppEvent | undefined;
-    if (!v && made) {
+    if (made && !(v && (await isCardOf(lang, v, made)))) {
       const first = await firstAnswerFor(lang, made, at);
       if (!first) return { reviewId: "", elsewhere: true };
       ({ v, add } = first);
@@ -1101,7 +1152,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       if (nothing() && words?.soon) {
         // Only the server can say what these words mean, and there is nothing else to show.
         const { soon } = words;
-        await (deps.serverLimit ?? timeLimit)(SILENT_MS).wait(() => soon, undefined);
+        await (deps.serverLimit ?? timeLimit)(SILENT_MS).wait(() => soon, false);
         words = await make();
       }
       if (nothing() && !plan.more && q.waiting) q = await ask(false);
@@ -1162,6 +1213,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         ...q,
         ...counted(q, plan, made),
         cards,
+        waits: words?.later.length ?? 0,
         ...(q.remaining === undefined ? {} : { remaining: q.remaining + unsaved.size }),
         // As with every card that can be asked now.
         ...(unsaved.size > 0 && !q.waiting ? { nextDue: null } : {}),

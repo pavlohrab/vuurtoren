@@ -58,6 +58,11 @@ interface ReviewSession {
   remaining?: number;
   waiting?: number;
   deferred?: number;
+  /**
+   * Words of the list whose English only the server can give, and it has not. They are not among
+   * `cards`. With no card left it means that the server was away or silent.
+   */
+  waits?: number;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */

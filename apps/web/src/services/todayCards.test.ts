@@ -1,5 +1,6 @@
 /** The cards that Review goes on with after the day's list: new words, and words met while reading. */
 import { afterEach, expect, it } from "vitest";
+import { defaultProfile } from "@app/core";
 import type { AppEvent } from "@app/db";
 import {
   AT_9,
@@ -8,6 +9,7 @@ import {
   HOUR,
   type Kit,
   type TodayKit,
+  answered,
   closeAll,
   dueCards,
   itemsOf,
@@ -18,6 +20,7 @@ import {
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
+import { createTodayCards } from "./todayCards.js";
 
 afterEach(closeAll);
 
@@ -89,6 +92,58 @@ it("saved words come before those of the level", async () => {
   await kit.services.today();
   await kit.repo.append(saved(["duin"], 9000));
   expect((await kit.services.moreNewCards())[0]).toBe(9000);
+});
+
+it("another meaning of a word answered today is left out: a word is asked once a day", async () => {
+  const kit = await setup();
+  await kit.services.today();
+  await kit.repo.append(saved(["bank~bench", "duin"], 9000));
+  expect(await kit.services.moreNewCards()).toEqual(expect.arrayContaining([9000, 9001]));
+  await kit.repo.append(answered("bank", AT_9 + 1));
+  const ids = await kit.services.moreNewCards();
+  expect(ids).not.toContain(9000);
+  expect(ids).toContain(9001);
+  // Only for today.
+  kit.clock.set(AT_9 + DAY);
+  const { plan } = (await kit.services.today())!;
+  const listed = itemsOf(plan).some((r) => r.includes("bank~bench"));
+  expect(listed || (await kit.services.moreNewCards()).includes(9000)).toBe(true);
+});
+
+it("with words in Anki it gives none, also when a list and cards of before are there (197)", async () => {
+  const words = ["gracht", "brug", "fiets", "haven", "sluis"];
+  const kit = await setup({
+    events: [
+      ...storyText("t1", "Een gracht. Een brug. Een fiets. Een haven. Een sluis."),
+      ...words.map((k) => looked(k, "t1")),
+    ],
+  });
+  await kit.services.today();
+  const now = await kit.today.listNow();
+  const { met } = await kit.services.slips("practice");
+  const asked: string[][] = [];
+  const of = (mode: "native" | "connected") =>
+    createTodayCards({
+      repo: kit.repo,
+      lang: async () => "nl",
+      profile: async () => defaultProfile("nl", [], mode),
+      starterWords: async () => starterList(1, 500),
+      list: { listNow: async () => now },
+      services: () => ({ slips: async () => ({ met }) }),
+      wordCards: {
+        ensure: async (keys: readonly string[]) => {
+          asked.push([...keys]);
+          return { made: new Map(keys.map((k, i) => [k, i])), without: [] };
+        },
+      },
+    } as unknown as Parameters<typeof createTodayCards>[0]);
+  // The same list and words give cards when the words live here.
+  expect(await of("native").moreNewCards()).toHaveLength(10);
+  expect((await of("native").metCards()).length).toBeGreaterThan(0);
+  asked.length = 0;
+  expect(await of("connected").moreNewCards()).toEqual([]);
+  expect(await of("connected").metCards()).toEqual([]);
+  expect(asked).toEqual([]);
 });
 
 it("gives what there is when there are fewer than ten, and nothing without new words", async () => {
