@@ -376,7 +376,8 @@ describe("words looked up in a lesson", () => {
       lookedUp("zonder", yesterday + 2 * HOUR),
     ]);
     const started = await kit.repo.nativeCardFacts("nl");
-    expect([...(await lookedUpInLesson(kit.repo, "nl", started))]).toEqual(["zonder", "k3", "k1"]);
+    const looked = await lookedUpInLesson(kit.repo, "nl", started, DAY0 + DAY);
+    expect([...looked]).toEqual(["zonder", "k3", "k1"]);
   });
 
   it("come first among the new words, also past the 200 that a list keeps", async () => {
@@ -433,6 +434,17 @@ describe("words looked up in a lesson", () => {
     expect(refsOf(buildDayPlan(await inputOf(kit)), "c")).toEqual(["2", "1"]);
     const [three] = await kit.repo.nativeCardFacts("nl", [3]);
     expect(three!.schedule!.due).toBe(DAY0 + 9 * DAY);
+  });
+
+  it("one from when the clock of the device was ahead waits as any other word", async () => {
+    const kit = await setup([
+      cards([1, 2].map((id) => ({ key: `k${id}`, id }))),
+      reviewed(1, 5, { due: DAY0 - DAY }),
+      reviewed(2, 5, { due: DAY0 }),
+      lookedUp("k2", DAY0 + 365 * DAY),
+    ]);
+    expect((await inputOf(kit)).looked).toEqual([]);
+    expect(refsOf(buildDayPlan(await inputOf(kit)), "c")).toEqual(["1", "2"]);
   });
 
   it("one looked up today stands first tomorrow", async () => {

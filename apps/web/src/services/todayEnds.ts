@@ -48,7 +48,10 @@ export function createTodayEnds(
       const plan = (await deps.list.listNow())?.plan;
       if (!plan) return [];
       const lang = await deps.lang();
-      const lookups = [...(await repo.lessonLookups(lang))].filter(([, at]) => at >= plan.day);
+      // One of a later day is from when the clock of a device was ahead.
+      const lookups = [...(await repo.lessonLookups(lang))].filter(
+        ([, at]) => at >= plan.day && at < plan.dayEnd,
+      );
       if (lookups.length === 0) return [];
       const own = new Set<ItemRef>(refs);
       // The words of a lesson can be pressed once an exercise has its answer.

@@ -2218,8 +2218,10 @@ export async function createRepository(
     lessonLookups: (lang) =>
       read(async () => {
         const words = await wordsNow(driver, lang);
+        // The time of the tap itself: after the clock of a device was ahead, the clocks of its events
+        // stay there (`hlc`).
         const rows = await driver.exec(
-          `SELECT json_extract(payload, '$.key') AS key, MAX(hlc) AS last
+          `SELECT json_extract(payload, '$.key') AS key, MAX(created_at) AS last
              FROM events
             WHERE type = 'WordLookedUp' AND json_extract(payload, '$.lang') = ?
               AND json_extract(payload, '$.textId') = ?
@@ -2230,7 +2232,7 @@ export async function createRepository(
         return new Map(
           rows.map((r) => {
             const key = String(r["key"]);
-            return [words.get(key) ?? key, parseHlc(String(r["last"])).ms];
+            return [words.get(key) ?? key, Number(r["last"])];
           }),
         );
       }),
