@@ -1,6 +1,7 @@
 import { starterKey, starterLevelOfRank } from "@app/anki";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createMockServices } from "./mock.js";
+import { MOCK_EXERCISES } from "./mockPractice.js";
 import type { MockDay } from "./mockToday.js";
 import { loadStarterWords } from "./starterWords.js";
 
@@ -152,4 +153,79 @@ it("the demo's texts have the same ids at every start, so their covers stay", as
   const first = await ids();
   await new Promise((done) => setTimeout(done, 5));
   expect(await ids()).toEqual(first);
+});
+
+describe("the demo does what its guide and the app say", () => {
+  const demo = (day: MockDay) => createMockServices({ latencyMs: 0, native: true, day });
+
+  it("a new flashcard has I know it, and Undo brings it back", async () => {
+    const services = demo("first");
+    const before = await services.reviewQueue(undefined, undefined, { today: true });
+    const [card] = before.cards;
+    expect(card!.newWord).toBeTruthy();
+    expect(before.cards.every((c) => c.newWord)).toBe(true);
+    const { undo } = await services.keepKnown!(card!.newWord!)();
+    const after = await services.reviewQueue(undefined, undefined, { today: true });
+    expect(after.cards.map((c) => c.cardId)).toEqual(before.cards.slice(1).map((c) => c.cardId));
+    await services.undoKnown!(undo!);
+    const back = await services.reviewQueue(undefined, undefined, { today: true });
+    expect(back.cards.map((c) => c.cardId)).toEqual(before.cards.map((c) => c.cardId));
+  });
+
+  it("a day of which every word is known is done", async () => {
+    const services = demo("first");
+    const { cards } = await services.reviewQueue(undefined, undefined, { today: true });
+    for (const c of cards) await services.keepKnown!(c.newWord!)();
+    expect((await services.today())!.progress.finished).toBe(true);
+  });
+
+  it("a due card has no I know it, and the new words after the list have", async () => {
+    const services = demo("done");
+    const ids = await services.moreNewCards();
+    const q = await services.reviewQueue({ kind: "new", count: ids.length, ids });
+    expect(q.cards.length).toBeGreaterThan(0);
+    expect(q.cards.every((c) => c.newWord)).toBe(true);
+    const due = await demo("normal").reviewQueue(undefined, undefined, { today: true });
+    expect(due.cards.find((c) => !c.isNew)!.newWord).toBeUndefined();
+  });
+
+  it("a tile's run asks its own words alone, also while the day's list is open", async () => {
+    const services = demo("normal");
+    const ids = await services.metCards("practice");
+    const q = await services.reviewQueue({ kind: "new", count: ids.length, ids });
+    expect(q.cards.map((c) => c.cardId).sort()).toEqual([...ids].sort());
+    expect(ids).toHaveLength((await services.slips("practice")).met!.keys.length);
+  });
+
+  it("the words you met are gone from their tile once their flashcards are done", async () => {
+    const services = demo("normal");
+    const ids = await services.metCards("practice");
+    expect((await services.slips("practice")).met!.keys).toHaveLength(ids.length);
+    await services.answerReview(ids[0]!, 3, 1000);
+    expect((await services.slips("practice")).met!.keys).toHaveLength(ids.length - 1);
+    for (const id of ids.slice(1)) await services.answerReview(id, 3, 1000);
+    expect((await services.slips("practice")).met).toBeNull();
+  });
+
+  it("Words you know asks each of its words in a sentence", async () => {
+    const services = demo("normal");
+    const lesson = await services.startKnownWords();
+    expect(lesson).toHaveLength(10);
+    for (const e of lesson) {
+      expect(e.prompt.sentence).toContain(e.answer);
+      expect(e.prompt.text).toBe(e.prompt.sentence!.replace(e.answer, "____"));
+      expect(e.prompt.translation).toBeTruthy();
+      expect(e.choices).toContain(e.answer);
+      expect(new Set(e.choices).size).toBe(4);
+    }
+  });
+
+  it("the perfect tense stands at the end of its sentence", async () => {
+    const perfect = MOCK_EXERCISES.find((e) => e.kind === "perfect")!;
+    let n = 0;
+    const words = perfect.answer.split(" ");
+    expect(perfect.prompt.text.replaceAll("____", () => words[n++]!)).toBe(
+      "Hij is naar huis gelopen. (lopen)",
+    );
+  });
 });
