@@ -306,8 +306,8 @@ describe("word_rung", () => {
       { key: "hond", firstAt: D3, reachedAt: [null, null, null] },
       { key: "kat", firstAt: D1, reachedAt: [D2, null, D3] },
     ]);
-    // The exercises, the cards, their answers, and two for where the words are; not one for each word.
-    expect(reads).toBe(5);
+    // The exercises, the cards with their answers, and two for where the words are; not one for each word.
+    expect(reads).toBe(4);
     expect(await repo.wordSteps("de")).toEqual([]);
   });
 
@@ -558,6 +558,27 @@ describe("remembered: the days a word's flashcard was remembered on", () => {
       ["bank", 2],
       ["bank~bench", 1],
     ]);
+  });
+
+  it("of two cards answered at one moment the order of their ids decides, in both reads", async () => {
+    const days = [];
+    for (const ratings of [
+      [1, 3],
+      [3, 1],
+    ] as const) {
+      const { repo } = await device();
+      await repo.append({
+        ...added([]),
+        notes: [{ id: 1, notetypeId: "t", fields: ["x"], tags: [], key: "bank" }],
+        cards: [card(1), { ...card(2), noteId: 1, ord: 1 }],
+      } as AppEvent);
+      for (const [i, rating] of ratings.entries()) await repo.append(says(i + 1, D1, rating));
+      for (const id of [1, 2]) await repo.append(says(id, D2));
+      const all = await repo.remembered("nl");
+      expect(await repo.remembered("nl", ["bank"])).toEqual(all);
+      days.push(all.get("bank")!.rightDays);
+    }
+    expect(days).toEqual([1, 2]);
   });
 
   it("reads only the words asked, by the index", async () => {

@@ -303,6 +303,52 @@ type Answer = readonly [key: string, at: number, rating: number, from: number];
 const BLANK = 1;
 const LESSON = 2;
 
+/**
+ * What `remembered` asks of an answer, as the last digit of its time in the read of all cards: Again,
+ * no right answer (or one with a hint), a right one, and a right one in a lesson.
+ */
+const GIVEN = `CASE WHEN r.rating = 1 THEN 1
+  WHEN r.source = 'practice' THEN CASE WHEN r.rating > 2 THEN 4 ELSE 2 END
+  WHEN r.source = 'cloze' AND r.rating = 2 THEN 2 ELSE 3 END`;
+/** The rating and place that count the same as each of `GIVEN`. */
+const AS_GIVEN: Readonly<Record<number, readonly [rating: number, from: number]>> = {
+  1: [1, 0],
+  2: [2, LESSON],
+  3: [3, 0],
+  4: [3, LESSON],
+};
+
+/**
+ * The answers of all cards by time, from the text of each card (the ms after `since`, then a digit of
+ * `GIVEN`). `unsure`: words with two answers of the same moment, or with a time that is no whole
+ * number, which are read by themselves.
+ */
+function answersOf(
+  cards: readonly (readonly [key: string, again: number | null, list: string])[],
+  since: number,
+): { given: Answer[]; unsure: Set<string> } {
+  const given: Answer[] = [];
+  const unsure = new Set<string>();
+  for (const [key, again, list] of cards)
+    for (const text of list.split(",")) {
+      const n = Number(text);
+      const as = AS_GIVEN[n % 10];
+      if (!as || !Number.isSafeInteger(n)) {
+        unsure.add(key);
+        continue;
+      }
+      const at = since + Math.floor(n / 10);
+      if (at > (again ?? 0)) given.push([key, at, ...as]);
+    }
+  given.sort((a, b) => a[1] - b[1]);
+  const lastAt = new Map<string, number>();
+  for (const [key, at] of given) {
+    if (lastAt.get(key) === at) unsure.add(key);
+    lastAt.set(key, at);
+  }
+  return { given, unsure };
+}
+
 /** See `Repository.remembered`: from the answers on the cards, in the order they were given. */
 function rememberedOf(
   answers: readonly Answer[],
@@ -390,31 +436,27 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
       );
       return rememberedOf(...(await withHelp(rows as unknown as Answer[])));
     }
-    // The word of each card in a read of its own: with a join for each of 50,000 answers this takes
-    // three times as long.
-    const cards = new Map(
-      (
-        (await packedRows(
-          driver,
-          "c.id, n.key, coalesce(c.again_at, 0)",
-          "c.id",
-          `FROM native_cards c JOIN native_notes n ON n.id = c.note_id
-          WHERE c.lang = ? AND n.key IS NOT NULL`,
-          [lang],
-        )) as [number, string, number][]
-      ).map(([id, key, again]) => [id, { key, again }] as const),
+    // A row for each card, so that its word comes once: with a join for each of 50,000 answers this
+    // takes three times as long.
+    const [row] = await driver.exec(
+      `SELECT json_group_array(json_array(n.key, c.again_at, g.list)) AS list,
+              (SELECT min(at) FROM native_reviews WHERE lang = ?1) AS since
+         FROM (SELECT r.card_id, group_concat((r.at - s.since) || ${GIVEN}) AS list
+                 FROM (SELECT min(at) AS since FROM native_reviews WHERE lang = ?1) s
+                 CROSS JOIN native_reviews r INDEXED BY native_reviews_lang
+                WHERE r.lang = ?1 AND r.rating > 0 GROUP BY r.card_id) g
+         JOIN native_cards c ON c.id = g.card_id AND c.lang = ?1
+         JOIN native_notes n ON n.id = c.note_id AND n.key IS NOT NULL`,
+      [lang],
     );
-    const rows = (await answers("r.card_id", "native_reviews r", [])) as [
-      number,
-      number,
-      number,
-      number,
-    ][];
-    const given = rows.flatMap(([id, at, rating, from]): Answer[] => {
-      const card = cards.get(id);
-      return card && at > card.again ? [[card.key, at, rating, from]] : [];
-    });
-    return rememberedOf(...(await withHelp(given)));
+    const since = Number(row?.["since"] ?? 0);
+    const cards = JSON.parse(String(row?.["list"] ?? "[]")) as [string, number | null, string][];
+    const { given, unsure } = answersOf(cards, since);
+    const words = rememberedOf(...(await withHelp(given)));
+    // The time alone does not say which of these answers came first; their ids do.
+    if (unsure.size > 0)
+      for (const [key, r] of await remembered(lang, [...unsure])) words.set(key, r);
+    return words;
   }
 
   return {

@@ -9,7 +9,7 @@ import {
   studyDayStart,
 } from "@app/core";
 import type { AppEvent, Remembered } from "@app/db";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { dayPlanInput, lookedUpInLesson, readyWords, windowOf } from "./todayInput.js";
 import {
   DAY,
@@ -225,6 +225,40 @@ describe("the words that can have a sentence", () => {
     expect(await spare(0)).toBe(400);
     expect(await spare(690)).toBe(10);
   }, 30_000);
+
+  it("asks for the steps of before the start day only while it needs more words", async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+    const asked = async (missed: number) => {
+      const kit = await setup([
+        cards(ids.map((id) => ({ key: `k${id}`, id, deck: deck(1) }))),
+        ...[9, 6].flatMap((ago) => ids.map((id) => reviewed(id, ago))),
+        ...ids.slice(0, missed).map((id) => built(5, false, `k${id}`)),
+      ]);
+      const before = vi.spyOn(kit.repo, "rungsBefore");
+      const { able } = await inputOf(kit);
+      return [able.spare, before.mock.calls.map(([, , keys]) => keys.length)];
+    };
+    // A missed word of A1 is wanted a step further on the way to A2, so it counts too.
+    expect(await asked(100)).toEqual([250, [100]]);
+    expect(await asked(20)).toEqual([230, []]);
+  });
+
+  it("asks for the decks only when no card that it read is a starter word", async () => {
+    for (const [name, spare] of [
+      [deck(1), 0],
+      ["Dutch", 1],
+    ] as const) {
+      const kit = await setup([
+        cards([{ key: "kat", id: 1, deck: name }]),
+        lookedUp("raam", DAY0 - DAY, "text"),
+      ]);
+      const decks = vi.spyOn(kit.repo, "nativeDecks");
+      const { tapped } = await inputOf(kit);
+      expect(decks).toHaveBeenCalledTimes(spare);
+      expect(tapped).toContain(spare ? "kat" : "raam");
+      expect(tapped.includes("raam")).toBe(!spare);
+    }
+  });
 
   it("one word with two cards counts once, and not when one of them is due", async () => {
     const two = (due: number) => [

@@ -62,8 +62,9 @@ const SENTENCE_GAP_MS = 2 * DAY_MS;
 const NEW_LISTED = 200;
 /** More words than the places for sentences of the longest day: 45 minutes hold 180 of 15 seconds. */
 const SPARE_ENOUGH = 200;
-/** Words whose sentences are looked up together. */
+/** Words that are counted together, and words whose right days are read together. */
 const SPARE_AT_ONCE = 400;
+const SPARE_READ = 2 * SPARE_AT_ONCE;
 
 /** What a plan has read by the time its topics are counted. */
 export interface PlanRead {
@@ -243,10 +244,11 @@ export async function dayPlanInput(
   }
 
   // A learner without starter words ("Not now") gets no tapped words (S5, S13).
-  const tapped =
-    words.tapped.length > 0 && starterLevelsHeld(await repo.nativeDecks(lang, day)).length > 0
-      ? words.tapped
-      : [];
+  // A card read already tells it for most; the decks also have starter cards that are all on hold.
+  const hasStarter = async () =>
+    [...started, ...fresh].some((c) => starterLevelOf(c.deck) !== null) ||
+    starterLevelsHeld(await repo.nativeDecks(lang, day)).length > 0;
+  const tapped = words.tapped.length > 0 && (await hasStarter()) ? words.tapped : [];
   level = level.slice(0, NEW_LISTED);
   const last = [...words.fromAnki, ...tapped].slice(0, NEW_LISTED);
   // A word looked up in a lesson comes in any case: from the end of a list, or from a higher level.
@@ -675,7 +677,7 @@ async function ableWords(o: AbleRead): Promise<{ due: Set<string>; spare: number
 async function spareWords(
   o: AbleRead & {
     remembered: ReadonlyMap<string, Remembered>;
-    /** To count them: stop looking when there are this many. */
+    /** To count them: stop looking when there are this many, and do not say which are `early`. */
     enough?: number;
   },
 ): Promise<{ key: string; early: boolean }[]> {
@@ -703,33 +705,42 @@ async function spareWords(
       byRank.set(starterKey(w), starterBand(starterLevelOfRank(w.rank)));
   const further = (key: string, rung: Rung) =>
     goalAsks({ stop: o.stop, level: decks.get(key) ?? byRank.get(key) ?? null, rung });
-  const among = async (some: readonly string[]) => {
-    const rungs = await o.repo.rungDays(o.lang, some);
-    const words = some.map((key) => {
+  const { enough = Infinity } = o;
+  const words: { key: string; rung: Rung; ready: boolean }[] = [];
+  let ready = 0;
+  let rungs: Awaited<ReturnType<VuurtorenRepository["rungDays"]>> = new Map();
+  for (let i = 0; i < keys.length && ready < enough; i += SPARE_AT_ONCE) {
+    if (i % SPARE_READ === 0) rungs = await o.repo.rungDays(o.lang, keys.slice(i, i + SPARE_READ));
+    for (const key of keys.slice(i, i + SPARE_AT_ONCE)) {
       const days = rungs.get(key) ?? [];
       const passed = days.filter((r) => r.rightDays >= OPEN_DAYS).map((r) => r.rung);
       // Two remembered days are Understand.
       const rung = Math.max(1, ...passed) as Rung;
-      return { key, rung, rightOn: Math.max(...days.map((r) => r.lastDay)) };
-    });
-    // The goal also counts the rung a word had before the start day, on one right answer.
-    const asks = words.filter((w) => further(w.key, w.rung)).map((w) => w.key);
-    const before = asks.length > 0 ? await o.repo.rungsBefore(o.lang, o.startDay, asks) : null;
-    const goal = new Set(
-      asks.filter((key) => further(key, Math.max(1, before?.get(key) ?? 0) as Rung)),
-    );
-    return words.flatMap(({ key, rung, rightOn }) => {
+      const rightOn = Math.max(...days.map((r) => r.lastDay));
       const last = asked.get(key);
       const wasRight = last === undefined || last < nextStudyDayStart(rightOn);
       const today = o.remembered.get(key)!.lastAt >= o.day;
-      const early = goal.has(key);
-      return early || today || (rung < 3 && wasRight) ? [{ key, early }] : [];
-    });
-  };
-  const found: { key: string; early: boolean }[] = [];
-  for (let i = 0; i < keys.length && found.length < (o.enough ?? Infinity); i += SPARE_AT_ONCE)
-    found.push(...(await among(keys.slice(i, i + SPARE_AT_ONCE))));
-  return found;
+      const word = { key, rung, ready: today || (rung < 3 && wasRight) };
+      words.push(word);
+      if (word.ready) ready++;
+    }
+  }
+  // The goal also counts the rung a word had before the start day, on one right answer. A long read:
+  // a count asks it only while it needs more words, and only of those that are not in it yet.
+  const asks =
+    ready < enough
+      ? words
+          .filter((w) => !(w.ready && enough < Infinity) && further(w.key, w.rung))
+          .map((w) => w.key)
+      : [];
+  const before = asks.length > 0 ? await o.repo.rungsBefore(o.lang, o.startDay, asks) : null;
+  const goal = new Set(
+    asks.filter((key) => further(key, Math.max(1, before?.get(key) ?? 0) as Rung)),
+  );
+  return words.flatMap(({ key, ready }) => {
+    const early = goal.has(key);
+    return early || ready ? [{ key, early }] : [];
+  });
 }
 
 /** The study day that holds `now`. */

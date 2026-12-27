@@ -1106,6 +1106,24 @@ async function waitingCount(
   return Number(row?.["n"] ?? 0);
 }
 
+/** The parts of a schedule in the order `scheduleFrom` takes them. */
+const SCHEDULE_PARTS = [
+  "due",
+  "stability",
+  "difficulty",
+  "scheduledDays",
+  "learningSteps",
+  "reps",
+  "lapses",
+  "state",
+  "lastReview",
+] as const satisfies readonly (keyof CardSchedule)[];
+const SCHEDULE_PATHS = SCHEDULE_PARTS.map((part) => `'$.${part}'`).join(", ");
+
+/** A schedule that came as its numbers only: with their names, thousands of them are twice as long. */
+const scheduleFrom = (parts: readonly number[]): CardSchedule =>
+  Object.fromEntries(SCHEDULE_PARTS.map((part, i) => [part, parts[i]])) as unknown as CardSchedule;
+
 export function nativeQueries(driver: SqlDriver) {
   return {
     async nativeDecks(lang: string, now: number): Promise<NativeDeckSummary[]> {
@@ -1235,23 +1253,38 @@ export function nativeQueries(driver: SqlDriver) {
 
     async nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]> {
       if (ids?.length === 0) return [];
-      const rows = (await packedRows(
-        driver,
-        "c.id, n.key, c.deck, c.suspended, json(c.schedule)",
-        "c.id",
-        `FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
+      const read = (schedule: string, ids?: readonly number[]) =>
+        packedRows(
+          driver,
+          `c.id, n.key, c.deck, c.suspended, ${schedule}`,
+          "c.id",
+          `FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
           WHERE c.lang = ? AND ${
             ids ? "c.id IN (SELECT value FROM json_each(?))" : "c.schedule IS NOT NULL"
           }`,
-        ids ? [lang, JSON.stringify(ids)] : [lang],
-      )) as [number, string | null, string, number, CardSchedule | null][];
-      return rows.map(([id, key, deck, suspended, schedule]) => ({
-        id,
-        key,
-        deck,
-        suspended: suspended === 1,
-        ...(schedule === null ? {} : { schedule }),
-      }));
+          ids ? [lang, JSON.stringify(ids)] : [lang],
+        );
+      const facts = (row: unknown[], schedule: CardSchedule | null): NativeCardFacts => {
+        const [id, key, deck, suspended] = row as [number, string | null, string, number];
+        return { id, key, deck, suspended: suspended === 1, ...(schedule ? { schedule } : {}) };
+      };
+      const rows = await read(`json_extract(c.schedule, ${SCHEDULE_PATHS})`, ids);
+      // Only a schedule of another make lacks a part. It comes as it is.
+      const odd = rows.filter((r) => (r[4] as (number | null)[] | null)?.includes(null));
+      const asIs = new Map(
+        odd.length === 0
+          ? []
+          : (
+              await read(
+                "json(c.schedule)",
+                odd.map((r) => r[0] as number),
+              )
+            ).map((r) => [r[0], r[4] as CardSchedule] as const),
+      );
+      return rows.map((r) => {
+        const parts = r[4] as number[] | null;
+        return facts(r, asIs.get(r[0]) ?? (parts && scheduleFrom(parts)));
+      });
     },
 
     async nativePlannedQueue(
