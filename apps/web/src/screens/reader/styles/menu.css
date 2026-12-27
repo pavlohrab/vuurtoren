@@ -135,3 +135,10 @@
     width: 300px;
   }
 }
+/* Under Reading mode or More while it is open: a tap beside the menu only closes it
+   (menuScrim.tsx). Over the bar and the page, under the menu. */
+.reader-menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+}
