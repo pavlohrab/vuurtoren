@@ -9,6 +9,7 @@ import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { cards, dayOf, lesson } from "../lesson/testDay.js";
+import { holdClock } from "../lesson/testResult.js";
 import { dueLine } from "./ReviewEnd.js";
 import { PHONE } from "../../shell/isComputer.js";
 
@@ -97,6 +98,7 @@ describe("Review's ends", () => {
   });
 
   it("on a computer Enter goes back, but not in the first moment of the end", async () => {
+    const pass = holdClock();
     const { user, history } = review(await cardsThen(1), "/review?from=words");
     await answerAll(user, 1);
     const title = await screen.findByRole("heading", { name: "Your review is done" });
@@ -104,7 +106,7 @@ describe("Review's ends", () => {
     expect(document.querySelector(".review-end .k-btn kbd")).toHaveClass("k-key");
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/review");
-    await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+    pass(RESULT_RESTS + 20);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/words"));
   });

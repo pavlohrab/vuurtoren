@@ -8,6 +8,7 @@ import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TodayView } from "../../services/types.js";
 import { cards, dayOf, lesson } from "../lesson/testDay.js";
+import { holdClock } from "../lesson/testResult.js";
 import { forgetFinished, lastFinished } from "../lessonToday.js";
 import { clearLesson } from "../practiceReturn.js";
 import { forgetRetries } from "./reviewRetries.js";
@@ -146,6 +147,7 @@ describe("the flashcards of today are done", () => {
   });
 
   it("Enter continues, but not in the first moment", async () => {
+    const pass = holdClock();
     const { user, history } = await run();
     await answerAll(user, 2);
     await title(DONE);
@@ -153,7 +155,7 @@ describe("the flashcards of today are done", () => {
     expect(document.querySelector(".cs-end .k-btn kbd")).toHaveClass("k-key");
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/review");
-    await rests();
+    pass(RESULT_RESTS + 20);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/lesson"));
   });
