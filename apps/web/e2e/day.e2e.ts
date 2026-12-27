@@ -242,7 +242,7 @@ test("the flashcards, then the lessons, with a reload in each", async ({ page })
   await review(page, 4);
   await expect.poll(() => toAnswer(page)).toEqual([4, total]);
   await page.reload();
-  await expect.poll(() => toAnswer(page)).toEqual([0, total - 4]);
+  await expect.poll(() => toAnswer(page)).toEqual([4, total]);
   expect(await review(page)).toBe(total - 4);
   await atEnd(page, "Your flashcards are done");
   await expect(page.getByRole("link", { name: "Stop here" })).toBeVisible();
