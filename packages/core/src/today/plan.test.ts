@@ -408,6 +408,15 @@ describe("the day of flashcards and one lesson", () => {
               expect(seconds).toBeLessThanOrEqual(minutes * 60 + pace / 2);
             }
   });
+  it("a due word that nothing could ask on the last day goes behind the others", () => {
+    const cards = due(60).map((e, i) => (i < 30 ? { ...e, passed: true as const } : e));
+    const rest = cards.slice(30).map((e) => e.ref);
+    const kept = ofKind(buildDayPlan(day({ minutes: 5, cards })), "c");
+    expect(kept.length).toBeGreaterThan(5);
+    expect(kept).toEqual(rest.slice(0, kept.length));
+    // It still comes when there is room.
+    expect(kinds(buildDayPlan(day({ cards: cards.slice(20, 40) })))[0]).toBe(20);
+  });
   it("the first day is 10 new words and no lesson", () => {
     const p = buildDayPlan(day({ first: true, grammar: topics(90) }));
     expect(p.steps).toEqual([{ kind: "words", items: levelRefs(10) }]);

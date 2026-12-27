@@ -32,6 +32,8 @@ export interface DueEntry {
   due: number;
   /** The chance that the learner still knows it now, 0 to 1. Only a day back reads it. */
   recall?: number;
+  /** The last list had it and nothing could ask it. It goes behind the others. */
+  passed?: true;
 }
 
 export interface DayPlanInput {
@@ -175,7 +177,12 @@ function wordsOf(
   // The answer to a check is its word's answer of the day, so what is due of it waits.
   const pile = due
     .filter((e) => !checked.includes(e.key))
-    .sort((a, b) => Number(looked.has(b.key)) - Number(looked.has(a.key)) || byDue(a, b));
+    .sort(
+      (a, b) =>
+        Number(looked.has(b.key)) - Number(looked.has(a.key)) ||
+        Number(a.passed ?? false) - Number(b.passed ?? false) ||
+        byDue(a, b),
+    );
   const range = newWordRange(input.minutes, room);
   const few = Math.max(NEW_WORDS_MIN, range.few);
   const top = pile.length === 0 ? free : Math.max(few, range.most);

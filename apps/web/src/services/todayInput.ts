@@ -15,6 +15,7 @@ import {
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
   type DayPlanInput,
+  type ItemRef,
   type DueEntry,
   FIRST_DAY_NEW_WORDS,
   FUNCTION_WORDS,
@@ -38,6 +39,7 @@ import {
   paceOf,
   paramsDecay,
   recallAt,
+  parseRef,
   ref,
   retrievability,
   studyDayStart,
@@ -195,6 +197,8 @@ export async function dayPlanInput(
       : {}),
   });
 
+  const passed = passedOver(lastPlan[0], cardById, lastAnswers(items, started));
+
   // A check holds back what is due of its word. When the last list had it and it still waits, maybe
   // since nothing here can ask it, what is due goes first and the check waits for a day.
   const dueKeys = new Set([...cards, ...dueItems].map((e) => e.key));
@@ -300,7 +304,7 @@ export async function dayPlanInput(
     lessonSize: lessonSizeOf(o.settings),
     cardKeys,
     cards,
-    items: dueItems,
+    items: dueItems.map((e) => (passed.has(e.ref) ? { ...e, passed: true as const } : e)),
     knownChecks: checksNow,
     savedLevel: words.savedLevel,
     saved: words.saved,
@@ -339,6 +343,27 @@ export function lastAnswers(
   // The mark's own schedule of a card is not later than the mark.
   for (const c of started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
   return answered;
+}
+
+/**
+ * The practiced words that the last list had and that no flashcard could ask: they have no answer
+ * since, while a due word after them has one, or the list's last word. They would hold their places
+ * every day.
+ */
+function passedOver(
+  last: DayPlan | undefined,
+  cardById: ReadonlyMap<number, NativeCardFacts>,
+  answered: ReadonlyMap<string, number>,
+): Set<ItemRef> {
+  const items = last?.steps.find((s) => s.kind === "words")?.items ?? [];
+  const did = (r: ItemRef) => {
+    const p = parseRef(r);
+    const key = p.type === "c" ? cardById.get(p.cardId)?.key : "key" in p ? p.key : null;
+    return (answered.get(key ?? "") ?? 0) >= last!.day;
+  };
+  // Review asks new words between the due ones, so of those only the last one tells.
+  const end = items.findLastIndex((r, i) => (/^[cx]:/.test(r) || i === items.length - 1) && did(r));
+  return new Set(items.slice(0, Math.max(0, end)).filter((r) => r.startsWith("x:") && !did(r)));
 }
 
 /** Words answered in the day already, here or in Anki; a plan holds what is still to do. */
