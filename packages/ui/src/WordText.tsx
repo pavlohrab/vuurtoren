@@ -47,7 +47,8 @@ export interface WordTextProps {
 
 /**
  * The keys of words in a row: one tab stop for all of them, the arrow keys go between them, Enter or
- * Space opens one. Gives the props of word `n` of `count`.
+ * Space opens one. In a lesson that can say the sentence, Space plays it and only Enter opens
+ * (useExerciseKeys takes Space first). Gives the props of word `n` of `count`.
  */
 export function useWordRow() {
   const words = useRef<(HTMLElement | null)[]>([]);
@@ -77,7 +78,7 @@ export function useWordRow() {
 
 /**
  * Dutch text whose words open the word inspector, as in the reader: one tab stop for the
- * whole text, arrow keys move between words, Enter or Space opens one.
+ * whole text, arrow keys move between words, the keys as in useWordRow.
  */
 export function WordText({ text, onWord, waits = false, selected, marked }: WordTextProps) {
   const word = useWordRow();

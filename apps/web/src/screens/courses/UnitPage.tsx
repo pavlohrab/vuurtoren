@@ -601,6 +601,7 @@ export function UnitRoute({
                           unitN={n}
                           exercise={e}
                           onChanged={refresh}
+                          inspector={inspector}
                         />
                       ))
                     )}
