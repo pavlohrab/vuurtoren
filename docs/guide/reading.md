@@ -11,8 +11,10 @@ levels.
 
 If your level is B1 or lower, **Today** also shows the story of the day, and from A2 the news in
 easy Dutch. The daily news and stories are written and adapted by AI. You find them under
-**Optional** when you know at least 90% of their words. The others, and those of earlier days, are
-at the end of **Library**. If you don't want them, turn off **Settings → Reading → Daily story and news**.
+**Today's story and news**, the news you know most words of first. At A1, the story is there when you
+know at least 90% of its words. What **Today** does not show, and the stories and news of earlier
+days, are at the end of **Library**. If you don't want them, turn off **Settings → Reading → Daily
+story and news**.
 
 ## The new words
 

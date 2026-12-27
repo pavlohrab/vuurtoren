@@ -929,11 +929,13 @@ What is due and does not fit waits. After 3 or more study days without activity 
 
 The list itself does not change by these lessons.
 
-**Tomorrow's count.** `tomorrowDue` in `todayTomorrow.ts` runs the planner for the next study day with what is known now, and stores nothing. It counts the words of the word lessons that come back. New words, checks of words marked **I know it** and words that come before they are due are not counted, a word with two skills due counts once, and a word that no lesson can ask on this device is left out, unless it has a card, which Review can ask. Topics whose sentences are not counted yet can take places from the words tomorrow, so the plan is also made with those topics full, and the lower number is shown. With 0 there is no line. The line (`tomorrowLine` in `todayText.ts`) promises no new story, because the story of the day arrives on its own day and Today shows it only from 90% known words.
+**Tomorrow's count.** `tomorrowDue` in `todayTomorrow.ts` runs the planner for the next study day with what is known now, and stores nothing. It counts the words of the word lessons that come back. New words, checks of words marked **I know it** and words that come before they are due are not counted, a word with two skills due counts once, and a word that no lesson can ask on this device is left out, unless it has a card, which Review can ask. Topics whose sentences are not counted yet can take places from the words tomorrow, so the plan is also made with those topics full, and the lower number is shown. With 0 there is no line. The line (`tomorrowLine` in `todayText.ts`) promises no new story, because the story of the day arrives on its own day.
 
 **The order on Today.** The lesson card comes first and the text to continue after it. They change places when, from 14 days after the start day on, you finished no lesson in the last 14 days and read on at least 3 of them, and always with your words in Anki (`todayFirst` in `todayFacts.ts`).
 
-**Optional.** Under the rest, Today shows the day's story and news and the slips of 5.7.7. On Today a slip of words needs 5 words, and **Words you met while reading** takes the text with the most of them. A word leaves **Your mistakes this week** with a later right answer or **I know it**.
+**Story and news.** Today shows the newest day's story and all its news, the news with the highest share of known words first (`todayShelf.ts`). At A1 it shows only the story, from 90% known words, and at B2 nothing.
+
+**Optional.** Under the rest, Today shows the slips of 5.7.7. On Today a slip of words needs 5 words, and **Words you met while reading** takes the text with the most of them. A word leaves **Your mistakes this week** with a later right answer or **I know it**.
 
 **A day back.** From 3, 7 and 14 days away the lighthouse on Today has 2, 3 and 4 layers of weather (`weatherLayers` in `away.ts`). Each lesson you finish and each text you finish for the first time takes one away.
 
