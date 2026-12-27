@@ -25,7 +25,13 @@ import {
   splitMeaningKey,
   studyDayStart,
 } from "@app/core";
-import type { NativeCardView, VuurtorenRepository, WordInfo } from "@app/db";
+import {
+  type NativeCardView,
+  type Turn,
+  type VuurtorenRepository,
+  type WordInfo,
+  takeTurn,
+} from "@app/db";
 import {
   type Dictionary,
   type LiveDictionary,
@@ -152,7 +158,11 @@ export function createWordCards(deps: WordCardsDeps) {
   }
 
   /** The cards of these words, which have none. It writes nothing and waits for no server. */
-  async function make(keys: readonly string[]): Promise<MadeCards> {
+  async function make(
+    keys: readonly string[],
+    /** How early the look that asks needs it. */
+    { turn }: { turn?: () => Turn } = {},
+  ): Promise<MadeCards> {
     const now = clock();
     const day = studyDayStart(now);
     if (kept.day !== day) kept = { day, cards: new Map() };
@@ -163,7 +173,7 @@ export function createWordCards(deps: WordCardsDeps) {
       const lemmaOf = (key: string) => splitMeaningKey(key).lemma;
       const lemmas = [...new Set(open.map(lemmaOf))];
       const [infos, starter, profile, here] = await Promise.all([
-        repo.wordsByKeys(await deps.lang(), open),
+        (turn ? takeTurn(repo, turn) : repo).wordsByKeys(await deps.lang(), open),
         deps.starterWords().catch(() => []),
         deps.profile(),
         deps.dictionaryHere(lemmas),

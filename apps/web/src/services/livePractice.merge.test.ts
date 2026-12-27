@@ -25,6 +25,7 @@ import {
   sync,
   todaySetup,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -152,7 +153,7 @@ describe.each(NAMES)("a lesson that is open when fiets goes into %s from Anki", 
   /** The exercise of the card that goes, and the card that stays. */
   async function openLesson(events: AppEvent[]) {
     const { phone, laptop } = await pair(events);
-    const { exercises } = (await phone.services.startToday())!;
+    const { exercises } = (await startAny(phone))!;
     const m = await joinWords(laptop.repo, "fiets", anki);
     const stays = m.cards[0]!.card;
     const gone = m.cards[0]!.from[0]!;
@@ -212,7 +213,7 @@ describe.each(NAMES)("a lesson that is open when fiets goes into %s from Anki", 
         cards([{ key: anki, id: 2 }]),
         cards([{ key: "hond", id: 3, due: DAY0 - DAY }]),
       ]);
-      const { exercises } = (await phone.services.startToday())!;
+      const { exercises } = (await startAny(phone))!;
       // The laptop has the word from Anki as well, with answers.
       await laptop.repo.append(
         cards([{ key: "fiets", id: 1, due: DAY0 + 3 * DAY, lastReview: DAY0 - 6 * DAY }], {
@@ -246,7 +247,7 @@ describe.each([
       cards([{ key: "fiets", id: 2, ...mine }]),
       cards([{ key: "hond", id: 3, due: DAY0 - DAY }]),
     ]);
-    const { exercises } = (await phone.services.startToday())!;
+    const { exercises } = (await startAny(phone))!;
     const ex = exercises.find((e) => e.key === "fiets" && !UNGRADED.has(e.kind))!;
     await laptop.repo.append(started);
     expect((await joinWords(laptop.repo, "fiets")).cards[0]!.card).toBe(1);
@@ -295,7 +296,7 @@ describe("exercises of words whose cards have not started", () => {
   it("an open one goes on from the schedule it had", async () => {
     const stateAfter = async (merge: boolean) => {
       const { phone, laptop } = await pair(events());
-      const ex = (await phone.services.startToday())!.exercises.find((e) => e.key === "fiets")!;
+      const ex = (await startAny(phone))!.exercises.find((e) => e.key === "fiets")!;
       await joinWords(laptop.repo, "fiets", "fietsen");
       if (merge) await sync(phone, laptop);
       return (await answer(phone, ex)).next!;
@@ -339,7 +340,7 @@ describe("a planned exercise of a word that got a due card since", () => {
     // A deck file with the word, imported on the laptop.
     await laptop.repo.append(cards([{ key: "fiets", id: 2, due: DAY0 - DAY }], { origin: "apkg" }));
     await sync(phone, laptop);
-    const { exercises } = (await phone.services.startToday())!;
+    const { exercises } = (await startAny(phone))!;
     expect(asked(exercises)).toEqual(["fiets"]);
     await answer(
       phone,
@@ -372,7 +373,7 @@ describe("a word on the list that was answered in Anki this morning", () => {
     );
     if (type !== "x") await joinWords(kit.repo, "fiets");
     expect((await kit.today.reviewPlan())!.open).toEqual(["c:3"]);
-    expect(asked((await kit.services.startToday())!.exercises)).toEqual(["hond"]);
+    expect(asked((await startAny(kit))!.exercises)).toEqual(["hond"]);
   });
 });
 
@@ -424,7 +425,7 @@ describe("a card whose meaning is named while its lesson is open", () => {
       starter: [],
       events: [...usedApp(), cards([bank], { origin: "apkg" }), ...more],
     });
-    const { exercises } = (await kit.services.startToday())!;
+    const { exercises } = (await startAny(kit))!;
     return { kit, ex: exercises.find((e) => !UNGRADED.has(e.kind))! };
   }
   const STARTS: [string, number | undefined][] = [

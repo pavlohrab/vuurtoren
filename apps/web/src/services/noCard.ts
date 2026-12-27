@@ -17,11 +17,12 @@ export async function wordsWithoutCard(
   keys: readonly string[],
   held: ReadonlyMap<string, boolean>,
   wordCards: Pick<WordCards, "make">,
+  opts?: Parameters<WordCards["make"]>[1],
 ): Promise<NoCard> {
   const none = new Set(keys.filter((key) => held.get(key)));
   const open = [...new Set(keys)].filter((key) => !held.has(key));
   if (open.length === 0) return { none, later: [], soon: null };
-  const { without, later, soon } = await wordCards.make(open);
+  const { without, later, soon } = await wordCards.make(open, opts);
   for (const key of [...without, ...later]) none.add(key);
   return { none, later, soon };
 }

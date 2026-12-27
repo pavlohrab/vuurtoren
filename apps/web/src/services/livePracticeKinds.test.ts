@@ -30,6 +30,7 @@ import {
   topicAnswered,
   usedApp,
   waited,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -454,7 +455,7 @@ describe("which words, and in which order", () => {
 
     it("is back after its check", async () => {
       const kit = await marked();
-      const exercises = (await kit.services.startToday())!.exercises;
+      const exercises = (await startAny(kit))!.exercises;
       const check = exercises.find((e) => e.knownCheck && e.key === "huis")!;
       await answer(kit, check);
       const asked = keysOf(await lesson(kit, "gender"));

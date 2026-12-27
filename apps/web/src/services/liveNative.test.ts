@@ -51,6 +51,7 @@ import {
   starterList,
   todaySetup,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 import { markFoundLevel } from "./stories.js";
 import { nodeSqlite } from "./wordsInTestKit.js";
@@ -1855,7 +1856,7 @@ describe("a card answered by an exercise of the day's plan (S9)", () => {
 
   it("the next day has the card of a new word, not a practice item", async () => {
     const kit = await todaySetup({ starter: starterList(1, 30), events: usedApp() });
-    const { exercises } = (await kit.services.startToday())!;
+    const { exercises } = (await startAny(kit))!;
     const ex = exercises.find((e) => !UNGRADED.has(e.kind))!;
     await answer(kit, ex, false);
     const { cardId } = (await reviews(kit))[0]!;

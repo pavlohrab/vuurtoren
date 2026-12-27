@@ -511,7 +511,7 @@ export async function todaySetup(o: Kit = {}) {
           }
         : {}),
     },
-    wordCards: { make: (keys) => wordCards.make(keys), ensure: (keys) => wordCards.ensure(keys) },
+    wordCards: { make: (...a) => wordCards.make(...a), ensure: (keys) => wordCards.ensure(keys) },
     starterWords: async () => starter,
     ...o.deps,
   };

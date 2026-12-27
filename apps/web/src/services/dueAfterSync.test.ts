@@ -13,6 +13,7 @@ import {
   sync,
   todaySetup,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -70,7 +71,7 @@ describe.each([
     await kit.services.todayCounted();
     expect([said, await counted(kit), await left(kit)]).toEqual([all, all, all]);
     expect(await start(kit)).toHaveLength(all);
-    expect(graded((await kit.services.startToday())!.exercises)).toHaveLength(all);
+    expect(graded((await startAny(kit))!.exercises)).toHaveLength(all);
   });
 
   it("Start on Practice first", async () => {

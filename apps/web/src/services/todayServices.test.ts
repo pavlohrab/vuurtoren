@@ -27,7 +27,18 @@ import {
   textOf,
   topicAnswersOn,
 } from "./todayEvents.js";
-import { AT_9, DAY, DAY0, HOUR, closeAll, dueCards, todaySetup, usedApp } from "./todayTestKit.js";
+import {
+  AT_9,
+  DAY,
+  DAY0,
+  HOUR,
+  cards,
+  closeAll,
+  dueCards,
+  reviewed,
+  todaySetup,
+  usedApp,
+} from "./todayTestKit.js";
 
 afterEach(closeAll);
 
@@ -83,11 +94,28 @@ describe("the contract of Today's data", () => {
 
   it("the day's lesson hears the options", async () => {
     const seen: unknown[] = [];
+    const day = { day: DAY0, dayEnd: DAY0 + DAY };
     const kit = await todaySetup({
-      events: [...usedApp(), dueCards(12)],
+      starter: [],
+      events: [
+        ...startDayOn(DAY0 - 40 * DAY),
+        ...usedApp(),
+        // A word that can have a sentence.
+        cards([{ key: "huis", id: 1, due: DAY0 + 9 * DAY, lastReview: DAY0 - 20 * DAY }]),
+        ...[9, 5].map((ago) => reviewed(1, DAY0 - ago * DAY)),
+        {
+          ...{ type: "TodayPlanned", lang: "nl", ...day },
+          plan: {
+            ...{ ...day, stop: "A1", minutes: 20, pace: 30, cardPace: 9, lessonSize: 10 },
+            steps: [{ kind: "sentences", items: ["s:0"] }],
+            ...{ spread: 0, grammarSaved: 0 },
+          },
+        },
+      ],
       deps: {
         practice: {
-          lessonFromRefs: async (_r, _p, o) => (seen.push(o), []),
+          lessonFromRefs: async () => [],
+          sentenceLesson: async (_, o) => (seen.push(o), []),
           freshCount: async () => 0,
         },
       },

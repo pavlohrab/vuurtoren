@@ -47,6 +47,8 @@ import {
   sync,
   todaySetup as setup,
   usedApp,
+  startAny,
+  bare,
 } from "./todayTestKit.js";
 
 afterEach(async () => {
@@ -840,11 +842,11 @@ describe("a finished list of any size", () => {
   it("counts with an item that this device had no exercise for", async () => {
     const { kit, items } = await withCards(3, {
       events: [answered("vis", D1 - 3 * DAY, { due: D1 - DAY })],
-      deps: { practice: { lessonFromRefs: async () => [], freshCount: async () => 0 } },
+      practice: bare(["vis"]),
     });
     expect(items).toHaveLength(4);
     for (const r of items.filter((x) => x.startsWith("c:"))) await answerRef(kit, r);
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
     expect(await view(kit)).toEqual([3, 0]);
     expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 3 });
     // Another device could ask it, and gives the same days.

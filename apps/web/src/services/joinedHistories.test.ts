@@ -437,6 +437,8 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
       const [next] = (await kit.today.reviewPlan())!.open;
       if (!next) break;
       const p = parseRef(next);
+      // A place that no word has a sentence for leaves the day when the lesson opens.
+      if (p.type === "s" && (await kit.services.startToday()) === null) continue;
       const name = p.type === "c" ? `card ${keyOf.get(facts.get(p.cardId)!)}` : next;
       expect(did).not.toContain(name);
       did.push(name);

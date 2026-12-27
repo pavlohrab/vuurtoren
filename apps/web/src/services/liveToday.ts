@@ -410,10 +410,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     english = mine;
     mine.wait = serverLimit(SILENT_MS)
       .wait(
-        () => mine.open,
-        undefined,
-        // It also ends when the question failed, so a late end is no sign that the server is back.
-        () => false,
+        // It also ends when the question failed. The server answered when no word waits any more.
+        () => mine.open.then(async () => (await deps.wordCards.make(later)).later.length === 0),
+        false,
+        (answered) => answered,
       )
       .then(() => void (mine.wait = null));
   }
@@ -457,7 +457,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
     });
     if (words.length > 0) {
       const keys = words.map((w) => w.key);
-      const { none, later, soon } = await wordsWithoutCard(keys, held, deps.wordCards);
+      const { none, later, soon } = await wordsWithoutCard(keys, held, deps.wordCards, {
+        turn: turnNow,
+      });
       for (const { r, key } of words) {
         if (none.has(key)) cannot.add(r);
         if (soon && later.includes(key)) asking?.add(r);

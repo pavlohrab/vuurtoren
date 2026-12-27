@@ -9,6 +9,7 @@ import {
   todaySetup,
   usedApp,
   waited,
+  type TodayKit,
 } from "./todayTestKit.js";
 
 afterEach(async () => {
@@ -19,6 +20,9 @@ afterEach(async () => {
 
 const words = Array.from({ length: 6 }, (_, i) => `woord${i}`);
 const never = () => new Promise<never>(() => undefined);
+/** How long the next question to the server is waited for. */
+const nextWait = async (kit: TodayKit) =>
+  (await waited(() => kit.practice.serverLimit(10_000).wait<unknown>(never, null))).ms;
 /** A device without a pack, whose server answers the questions for English after 12 s. */
 async function device(answer: (lemmas: string[]) => Promise<Record<string, never[]>>) {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -38,10 +42,10 @@ async function device(answer: (lemmas: string[]) => Promise<Record<string, never
   return kit;
 }
 
-describe("Start after a question for English that took too long", () => {
+describe("a wait after a question for English that took too long", () => {
   it("stays short when the question failed in the end", async () => {
     const kit = await device(() => Promise.reject(new Error("away")));
-    expect((await waited(() => kit.services.startToday())).ms).toBeLessThanOrEqual(1500);
+    expect(await nextWait(kit)).toBeLessThanOrEqual(1500);
   });
 
   it.each<[string, (lemmas: string[]) => Promise<Record<string, never[]>>]>([
@@ -50,6 +54,6 @@ describe("Start after a question for English that took too long", () => {
     ["nothing at all", async () => ({})],
   ])("gives the server its time again when it said %s", async (_what, answer) => {
     const kit = await device(answer);
-    expect((await waited(() => kit.services.startToday())).ms).toBeGreaterThan(1500);
+    expect(await nextWait(kit)).toBeGreaterThan(1500);
   });
 });
