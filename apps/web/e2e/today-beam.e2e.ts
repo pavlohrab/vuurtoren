@@ -61,7 +61,8 @@ for (const viewport of [
       await lesson(page);
       await page.evaluate(() => void ((window as { places?: number[] }).places = []));
       await back(page).click();
-      await expect(page.getByText(/^Lesson 2 of 4/)).toBeVisible();
+      // The first of the four lessons has 18 of the 40 exercises.
+      await expect(page.getByRole("button", { name: "18 of 40 done" })).toBeVisible();
       await expect.poll(() => fills(page)).toBe(1);
       await expect(page.locator(".td-ghost, .td-beam-glow")).toHaveCount(0);
       expect(
@@ -120,7 +121,8 @@ for (const touch of [false, true])
           await page.waitForTimeout(ms);
           if (touch) await page.touchscreen.tap(x, y);
           else await page.mouse.click(x, y);
-          await expect(page).toHaveURL(/\/lesson/);
+          // New words after the list are flashcards (244).
+          await expect(page).toHaveURL(day === "walk" ? /\/lesson/ : /\/review\?more=new/);
         });
     });
 

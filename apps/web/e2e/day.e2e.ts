@@ -6,6 +6,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import type { Exercise } from "@app/core";
 import type { AppServices, Settings } from "../src/services/types.js";
+import { cards, start as todays } from "./dayWalk.js";
 import { prepare } from "./dbWorker.js";
 import { answerQuestions, passIntro } from "./onboarding.js";
 
@@ -228,6 +229,37 @@ const goOn = (page: Page) =>
 /** The end of a part, or of the day. */
 const atEnd = (page: Page, name: string | RegExp) =>
   expect(heading(page, name)).toBeVisible({ timeout: 20_000 });
+
+test("a first day of 10 flashcards, and two days on: Stop here, a reload, the lesson", async ({
+  page,
+}) => {
+  await start(page);
+  await todays(page).click();
+  expect(await cards(page)).toBe(10);
+  await atEnd(page, "Your first 10 words");
+  await page.evaluate(async () => {
+    const { services } = (window as unknown as TestWindow).__vuurtoren;
+    for (const key of ["wij", "zien", "niet"]) await services.setWordState(key, "known");
+  });
+  await setDay(page, 2);
+  await page.goto("/");
+  await todays(page).click();
+  // The second day on which these words are remembered: they can have a sentence today.
+  expect(await cards(page)).toBeGreaterThanOrEqual(10);
+  await atEnd(page, "Your flashcards are done");
+  const before = await dates(page);
+  await page.getByRole("link", { name: "Stop here" }).click();
+  await expect(heading(page, "Today")).toBeVisible();
+  await page.reload();
+  await todays(page).click();
+  await expect(page).toHaveURL(/\/lesson/);
+  const asked = await answer(page);
+  expect(asked.flatMap((e) => e.planRefs ?? []).some((r) => r.startsWith("s:"))).toBe(true);
+  await atEnd(page, "Done for today");
+  expect((await dayNow(page)).finished).toBe(true);
+  // No sentence moved a flashcard.
+  expect(await dates(page)).toEqual(before);
+});
 
 test("the flashcards, then the lessons, with a reload in each", async ({ page }) => {
   await start(page);
