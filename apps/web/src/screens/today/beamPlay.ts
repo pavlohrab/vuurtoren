@@ -1,5 +1,5 @@
 /**
- * The light after a lesson (the mock's motion rows R5 to R7, R18 to R20): it reaches the part
+ * The light after flashcards or a lesson (the mock's motion rows R5 to R7, R18 to R20): it reaches the part
  * of the day that was done, the lines of the card change when it lands, and the last one turns it once.
  * The page is in its last state from the start, and all of this lies over it, so that nothing
  * under a finger moves and a tap can end it at any moment.
@@ -7,7 +7,7 @@
 import { MOTION } from "@app/ui";
 import type { TodayView } from "../../services/types.js";
 import { piecesOf } from "../../todayText.js";
-import { lastFinished } from "../lessonToday.js";
+import { lastAnswered, lastFinished } from "../lessonToday.js";
 import { beamChange, segmentOf, segmentsDone } from "./Beam.js";
 
 const SHOWN = "vuurtoren.beam";
@@ -49,20 +49,24 @@ export interface Play {
 /**
  * What there is to play: the flashcards or a lesson of the day that ended in this tab, on the day
  * that was shown before it. It has to be in a segment that came since: another device can do some
- * too.
+ * too. Flashcards that were stopped before their end play up to where the beam is, and only when a
+ * layer went since (`repaired`).
  */
-export function playOf(view: TodayView | null): Play | null {
+export function playOf(view: TodayView | null, repaired: boolean): Play | null {
   const lesson = lastFinished();
+  const at = lesson ? lesson.at : lastAnswered();
   const to = view && partsDone(view);
-  if (!lesson || !view || to === null) return null;
-  const { at } = lesson;
-  const segment = segmentOf(view.parts, lesson.index);
+  if (at === null || !view || to === null) return null;
   const { day, dayEnd } = view.plan;
   const shown = readShown();
   if (shown?.day !== day || at < day || at >= dayEnd) return null;
-  if (segment <= Math.floor(shown.done) || segment > Math.floor(to)) return null;
   const change = beamChange(shown.done, to, piecesOf(view.parts).length);
-  return change === "none" ? null : { from: shown.done, to, last: change === "lit" };
+  if (lesson) {
+    const segment = segmentOf(view.parts, lesson.index);
+    if (segment <= Math.floor(shown.done) || segment > Math.floor(to)) return null;
+    if (change === "none") return null;
+  } else if (!repaired || to <= shown.done) return null;
+  return { from: shown.done, to, last: change === "lit" };
 }
 
 /** The points of the flicker, [ms, light], for each stage of the weather; the first is steady. */
@@ -106,7 +110,7 @@ export const landOf = (play: Play, flicker: number, moves: boolean): number =>
 
 const share = (done: number, i: number) => Math.max(0, Math.min(1, done - i));
 
-/** The lines of the card that change after a lesson. */
+/** The lines of the card that change after flashcards or a lesson. */
 const LINES = [".td-title", ".td-line", ".td-note"];
 const COUNT = ".td-count > span";
 
@@ -155,7 +159,7 @@ const READ_LAG = 150;
 const SPARKS = [[-21, -10, 0], [-6, -22, 30], [12, -17, 15], [22, -4, 45], [14, 12, 25]] as const; // prettier-ignore
 
 /**
- * Plays it on the card. `flicker` is the stage of the weather that the lesson was done in, `lamp`
+ * Plays it on the card. `flicker` is the stage of the weather that the repair was made in, `lamp`
  * says that the lamp comes on again with it, and `onEnd` comes when a tap ends it.
  */
 export function playBeam(

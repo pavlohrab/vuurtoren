@@ -8,7 +8,14 @@ let finished: { at: number; index: number } | null = null;
 export function lessonFinished(index: number): void {
   finished = { at: Date.now(), index };
 }
+let answered: number | null = null;
+/** A flashcard of the day was answered. Today needs it when they are left before their end. */
+export function cardsAnswered(): void {
+  answered = Date.now();
+}
+export const lastAnswered = (): number | null => answered;
 export const lastFinished = (): { at: number; index: number } | null => finished;
 export function forgetFinished(): void {
   finished = null;
+  answered = null;
 }

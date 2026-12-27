@@ -1,6 +1,6 @@
 /**
  * The rows of the card, the same on every kind of day: the beam, the title, the line, the button
- * and the day's count. They never change place, so nothing moves under the thumb after a lesson.
+ * and the day's count. They never change place, so nothing moves under the thumb after the flashcards or a lesson.
  */
 import { ChevronDown } from "lucide-react";
 import {
@@ -32,7 +32,7 @@ import {
 } from "./beamPlay.js";
 import { DayList } from "./DayList.js";
 import { useWeather } from "./useWeather.js";
-import { coneLevel, flickerOf } from "./weathering.js";
+import { coneLevel, flickerOf, isRepaired } from "./weathering.js";
 
 /** A line of the card whose words are not known yet: a bar in its place. */
 export function Bar({ width }: { width: string }) {
@@ -107,7 +107,7 @@ function CountRow({ view }: { view: TodayView }) {
   );
 }
 
-/** The card as it stood last, for the words that change after a lesson. */
+/** The card as it stood last, for the words that change after flashcards or a lesson. */
 let stood: Words | null = null;
 /** An answer that is still being saved can bring the lesson this long after the card, ms. */
 const LATE_MS = 2000;
@@ -118,8 +118,8 @@ function useBeamPlay(view: TodayView | null) {
   /** The card has shown its count on this visit: a change of it now is a sync's. */
   const counted = useRef(false);
   const moves = moving(useFeel());
-  const weather = useWeather(view !== null, (now) => {
-    const play = playOf(view);
+  const weather = useWeather(view !== null, (now, before) => {
+    const play = playOf(view, isRepaired(before, now));
     return play && landOf(play, flickerOf(now), moves);
   });
   useLayoutEffect(() => {
@@ -127,7 +127,7 @@ function useBeamPlay(view: TodayView | null) {
     if (!view || done === null || !card.current) return;
     const old = stood;
     stood = wordsOf(card.current, view);
-    const play = playOf(view);
+    const play = playOf(view, isRepaired(weather.before, weather.now));
     writeShown({ day: view.plan.day, done });
     if (!play) {
       if (counted.current && old && moves) rollCount(card.current, old, view);

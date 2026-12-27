@@ -191,6 +191,22 @@ describe("the end of a day's lesson", () => {
     expect(link("Change my level")).toBeNull();
   });
 
+  it("asks for the weather once, so that its repair is written down without Today", async () => {
+    const weather = vi.fn(async () => null);
+    await finish({ more: { weather } });
+    expect(weather).toHaveBeenCalledTimes(1);
+  });
+
+  it("a weather that fails leaves the end as it is", async () => {
+    const weather = vi.fn(async () => {
+      throw new Error("x");
+    });
+    await finish({ more: { weather } });
+    expect(weather).toHaveBeenCalledTimes(1);
+    expect(link("Next lesson")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("a grammar lesson has no words to see in Words", async () => {
     const exercises = questions(2).map((e, i) => ({ ...e, planRefs: [`g:de-het:${i}`] }));
     await finish({

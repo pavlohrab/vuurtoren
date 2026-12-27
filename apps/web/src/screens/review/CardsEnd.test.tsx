@@ -113,6 +113,26 @@ describe("the flashcards of today are done", () => {
     expect(document.querySelectorAll(".td-beam-seg")).toHaveLength(2);
   });
 
+  it.each([
+    ["once", async () => null],
+    [
+      "once, and a failure changes nothing on the page",
+      async () => {
+        throw new Error("x");
+      },
+    ],
+  ])("asks for the weather %s, so that the repair is written down", async (_name, answer) => {
+    const weather = vi.fn(answer);
+    const { user, services } = await run();
+    await screen.findByRole("button", { name: /Show answer/ });
+    services.weather = weather;
+    await answerAll(user, 2);
+    await title(DONE);
+    expect(weather).toHaveBeenCalledTimes(1);
+    expect(link(/^Continue/)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("Continue opens the lesson in the place of the flashcards, so Back leads to Today", async () => {
     const { user, history } = await run();
     await answerAll(user, 2);

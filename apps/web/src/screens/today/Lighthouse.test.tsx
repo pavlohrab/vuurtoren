@@ -16,7 +16,7 @@ afterEach(() => {
 
 const LIT = "The lighthouse is lit again.";
 const NOTE =
-  "While you were away, the lighthouse weathered. Each lesson you finish repairs a part of it.";
+  "While you were away, the lighthouse weathered. Your flashcards and lessons repair it, one part at a time.";
 const AWAY = /^You were away for/;
 const weather = (w: Partial<Weather> = {}): Weather => ({
   stage: 3,

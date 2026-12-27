@@ -84,6 +84,10 @@ export function CardsEnd({
     // Once, when the end comes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // A repair of these flashcards is written down, also when Today is not opened next (306).
+  useEffect(() => {
+    void services.weather().catch(() => {});
+  }, [services]);
   // As at the end of a lesson: the title has the focus, and Enter does the filled button.
   const [cameAt] = useState(() => performance.now());
   const armed = useArmed(cameAt + ARRIVES);
