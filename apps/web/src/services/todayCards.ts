@@ -53,9 +53,7 @@ export function createTodayCards(
     const cardKeys = new Set(started.flatMap((c) => c.key ?? []));
     // On the list, done or not, or answered today: a word is asked once a day.
     const taken = new Set([
-      ...[...fresh, ...started].flatMap((c) =>
-        c.key && cards.has(c.id) ? [wordOf(c.key)] : [],
-      ),
+      ...[...fresh, ...started].flatMap((c) => (c.key && cards.has(c.id) ? [wordOf(c.key)] : [])),
       ...listed.flatMap((p) => ("key" in p ? [wordOf(p.key)] : [])),
       ...answers.filter((a) => !a.fromTopic).map((a) => wordOf(a.key)),
     ]);

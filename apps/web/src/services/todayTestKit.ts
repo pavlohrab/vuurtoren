@@ -39,6 +39,7 @@ import { grammarTopic } from "@app/content";
 import type { NlpClient, PracticeData } from "@app/nlp-client";
 import { vi } from "vitest";
 import { type LiveDictionary, composeGlosses, createLiveDictionary } from "./liveDictionary.js";
+import { createAsked } from "./asked.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { type LiveNativeDeps, createLiveNative } from "./liveNative.js";
 import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
@@ -321,6 +322,10 @@ export interface Kit {
   /** What Review reads the list with. Default: `reviewPlan` of these services. */
   reviewPlan?: LiveNativeDeps["plan"];
   wordCards?: Partial<WordCardsDeps>;
+  /** Keeps the answers on Review in `storage` until they are saved. */
+  asked?: boolean;
+  /** The limit for Review's wait on the server. Default: that of the practice services. */
+  serverLimit?: LiveNativeDeps["serverLimit"];
   /** The lesson that Practice makes for its count. Default: that of these services. */
   counting?: () => Promise<void>;
   /** Sentences per grammar topic, one scramble each; without it no topic has any. */
@@ -513,8 +518,9 @@ export async function todaySetup(o: Kit = {}) {
   const native = createLiveNative({
     repo,
     wordCards,
+    ...(o.asked ? { asked: createAsked(storage, repo.deviceId) } : {}),
     notAsked: { on: today.notAskedOn, note: today.noteNotAsked },
-    serverLimit: practice.serverLimit,
+    serverLimit: o.serverLimit ?? practice.serverLimit,
     storage,
     now: clock.now,
     lang: async () => "nl",

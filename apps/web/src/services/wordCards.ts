@@ -71,8 +71,7 @@ export function askedCard(cards: readonly NativeCard[]): NativeCard | undefined 
   return cards
     .filter((c) => !c.suspended)
     .sort(
-      (a, b) =>
-        Number(!a.schedule) - Number(!b.schedule) || a.ord - b.ord || place(a) - place(b),
+      (a, b) => Number(!a.schedule) - Number(!b.schedule) || a.ord - b.ord || place(a) - place(b),
     )[0];
 }
 

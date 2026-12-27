@@ -1122,8 +1122,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         };
         for (const w of made) add(w, words?.made.get(w.key));
         const listed = new Set([...unsaved.values()].map((v) => v.card.id));
-        for (const id of asExtra)
-          if (!listed.has(id)) add(id, deps.wordCards?.unsaved(id));
+        for (const id of asExtra) if (!listed.has(id)) add(id, deps.wordCards?.unsaved(id));
       }
       const shownNow = withUnsaved(q.cards, [...plan.order, ...(extra?.ids ?? [])], unsaved).slice(
         0,

@@ -209,7 +209,10 @@ function firstNoteId(key: string): number {
  * The first card of a word, as Add to my words makes it, for the caller to write with its first
  * answer. Its place is behind the new cards that are there: the learner did not save the word.
  */
-export function firstCardOf(req: AddWordRequest & { key: string }, now: number): NativeWordAddedEvent {
+export function firstCardOf(
+  req: AddWordRequest & { key: string },
+  now: number,
+): NativeWordAddedEvent {
   const { profile } = req;
   const note = req.note ?? newNote(req, req.word.trim(), firstNoteId(req.key));
   const deck = resolveDeck(profile, req.context);
