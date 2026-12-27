@@ -1183,12 +1183,12 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  it("counts its cards in the row Review on Words, with no badge on Words", async () => {
+  it("counts its cards in the tile Review on Words, with no badge on Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: "Words" });
     await userEvent.click(words);
-    expect(await screen.findByRole("link", { name: /^Review 4/ })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /^Review\s*4\b/ })).toBeVisible();
     expect(words.querySelector(".nav-badge")).toBeNull();
   });
 

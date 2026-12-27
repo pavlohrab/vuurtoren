@@ -1290,7 +1290,10 @@ export interface NativeCollection {
 export interface QueueExtra {
   kind: "new" | "learning" | "due";
   count: number;
-  /** `due`: the cards of the words that are due after Today's list. */
+  /**
+   * `due`: the cards of the words that are due after Today's list. `new`: these new cards, and not
+   * the next ones by position.
+   */
   ids?: readonly number[];
 }
 
@@ -1780,6 +1783,8 @@ export interface Repository {
     limit: number,
     retries?: readonly number[],
     extra?: QueueExtra,
+    /** `hold`: a missed card whose step has not ended stays away, also when nothing else is left. */
+    o?: { hold?: boolean },
   ): Promise<NativeQueue>;
   /**
    * Native mode: review cards due on each of `days` study days from `from` (the start of a

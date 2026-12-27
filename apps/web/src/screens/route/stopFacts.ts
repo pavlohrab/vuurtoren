@@ -20,14 +20,19 @@ export type StopFacts = RouteView["state"]["stops"][number] & {
   line: string | null;
   /** How long each goal still takes; only at the place, and not when it is done. */
   times: GoalTimes | null;
+  /** The times of this stop are still read: their places are kept. */
+  waits: boolean;
   /** The line about the times. */
   note: string | null;
   /** The next level when the way on to it is offered here. */
   onTo: StopLevel | null;
 };
 
-/** `asking` is the level whose question to go on is open: it keeps its link, whatever a sync brings. */
-export function factsOf(route: RouteView, asking: StopLevel | null): StopFacts[] {
+/**
+ * `asking` is the level whose question to go on is open: it keeps its link, whatever a sync brings.
+ * With `timing` the times are still read, and what `route` has of them is not shown.
+ */
+export function factsOf(route: RouteView, asking: StopLevel | null, timing = false): StopFacts[] {
   const { state } = route;
   const reached = routeReached(state);
   const goesOn = goesOnFrom(route);
@@ -48,7 +53,8 @@ export function factsOf(route: RouteView, asking: StopLevel | null): StopFacts[]
               : reachedAt !== null
                 ? `You reached it on ${day(reachedAt)}.`
                 : "You are on your way here.";
-    const times = current && !done ? route.times : null;
+    const waits = timing && route.timed && current && !done;
+    const times = current && !done && !timing ? route.times : null;
     const level = times?.level && times.level[1] > 0 ? times.level : null;
     const some = times && [times.words, times.grammar, times.reading].some((t) => t && t[1] > 0);
     return {
@@ -57,8 +63,15 @@ export function factsOf(route: RouteView, asking: StopLevel | null): StopFacts[]
       anki,
       line,
       times,
-      // With words in Anki there is no time for the level to put in words.
-      note: level && !anki ? routeTimeText(stop, level) : some ? "This is an estimate." : null,
+      waits,
+      // With words in Anki there is no time for the level to put in words. While the times are
+      // read, the line stands in with months of the usual length, unseen.
+      note:
+        (level || waits) && !anki
+          ? routeTimeText(stop, level ?? [5, 7])
+          : some || waits
+            ? "This is an estimate."
+            : null,
       onTo: asking === stop || goesOn === stop ? (STOPS[i + 1] ?? null) : null,
     };
   });

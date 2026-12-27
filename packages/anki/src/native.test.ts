@@ -1,7 +1,7 @@
 import { defaultProfile } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { knownSchedule } from "@app/core";
-import { addWord, markNativeKnown, studyNativeFirst } from "./native.js";
+import { addWord, firstCardAt, firstCardOf, markNativeKnown, studyNativeFirst } from "./native.js";
 
 describe("native word commands", () => {
   it("Add to my words records a Vuurtoren note and card in the profile's deck", async () => {
@@ -62,5 +62,30 @@ describe("native word commands", () => {
       notSooner: true,
       changes: [{ cardId: 7, schedule: { due: later.due, stability: 400, scheduledDays: 365 } }],
     });
+  });
+});
+
+describe("the id of a word's first flashcard", () => {
+  const first = (lang: string, key: string) =>
+    firstCardOf(
+      { profile: defaultProfile(lang), context: { source: "reading" }, word: key, key, gloss: "x" },
+      0,
+    );
+  const idOf = (e: ReturnType<typeof first>) => e.cards[0]!.id;
+
+  it("comes from the language and the word", () => {
+    expect(idOf(first("nl", "bank"))).toBe(idOf(first("nl", "bank")));
+    expect(idOf(first("nl", "bank"))).not.toBe(idOf(first("nl", "bank~bench")));
+    expect(idOf(first("nl", "bank"))).not.toBe(idOf(first("de", "bank")));
+  });
+
+  it("stays what it is from 0.5.3 on, and so does the next one", () => {
+    const e = first("nl", "gracht");
+    expect([idOf(e), idOf(firstCardAt(e, 0)), idOf(firstCardAt(e, 1))]).toEqual([
+      400_437_647_441, 400_437_647_441, 165_122_635_031,
+    ]);
+    const next = firstCardAt(e, 1);
+    expect(next.cards[0]!.noteId).toBe(next.notes[0]!.id);
+    expect(next.notes[0]).toEqual({ ...e.notes[0], id: next.notes[0]!.id });
   });
 });

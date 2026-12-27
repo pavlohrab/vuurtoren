@@ -345,6 +345,51 @@ describe("native card store", () => {
     expect(none.nextDue).toBeGreaterThanOrEqual(nextStudyDayStart(T0));
   });
 
+  it("takes new cards by their ids too, and only those", async () => {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    const q = await repo.nativePlannedQueue("nl", T0, T0 - 3600_000, { ids: [] }, 50, [], {
+      kind: "new",
+      count: 1,
+      ids: [103],
+    });
+    expect(q.cards.map((c) => c.card.id)).toEqual([103]);
+  });
+
+  it("a missed card comes forward when nothing else is left, but not while it is held", async () => {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    const day = T0 - 3600_000;
+    const schedule: CardSchedule = {
+      ...mature,
+      due: T0 + 60_000,
+      stability: 0.4,
+      scheduledDays: 0,
+      learningSteps: 0,
+      state: 1,
+      reps: 1,
+      lastReview: T0,
+    };
+    await repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: 102,
+      rating: 1,
+      at: T0,
+      durationMs: 1000,
+      schedule,
+    });
+    const ask = (at: number, held?: { hold: boolean }) =>
+      repo.nativePlannedQueue("nl", at, day, { ids: [] }, 50, [102], undefined, held);
+    const forward = await ask(T0 + 1000);
+    expect([forward.cards.map((c) => c.card.id), forward.waiting]).toEqual([[102], 0]);
+    const held = await ask(T0 + 1000, { hold: true });
+    expect([held.cards, held.remaining, held.waiting]).toEqual([[], 0, 1]);
+    expect(held.nextDue).toBeGreaterThan(T0);
+    // Its minute is over: held or not, it is there.
+    expect((await ask(T0 + 11 * 60_000, { hold: true })).cards).toHaveLength(1);
+  });
+
   it("continues past today's cards: more new cards, or learned cards ahead of time", async () => {
     const { repo } = await newRepo();
     await repo.append(imported);

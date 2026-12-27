@@ -882,8 +882,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(event).not.toHaveProperty("state");
     expect(await repo.practiceItems("nl")).toEqual([]);
     const after = await practice.practiceLadder("fiets");
-    expect(after.at).toEqual(before.at);
-    expect(after.stage).toBe(before.stage);
+    expect(after).toEqual(before);
     expect(exercise).not.toHaveBeenCalled();
     // The Elo replay still sees the answer.
     const answers = toEloAnswers(await repo.practiceAnswers("nl"), new Set(["scramble"]));
@@ -1875,6 +1874,129 @@ describe("one credit rung for every word count", () => {
     kit.clock.set(DAY0 + 2 * DAY);
     expect(await kit.services.wordRungs()).toEqual([]);
     expect(await kit.services.creditRung("huis")).toBe(0);
+  });
+
+  const review = todayKit.reviewed;
+  const newCards = (...keys: string[]) =>
+    todayKit.cards(keys.map((key, i) => ({ key, id: 7000 + i })));
+
+  it("two days remembered on a flashcard are Understand, one day nothing", async () => {
+    const kit = await setup([
+      newCards("huis", "brug", "fiets"),
+      review(7000, DAY0 + MIN),
+      review(7001, DAY0 + MIN),
+      review(7002, DAY0 + MIN, 1),
+    ]);
+    kit.clock.set(DAY0 + DAY + 2 * MIN);
+    // A word that was only answered on its card has a row too: it is on its way.
+    expect((await kit.services.wordRungs()).map((r) => [r.key, r.credit])).toEqual(
+      expect.arrayContaining([
+        ["huis", 0],
+        ["brug", 0],
+        ["fiets", 0],
+      ]),
+    );
+    await kit.repo.append(review(7000, DAY0 + DAY + MIN, 2));
+    expect(await rowOf(kit, "huis")).toMatchObject({ credit: 1, rank: 3 });
+    expect(await rowOf(kit, "brug")).toMatchObject({ credit: 0 });
+    // What the list of the day and Progress read says the same.
+    expect(await kit.repo.passedRungs("nl")).toEqual(new Map([["huis", 1]]));
+    for (const r of await kit.services.wordRungs())
+      expect(await kit.services.creditRung(r.key)).toBe(r.credit);
+    expect(levelKnown(await kit.services.wordRungs(), "A1")).toBe(1);
+  });
+
+  it("a remembered meaning counts for itself and its word, not for the other meaning", async () => {
+    const kit = await setup([
+      newCards("bank", "bank~bench"),
+      review(7001, DAY0 + MIN),
+      review(7001, DAY0 + DAY + MIN),
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    expect(await kit.services.creditRung("bank")).toBe(1);
+    expect(await kit.services.creditRung("bank~bench")).toBe(1);
+    expect((await kit.services.wordRungs()).map((r) => [r.key, r.credit])).toEqual([
+      ["bank~bench", 1],
+    ]);
+  });
+
+  it("with words in Anki answers on cards count for no rung", async () => {
+    const kit = await setup([
+      newCards("huis"),
+      review(7000, DAY0 + MIN),
+      review(7000, DAY0 + DAY + MIN),
+    ]);
+    await kit.saveProfile({ ...kit.profile(), mode: "connected" });
+    kit.clock.set(DAY0 + 2 * DAY);
+    expect(await kit.services.wordRungs()).toEqual([]);
+  });
+
+  it("asks the answers on the cards once for all words", async () => {
+    const kit = await setup([newCards("huis"), review(7000, DAY0 + MIN)]);
+    const remembered = vi.spyOn(kit.repo, "remembered");
+    await kit.services.wordRungs();
+    expect(remembered).toHaveBeenCalledTimes(1);
+  });
+
+  it("the word card's ladder has the step of the counts, and Use once it was used", async () => {
+    const kit = await setup([
+      newCards("huis"),
+      right("brug", DAY0 + MIN),
+      review(7000, DAY0 + MIN),
+      review(7000, DAY0 + DAY + MIN),
+      right("w5~a", DAY0 + MIN, "use"),
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    // Right once is no step yet, as on Progress.
+    expect(await kit.services.practiceLadder("brug")).toEqual({ stages: 4, stage: 0 });
+    expect(await kit.services.practiceLadder("huis")).toEqual({ stages: 4, stage: 1 });
+    expect(await kit.services.practiceLadder("w5~a")).toEqual({ stages: 4, stage: 4 });
+    expect((await setup([]).then((k) => k.services.practiceLadder())).stages).toBe(3);
+  });
+
+  it("the word card's two questions at the same moment are one read", async () => {
+    const kit = await setup([newCards("huis"), review(7000, DAY0 + MIN)]);
+    const remembered = vi.spyOn(kit.repo, "remembered");
+    const { creditRung, practiceLadder } = kit.services;
+    await Promise.all([creditRung("huis"), practiceLadder("huis")]);
+    expect(remembered).toHaveBeenCalledTimes(1);
+    await creditRung("huis");
+    expect(remembered).toHaveBeenCalledTimes(2);
+  });
+
+  it("a lesson asks a word remembered on two days at Build, and one day at Understand", async () => {
+    const kit = await setup([
+      ...["wij", "zien", "niet"].map(mark),
+      newCards("huis", "brug"),
+      review(7000, DAY0 + MIN),
+      review(7000, DAY0 + DAY + MIN),
+      review(7001, DAY0 + DAY + MIN),
+    ]);
+    kit.clock.set(DAY0 + 6 * DAY);
+    const plan = { lang: "nl", day: DAY0 + 6 * DAY, dayEnd: DAY0 + 7 * DAY, stop: "A1", steps: [] };
+    const lesson = await kit.practice.lessonFromRefs(["c:7000", "c:7001"], plan as never);
+    expect(Object.fromEntries(lesson.map((e) => [e.key, e.askedRung]))).toMatchObject({
+      huis: 2,
+      brug: 1,
+    });
+  });
+
+  it.each([
+    [2, 1],
+    [1, 2],
+  ])("a miss at Understand after %i remembered days gives the card %i", async (days, rating) => {
+    const kit = await setup([
+      newCards("huis"),
+      ...Array.from({ length: days }, (_, i) => review(7000, DAY0 + i * DAY + MIN)),
+    ]);
+    const at = DAY0 + 8 * DAY + MIN;
+    kit.clock.set(at);
+    const card = { key: "huis", cardId: 7000, askedRung: 1 } as const;
+    await kit.practice.again.lessonCard("nl", card, null, false, { ms: 900, at });
+    const last = (await kit.repo.events())
+      .map((e) => e.event)
+      .filter((e) => e.type === "CardReviewed");
+    expect(last.at(-1)).toMatchObject({ rating, at });
   });
 
   const ignore = (key: string): AppEvent => ({

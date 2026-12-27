@@ -93,7 +93,10 @@ export interface LessonInput {
   scheduled?: readonly Item[] | undefined;
   /** Words marked "I know it" that get their one Understand check. */
   knownChecks?: ReadonlySet<string> | undefined;
-  /** Words asked at Build before they passed Understand (S13: new words from below the stop). */
+  /**
+   * Words asked at Build without right answers at Understand: new words from below the stop (S13)
+   * and words remembered on two days on their flashcards.
+   */
   startAtBuild?: ReadonlySet<string> | undefined;
   /** The kinds a word cannot be asked in now: no voice on the device, or the app skipped one. */
   cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
@@ -113,6 +116,11 @@ interface Item {
   /** The card or new word a planned item stands for; its exercise gets the same. */
   cardId?: number;
   startsCard?: true;
+  /**
+   * It stands for a place for a sentence: the word is asked in a sentence or not at all, in the
+   * exercise's own skill, and the answer grades no card.
+   */
+  inSentence?: true;
 }
 
 const startOf = (s: WordSignals | undefined): GripStart => ({
@@ -271,6 +279,10 @@ const usedSentence = (ex: Exercise): string | undefined =>
   (ex.kind === "dictation" && ex.answer.includes(" "))
     ? ex.answer
     : undefined);
+
+/** It asks for more of a sentence than the meaning of a word in it. */
+const inSentence = (ex: Exercise): boolean =>
+  STEP_OF[ex.kind] > 1 && usedSentence(ex) !== undefined;
 
 /** "Where you met it": the word's first sentence, when the exercise used another one (5.7.4). */
 function withMetIn(ex: Exercise, word: WordData): Exercise {
@@ -453,7 +465,8 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     const s = sig.get(key);
     const planned = input.scheduled !== undefined && item !== undefined;
     const atRung = !planned && !check && input.only?.has(key) ? input.atRung : undefined;
-    const made = candidates(word, input.words, rng, input);
+    const every = candidates(word, input.words, rng, input);
+    const made = item?.inSentence ? every.filter(inSentence) : every;
     const available =
       !check && (planned || input.only?.has(key)) ? switchedOn(made, input.avoid) : made;
     // A planned item takes any kind, and so does a word at a rung; a due one only those of its skill.
@@ -519,6 +532,7 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     if (atRung) return item ? { ...ex, skill: item.skill } : ex;
     if (!planned) return ex;
     given.set(key, new Set([...(had ?? []), ex.kind]));
+    if (item.inSentence) return ex;
     return {
       ...ex,
       skill: item.skill,

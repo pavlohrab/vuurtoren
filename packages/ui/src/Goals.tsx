@@ -2,7 +2,7 @@ import type { GoalTimes, MonthRange } from "@app/core";
 import { Check } from "lucide-react";
 import { cloneElement } from "react";
 import { Count } from "./Count.js";
-import { Skeleton } from "./Feedback.js";
+import { Skeleton, TextWait } from "./Feedback.js";
 import { motionAttr, useMotion } from "./motion.js";
 import { formatNumber } from "./numbers.js";
 import type { LinkElement } from "./Opener.js";
@@ -41,6 +41,7 @@ export function Goals({
   waiting = false,
   as = "row",
   times,
+  timesWait = false,
   link,
   roll = false,
   fill,
@@ -52,6 +53,8 @@ export function Goals({
   as?: "row" | "stack";
   /** With it each goal says its estimated time. */
   times?: GoalTimes | null | undefined;
+  /** The times are still read: each open goal keeps a quiet place for its own. */
+  timesWait?: boolean;
   /** The caller's link for a goal, without children: `<Link to="/grammar" />`. */
   link?: (goal: Goal) => LinkElement;
   /** The numbers roll to a new value. */
@@ -130,6 +133,11 @@ export function Goals({
                   <i style={{ width: `${part * 100}%` }} />
                 </span>,
                 note ? <span className="k-goal-note">{note}</span> : null,
+                timesWait && part < 1 ? (
+                  <span className="k-goal-note">
+                    <TextWait>about 5 to 7 months</TextWait>
+                  </span>
+                ) : null,
               )}
             </li>
           );
