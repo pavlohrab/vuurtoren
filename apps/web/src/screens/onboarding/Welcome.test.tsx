@@ -76,7 +76,7 @@ function setup(patch: Partial<AppServices> = {}, path = "/") {
 }
 
 /** What the last page says of Today. */
-const LESSON_TOO = "Today has your first lesson and your first story.";
+const LESSON_TOO = "Today has your first words and your first story.";
 const STORY_ONLY = "Today has your first story.";
 /** What ends the first visit. */
 const LAST = "Open Today";
@@ -294,7 +294,7 @@ describe("onboarding", () => {
     expect(screen.queryByText(/Anki/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Yes" }));
     expect(await screen.findByRole("heading", { name: READY })).toHaveFocus();
-    expect(screen.getByText("Today has your first lesson and your first story.")).toBeVisible();
+    expect(screen.getByText("Today has your first words and your first story.")).toBeVisible();
     expect(screen.queryByTestId("dictionary-pack")).toBeNull();
     // A lesson is optional from there.
     await user.click(screen.getByRole("button", { name: "Try a lesson" }));

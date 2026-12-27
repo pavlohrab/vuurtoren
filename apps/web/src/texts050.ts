@@ -13,7 +13,7 @@ export const NEW_TEXTS = {
   nextDueOn: (day: string) => `The next one is due on ${day}.`,
   nothingHere: "There is nothing to practice here right now. Choose another exercise.",
   toWrite: (word: string) => `${word} moves up to Write, so next you write it yourself.`,
-  todayWaiting: "Today, lessons waiting",
+  todayWaiting: "Today, more to practice",
   moreDue: (n: number) => `Practice ${n} more ${n === 1 ? "word that is" : "words that are"} due`,
   moreDueHint: "This leaves fewer words for the next days.",
   pairsMatched: "You matched all the pairs.",

@@ -6,11 +6,11 @@ find more to practice, for example **Learn new words**.
 
 ## The lessons of the day
 
-Press **Start lesson**. A lesson has words that are due, new words or grammar, and it adapts to your
-level. A word is due when it is time to see it again. You can stop in the middle of a lesson and go
-on with it later.
+Press **Continue** on Today. First you review your flashcards: the cards that are due and your new
+words. A card is due when it is time to see it again. Then comes a lesson with sentences and grammar
+exercises, and it adapts to your level. You can stop at any moment and go on later.
 
-After a lesson, press **Next lesson** or **Stop here**.
+After the flashcards, press **Continue** for the lesson or **Stop here**.
 
 On Today, the line under the button says how much there is to practice, for example **40 to practice
 today**. Press it to see the day's list. A new day starts at 4:00 in the morning, with a new list.

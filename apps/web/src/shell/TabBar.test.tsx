@@ -77,7 +77,7 @@ describe("the phone's tab bar", () => {
     phone();
     renderApp("/library", demo({ day: "normal" }));
     const tabs = within(await main());
-    expect(await tabs.findByRole("link", { name: "Today, lessons waiting" })).toBeVisible();
+    expect(await tabs.findByRole("link", { name: "Today, more to practice" })).toBeVisible();
     expect(tabs.getAllByRole("link").map((l) => l.textContent)).toEqual([
       "Today",
       "Library",

@@ -310,7 +310,7 @@ describe("the browser app without a server", () => {
       setup("/library", SERVER);
       await screen.findByText(ADD_TEXTS);
       await userEvent.keyboard("{Control>}k{/Control}");
-      expect(await screen.findByRole("option", { name: /Start lesson/ })).toBeInTheDocument();
+      expect(await screen.findByRole("option", { name: /Practice for today/ })).toBeInTheDocument();
       expect(screen.queryByRole("option", { name: /Add text/ })).toBeNull();
     });
   });
