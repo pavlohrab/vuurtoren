@@ -4,6 +4,7 @@
  */
 import { grammarTopic } from "@app/content";
 import {
+  ALL_SKILLS,
   type DayPlan,
   GRAMMAR_SET_MIN,
   type Exercise,
@@ -22,7 +23,8 @@ import { type NativeCardFacts, type Turn, type WordInfo, takeTurn } from "@app/d
 import { addDays } from "./todayDays.js";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { routePlace } from "./routePlace.js";
-import { levelKeys, newWordOrder, orElse } from "./todayInput.js";
+import { longestAgo } from "./startedWords.js";
+import { checkWaits, lastAnswers, levelKeys, newWordOrder, orElse } from "./todayInput.js";
 import type {
   GrammarSlip,
   Slip,
@@ -41,12 +43,15 @@ const PLACES = {
 type Place = (typeof PLACES)[keyof typeof PLACES];
 /** The words a slip shows. */
 const SHOWN = 3;
-/** The words of More new words. */
+/** The words of Learn new words. */
 const MORE = 10;
+/** The words of Words you know, and the days a card is remembered on before its word is one. */
+const KNOWN = 10;
+const KNOWN_DAYS = 2;
 /** The topics on Practice. */
 const TOPICS = 3;
 const NONE: ReadonlySet<string> = new Set();
-const EMPTY: Slips = { met: null, mistakes: null, more: null, topics: [] };
+const EMPTY: Slips = { met: null, mistakes: null, more: null, known: null, topics: [] };
 
 /** What the page says about a Dutch voice. */
 type Voice = Pick<TodayOptions, "noVoice">;
@@ -86,7 +91,7 @@ function missesLeft(misses: readonly Answer[], rights: readonly Answer[]): Answe
 
 export function createTodaySlips(
   deps: TodayDataDeps,
-): Pick<TodayDataServices, "slips" | "startMoreWords"> {
+): Pick<TodayDataServices, "slips" | "startMoreWords" | "startKnownWords"> {
   /** How many wait for the new words alone: the button of a done day, which goes before the slips. */
   let waiting = 0;
   const turn = (): Turn => (waiting > 0 ? "first" : "normal");
@@ -354,6 +359,84 @@ export function createTodaySlips(
     return { ...(await slipOf(keys)), usedToday: await begunOutside(lang, w, w.plan, today) };
   }
 
+  /**
+   * Which of these words have a card that was remembered on two days and is not forgotten now. An
+   * answer that came in with a card and has no date of its own counts as a day.
+   */
+  async function remembered(
+    lang: string,
+    w: Words,
+    keys: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    const own = new Set(keys);
+    const cards = w.cards.filter(
+      (c) => c.key && own.has(c.key) && !c.suspended && c.schedule?.state === 2,
+    );
+    const reviews = await repo.nativeCardReviews(
+      lang,
+      cards.map((c) => c.id),
+    );
+    const of = new Map<number, { answers: number; days: Set<number> }>();
+    for (const r of reviews) {
+      const card = of.get(r.cardId) ?? { answers: 0, days: new Set() };
+      card.answers++;
+      if (r.rating >= 2) card.days.add(studyDayStart(r.at));
+      of.set(r.cardId, card);
+    }
+    return new Set(
+      cards.flatMap((c) => {
+        const { answers, days } = of.get(c.id) ?? { answers: 0, days: new Set() };
+        const undated = Math.max(0, c.schedule!.reps - answers);
+        return days.size + undated >= KNOWN_DAYS ? [c.key!] : [];
+      }),
+    );
+  }
+
+  /**
+   * Words you know (301e). Not those of the day's list, which are asked there, and not a word marked
+   * "I know it" whose check still waits. With words in Anki they are the ones it says you know.
+   */
+  async function knownKeys(lang: string, w: Words, voice: Voice): Promise<string[]> {
+    const [items, marks, startDay] = await Promise.all([
+      repo.practiceDue(lang),
+      repo.knownMarks(lang),
+      repo.startDay(lang),
+    ]);
+    const answered = lastAnswers(items, w.cards);
+    const waits = new Set(
+      startDay === null
+        ? []
+        : marks.filter((m) => checkWaits(m, startDay, answered)).map((m) => m.key),
+    );
+    const order = longestAgo({
+      infos: w.infos.filter((i) => !w.moved.has(i.key) && (w.here || i.state === "known")),
+      moved: w.moved,
+      items,
+      answers: w.answers,
+      cards: w.here ? w.cards : null,
+      marks,
+      now: clock(),
+    })
+      .map((i) => i.key)
+      .filter((key) => !waits.has(key) && !w.planned.has(w.wordOf(key)));
+    const keys: string[] = [];
+    for (let from = 0, look = KNOWN; from < order.length && keys.length < KNOWN; look *= 2) {
+      const next = order.slice(from, from + look);
+      from += look;
+      const kept = w.here ? await remembered(lang, w, next) : new Set(next);
+      const ask = next.filter((key) => kept.has(key));
+      if (ask.length === 0) continue;
+      const can = await askable(ask, null, voice);
+      keys.push(...ask.filter((key) => can.has(key)));
+    }
+    return keys.slice(0, KNOWN);
+  }
+
+  async function knownSlip(lang: string, w: Words, voice: Voice): Promise<Slip | null> {
+    const keys = await knownKeys(lang, w, voice);
+    return keys.length > 0 ? slipOf(keys) : null;
+  }
+
   async function moreAlone(voice: Voice): Promise<Slips["more"]> {
     waiting++;
     try {
@@ -416,6 +499,16 @@ export function createTodaySlips(
   /** The lesson that is being made. */
   let making: Promise<Exercise[]> | null = null;
 
+  /** By choice, as every lesson of named words on Practice: its exercises name no card. */
+  async function knownLesson({ off, ...opts }: TodayOptions = {}): Promise<Exercise[]> {
+    const lang = await deps.lang();
+    const keys = await knownKeys(lang, await readWords(lang), opts);
+    if (keys.length === 0) return [];
+    const skills = off ? { skills: ALL_SKILLS.filter((s) => !off.includes(s)) } : {};
+    return deps.services().startPractice({ keys, size: keys.length, ...opts, ...skills });
+  }
+  let makingKnown: Promise<Exercise[]> | null = null;
+
   return {
     // Asked at the same time, as on a done day, both are of one look.
     slips: (place, { only, ...voice } = {}) =>
@@ -428,12 +521,17 @@ export function createTodaySlips(
           met: await metSlip(lang, words, at, voice),
           mistakes: await mistakesSlip(lang, words, at, voice),
           more: await moreSlip(lang, words, voice),
+          known: place === "practice" ? await knownSlip(lang, words, voice) : null,
           topics: await topicSlips(lang, words, place),
         };
       }),
     startMoreWords: (opts) =>
       (making ??= moreLesson(opts).finally(() => {
         making = null;
+      })),
+    startKnownWords: (opts) =>
+      (makingKnown ??= knownLesson(opts).finally(() => {
+        makingKnown = null;
       })),
   };
 }

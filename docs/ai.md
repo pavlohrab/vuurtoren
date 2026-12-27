@@ -127,7 +127,7 @@ commands with your data file filled in.
 | `list_courses`, `get_unit` | your courses, a unit's words, grammar and texts                                                               |
 | `get_grammar_topic`        | Vuurtoren's grammar pages                                                                                     |
 | `save_text`                | saves a story or exercise to Your texts                                                                       |
-| `suggest_words_for_anki`   | puts the words in **Words** under **Suggested by Claude**; you press **Add to my words** (or **Add to Anki**) |
+| `suggest_words_for_anki`   | puts the words in **Words** under **Suggested by AI**; you press **Add to my words** (or **Add to Anki**) |
 | `add_to_anki`              | adds a card right away                                                                                        |
 
 What Claude saves goes into the data file, and the desktop app shows it and syncs it to your other

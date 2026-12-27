@@ -1,0 +1,169 @@
+/** The tiles at the top of Words: Review, Learn new words and Words you met while reading. */
+import { createMemoryHistory } from "@tanstack/react-router";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../App.js";
+import { createMockServices } from "../../services/mock.js";
+import type { Slips } from "../../services/todayTypes.js";
+import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
+import { clearLesson } from "../practiceReturn.js";
+
+beforeEach(() => layout("phone"));
+afterEach(() => {
+  cleanup();
+  clearLesson();
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const never = () => new Promise<never>(() => undefined);
+const slipOf = (...words: string[]) => ({ keys: words, words: words.slice(0, 3) });
+const some = (o: Partial<Slips>) => async (): Promise<Slips> => ({
+  mistakes: null,
+  met: null,
+  more: null,
+  topics: [],
+  ...o,
+});
+const MET = { ...slipOf("vers", "halen"), textId: "t1", title: "In de winkel" };
+const MORE = { ...slipOf("buurman", "meenemen"), usedToday: false };
+
+function open(patch: Partial<AppServices> = {}, native = true) {
+  const services = { ...createMockServices({ latencyMs: 0, native }), ...patch } as AppServices;
+  const history = createMemoryHistory({ initialEntries: ["/words"] });
+  render(<App services={services} history={history} />);
+  return { services, history, user: userEvent.setup() };
+}
+const slow = { timeout: 5000 };
+const tile = (name: RegExp) => screen.findByRole("link", { name }, slow);
+const LEARN = /^Learn new words/;
+const READ = /^Words you met while reading/;
+
+describe.each(["phone", "computer"] as const)("the tiles of Words on a %s", (kind) => {
+  beforeEach(() => layout(kind));
+
+  it("are Review, Learn new words and Words you met, each with its number and three words", async () => {
+    open({
+      reviewOverview: async () => ({ native: true, due: 20, fresh: 0, waiting: 2 }),
+    });
+    expect(await tile(/^Review 22 \S+/)).toHaveAttribute("href", "/review?from=words");
+    expect(await tile(/^Learn new words 10 de buurvrouw, blaffen, langskomen$/)).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/lesson\?/),
+    );
+    expect(
+      await tile(/^Words you met while reading 7 de zus, de gracht, de trein Een dag in Utrecht$/),
+    ).toBeVisible();
+    const tiles = [...document.querySelectorAll(".wt .k-slip-t")].map((t) => t.textContent);
+    expect(tiles).toEqual(["Review", "Learn new words", "Words you met while reading"]);
+  });
+
+  it("Learn new words is not there without new words, nor the words you met without any", async () => {
+    open({ slips: some({}) });
+    await tile(/^Review/);
+    await waitFor(() => expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(1), slow);
+  });
+
+  it("the page works while they are read, and Review can be pressed", async () => {
+    const { history, user } = open({
+      slips: never,
+      dueWords: never,
+      reviewOverview: async () => ({ native: true, due: 22, fresh: 0 }),
+    });
+    const review = await tile(/^Review 22$/);
+    // Their places are there, and they are no links yet.
+    expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(3);
+    expect(screen.queryByRole("link", { name: LEARN })).toBeNull();
+    await user.click(review);
+    await waitFor(() => expect(history.location.pathname).toBe("/review"));
+  });
+
+  it("keeps the room of the tiles that were there on the last visit", async () => {
+    open({ slips: some({ met: MET }) });
+    await tile(READ);
+    await waitFor(() => expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(2), slow);
+    cleanup();
+    open({ slips: never });
+    await tile(/^Review/);
+    const waits = [...document.querySelectorAll(".wt .k-slip-t")].map((t) => t.textContent);
+    expect(waits).toEqual(["Review", "Words you met while reading"]);
+  });
+
+  it("says that they can't be read, with Try again, and keeps Review", async () => {
+    let away = true;
+    const { user } = open({
+      slips: async () => {
+        if (away) throw new Error("no");
+        return some({ more: MORE })();
+      },
+    });
+    expect(await screen.findByText("The words could not be loaded.", {}, slow)).toBeVisible();
+    expect(await tile(/^Review/)).toBeVisible();
+    away = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await tile(/^Learn new words 2 buurman, meenemen$/)).toBeVisible();
+  });
+
+  it("with words in Anki has only the words you met", async () => {
+    open({}, false);
+    await tile(READ);
+    expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(1);
+  });
+});
+
+describe("the tiles of Words, pressed", () => {
+  it("Review with nothing due has 0 and no words", async () => {
+    open({
+      reviewOverview: async () => ({ native: true, due: 0, fresh: 0 }),
+      dueWords: async () => [],
+    });
+    expect(await tile(/^Review 0$/)).toHaveAttribute("href", "/review?from=words");
+  });
+
+  it("by keyboard: the first Tab stops go Review, Learn new words, Words you met", async () => {
+    const { user, history } = open();
+    const [review, learn, met] = [await tile(/^Review/), await tile(LEARN), await tile(READ)];
+    review.focus();
+    await user.tab();
+    expect(learn).toHaveFocus();
+    await user.tab();
+    expect(met).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(history.location.pathname).toBe("/lesson"));
+    expect(history.location.search).toContain("from=words");
+    await screen.findByRole("button", { name: "Close the lesson" }, slow);
+  });
+
+  it("the words you met are all asked, also more than a lesson has", async () => {
+    const words = Array.from({ length: 23 }, (_, i) => `woord${i}`);
+    const start = vi.fn(async () => []);
+    const { user } = open({
+      slips: some({ met: { ...MET, ...slipOf(...words) } }),
+      startPractice: start,
+    });
+    await user.click(await tile(/^Words you met while reading 23/));
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith(expect.objectContaining({ keys: words, size: 23 })),
+    );
+  });
+
+  it("a lesson of the words you met leads back to Words", async () => {
+    const { user, history } = open();
+    await user.click(await tile(READ));
+    const close = await screen.findByRole("button", { name: "Close the lesson" }, slow);
+    await user.click(close);
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+  });
+
+  it("no line explains a tile", async () => {
+    open();
+    await tile(READ);
+    const lines = [...document.querySelectorAll(".wt .k-slip-line")].map((l) => l.textContent);
+    expect(lines).toEqual(["Een dag in Utrecht"]);
+    expect(within(document.body).queryByText(/ cards?( and|$)/)).toBeNull();
+  });
+});

@@ -543,6 +543,129 @@ describe("Your mistakes this week", () => {
   });
 });
 
+describe("Words you know", () => {
+  const D = 24 * HOUR;
+  const known = async (kit: TodayKit) => (await kit.services.slips("practice")).known;
+  const keysOf = async (kit: TodayKit) => (await known(kit))?.keys ?? null;
+  const graded = (lesson: readonly Exercise[]) => lesson.filter((e) => !UNGRADED.has(e.kind));
+  /** Remembered words with a card, the first one answered longest ago. */
+  const kept = (n: number, from = 0) =>
+    cards(
+      Array.from({ length: n }, (_, i) => ({
+        key: `ken${from + i}`,
+        id: 600 + from + i,
+        due: DAY0 + 60 * D,
+        lastReview: DAY0 - 40 * D + (from + i) * HOUR,
+      })),
+    );
+  const review = async (kit: TodayKit, cardId: number, rating: 1 | 3, at: number) => {
+    kit.clock.set(at);
+    await kit.services.answerReview(cardId, rating, 2000);
+  };
+
+  it("are the ten answered longest ago, and the lesson asks those", async () => {
+    const kit = await todaySetup({ events: [kept(12), ...usedApp()] });
+    const said = (await known(kit))!;
+    expect(said.keys).toEqual(Array.from({ length: 10 }, (_, i) => `ken${i}`));
+    expect(said.words).toEqual(["ken0", "ken1", "ken2"]);
+    const lesson = graded(await kit.services.startKnownWords());
+    expect(lesson.map((e) => e.key).sort()).toEqual([...said.keys].sort());
+    for (const e of lesson) await answer(kit, e);
+    // They were answered last now. The lesson can be done again at once.
+    expect((await keysOf(kit))!.slice(0, 2)).toEqual(["ken10", "ken11"]);
+    expect(graded(await kit.services.startKnownWords())).toHaveLength(10);
+  });
+
+  it("change no card, no date and nothing of the day, right or wrong, and count as answers", async () => {
+    const kit = await todaySetup({ events: [kept(5), dueCards(3), ...usedApp()] });
+    const progress = (await kit.services.today())!.progress;
+    const before = await kit.repo.nativeCardFacts("nl");
+    const lesson = graded(await kit.services.startKnownWords());
+    expect(lesson).toHaveLength(5);
+    for (const [i, e] of lesson.entries()) {
+      expect([e.cardId, e.startsCard, e.planRefs]).toEqual([undefined, undefined, undefined]);
+      await answer(kit, e, i > 0);
+    }
+    expect(await kit.repo.nativeCardFacts("nl")).toEqual(before);
+    expect(await kit.repo.cardAnswers("nl", DAY0, DAY0 + D)).toEqual([]);
+    expect((await kit.services.today())!.progress).toEqual(progress);
+    const given = await kit.repo.practiceAnswers("nl");
+    expect(given.filter((a) => a.key.startsWith("ken")).map((a) => a.result).sort()).toEqual([
+      0, 1, 1, 1, 1,
+    ]);
+  });
+
+  it("a new card is there once it was remembered on two days, and not while it is forgotten", async () => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [cards([{ key: "brug", id: 700 }]), ...usedApp()],
+    });
+    await review(kit, 700, 3, AT_9);
+    await review(kit, 700, 3, AT_9 + 11 * MIN);
+    expect(await keysOf(kit)).toBeNull();
+    const due = async () => (await kit.repo.nativeCardFacts("nl", [700]))[0]!.schedule!.due;
+    await review(kit, 700, 3, (await due()) + HOUR);
+    // On the list of the day it was asked; the day after it is on no list.
+    kit.clock.set(kit.clock.now() + D);
+    expect(await keysOf(kit)).toEqual(["brug"]);
+    await review(kit, 700, 1, (await due()) + HOUR);
+    kit.clock.set(kit.clock.now() + MIN);
+    expect(await keysOf(kit)).toBeNull();
+    expect(await kit.services.startKnownWords()).toEqual([]);
+  });
+
+  it("leaves out words that were only marked, ignored ones, stopped cards and those of today's list", async () => {
+    const kit = await todaySetup({
+      events: [
+        kept(3),
+        cards([{ key: "stil", id: 900, due: DAY0 + 60 * D, suspended: true }]),
+        stateSet("ken0", "ignored"),
+        stateSet("ander", "known"),
+        dueCards(2),
+        ...usedApp(),
+      ],
+    });
+    expect(await keysOf(kit)).toEqual(["ken1", "ken2"]);
+    await kit.services.markKnown(await kit.services.inspectWord("w400"));
+    expect(await keysOf(kit)).toEqual(["ken1", "ken2"]);
+  });
+
+  it("a word marked again waits for its check in the day's list", async () => {
+    const kit = await todaySetup({ events: [kept(2), ...usedApp()] });
+    await kit.repo.append({ type: "SettingChanged", key: "start:nl", value: DAY0 - 2 * D });
+    expect(await keysOf(kit)).toEqual(["ken0", "ken1"]);
+    await kit.repo.append(stateSet("ken0", "known"));
+    expect(await keysOf(kit)).toEqual(["ken1"]);
+  });
+
+  it("a word that this device can't ask is not one of them", async () => {
+    const raar = withoutEnglish(["raar"], 800);
+    if (raar.type === "NativeNotesAdded") raar.cards[0]!.schedule!.due = DAY0 + 60 * D;
+    const kit = async (practice: Partial<LivePracticeDeps>) =>
+      todaySetup({ events: [kept(2), raar, ...usedApp()], practice });
+    expect(await keysOf(await kit({}))).toContain("raar");
+    expect(await keysOf(await kit(bare(["raar"])))).toEqual(["ken0", "ken1"]);
+  });
+
+  it("with words in Anki they are the ones Anki says you know", async () => {
+    const kit = await todaySetup({
+      profile: { mode: "connected" },
+      starter: [],
+      events: Array.from({ length: 6 }, (_, i) => [
+        answered(`ken${i}`, DAY0 - 20 * D + i * HOUR, { due: DAY0 + 30 * D }),
+        stateSet(`ken${i}`, i < 5 ? "known" : "learning"),
+      ]).flat(),
+    });
+    expect(await keysOf(kit)).toEqual(["ken0", "ken1", "ken2", "ken3", "ken4"]);
+    expect(graded(await kit.services.startKnownWords())).toHaveLength(5);
+  });
+
+  it("Today does not ask for them", async () => {
+    const kit = await todaySetup({ events: [kept(3), ...usedApp()] });
+    expect((await kit.services.slips("today")).known).toBeNull();
+  });
+});
+
 describe("Ten more new words", () => {
   const more = async (kit: TodayKit) => (await kit.services.slips("today")).more;
   const progress = async (kit: TodayKit) => (await kit.services.today())!.progress;

@@ -76,6 +76,8 @@ export interface Slips {
   mistakes: Slip | null;
   /** The next new words after the day's list. `usedToday`: such words were begun today already. */
   more: (Slip & { usedToday: boolean }) | null;
+  /** On Practice: up to ten remembered words, the ones answered longest ago first. */
+  known?: Slip | null;
   /**
    * A row leads to the topic's page, which checks its sentences and says when it has none. It never
    * starts a lesson directly: on Practice nothing asks whether the topic has any.
@@ -154,6 +156,11 @@ export interface TodayDataServices {
    * made gets the same lesson.
    */
   startMoreWords(opts?: TodayOptions): Promise<Exercise[]>;
+  /**
+   * A lesson of the words that `known` names. No card and no date changes; a right answer counts for
+   * the skill, as in every lesson on Practice. A call while it is being made gets the same lesson.
+   */
+  startKnownWords(opts?: TodayOptions): Promise<Exercise[]>;
   /**
    * The next ten words that are due and did not fit in the day's list, the earliest due first, of
    * those that this device can ask. `left` is all that is due, also what can't be asked here; no

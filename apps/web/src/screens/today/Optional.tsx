@@ -12,6 +12,7 @@ import type { TodayView } from "../../services/types.js";
 import { awayLine } from "../../todayText.js";
 import { noVoiceNow, useDutchVoice } from "../../practice/speech.js";
 import { answersSaved } from "../answerSaves.js";
+import { learnNewWords } from "../learnNewWords.js";
 import "./optional.css";
 
 const useLastPart = () => {
@@ -31,7 +32,7 @@ export function LastUsed() {
 
 /**
  * `known`: the day has been read, also as one without a list. `desk`: on a computer the part used
- * last stands under Continue reading, and the words you met are in Practice and Words (269).
+ * last stands under Continue reading, and the words you met are in Words (269).
  */
 export function Optional({
   view,
@@ -100,10 +101,10 @@ function slipsOf(slips: Slips | undefined, noMore: boolean) {
     more && !noMore ? (
       <Slip
         key="more"
-        title="More new words"
-        big={`+${more.keys.length}`}
+        title="Learn new words"
+        big={String(more.keys.length)}
         words={more.words}
-        link={<Link to="/lesson" search={{ more: "1", from: "today" }} />}
+        link={<Link {...learnNewWords("today")} />}
       />
     ) : null,
     topic ? (

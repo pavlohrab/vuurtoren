@@ -22,8 +22,8 @@ import { useVoiceLine } from "./useVoiceLine.js";
 import type { Fresh, PracticeSlips } from "./usePracticeSlips.js";
 import "./practice.css";
 
-/** A lesson of one kind, of named words, or "more": the next new words. */
-export type ChosenLesson = PracticeOptions | "more";
+/** A lesson of one kind, of named words, or "known": words you know. */
+export type ChosenLesson = PracticeOptions | "known";
 
 export interface Failed {
   from: string;
@@ -140,13 +140,12 @@ export function PracticeGroups({
     keys: string[],
     words: string[],
     o: ChosenLesson,
-    extra: { big?: string; line?: string; missed?: boolean } = {},
+    extra: { missed?: boolean } = {},
   ) => (
     <Slip
       title={title}
-      big={extra.big ?? String(keys.length)}
+      big={String(keys.length)}
       words={words}
-      {...(extra.line ? { line: extra.line } : {})}
       {...(extra.missed ? { missed: true } : {})}
       {...(fresh === "now" || busy === from
         ? { onOpen: () => onStart(o, from), busy: busy === from }
@@ -161,20 +160,17 @@ export function PracticeGroups({
     staleTime: Infinity,
   }).data;
   const voiceLine = useVoiceLine(voice);
-  const { more, mistakes, met } = slips ?? {};
-  const hasWords = !!(more || mistakes || met);
-  const hasSlips = [more && "more", mistakes && "mistakes", met && "met"].some(
-    (id) => id && id !== onSheet,
-  );
-  // By the kind of screen, as the slips stand differently on it. Usual: three slips on a phone,
-  // and two on a computer, where the first is on the sheet.
+  const { known, mistakes } = slips ?? {};
+  const hasWords = !!(known || mistakes);
+  const hasSlips = [known && "known", mistakes && "mistakes"].some((id) => id && id !== onSheet);
+  // By the kind of screen, as the slips stand differently on it. Usual: two slips on a phone, and
+  // one on a computer, where the first is on the sheet.
   const at = wide ? "computer" : "phone";
-  // Under 400 px two of a phone's cards take one more line.
-  const phoneWords = window.innerWidth < 400 ? 264 : 242;
   const [wordsRef, wordsHeight] = usePlace(
-    // A phone has kept the height of its older, higher cards under "words.phone".
-    wide ? "words.computer" : "cards.phone",
-    wide ? 199 : phoneWords,
+    // Under "words.computer" and "cards.phone" a device has kept the height of more slips.
+    `known.${at}`,
+    // Under 400 px a phone's cards take one more line.
+    wide ? 84 : window.innerWidth < 400 ? 146 : 124,
     !!slips && !error,
     !hasWords,
   );
@@ -188,7 +184,7 @@ export function PracticeGroups({
   // to all of them is a row.
   const wordsRow = wide && (error || (slips && !hasSlips));
   const words =
-    !empty && (error || hasWords || (!slips && wordsHeight > 0)) ? (
+    !empty && (error || hasWords || (!slips && wordsHeight > 0) || (wide && !!tomorrow?.length)) ? (
       <Group
         title="Words"
         action={
@@ -211,10 +207,8 @@ export function PracticeGroups({
           <ErrorNotice error={error} title="The words could not be loaded." onRetry={retry} />
         ) : slips ? (
           <div className="k-slips" ref={wordsRef}>
-            {more && onSheet !== "more"
-              ? slip("more", "More new words", more.keys, more.words, "more", {
-                  big: `+${more.keys.length}`,
-                })
+            {known && onSheet !== "known"
+              ? slip("known", "Words you know", known.keys, known.words, "known")
               : null}
             {mistakes && onSheet !== "mistakes"
               ? slip(
@@ -224,16 +218,6 @@ export function PracticeGroups({
                   mistakes.words,
                   { keys: mistakes.keys },
                   { missed: true },
-                )
-              : null}
-            {met && onSheet !== "met"
-              ? slip(
-                  "met",
-                  "Words you met while reading",
-                  met.keys,
-                  met.words,
-                  { keys: met.keys },
-                  { line: met.title },
                 )
               : null}
           </div>

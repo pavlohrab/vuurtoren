@@ -269,6 +269,18 @@ const MORE: Word[] = [
   ["lucht", "de lucht", "sky, air"],
   ["vers", "vers", "fresh"],
 ];
+const KNOWN: Word[] = [
+  ["melk", "de melk", "milk"],
+  ["straat", "de straat", "street"],
+  ["lezen", "lezen", "to read"],
+  ["groot", "groot", "big"],
+  ["tafel", "de tafel", "table"],
+  ["vriend", "de vriend", "friend"],
+  ["slapen", "slapen", "to sleep"],
+  ["ochtend", "de ochtend", "morning"],
+  ["raam", "het raam", "window"],
+  ["schoen", "de schoen", "shoe"],
+];
 /** The words that are due and did not fit in the finished day, for two lessons. */
 const DUE = [...MET, ...MISTAKES];
 /** Ten more of them, for the day with three lessons. */
@@ -472,13 +484,14 @@ export function createMockToday(
     };
   }
 
-  const slips = (): Slips => {
+  const slips = (place: "today" | "practice"): Slips => {
     if (day === "first")
       // The first day has new words to go on with, and nothing yet to look back on.
       return {
         met: null,
         mistakes: null,
         more: (end || doneHere()) && here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+        known: null,
         topics: [],
       };
     return {
@@ -488,6 +501,7 @@ export function createMockToday(
           : { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
       mistakes: asked === "onlynew" ? null : slip(MISTAKES),
       more: here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+      known: place === "practice" ? slip(KNOWN) : null,
       topics: DEMO_TOPICS.map(([id, right, of]) => ({
         id,
         title: grammarTopic(id)!.title,
@@ -628,11 +642,15 @@ export function createMockToday(
     firstWeek: () => answer(day === "first"),
     storyEnd: () => answer({ knows90: false, levelLine: false }),
     storyEndSeen: () => wait(),
-    slips: () => answer(slips()),
+    slips: (place) => answer(slips(place)),
     async startMoreWords() {
       await wait();
       if (!here()) return [];
       return lessonOf(MORE, "more");
+    },
+    async startKnownWords() {
+      await wait();
+      return day === "first" ? [] : lessonOf(KNOWN, "known");
     },
     moreDue: () => {
       const left = dueNow();

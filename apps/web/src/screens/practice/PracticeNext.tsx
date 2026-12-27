@@ -11,14 +11,13 @@ import { Said } from "./Said.js";
 import { usePlace } from "./usePlace.js";
 import type { PracticeSlips } from "./usePracticeSlips.js";
 
-/** Your mistakes; without them the words you met, and then more new words. */
-export const nextOf = (slips: Slips | undefined): "mistakes" | "met" | "more" | null =>
-  slips?.mistakes ? "mistakes" : slips?.met ? "met" : slips?.more ? "more" : null;
+/** Your mistakes, and without them the words you know. */
+export const nextOf = (slips: Slips | undefined): "mistakes" | "known" | null =>
+  slips?.mistakes ? "mistakes" : slips?.known ? "known" : null;
 
 const NAMES = {
   mistakes: "Your mistakes this week",
-  met: "Words you met while reading",
-  more: "More new words",
+  known: "Words you know",
 };
 
 /** Words beside each other, each lit and kept together while it fits. */
@@ -82,7 +81,7 @@ export function PracticeNext({
     );
   if (!id) return null;
   const { keys, words } = slips[id]!;
-  const lesson = id === "more" ? id : { keys };
+  const lesson = id === "known" ? id : { keys };
   const held = fresh === "now" || busy === id ? undefined : fresh === "old" ? "hidden" : "shown";
   return (
     <>
@@ -98,7 +97,6 @@ export function PracticeNext({
               {NAMES[id]} <span className="pr-count">{keys.length}</span>
             </>
           }
-          state={id === "met" ? slips.met!.title : undefined}
           line={<LitWords words={words} />}
           action={
             <Button

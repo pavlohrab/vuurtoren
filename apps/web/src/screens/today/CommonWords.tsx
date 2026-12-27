@@ -8,6 +8,7 @@ import { useServices } from "../../services/context.js";
 import { hasWords } from "../../services/todayFacts.js";
 import type { TodayView } from "../../services/types.js";
 import { TODAY_KEY } from "../../todayQuery.js";
+import { learnNewWords } from "../learnNewWords.js";
 
 /** Null when there is nothing to ask. */
 export function useCommonWordsAgain(enabled = true) {
@@ -53,8 +54,10 @@ export function CommonWords({ from, listed = false }: { from: number; listed?: b
       );
     },
     onSuccess: async (read) => {
-      const lesson = listed ? { more: "1" } : { next: "1" };
-      if (read) await navigate({ to: "/lesson", search: { from: "today", ...lesson } });
+      if (read)
+        await navigate(
+          listed ? learnNewWords("today") : { to: "/lesson", search: { from: "today", next: "1" } },
+        );
       for (const queryKey of [TODAY_KEY, ["review"], ["words"], ["learner"], ["home"]])
         void qc.invalidateQueries({ queryKey });
     },
