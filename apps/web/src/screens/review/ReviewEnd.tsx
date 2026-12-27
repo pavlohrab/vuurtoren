@@ -14,6 +14,7 @@ import {
 } from "@app/ui";
 import { plural } from "../../format.js";
 import { play as playSound, useFeel } from "../../practice/feel.js";
+import { noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { NEW_TEXTS } from "../../texts050.js";
@@ -65,9 +66,26 @@ function useMoreDue(readAt: number) {
 }
 
 /**
+ * Whether Today would offer new words now (244): the answer about due words is there and says none
+ * is left, and no new word was begun after the list today. Undefined while that is asked.
+ */
+function useOffersNew(due: ReturnType<typeof useMoreDue>, readAt: number) {
+  const services = useServices();
+  const { data, isPending } = useQuery({
+    queryKey: ["review", "moreNew", readAt],
+    queryFn: () => services.slips("today", { noVoice: noVoiceNow(), only: "more" }),
+    enabled: due.data?.length === 0,
+    gcTime: 0,
+    retry: false,
+  });
+  if (due.data?.length !== 0) return due.isPending ? undefined : false;
+  return isPending ? undefined : !!data?.more && !data.more.usedToday;
+}
+
+/**
  * The way back, then more cards: words that are due after Today's list, and only when none is left
- * new words. With `dueFirst` the due words lead, as on Today. `main` has the filled button, which
- * a phone has on its sheet.
+ * new words, if `offersNew`. With `dueFirst` the due words lead, as on Today. `main` has the filled
+ * button, which a phone has on its sheet.
  */
 function useActions({
   from,
@@ -77,7 +95,14 @@ function useActions({
   due,
   dueFirst,
   enter,
-}: Ways & { due: ReturnType<typeof useMoreDue>; dueFirst?: boolean; enter?: ReactNode }) {
+  offersNew,
+}: Omit<Ways, "onLearning"> & {
+  onLearning?: (() => void) | undefined;
+  due: ReturnType<typeof useMoreDue>;
+  offersNew: boolean;
+  dueFirst?: boolean;
+  enter?: ReactNode;
+}) {
   const home = reviewHome(from);
   const search = (more: "new" | "learning" | "due") => ({ more, ...(from ? { from } : {}) });
   const ids = due.data ?? [];
@@ -101,7 +126,7 @@ function useActions({
         </Link>
         <p className="review-end-hint">{NEW_TEXTS.moreDueHint}</p>
       </>
-    ) : due.isPending ? null : (
+    ) : offersNew ? (
       <Link
         to="/review"
         search={search("new")}
@@ -110,8 +135,9 @@ function useActions({
       >
         Continue with new words
       </Link>
-    );
-  const learning = (
+    ) : null;
+  // Without `onLearning` there is no way to the words you are learning.
+  const learning = onLearning ? (
     <Link
       to="/review"
       search={search("learning")}
@@ -120,7 +146,7 @@ function useActions({
     >
       Continue with words you are learning
     </Link>
-  );
+  ) : null;
   return lead
     ? {
         main: dueCards,
@@ -178,7 +204,8 @@ export function EmptyReview({
   // With due words left the line would not be true, so it waits for them.
   const none = !due.isPending && !due.data?.length;
   const computer = useContext(ComputerFrameContext);
-  const { main, rest } = useActions({ ...ways, due, dueFirst: true });
+  const offersNew = !due.isPending;
+  const { main, rest } = useActions({ ...ways, due, offersNew, dueFirst: true });
   const top = (
     <>
       {away ??
@@ -231,9 +258,17 @@ export function ReviewEnd({
   answers,
   waiting,
   undoFailed,
+  afterNew,
   ...ways
-}: Ways & { answers: number; waiting: number; undoFailed?: UndoFailed }) {
+}: Ways & {
+  answers: number;
+  waiting: number;
+  undoFailed?: UndoFailed;
+  /** The cards that ended were extra new words. */
+  afterNew: boolean;
+}) {
   const due = useMoreDue(ways.readAt);
+  const offersNew = useOffersNew(due, ways.readAt);
   useEffect(() => {
     if (answers > 0 && waiting === 0) playSound("done");
     // Once, when the end comes.
@@ -260,9 +295,14 @@ export function ReviewEnd({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [computer, cameAt]);
+  // At most two ways stand here: the words you are learning only where nothing else is offered,
+  // and not after extra new words.
+  const nothingElse = offersNew === false && !due.data?.length;
   const { main, rest } = useActions({
     ...ways,
+    onLearning: !afterNew && nothingElse ? ways.onLearning : undefined,
     due,
+    offersNew: !!offersNew,
     enter:
       computer && keys ? (
         <kbd className="k-key" aria-hidden>
@@ -278,12 +318,14 @@ export function ReviewEnd({
             {/* Lessons can still be open on Today, so it names the review. */}
             {waiting > 0 ? "Almost done" : "Your review is done"}
           </h1>
-          <p className="review-end-lede">
-            {answers ? `${plural(answers, "answer")} in this review. ` : null}
-            {waiting > 0
-              ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
-              : "More cards are optional."}
-          </p>
+          {answers || waiting > 0 ? (
+            <p className="review-end-lede">
+              {answers ? `${plural(answers, "answer")} in this review. ` : null}
+              {waiting > 0
+                ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
+                : null}
+            </p>
+          ) : null}
           <UndoNotice failed={undoFailed} />
         </div>
         <div className="review-end-actions">{main}</div>

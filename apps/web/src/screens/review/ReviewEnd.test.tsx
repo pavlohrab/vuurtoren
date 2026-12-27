@@ -152,6 +152,62 @@ describe("Review's ends", () => {
   });
 });
 
+/** Today's offer of new words after the list, as `slips` says it. */
+const newWords = (usedToday: boolean) =>
+  ({
+    slips: async (...args: Parameters<AppServices["slips"]>) => ({
+      ...(await mock().slips(...args)),
+      more: { keys: ["fiets"], words: ["de fiets"], usedToday },
+    }),
+  }) satisfies Partial<AppServices>;
+
+describe("what the end offers after the last card", () => {
+  async function ways(patch: Partial<AppServices>, path = "/review?from=words") {
+    const { user } = review({ ...(await cardsThen(1)), ...patch }, path);
+    await answerAll(user, 1);
+    await screen.findByRole("heading", { name: "Your review is done" });
+    // Both questions are asked after the end has come.
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    const end = screen.getByRole("region", { name: "Your review is done" });
+    return (
+      within(end)
+        .getAllByRole("link")
+        // On a computer the way back shows its key.
+        .map((a) => a.textContent.replace(/Enter$/, ""))
+    );
+  }
+
+  it("due words that did not fit come before new ones", async () => {
+    const offer = await ways({ ...newWords(false), moreDueCards: async () => [1, 2] });
+    expect(offer).toEqual(["Back to Words", "Practice 2 more words that are due"]);
+  });
+
+  it("then new words, while Today offers them", async () => {
+    const offer = await ways({ ...newWords(false), moreDueCards: async () => [] });
+    expect(offer).toEqual(["Back to Words", "Continue with new words"]);
+  });
+
+  it("after the new words of the day only the way back is left", async () => {
+    const patch = { ...newWords(true), moreDueCards: async () => [], moreNewCards: async () => [] };
+    const offer = await ways(patch, "/review?more=new&from=words");
+    expect(offer).toEqual(["Back to Words"]);
+    expect(screen.queryByText(/More cards are optional/)).toBeNull();
+  });
+
+  it("with nothing else to offer, another review goes on with the words being learned", async () => {
+    const offer = await ways({ ...newWords(true), moreDueCards: async () => [] });
+    expect(offer).toEqual(["Back to Words", "Continue with words you are learning"]);
+  });
+
+  it("with no answer about due words no new ones are offered", async () => {
+    const moreDueCards = async () => Promise.reject(new Error("no"));
+    expect(await ways({ ...newWords(false), moreDueCards })).toEqual([
+      "Back to Words",
+      "Continue with words you are learning",
+    ]);
+  });
+});
+
 /** Local time on a day of December 2026 (21 is a Monday). */
 const at = (day: number, hour: number, minute = 0) =>
   new Date(2026, 11, day, hour, minute).getTime();

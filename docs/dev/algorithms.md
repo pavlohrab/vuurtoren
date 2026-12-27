@@ -940,7 +940,7 @@ A word of the list without a card gets its card with its first answer in Review 
 2. The next 10 new words (`moreNewCards`), the words looked up in a lesson first and then in the order of `newWordOrder`, once a day: not when a new word outside the list got its card today already (`usedToday`). **Learn new words** in Words has no such limit.
 3. The line about tomorrow.
 
-The list itself does not change.
+The end of a review offers the first of 1 and 2 that applies, beside the way back (`ReviewEnd.tsx`). With neither, it offers the words you are learning, except after extra new words. The list itself does not change.
 
 **Tomorrow's count.** `tomorrowDue` in `todayTomorrow.ts` runs the planner for the next study day with what is known now, and stores nothing. It counts the words among its flashcards that come back. New words and checks of words marked **I know it** are not counted, a word with two skills due counts once, and a word without a card and without English is left out. Topics whose sentences are not counted yet can take places from the words tomorrow, so the plan is also made with those topics full, and the lower number is shown. With 0 there is no line. The line (`tomorrowLine` in `todayText.ts`) promises no new story, because the story of the day arrives on its own day.
 

@@ -48,7 +48,7 @@ flashcards. It is off at first.
 ## When you skip days
 
 The words that were due wait for you, and a day still takes only the minutes you chose. If you were
-away for 3 days or more, there are only a few new words at first. The
+away for 3 days or more and not all due words fit in a day, there are only a few new words at first. The
 lighthouse on Today has weathered by then, and your flashcards and lessons repair it.
 
 ## Days in a row
