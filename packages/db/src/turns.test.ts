@@ -217,7 +217,7 @@ describe("reads that run together", () => {
 
   it("give the next place to nobody while a read of a better turn waits", async () => {
     const { call, running, settle, end } = together(2);
-    for (const name of ["a", "b", "c"]) void call(name, "later");
+    for (const name of ["a", "b", "c"]) void call(name);
     await settle();
     void call("today", "first");
     await settle();
@@ -228,6 +228,27 @@ describe("reads that run together", () => {
     expect(running).toEqual(["today"]);
     await end("today");
     expect(running).toEqual(["c"]);
+  });
+
+  it("run one at a time when nobody waits for them, so a screen waits for one at most", async () => {
+    const { call, running, started, settle, end } = together(4);
+    for (const name of ["a", "b", "c"]) void call(name, "later");
+    await settle();
+    expect(running).toEqual(["a"]);
+    void call("d", "later");
+    await settle();
+    expect(running).toEqual(["a"]);
+    void call("screen 1");
+    void call("screen 2");
+    await settle();
+    await end("a");
+    expect(running).toEqual(["screen 1", "screen 2"]);
+    await end("screen 1", "screen 2");
+    expect(running).toEqual(["b"]);
+    await end("b");
+    await end("c");
+    await end("d");
+    expect(started).toEqual(["a", "screen 1", "screen 2", "b", "c", "d"]);
   });
 
   it("free their place when they fail", async () => {

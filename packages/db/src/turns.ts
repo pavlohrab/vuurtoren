@@ -2,7 +2,7 @@
  * The order of the repository's calls. A driver is one connection, so a write runs alone. Reads of
  * one turn can run together, so that the way to the database is not waited for once a read.
  * The reads of the plan of the day go first when a screen waits for it, and what nobody waits for
- * goes last.
+ * goes last, one read at a time: a screen that asks meanwhile waits for one of them at most.
  */
 
 /** `first`: a screen waits for the plan of the day. `later`: nobody waits for it. */
@@ -36,7 +36,7 @@ function afterThis(): Promise<void> {
   });
 }
 
-/** `atOnce`: how many reads may run together. */
+/** `atOnce`: how many reads of one turn may run together. Those of `later` never do. */
 export function createTurns(atOnce = 1): Turns {
   const waiting: Waiting[] = [];
   let working = false;
@@ -101,7 +101,8 @@ export function createTurns(atOnce = 1): Turns {
       if (RANK[waiting[next()]!.turn()] < before) await afterThis();
       const [call] = waiting.splice(next(), 1);
       before = RANK[call!.turn()];
-      await (atOnce > 1 && call!.kind === "read" ? together(call!, before) : call!.run());
+      const alone = atOnce === 1 || call!.kind === "write" || before === RANK.later;
+      await (alone ? call!.run() : together(call!, before));
     }
     working = false;
   }
