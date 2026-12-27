@@ -1,3 +1,62 @@
+/* The beam and its lighthouse. Here and not in today.css: the ends of the flashcards and of a lesson
+   show them too, also when Today was never opened. */
+.td-beam {
+  position: relative;
+  height: 78px;
+  margin: 0 0 4px -2px;
+}
+.td-beam-track {
+  position: absolute;
+  top: 20px;
+  right: 0;
+  left: 50px;
+  display: flex;
+  height: 6px;
+}
+.td-beam-seg {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 6px;
+  background: var(--line-strong);
+}
+/* The sizes of the lessons can come a moment after the card: the pieces slide to them. */
+@media (prefers-reduced-motion: no-preference) {
+  .td-beam-seg {
+    transition:
+      flex-grow var(--dur) var(--ease-out),
+      margin-left var(--dur) var(--ease-out);
+  }
+  .td-beam-cone {
+    transition: width var(--dur) var(--ease-out);
+  }
+}
+.td-beam-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(var(--f));
+  transform-origin: left center;
+}
+.td-beam-cone {
+  position: absolute;
+  left: 24px;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--beam-c) 75%, transparent),
+    color-mix(in srgb, var(--beam-c) 28%, transparent)
+  );
+  clip-path: polygon(0 calc(50% - 2.2px), 100% 0, 100% 100%, 0 calc(50% + 2.2px));
+}
+@media (forced-colors: active) {
+  .td-beam-seg {
+    border: 1px solid CanvasText;
+  }
+  .td-beam-fill {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
 /* What lies over the card while the beam lights a lesson (beamPlay.ts). Sizes are the mock's. */
 .td-beam-cone {
   transform-origin: left center;

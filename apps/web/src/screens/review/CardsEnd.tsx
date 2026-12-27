@@ -60,7 +60,10 @@ export function CardsEnd({
   const last = !!day?.progress.finished;
   const first = last ? firstWords : [];
   const at = day ? lastCards(day) : 0;
-  const done = day?.parts[at - 1];
+  // While words wait, the day can still count them in the part that was just played.
+  const done = away
+    ? day?.parts.findLast((p) => p.kind === "cards" && p.done > 0)
+    : day?.parts[at - 1];
 
   const texts = useQuery({
     queryKey: ["texts"],
@@ -118,9 +121,9 @@ export function CardsEnd({
       : first.length === 1
         ? "Your first word"
         : `Your first ${first.length} words`
-    : done?.round === undefined
-      ? "Your flashcards are done"
-      : `${plural(done.total, "flashcard")} ${done.total === 1 ? "is" : "are"} done`;
+    : done && (away || done.round !== undefined)
+      ? `${plural(done.done, "flashcard")} ${done.done === 1 ? "is" : "are"} done`
+      : "Your flashcards are done";
 
   return (
     <section

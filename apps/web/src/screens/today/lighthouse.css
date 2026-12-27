@@ -1,3 +1,52 @@
+/* The lighthouse as it is drawn everywhere. */
+.td-lh {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  display: block;
+}
+.td-lh-rock,
+.td-lh-body {
+  fill: var(--sheet);
+  stroke: var(--tower);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.td-lh-rock {
+  fill: var(--surface-2);
+  stroke-width: 1.2;
+}
+.td-lh-hatch,
+.td-lh-line,
+.td-lh-rail {
+  fill: none;
+  stroke: var(--tower);
+  stroke-linecap: round;
+}
+.td-lh-hatch {
+  stroke-width: 0.8;
+  opacity: 0.55;
+}
+.td-lh-line {
+  stroke-width: 1.2;
+}
+.td-lh-rail {
+  stroke-width: 1;
+  stroke-linecap: square;
+}
+.td-lh-ink {
+  fill: var(--tower);
+}
+.td-lh-glass {
+  fill: color-mix(in srgb, var(--tower) 16%, var(--sheet));
+}
+.td-lh-fire {
+  fill: var(--accent);
+}
+.td-lh-core {
+  fill: color-mix(in srgb, var(--accent) 35%, #fff6df);
+}
+
 /* The weather on the day's lighthouse, and its note. Colors, amounts and movement are the mock's
    (weather.css). Two tones a material, mixed from the page's own colors. */
 .td-lh[data-wx] {

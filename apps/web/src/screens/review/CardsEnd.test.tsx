@@ -588,14 +588,19 @@ it("Review opened from Words ends as it did", async () => {
 });
 
 describe("words that only the server can explain, without internet", () => {
-  const AWAY = /could not reach its server/;
+  /** The notice about `n` words, with its button. */
+  const notice = async (n: string) => {
+    expect(await screen.findByText(`We could not get the English of ${n}.`)).toBeVisible();
+    expect(screen.getByText("Check your connection, then try again.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  };
 
   it("only such words: Review says it, and reads again when the learner asks", async () => {
     const { user, services } = await run({
       ...{ n: 0, waits: 2 },
       day: () => dayOf([cards(2), lesson(7, 6)]),
     });
-    expect(await screen.findByText(AWAY)).toBeVisible();
+    await notice("2 words");
     expect(screen.queryByText(/No cards are due/)).toBeNull();
     expect(link(/^Continue$/)).toBeNull();
     const before = vi.mocked(services.reviewQueue).mock.calls.length;
@@ -611,8 +616,9 @@ describe("words that only the server can explain, without internet", () => {
       day: (done) => dayOf([cards(3, done), lesson(7, 6)]),
     });
     await answerAll(user, 2);
-    expect(await screen.findByText(AWAY)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    // The day still counts the word, and the title does not.
+    expect(await title("2 flashcards are done")).toBeVisible();
+    await notice("1 word");
     expect(link(/^Continue/)).toBeNull();
     expect(link(/^Flashcards/)).toBeNull();
     await rests();
@@ -623,11 +629,34 @@ describe("words that only the server can explain, without internet", () => {
   it("and the lesson stays open once the day goes past such a word", async () => {
     const { user, history } = await run({ waits: 1 });
     await answerAll(user, 2);
-    await title(DONE);
-    expect(screen.getByText(AWAY)).toBeVisible();
+    await title("2 flashcards are done");
+    await notice("1 word");
+    expect(link(/^Lesson/)).toHaveTextContent("7 sentences and 6 grammar exercises");
     await rests();
     await user.click(link(/^Continue/)!);
     expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
     expect(history.location.pathname).toBe("/lesson");
+  });
+
+  it("one flashcard is done, and three words wait", async () => {
+    const { user } = await run({ n: 1, waits: 3 });
+    await answerAll(user, 1);
+    expect(await title("1 flashcard is done")).toBeVisible();
+    await notice("3 words");
+  });
+
+  it("with rounds the title has the number of the last round with an answer", async () => {
+    const day = (done: number) =>
+      dayOf([cards(5, 5, 1), lesson(3, 0, 3, 1), cards(3, done, 2), lesson(3, 0, 0, 2)]);
+    const { user } = await run({ waits: 1, day });
+    await answerAll(user, 2);
+    expect(await title("2 flashcards are done")).toBeVisible();
+  });
+
+  it("at the end of the whole day the title stays, with the same notice", async () => {
+    const { user } = await run({ waits: 1, day: (done) => dayOf([cards(2, done)]) });
+    await answerAll(user, 2);
+    expect(await title("Done for today")).toBeVisible();
+    await notice("1 word");
   });
 });

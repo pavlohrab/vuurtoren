@@ -69,7 +69,7 @@ export interface MadeCards {
   soon: Promise<boolean> | null;
 }
 
-/** A question that failed is not asked again sooner. */
+/** A question that failed is not asked again sooner, unless the learner presses Try again. */
 const AGAIN_MS = 10_000;
 
 /** What was made on a study day. `able`: words that can have a card whose id is not chosen yet. */
@@ -110,12 +110,14 @@ export function createWordCards(deps: WordCardsDeps) {
   const askedAt = new Map<string, number>();
   let asking: Promise<boolean> | null = null;
 
-  function ask(lemmas: readonly string[]): void {
+  /** `pressed`: when the learner pressed Try again. What was asked before then is asked now. */
+  function ask(lemmas: readonly string[], pressed = -Infinity): void {
     if (asking || !deps.searchDictionary) return;
     const now = clock();
-    const open = [...new Set(lemmas)].filter(
-      (l) => now - (askedAt.get(l) ?? -Infinity) >= AGAIN_MS,
-    );
+    const open = [...new Set(lemmas)].filter((l) => {
+      const last = askedAt.get(l) ?? -Infinity;
+      return now - last >= AGAIN_MS || last < pressed;
+    });
     if (open.length === 0) return;
     for (const l of open) askedAt.set(l, now);
     const mine = deps
@@ -215,9 +217,9 @@ export function createWordCards(deps: WordCardsDeps) {
     keys: readonly string[],
     /**
      * `look`: only which words can't have a card, for Today. `made` then has no card whose id is not
-     * known yet, and the ids are not read. `turn`: how early Today needs it.
+     * known yet, and the ids are not read. `turn`: how early Today needs it. `pressed`: as in `ask`.
      */
-    { look, turn }: { look?: true; turn?: () => Turn } = {},
+    { look, turn, pressed }: { look?: true; turn?: () => Turn; pressed?: number | undefined } = {},
   ): Promise<MadeCards> {
     const now = clock();
     const day = studyDayStart(now);
@@ -256,7 +258,7 @@ export function createWordCards(deps: WordCardsDeps) {
         else if (here.pack || said.has(lemma)) cards.set(key, null);
         else later.push(key);
       }
-      if (later.length > 0) ask(later.map(lemmaOf));
+      if (later.length > 0) ask(later.map(lemmaOf), pressed);
     }
     const fresh = look ? [] : [...new Set(keys)].flatMap((key) => able.get(key) ?? []);
     for (const card of await onFreeIds(fresh)) {

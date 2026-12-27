@@ -181,6 +181,13 @@
   max-width: 46ch;
   margin-bottom: 20px;
 }
+.review-none .error-notice {
+  margin-bottom: 20px;
+}
+/* Under the lesson that comes next, at the end of today's flashcards. */
+.ld-next + .error-notice {
+  margin-top: 16px;
+}
 .review-end-actions {
   display: flex;
   flex-wrap: wrap;
