@@ -419,6 +419,11 @@
   text-decoration: underline 2px var(--accent);
   text-underline-offset: 4px;
 }
+/* The words of a grammar rule, marked as they are in the text. */
+.k-wc-dutch mark[data-grammar] {
+  background: var(--state-grammar-bg, color-mix(in srgb, #4a78c4 24%, transparent));
+  text-decoration-color: var(--state-grammar-line);
+}
 .k-wc-english {
   display: block;
   margin-top: 2px;

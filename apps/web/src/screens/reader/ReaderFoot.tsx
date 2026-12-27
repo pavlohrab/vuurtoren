@@ -1,11 +1,100 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SegmentPlan } from "@app/core";
 import type { ReadingView } from "../../services/types.js";
 import { isWord } from "../readingSession.js";
 import { BookScrub } from "./BookScrub.js";
 
-/** Scroll's line: how far through the text the place is, and the minutes of it not read yet. */
-const throughLine = (pct: number, minutes: number) => `${pct}% read, ${minutes} min left`;
+/** Show grammar's topic, while the bars and its chip with ‹ › are away. */
+export interface FootTopic {
+  title: string;
+  /** Its places on screen. */
+  count: number;
+  /** Brings the bars and the chip back. */
+  onShow: () => void;
+}
+
+/**
+ * The name lies beside Book's page, so a finger on it is passed on to the page: a swipe there
+ * turns the page as one next to it does (BookPages.tsx). That swipe is no press.
+ */
+function useSwipeThrough() {
+  const from = useRef<number | null>(null);
+  const swiped = useRef(false);
+  const pass = (e: ReactPointerEvent<HTMLElement>) => {
+    if (e.type === "pointerdown") {
+      from.current = null;
+      swiped.current = false;
+    }
+    if (e.pointerType === "mouse") return;
+    const page = e.currentTarget.closest(".reader-page")?.querySelector(".book");
+    if (!page) return;
+    if (e.type === "pointerdown") from.current = e.clientX;
+    else if (from.current !== null && Math.abs(e.clientX - from.current) >= 10)
+      swiped.current = true;
+    const { pointerId, pointerType, isPrimary, button, buttons, clientX, clientY } = e;
+    page.dispatchEvent(
+      new PointerEvent(e.type, {
+        pointerId,
+        pointerType,
+        isPrimary,
+        button,
+        buttons,
+        clientX,
+        clientY,
+      }),
+    );
+  };
+  return {
+    /** Whether this click ends a swipe. The keyboard's never does. */
+    endsSwipe: (click: ReactMouseEvent) => {
+      const was = swiped.current && click.detail !== 0;
+      swiped.current = false;
+      return was;
+    },
+    fingers: {
+      onPointerDown: pass,
+      onPointerMove: pass,
+      onPointerUp: pass,
+      onPointerCancel: pass,
+    },
+  };
+}
+
+/** The topic in the middle of the line, after a small sample of its mark in the text. */
+function TopicName({ title, count, onShow }: FootTopic) {
+  const n = count === 0 ? "none" : `${count}`;
+  const { endsSwipe, fingers } = useSwipeThrough();
+  return (
+    <button
+      type="button"
+      className="foot-topic"
+      aria-label={`Show grammar: ${title}, ${n} on screen`}
+      // The line is a live region for the place; the button is not part of what it says.
+      aria-live="off"
+      {...fingers}
+      onClick={(e) => {
+        if (endsSwipe(e)) return;
+        onShow();
+        // Pressed with the keyboard, the focus goes on to the chip that takes its place.
+        if (e.detail === 0)
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>(".gfocus-topic")?.focus({ preventScroll: true }),
+          );
+      }}
+    >
+      <span className="foot-topic-mark" aria-hidden />
+      <span className="foot-topic-title">{title}</span>
+      <span className="foot-topic-count">, {n}</span>
+    </button>
+  );
+}
 
 /** Whether Scroll's text is at its very bottom. A text that fits without scrolling is not. */
 function useAtBottom(book: boolean, place: number | undefined) {
@@ -38,6 +127,8 @@ export function ReaderFoot({
   bookAt,
   ticks,
   onJump,
+  topic = null,
+  chip = false,
 }: {
   book: boolean;
   data: ReadingView;
@@ -51,6 +142,10 @@ export function ReaderFoot({
   /** Book: the screens with a bookmark. */
   ticks: readonly number[];
   onJump: (screen: number) => void;
+  /** Show grammar's topic, named here while its chip is away. */
+  topic?: FootTopic | null;
+  /** The chip stands in this line: a computer with the bars shown. */
+  chip?: boolean;
 }) {
   // Book's one line, the only counter there: the screen on show and the minutes left.
   const timeLeft = useMemo(() => {
@@ -66,7 +161,7 @@ export function ReaderFoot({
   // nothing is stored or counted by it.
   const scrollLeft = useMemo(() => {
     if (book || flowChar === undefined || minutes === null) return null;
-    if (atBottom) return throughLine(100, 0);
+    if (atBottom) return { pct: 100, minutes: 0 };
     let words = 0;
     let before = 0;
     for (const p of flowPlans)
@@ -76,10 +171,13 @@ export function ReaderFoot({
         if ((data.tokens[t.i]?.start ?? 0) < flowChar) before++;
       }
     const pct = words > 0 ? Math.round((before / words) * 100) : 0;
-    return throughLine(pct, minutes);
+    return { pct, minutes };
   }, [book, data, flowPlans, flowChar, minutes, atBottom]);
+  /** The middle of the line is taken: the two facts stand at its ends. */
+  const parted = topic !== null || chip;
+  const name = topic ? <TopicName {...topic} /> : null;
   return book ? (
-    <div className="book-chrome">
+    <div className="book-chrome" {...(parted ? { "data-topic": "" } : {})}>
       {/* One flow: the scrub bar runs over the whole text's screens; one quiet line. */}
       <BookScrub
         pages={bookAt.screens}
@@ -96,13 +194,26 @@ export function ReaderFoot({
             <span className="book-left-page">Page </span>
             {timeLeft.page}
           </span>{" "}
+          {name}
           <span>{timeLeft.left}</span>
         </p>
       ) : null}
     </div>
   ) : (
-    <div className="book-chrome">
-      <p className="book-left scroll-left">{scrollLeft}</p>
+    <div className="book-chrome" {...(parted ? { "data-topic": "" } : {})}>
+      <p className="book-left scroll-left">
+        {scrollLeft && parted ? (
+          <>
+            <span>{scrollLeft.pct}% read</span>
+            {name}
+            <span>{scrollLeft.minutes} min left</span>
+          </>
+        ) : scrollLeft ? (
+          `${scrollLeft.pct}% read, ${scrollLeft.minutes} min left`
+        ) : (
+          name
+        )}
+      </p>
     </div>
   );
 }

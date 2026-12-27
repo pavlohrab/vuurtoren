@@ -23,15 +23,16 @@ export function useWordLift({
   useEffect(() => {
     liftRestRef.current = 0;
   }, [book, liftRestRef]);
-  // While a word's sheet is open, lift the text so the word stays above its peek, which has one
-  // height for every word. Pulling the card up or down leaves the text where it is.
-  // Scroll lifts too: scrolling would move the place.
+  // While a word's sheet is open, lift the text so the word stays above its peek. Pulling
+  // the card up or down leaves the text where it is. Scroll lifts too: scrolling would move the place.
   useEffect(() => {
     if (!flow || selected === null || !inspectorOpen) {
       liftRestRef.current = 0;
       return;
     }
     let frame = 0;
+    // A card with a rule under its sentence has a taller peek, once its word is here.
+    let taller: ResizeObserver | null = null;
     const run = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -40,6 +41,12 @@ export function useWordLift({
         );
         const px = liftAboveSheet(word, document.querySelector(".book, .scroll-flow"));
         if (px !== null) setLift(Math.max(px, liftRestRef.current));
+        // The sheet of a first tap is on the page by now.
+        const sheet = document.querySelector('.k-sheet[data-state="open"]');
+        if (sheet && !taller && typeof ResizeObserver === "function") {
+          taller = new ResizeObserver(run);
+          taller.observe(sheet);
+        }
       });
     };
     run();
@@ -67,6 +74,7 @@ export function useWordLift({
     if (room) ro?.observe(room);
     return () => {
       ro?.disconnect();
+      taller?.disconnect();
       cancelAnimationFrame(narrower);
       cancelAnimationFrame(frame);
       window.clearTimeout(later);

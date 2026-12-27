@@ -351,7 +351,7 @@ class Sentence {
 
 const isVerb = (t: Tok) => t.pos === "VERB" || t.pos === "AUX";
 
-/** The separable particle of a finite verb («op» in «Ik bel je op»), if it is split off. */
+/** The separable particle of a verb («op» in «Ik bel je op»), if it is split off. */
 function particleOf(s: Sentence, v: Tok): Tok | undefined {
   return s.tokens.find(
     (t) => t.i !== v.i && (t.particle_of === v.i || (t.dep === "compound:prt" && t.head === v.i)),
@@ -361,6 +361,22 @@ function particleOf(s: Sentence, v: Tok): Tok | undefined {
 /** The separable verb a particle and verb make together (op + bellen → opbellen). */
 function separableWhole(particle: string, lemma: string): string {
   return lemma.startsWith(particle) ? lemma : particle + lemma;
+}
+
+/**
+ * The note of a separable verb with its particle apart, the two in the order of the text. Only a
+ * finite verb outside a subordinate and a relative clause is the main clause's.
+ */
+function splitVerbNote(s: Sentence, v: Tok, prt: Tok): string {
+  const [a, b] = v.i < prt.i ? [v, prt] : [prt, v];
+  const whole = separableWhole(lower(prt.text), lower(v.lemma));
+  const said = `«${a.text} … ${b.text}» is one verb, «${whole}».`;
+  const order = wordOrder(s, v)?.key;
+  const main =
+    morphFeatures(v.morph)["VerbForm"] === "Fin" &&
+    order !== "order.subordinate" &&
+    order !== "order.relative";
+  return main ? `${said} In a main clause, «${prt.text}» goes to the end.` : said;
 }
 
 /** The infinitive without a separable particle in front (opbellen → bellen). */
@@ -733,17 +749,15 @@ function phrase(words: readonly Tok[]): string {
 function explainVerb(s: Sentence, v: Tok, notes: WordNote[]): void {
   const f = morphFeatures(v.morph);
   const form = f["VerbForm"];
+  const prt = particleOf(s, v);
+  const separable = (prt: Tok): WordNote => ({
+    key: "verb.separable",
+    text: splitVerbNote(s, v, prt),
+    topic: "separable-verbs",
+  });
   if (form === "Fin") {
     finiteForm(s, v, notes);
-    const prt = particleOf(s, v);
-    if (prt) {
-      const p = lower(prt.text);
-      notes.push({
-        key: "verb.separable",
-        text: `${v.text} … ${prt.text} = ${separableWhole(p, lower(v.lemma))}: separable verb; the particle goes to the end of the main clause.`,
-        topic: "separable-verbs",
-      });
-    }
+    if (prt) notes.push(separable(prt));
     const main = ["aux", "aux:pass"].includes(v.dep) ? s.head(v) : undefined;
     const role = main ? auxRole(v, main) : null;
     if (role) notes.push(role);
@@ -754,6 +768,8 @@ function explainVerb(s: Sentence, v: Tok, notes: WordNote[]): void {
     if (prog) notes.push(prog);
     return;
   }
+  // «thuis te zijn» is not a separable verb.
+  if (prt && !["zijn", "hebben"].includes(lower(v.lemma))) notes.push(separable(prt));
   if (form === "Part") {
     const lemma = lower(v.lemma);
     const p = participle(lower(v.text), lemma);
@@ -1141,7 +1157,7 @@ export function explainWord(
     if (v && isVerb(v)) {
       notes.push({
         key: "verb.particle",
-        text: `${t.text}: particle of the separable verb ${separableWhole(w, lower(v.lemma))} (${v.text} … ${t.text}); it goes to the end of the main clause.`,
+        text: splitVerbNote(sent, v, t),
         topic: "separable-verbs",
       });
     }

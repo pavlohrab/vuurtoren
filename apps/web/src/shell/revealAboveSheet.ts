@@ -39,8 +39,9 @@ const isSheet = () =>
 /**
  * Where the top of the sheet's peek comes to rest (the sheet may still be sliding), or null
  * without a sheet: on a computer the card is a column, also under 900 px. The peek is what the text
- * keeps clear of, and it has one height (--card-peek in packages/ui/src/styles.css). Pulled up to full, the card covers the
- * text, and the text stays where it is.
+ * keeps clear of: --card-peek (packages/ui/src/styles.css), and more for a card with the rule of the
+ * chosen topic (WordCardSheet.tsx). Pulled up to full, the card covers the text, and the text stays
+ * where it is.
  */
 function sheetTop(): number | null {
   const sheet = cardSheet();

@@ -40,6 +40,37 @@
   -webkit-line-clamp: 2;
 }
 
+/* The chosen topic's rule under the sentence (WordGrammar.tsx): the topic is the way to its page. */
+.k-wc .wc-rule {
+  margin-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.k-wc .wc-rule a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.k-wc .wc-rule a svg {
+  flex: none;
+}
+.k-wc .wc-rule a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.k-wc .wc-rule p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
 /* A phone on its side: the meaning comes right under the word, with the form beside it, so that it
    shows over the foot when the card opens. */
 @media (max-height: 500px) and (min-width: 560px) {
@@ -54,7 +85,7 @@
     order: -1;
     min-width: 0;
   }
-  .k-sheet .wc-peek > .k-wc-sentence {
+  .k-sheet .wc-peek > :is(.k-wc-sentence, .wc-rule) {
     flex: 1 0 100%;
   }
   .k-sheet .k-wc .wc-mean .card-meaning,

@@ -22,6 +22,8 @@ export interface CardSheet {
   title: string;
   /** Opens it all the way. */
   expand(): void;
+  /** The peek is this many px taller, for what stands under the sentence. */
+  setUnder(px: number): void;
   /** Tells `f` where the sheet is, now and on each frame while it moves; the return ends it. */
   follow(f: Follow): () => void;
   /** The size it rests at or is going to. `children` get it once it rests. */
@@ -70,6 +72,7 @@ export function WordCardSheet({
   if (open && shown !== children) setShown(() => children);
   const card = useMemo(() => shown(rested), [shown, rested]);
 
+  const [under, setUnder] = useState(0);
   const at = useRef<SheetPlace | null>(null);
   const followers = useRef(new Set<Follow>());
   const onPlace = useCallback<Follow>((place) => {
@@ -90,6 +93,7 @@ export function WordCardSheet({
     () => ({
       title,
       expand: () => setSize("full"),
+      setUnder,
       follow(f) {
         followers.current.add(f);
         f(at.current);
@@ -107,6 +111,7 @@ export function WordCardSheet({
     at.current = null;
     setSize("peek");
     setRested("peek");
+    setUnder(0);
   }, []);
 
   // At the peek the reader goes on in the page: a second word takes the focus and the card. The
@@ -128,7 +133,7 @@ export function WordCardSheet({
     <Sheet
       kind="drag"
       live="page"
-      peek="var(--card-peek)"
+      peek={under ? `min(calc(var(--card-peek) + ${under}px), 78dvh)` : "var(--card-peek)"}
       full="calc(100dvh - 44px)"
       labelledBy={title}
       open={open}
