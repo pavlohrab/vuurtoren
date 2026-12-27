@@ -200,10 +200,13 @@ function PromptText({
   long = false,
   place,
   onWord,
+  waits = false,
 }: {
   id?: string | undefined;
   /** Answered, its words open their card. `alone`: the word is not in the sentence. */
   onWord?: ((form: string, el: HTMLElement, alone: boolean) => void) | undefined;
+  /** They will, once it is answered. */
+  waits?: boolean;
   /** On the sheet the right article comes in the place that the word keeps for it. */
   place?: { said: string | undefined; s: "right" | "wrong" | undefined } | undefined;
   /** A long sentence on the sheet. */
@@ -288,6 +291,7 @@ function PromptText({
       ) : null}
       <WordText
         text={parts}
+        waits={waits}
         onWord={onWord && ((form, el, part) => onWord(form, el, !!verb && part.text === verb))}
       />
     </p>
@@ -535,6 +539,7 @@ export function ExerciseCard({
     onWord && feedback && !feedback.better && (feedback.correct || e.kind === "use");
   const typedWords: TextPart = {
     text: typedRight ? text : "",
+    plain: !typedRight,
     form: e.kind === "use" ? undefined : spelledAs(e.answer),
   };
   const fieldProps = {
@@ -839,6 +844,7 @@ export function ExerciseCard({
                     (parts === "phone" && e.kind === "use")
                   }
                   choices={e.choices}
+                  waits={!!onWord && dutchPrompt && dutchQuestion(e)}
                   onWord={
                     answered && onWord && dutchPrompt && dutchQuestion(e)
                       ? (form, el, alone) => onWord(form, alone ? form : askedIn, el)

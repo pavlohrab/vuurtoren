@@ -34,6 +34,11 @@ export interface WordTextProps {
    * in. Without this the text is drawn the same, and nothing in it opens.
    */
   onWord: ((form: string, el: HTMLElement, part: TextPart) => void) | undefined;
+  /**
+   * The words will open later. They have their own boxes from the start: a box is rounded to 1/64 px,
+   * and a letter could move by a pixel when it came.
+   */
+  waits?: boolean;
   /** The word whose inspector is open (marked like a selected reader word). */
   selected?: string | null;
   /** Words to mark as new, in lower case. */
@@ -74,7 +79,7 @@ export function useWordRow() {
  * Dutch text whose words open the word inspector, as in the reader: one tab stop for the
  * whole text, arrow keys move between words, Enter or Space opens one.
  */
-export function WordText({ text, onWord, selected, marked }: WordTextProps) {
+export function WordText({ text, onWord, waits = false, selected, marked }: WordTextProps) {
   const word = useWordRow();
   const parts: readonly TextPart[] = typeof text === "string" ? [{ text }] : text;
   const opens = (part: TextPart) => !!onWord && !part.plain;
@@ -89,7 +94,9 @@ export function WordText({ text, onWord, selected, marked }: WordTextProps) {
         const letters = part.letters ?? ((t: string): ReactNode => t);
         let at = 0;
         const words = !opens(part)
-          ? letters(part.text, 0)
+          ? waits && part.text
+            ? part.text.split(WORD).map((p, i) => (i % 2 ? <span key={i}>{p}</span> : p))
+            : letters(part.text, 0)
           : part.text.split(WORD).map((p, i) => {
               const from = at;
               at += p.length;

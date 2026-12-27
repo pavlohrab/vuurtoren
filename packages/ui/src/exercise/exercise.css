@@ -419,13 +419,15 @@
 .ex-said {
   display: inline-grid;
   align-content: center;
-  overflow: hidden;
+  /* `hidden` would take its text off the line of the sentence. */
+  overflow: clip;
   letter-spacing: normal;
   word-spacing: normal;
   white-space: pre;
 }
 .ex-said.ex-input--tall {
   display: block;
+  align-content: normal;
   overflow: auto;
   overflow-wrap: break-word;
   white-space: pre-wrap;
