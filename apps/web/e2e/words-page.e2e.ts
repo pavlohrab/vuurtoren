@@ -10,7 +10,7 @@ test("a phone: the goal, Review and Sort, and the goal opens Progress", async ({
   await expect(main.getByRole("heading", { level: 1, name: "Words" })).toBeVisible({
     timeout: 20000,
   });
-  await expect(main.getByRole("link", { name: /^Review .*(card|new word)/ })).toBeVisible();
+  await expect(main.getByRole("link", { name: /^Review \d+/ })).toBeVisible();
   await expect(main.getByRole("link", { name: /^Sort new words .+ to sort$/ })).toBeVisible();
   // Targets of at least 44 px.
   for (const link of await main.getByRole("link").all())

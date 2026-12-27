@@ -59,7 +59,9 @@
 :root .td-page .td-title {
   margin: 2px 0 0;
   font: 800 28px/1.05 var(--font-title);
-  letter-spacing: -0.02em;
+  /* "Flashcards" is about 5.3em wide. With large text on a narrow phone its letters close up, so
+     that the word stays whole; at usual sizes the first value holds. */
+  letter-spacing: min(-0.02em, (100cqi - 5.5em) / 10);
   text-wrap: balance;
   overflow-wrap: anywhere;
   hyphens: auto;
