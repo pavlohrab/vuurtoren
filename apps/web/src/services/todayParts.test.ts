@@ -585,7 +585,7 @@ it("a lesson opened before 4:00 and answered after it does the new day's places"
   expect(v.next).toEqual({ review: v.parts[0]!.total });
   await playCards(kit);
   const words: string[] = [];
-  for (let next; (next = await kit.services.startToday()); )
+  for (let next; (next = await kit.services.startToday());)
     for (const e of graded(next.exercises)) {
       if (e.planRefs![0]!.startsWith("s:")) words.push(e.key);
       await answer(kit, e);

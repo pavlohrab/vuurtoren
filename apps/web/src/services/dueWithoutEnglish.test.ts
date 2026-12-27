@@ -61,10 +61,7 @@ describe("due words without English on this device", () => {
     const kit = await todaySetup({
       starter: [],
       settings: { minutesPerDay: 5 },
-      events: [
-        ...[...usedApp(), ...slowCards()],
-        ...dueItems(40, DAY0 - DAY, list("woord", 40)),
-      ],
+      events: [...[...usedApp(), ...slowCards()], ...dueItems(40, DAY0 - DAY, list("woord", 40))],
     });
     const words = refsOf((await kit.services.today())!.plan, "x");
     const { open } = (await kit.today.reviewPlan({ part: true }))!;
