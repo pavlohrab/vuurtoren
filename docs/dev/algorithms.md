@@ -427,7 +427,7 @@ So three unaided correct answers today give `pKnown = 0.6`. The word then counts
 
 **Limits.** The `pApp` formula has the shape of performance factors analysis<sup>5</sup>, but its constants are chosen, not fitted. Its half-life stays 30 days however many answers a word has, while in half-life regression it grows with practice<sup>6</sup>. Reading a word without looking it up is not evidence.
 
-Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks and the answers of the day's lesson also reach the word's card (section 7.5.1).
+Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks also reach the word's card (section 7.5.1).
 
 ### 3.8 What Vuurtoren writes to Anki
 
@@ -792,7 +792,7 @@ Most exercises need a sentence with the word in it, so Vuurtoren looks for good 
 
 If you've seen _opbellen_ while reading, Practice can ask you to use it in a different sentence. It uses your past answers to estimate whether you can build the sentence or are ready to type it. The picker aims for an exercise you're likely to get right, with a target probability of 0.85<sup>22,23,30</sup>.
 
-The words you learn come in short lessons of about 10 words, which take 4 to 6 minutes. **Today** has the lessons of the day (5.7.9), and on **Practice** you choose one yourself. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`; the day is in `packages/core/src/today/` and the `today*.ts` files beside `livePractice.ts`. If you pick fewer skills under **Practice options**, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
+The words you learn come in short lessons of about 10 words, which take 4 to 6 minutes. **Today** has the day's flashcards and then a lesson of sentences and grammar (5.7.9), and on **Practice** you choose a lesson yourself. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`; the day is in `packages/core/src/today/` and the `today*.ts` files beside `livePractice.ts`. If you pick fewer skills under **Practice options**, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
 
 The Practice button on a grammar topic page starts a session of that topic's exercises (`buildTopicSession` in `topic.ts`). Its sentences are the topic's hits in your texts, up to 400 Tatoeba sentences (2.8) and earlier AI sentences of the topic. The topics on _de_ and _het_, the perfect tense and _hebben_ or _zijn_ also ask common nouns and verbs that need no sentence. Sentences this device showed in a session of the topic in the last 60 days are left out. When too few others are left for 5 exercises, they are used again. With an AI provider, a topic with a scramble, fewer than 6 sentences and no AI sentences yet asks it for more. Sentences with at most one word you don't know yet (5.7.4) come first, in a random order, then the rest by fewest unknown words. A session has up to 10 exercises. The word kinds and the topic cloze give at most 2 exercises on one word, and a scramble is used once per sentence. On a page that also has a word kind, a scramble counts toward its word's 2. With fewer than 5 exercises there is no session, and the page says why with the lines below. When the AI provider was asked and wrote no sentence it could use, it says "This topic needs more sentences before you can practice it. Your AI provider could not write them. Read a text that uses this topic, or try again later."
 
@@ -813,6 +813,8 @@ An answer there counts for the topic only. It is stored with its grammar page an
 | Your reading level                                                               | the staircase (4.6)                    |
 
 #### 5.7.2 Which words go into a lesson
+
+This is the pick for a Practice lesson whose words are not named. The day's words are chosen as 5.7.9 says.
 
 Practice items that are due (FSRS, 5.1) come first. The rest of the places go to the words with the highest **need × use**.
 
@@ -842,7 +844,7 @@ The exercises sit on six steps: 1 pick it (meaning-choice, word-choice), 2 in a 
 - **The chance you get it right** is `p = g + (1 − g) · σ(θ − d)`. Here `g` is 1 divided by the number of choices for multiple choice, because a guess can be right, and 0 otherwise. This is the lowest a guess can be, because when a wrong option is easy to rule out, guessing succeeds more often<sup>43</sup>.
 - **The pick** is the kind your word can do whose `p` is closest to 0.85<sup>22,23,30</sup>. A beginner, with fewer than 800 known words, gets no perfect-tense or past-tense exercises yet (`BEGINNER_KNOWN` in `livePractice.ts`, `beginner` in `lesson.ts`).
 - **At most one step up:** never more than one step above the hardest step you got right for this word outside a topic session, so you type only after you have built the sentence. A word with a card starts at step 2 and gets step 1 only when it has no other exercise, and a word you marked known starts at step 3 (`maxStep` in `choose.ts`). A hard exercise helps most when you can still get it right<sup>31,44</sup>.
-- **In a lesson of the day's list** each word is asked at the stage after the one it passed (`openRung`). When it has no exercise there, it gets the next stage down, else the lowest step above. A kind the word had on its last day is left out when another one fits, and Use is not asked.
+- **In the day's lesson** (`sentenceLesson` in `livePractice.ts`) each word is asked in a sentence, at the stage after the one it passed (`openRung`), and never below Build. Only exercises that use a sentence of the word and ask for more than its meaning are made (`inSentence` in `lesson.ts`). When the word has none at its stage, it gets the next stage down, else the lowest step above. A kind the word had on its last day is left out when another one fits, and Use is not asked.
 - **After an answer** θ and d move toward what happened: `θ += K(n)(r − p)` and `d −= ½ K(n)(r − p)`, where `r` is 1 or 0 and `K(n) = 0.8 / (1 + 0.1 n)` gets smaller as a word or kind collects answers. A peek or a hint counts as half (`r` = 0.5), like a hinted blank.
 - **Nothing extra is stored.** θ and d are worked out again from `practice_answers` in time order, so every device gets the same numbers.
 
@@ -868,9 +870,9 @@ The aim is about 98% known words<sup>19</sup>.
 
 #### 5.7.5 Words you know, and your cards
 
-- **I know it** gives the card a mature schedule, so the word counts as known. The card is due in 21 to 35 days, or on its own date when that is later, and its memory is not weakened (`neverSooner`). The same rule is applied again when the event is replayed, to the card with the answers from your other devices. It comes up rarely. The day's check asks it at Understand (`askCheck`), and other lessons may start at building. A miss in that check lowers θ and sets the word back to Learning. Its card comes back the next study day, and a card that is due sooner keeps its date (`missedCheck`). One Good then sends it a few days away, like any forgotten word. The card's last answer stays the moment of the mark, so its stability is set below the one that Again leaves, to the value with which Good on the next day gives the same memory as Good after Again (`missedMemory`).
+- **I know it** gives the card a mature schedule, so the word counts as known. The card is due in 21 to 35 days, or on its own date when that is later, and its memory is not weakened (`neverSooner`). The same rule is applied again when the event is replayed, to the card with the answers from your other devices. It comes up rarely. Today asks its check as a flashcard, and lessons may start at building. **Again** on that flashcard sets the word back to Learning (`missedCheck`). The answer sets the date of the card you answered, and the word's other cards come back the next study day, unless one is due sooner. One Good then sends such a card a few days away, like any forgotten word. Its last answer stays the moment of the mark, so its stability is set below the one that Again leaves, to the value with which Good on the next day gives the same memory as Good after Again (`missedMemory`).
 - **A word with a card gets "pick the meaning" only when it has no other exercise**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead. Writing a new word in a sentence taught more than reading it in three sentences, when each task took as long as it needed<sup>46</sup>.
-- **With the app's own cards**, a due card with a word is asked as an exercise in the day's lesson, and the first answer grades the card (7.5.1). Exercises you choose yourself don't.
+- **With the app's own cards**, a due card is asked as a flashcard. Only Review and the reader's blanks grade a card (7.5.1), and exercises grade none.
 
 #### 5.7.6 Saying a sentence
 
@@ -879,18 +881,18 @@ The aim is about 98% known words<sup>19</sup>.
 - **On a computer** it is off for now. When it is on, the language server listens with Whisper base<sup>47</sup>, offline (`listen.py`).
 - **On a phone** Android's own Dutch speech recognition listens, so no server hears anything.
 
-It's at the same step as building, because both make you produce the sentence. Whisper base gets about 3 in 10 Dutch words wrong even for native read speech<sup>47</sup>, so the check allows some mistakes: the sentence's words are lined up with what was heard, a word of four letters or more may be one letter off, and 70% of the words is enough. Below that, the feedback shows what was heard with the missing words underlined, and "I said it right" counts it as right. The right answer takes the place of the miss, at its time, and the review the miss gave the word's card becomes Good (`corrects`). An answer, a mark "I know it" or an earlier date that the card got since then stays. Silence counts as nothing heard, because Whisper can make up words from silence<sup>48</sup>. "I can't talk now" (S) skips speaking for the rest of the lesson. The exercise only comes up when something can listen.
+It's at the same step as building, because both make you produce the sentence. Whisper base gets about 3 in 10 Dutch words wrong even for native read speech<sup>47</sup>, so the check allows some mistakes: the sentence's words are lined up with what was heard, a word of four letters or more may be one letter off, and 70% of the words is enough. Below that, the feedback shows what was heard with the missing words underlined, and "I said it right" counts it as right. The right answer takes the place of the miss, at its time (`corrects`). Silence counts as nothing heard, because Whisper can make up words from silence<sup>48</sup>. "I can't talk now" (S) skips speaking for the rest of the lesson. The exercise only comes up when something can listen.
 
 #### 5.7.7 Where a lesson starts
 
-Today starts the next lesson of the day (5.7.9). Practice has the lessons you choose (`PracticeGroups.tsx`), and `slips` in `todaySlips.ts` finds the words of the first two:
+Today opens the flashcards of the day and then its lesson (5.7.9). Practice has the lessons you choose (`PracticeGroups.tsx`), and `slips` in `todaySlips.ts` finds the words of the first two:
 
 - **Words you know**, up to 10 words you remembered, the ones answered longest ago first (`knownKeys`). The word's card was answered Hard or better on two study days and is not being learned again now. An answer that came in with a card and has no date of its own counts as a day. With your words in Anki they are the words in the Known state. Words of the day's list and words whose check waits are left out. The lesson (`startKnownWords`) names no card, so no date changes, and a right answer counts for the skill;
 - **Your mistakes this week**, the words you missed since Monday and have not answered right since;
 - up to three grammar topics that are not mastered yet, each of which opens that topic's practice;
 - one kind of exercise, or **Match the pairs** (`lessonOfKinds`, 5.7.8).
 
-Two more are tiles of Words (`WordTiles.tsx`), beside **Review**: **Learn new words**, the next 10 new words after the day's list (`more`), and **Words you met while reading**, the words you looked up in one text and never practiced (`met`).
+Two more are tiles of Words (`WordTiles.tsx`), beside **Review**: **Learn new words**, the next 10 new words after the day's list as flashcards (`moreNewCards` in `todayCards.ts`), and **Words you met while reading**, the words you looked up in one text and never practiced (`met`).
 
 A text in which you looked up a word ends with those words and "Practice these N words". Without lookups it offers the text's new words from your level.
 
@@ -900,52 +902,62 @@ With words in Vuurtoren, the "new word" card also has **I know it**. It marks th
 
 #### 5.7.8 The lesson
 
-A lesson has 10 words (`LESSON_SIZE`), or 5, 15 or 20 when you change **Lesson size** in Settings → Cards and new words (`LESSON_SIZES` in `lesson.ts`), each once. In a lesson of the day's list, a word due in two skills is asked in two ways. A second recall in the same lesson adds little for the time it takes<sup>31,42</sup>, and recalling it again on a later day adds much more<sup>49</sup>. A miss shows the right answer<sup>50</sup>. For gender, the -e ending, the perfect, separable verbs and word order, it also gives one line on the rule and a link to the grammar page, and for verb forms the link alone, because correcting mistakes and teaching grammar rules both help<sup>3,51,52,53</sup>. The word then comes back once at the end, one step easier and in another kind, and that kind is never speaking or listening. A word that has no other kind gets the same exercise again (`comeBack` in `lesson.ts`).
+A lesson has 10 words (`LESSON_SIZE`), or 5, 15 or 20 when you change **Lesson size** in Settings → Cards and new words (`LESSON_SIZES` in `lesson.ts`), each once. A second recall in the same lesson adds little for the time it takes<sup>31,42</sup>, and recalling it again on a later day adds much more<sup>49</sup>. The day's lesson (`partSlots` in `progress.ts`) has up to that many sentences, one word each, and then the next grammar lesson of the day. A miss shows the right answer<sup>50</sup>. For gender, the -e ending, the perfect, separable verbs and word order, it also gives one line on the rule and a link to the grammar page, and for verb forms the link alone, because correcting mistakes and teaching grammar rules both help<sup>3,51,52,53</sup>. The word then comes back once at the end, one step easier and in another kind, and that kind is never speaking or listening. A word that has no other kind gets the same exercise again (`comeBack` in `lesson.ts`).
 
 **A lesson of chosen kinds.** When you choose one kind on Practice, such as **Put the words in order**, `lessonOfKinds` in `livePractice.ts` makes the lesson. It takes only words you have started (`startedWords` in `startedWords.ts`): the due ones first by date, then the ones answered longest ago. Ignored words, words whose cards are all suspended, words that only have the mark **I know it** and words whose check waits (`checkWaits`) are left out. The steps of 5.7.3 are not followed, and the exercises name no card and no item of the day's list. A word that has no such exercise gives its place to the next one, until the lesson is full or every started word was tried. Words with a sentence that fits you come first, and words with only hard sentences fill the places that are left. The server is asked for at most 5 s in all (`CHOICES_MS`), and after that the lesson is made from what is on the device. When it is empty because the server was away, it throws `ServerUnreachableError`. Kinds this device can't ask now are left out first (`kindsHere`): hearing without a Dutch voice, saying without speech recognition, and your own sentence without an AI provider. **Match the pairs** grades nothing. It has `pairCardsIn(size)` cards of five pairs, one for every five words of the lesson size and at least one, and here a word whose check waits may take part.
 
 #### 5.7.9 The day
 
-With your words in Vuurtoren (`wordsHere`), `buildDayPlan` in `plan.ts` makes one list for each study day, which starts at 4:00 local time.
+With your words in Vuurtoren (`wordsHere`), `buildDayPlan` in `plan.ts` makes one list for each study day, which starts at 4:00 local time. The list has three kinds of step: the flashcards (due cards, new words and checks), places for sentences, and grammar. Today's **Continue** opens the flashcards first and then the lesson with the sentences and grammar.
 
-**The size of the day.** `daySize` is the minutes of **Minutes a day, at most** × 60 / pace, at least 5 items. The pace is measured (`paceOf` in `minutes.ts`). `repo.paceDays` gives the last 14 study days before today with lesson answers (`PACE_DAYS`), each with its answer times added up, one answer as at most 60 s, and its number of items. A word in one skill is one item, however often it was answered. The pace is the median of the seconds an item, rounded, between 15 and 60. With fewer than 3 such days it is 30 s (`PACE_FROM_DAYS`, `PACE_DEFAULT`). `minutesFor` turns items back into the minutes Today shows, at least 1. The minutes of a finished day are the measured ones: `measuredMinutes` adds up the answer times of the day's exercises and Review, each as at most 60 s, and rounds the sum. A review given by a lesson is not added again, because its time is in the exercise.
+A flashcard is for remembering a word and a sentence is for using it. A word gets a sentence only after it was remembered on two different days, and only the flashcard and the reader's blanks set its date.
 
-**What goes in.** From the size come the grammar, then the checks, then the words.
+**Two speeds.** Exercises and flashcards are timed apart. The exercise pace (`paceOf` in `minutes.ts`) comes from the last 14 study days before today with lesson answers (`PACE_DAYS`): each day's answer times added up, one answer as at most 60 s, divided by its items. It is the median, rounded, between 15 and 60 s, and 30 s with fewer than 3 such days (`PACE_FROM_DAYS`, `PACE_DEFAULT`). The flashcard pace (`cardPaceOf`) comes from the last 14 study days before today with answers in Review: the time of all answers, each at most 60 s, divided by the number of different cards. It is the median, rounded, between 3 and 60 s, and counts from the first such day. Until then it is 9 s (`CARD_PACE_START`), and 24 s on the first day (`FIRST_DAY_CARD_PACE`). Today shows the minutes of a part from the pace of its kind. The minutes of a finished day are the measured ones: `measuredMinutes` adds up the answer times of the day's exercises and Review, each as at most 60 s, and rounds the sum.
 
-- **Grammar** takes a quarter of the day, a tenth at 5 minutes, and a twelfth when every topic is Mastered (`grammarShare`). It is cut into lessons of 5 to 8 exercises, one topic each (`grammarSets`). What is left under 5 is carried to the next day. A topic without enough sentences gives its place to another one when the lesson is made. The device keeps the made lessons for the day (`todayGrammar.ts`), and after the first answer of the day the topics stay, also after a reload.
-- **Checks** of words marked **I know it** since the start day and not answered since: at most 10, and at most a quarter of the size (`KNOWN_CHECKS_PER_DAY`). Three come at the start of the day and the others after the words.
-- **Due words and cards** come earliest first.
-- **New words** are at least a tenth of the size and at most half as many as the minutes (`newWordRange`), more only when nothing is due. Words you saved that are on the common-word list of your stop (`levelKeys` in `todayInput.ts`) come first, the newest first, and can take all the places. Three in ten places are for common words of your stop or a lower level, and those saved words count for them. The rest are for the other words you saved, the newest first (`newWordPlaces`). A place one side cannot fill goes to the other. When fewer new common words are left than the day has items, a scheduled word of a lower level can take a new word's place if it is more than 14 days from due, was last answered more than 5 days ago, and is below the rung the words goal asks (`earlyWords`).
-- On the **first day** there are only 10 new words: saved words of your stop first, then those of your first story.
+**The size of the day.** `daySize` is the minutes of **Minutes a day, at most** × 60 / exercise pace, at least 5 exercises.
 
-What is due and does not fit waits. After 3 or more study days without activity (`AWAY_DAYS`) the first lesson takes the words you most likely still know. With your words in Anki no list is made.
+- **Grammar** takes a quarter of `daySize`, a tenth at 5 minutes, and a twelfth when every topic is Mastered (`grammarShare`). It is cut into lessons of 5 to 8 exercises, one topic each (`grammarSets`). What is left under 5 is carried to the next day. A topic without enough sentences gives its place to another one when the lesson is made. The device keeps the made lessons for the day (`todayGrammar.ts`), and after the first answer of the day the topics stay, also after a reload.
+- **The words' time** is the minutes without the grammar, at least 60 s. A sentence counts as the exercise pace, at least 15 s. Sentences get a fifth of this time and flashcards the rest (`sentencesFor`, `daySplit`).
+- **When few words can have a sentence**, the flashcards get the free time. The words that can are counted as 0.9 of the due words that were remembered on a day before, plus the words that are ready and not due (`cardWords` in `plan.ts`). When the flashcards leave time free, it goes to more sentences.
+- **With nothing due** there are at most three quarters of `daySize` flashcards, so that a free day does not bring a hundred new words. A day has room for at least 3.
 
-**Lessons of the day.** `lessonSlots` cuts the words into lessons of the lesson size. A rest of at least half a lesson is its own lesson, and a smaller one joins the last. Each grammar topic is one lesson. Words and grammar take turns, words first. An item stands once in the list, so an answer is counted once.
+**The flashcards.**
 
-**More words after the list.** Once the list is done, Today offers one thing at a time (`useMoreToday.ts`):
+- **Checks** of words marked **I know it** since the start day and not answered since: at most 10, and at most a quarter of the flashcards (`KNOWN_CHECKS_PER_DAY`). Three come at the start of the day and the others last.
+- **Due words and cards** come earliest first, and a due word that was looked up in a lesson comes before them.
+- **New words** are at least 3 while there are any, and a tenth of the flashcards when that is more, up to half as many as the minutes (`newWordRange`). More come only when nothing is due. A word looked up in a lesson that has no answer on a card since comes first, whatever list it is from. Then come saved words that are on the common-word list of your stop (`levelKeys` in `todayInput.ts`), the newest first, which can take all the places. Of the places left, 3 in 10 are for common words of your stop or a lower level, and those saved words count for them. The rest are for the other words you saved, the newest first (`newWordPlaces`). A place one side cannot fill goes to the other.
+- On the **first day** there are only 10 new words, and no sentences or grammar: saved words of your stop first, then those of your first story.
 
-1. Words that are due and did not fit in the minutes, 10 at a time, the earliest due first (`moreDue` and `startMoreDue` in `todayMore.ts`, `dueWordsLeft` in `todayInput.ts`). Each word is there once, and words answered today are left out. A word this device can't ask gives its place to the next.
-2. The next 10 new words (`more` of `slips`, `startMoreWords`), saved words of your stop first and then the other saved words, once a day: not when a new word outside the list got its card today already (`usedToday`, read from the answers, so every device agrees). **Learn new words** in Words has no such limit.
+A word of the list without a card gets its card with its first answer in Review (7.6). What is due and does not fit waits. After 3 or more study days without activity (`AWAY_DAYS`) the first flashcards, as many as a lesson size, are the words you most likely still know. With your words in Anki no list is made. A list made by 0.5.2 has no flashcard pace. When nothing of it was answered it is made again, and otherwise it stays: its words are asked as flashcards, and it has no sentences.
+
+**The words of the sentences.** The list holds only places (`s:0`, `s:1`), and `sentenceWords` in `todaySentences.ts` chooses their words when the lesson opens, because only then is it known what was forgotten. A word is **ready** after it was remembered on two study days (`remembered`, `readyWords`). A day counts for a word when the first answer of the day on its flashcard was Hard, Good or Easy, or a right blank without a hint in the reader. A word answered **Again** today gets no sentence today, and **Learn it again** starts the count anew. A ready word can have a sentence when it has a card that is not on hold, it is not due and no check of it waits. A word remembered today must have had no exercise today. Any other word must have had none in the last 2 days, its last one right, and it must not have passed Write (`spareWords` in `todayInput.ts`). The goal words come first: the words that the route asks a step further, which may come also after a wrong last answer. Then come the words remembered today, then the others. Within each, a word with one right day at its next step comes first, then the earliest due. A place that no word can fill leaves the day's count.
+
+**Parts of the day.** `partSlots` in `progress.ts` cuts the list into one run of flashcards and then lessons: up to **Lesson size** sentences and one grammar topic, as often as the list has them. With **Mix flashcards and exercises** (Settings → Cards and new words, off at first) there are rounds: the flashcards in runs of about 20 (`ROUND_CARDS`), each followed by some of the sentences and grammar. The setting changes only the cut, never the list. An item stands once in the list, so an answer is counted once.
+
+**More words after the list.** Once the list is done, Today offers one thing at a time (`useMoreToday.ts`), and Review shows it as flashcards:
+
+1. Words that are due and did not fit in the minutes, 10 at a time, the earliest due first (`moreDue` and `moreDueCards` in `todayMore.ts`, `dueWordsLeft` in `todayInput.ts`). Each word is there once, and words answered today are left out. A word this device can't ask gives its place to the next.
+2. The next 10 new words (`moreNewCards`), the words looked up in a lesson first and then in the order of `newWordOrder`, once a day: not when a new word outside the list got its card today already (`usedToday`). **Learn new words** in Words has no such limit.
 3. The line about tomorrow.
 
-The list itself does not change by these lessons.
+The list itself does not change.
 
-**Tomorrow's count.** `tomorrowDue` in `todayTomorrow.ts` runs the planner for the next study day with what is known now, and stores nothing. It counts the words of the word lessons that come back. New words, checks of words marked **I know it** and words that come before they are due are not counted, a word with two skills due counts once, and a word that no lesson can ask on this device is left out, unless it has a card, which Review can ask. Topics whose sentences are not counted yet can take places from the words tomorrow, so the plan is also made with those topics full, and the lower number is shown. With 0 there is no line. The line (`tomorrowLine` in `todayText.ts`) promises no new story, because the story of the day arrives on its own day.
+**Tomorrow's count.** `tomorrowDue` in `todayTomorrow.ts` runs the planner for the next study day with what is known now, and stores nothing. It counts the words among its flashcards that come back. New words and checks of words marked **I know it** are not counted, a word with two skills due counts once, and a word without a card and without English is left out. Topics whose sentences are not counted yet can take places from the words tomorrow, so the plan is also made with those topics full, and the lower number is shown. With 0 there is no line. The line (`tomorrowLine` in `todayText.ts`) promises no new story, because the story of the day arrives on its own day.
 
-**The order on Today.** The lesson card comes first and the text to continue after it. They change places when, from 14 days after the start day on, you finished no lesson in the last 14 days and read on at least 3 of them, and always with your words in Anki (`todayFirst` in `todayFacts.ts`).
+**The order on Today.** The day's card comes first and the text to continue after it. They change places when, from 14 days after the start day on, no day in the last 14 had as many flashcards and exercises as a lesson, or as its list needed, and you read on at least 3 of them, and always with your words in Anki (`todayFirst` in `todayFacts.ts`).
 
 **Story and news.** Today shows the newest day's story and all its news, the news with the highest share of known words first (`todayShelf.ts`). At A1 it shows only the story, from 90% known words, and at B2 nothing.
 
 **Optional.** Under the rest, Today shows the slips of 5.7.7. On Today a slip of words needs 5 words, and **Words you met while reading** takes the text with the most of them. A word leaves **Your mistakes this week** with a later right answer or **I know it**.
 
-**A day back.** From 3, 7 and 14 days away the lighthouse on Today has 2, 3 and 4 layers of weather (`weatherLayers` in `away.ts`). Each lesson you finish and each text you finish for the first time takes one away.
+**A day back.** From 3, 7 and 14 days away the lighthouse on Today has 2, 3 and 4 layers of weather (`weatherLayers` in `away.ts`). About every 20 flashcards of the day's list take one away, or all of them when the list has fewer. Each lesson you finish and each text you finish for the first time takes one away too.
 
 **The weekly postcard** has the days that counted in the week, the words practiced, the texts finished and a sentence you read (`todayPostcard.ts`). A week with no counted day has none.
 
 **Days in a row.** A study day counts (`dayCounts` in `streak.ts`) with one of these:
 
 - as many graded answers and reviews as one lesson has. The size is the smaller of the one the day's list was made with and the setting (`lessonSizeOn`), so a larger setting takes no day away;
-- a finished list, with at least one answer that day;
+- a finished list, with at least one answer that day. The places for sentences are not needed for that (`neededItems`), so that every device agrees;
 - a text finished for the first time, which is when 90% of it was seen (`FINISH_SHARE`);
 - 500 words read (`READ_WORDS_DAY`). Words count on the day they were first on screen for 2 s.
 
@@ -955,7 +967,7 @@ The start day is the study day on which this version first opened, stored once p
 
 #### 5.7.10 Rungs and grammar scores
 
-A word passes a rung (Understand, Build or Write) with right answers at it on 2 study days, whether or not it passed the rungs below (`OPEN_DAYS`, `passedRung`). A half-credit answer and a grammar topic answer do not count. A word marked known or with a known card counts at Understand or higher, and a word keeps the rung of its hardest right answer from before the start day.
+A word passes a rung (Understand, Build or Write) with right answers at it on 2 study days, whether or not it passed the rungs below (`OPEN_DAYS`, `passedRung`). A half-credit answer and a grammar topic answer do not count. Two days on which the word was remembered on its flashcard (5.7.9) pass Understand too. Build and Write come from exercises, in the day's lesson or in Practice. A word marked known or with a known card counts at Understand or higher, and a word keeps the rung of its hardest right answer from before the start day.
 
 A grammar topic is **Not met**, **In progress** or **Mastered** (`grammarScore.ts`). It is Mastered after at least 10 answers with at least 80% of the last 20 right, and stays so down to 70%. After 30 days without an answer it is due for a refresh, and at least 75% right on that day keeps it Mastered. The day's grammar takes first the Mastered topics of your stop with no answer for 60 days, then the topics of stops you left that are not Mastered, then those In progress, then those Not met (`grammarTopicOrder`). When every topic is Mastered it takes those due for a refresh.
 
@@ -1021,7 +1033,7 @@ The numbers point into [References](#references).
 - **Grammar.** Every topic of the level that has exercises is Mastered (`practicableTopics`).
 - **Reading.** 2,000, 5,000, 10,000 and 20,000 words read from A1 to B2 (`READING_WORDS`), in texts at or below the level of the stop. A text counts once, by the share of it that was seen, and in full from 90% on. A text without a level counts at your stop and at the stops behind you.
 
-With your words in Anki there is no words goal.
+A word's rung is counted as in 5.7.10, so two days remembered on its flashcard count as Understand, and Build and Write need exercises. With your words in Anki there is no words goal.
 
 **Reached, and going on.** The first time all goals of your stop, or of one you left, are full, a `RouteStopReached` event is written, and the stop stays reached when a goal drops later. The sheet for this shows once (`RouteStopSheetSeen`). You go on with a `RouteMovedOn` event. It is allowed once the stop is reached or its goals are full, or once no common word of the stop is left to start (`stopListUsedUp`). A stop you left with goals open keeps them. With your words in Anki no stop is ever reached.
 
@@ -1063,7 +1075,7 @@ spaCy attached `op` to `bel` as a particle, so rule 2.3(a) joined them into `opb
 
 ## 7. Your cards
 
-**In short.** If you don't use Anki, Vuurtoren keeps the cards itself. It plans the reviews with FSRS and, once there is enough history, tunes FSRS to your own answers. A Practice exercise or a blank in the reader can also answer a word's card. Reading a word or looking it up does not change when it comes back.
+**In short.** If you don't use Anki, Vuurtoren keeps the cards itself. It plans the reviews with FSRS and, once there is enough history, tunes FSRS to your own answers. A blank in the reader can also answer a word's card. Reading a word or looking it up does not change when it comes back.
 
 The learner model, the reader, Words, Practice and courses read these cards exactly as they read Anki cards in connected mode (section 3.4). Section 3.8 covers what Vuurtoren writes to Anki in connected mode.
 
@@ -1128,15 +1140,15 @@ Starter notes keep the ids they were made with (`audio`, `sentenceAudio`), so ed
 
 The scheduler decides when each card comes back, and in what order the cards of a day are shown. It is `packages/core/src/native/schedule.ts`, on `ts-fsrs` (FSRS-6, 21 parameters<sup>4</sup>). FSRS grew out of the memory model and scheduler of Ye, Su and Cao<sup>64</sup>. On an open benchmark of Anki reviews, FSRS-6 predicts recall with a log loss of 0.346, against 0.469 for half-life regression, where lower is better<sup>65</sup>.
 
-| Setting          | Value                                                                                                                                                                                                                       |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Parameters       | the learner's tuned ones (7.4); before the first tuning, Anki's own FSRS-6 parameters when the imported preset had them, else the FSRS-6 defaults                                                                           |
-| Target retention | per deck, default 0.9 (between 0.7 and 0.99)                                                                                                                                                                                |
-| Learning steps   | per deck, default 1 min and 10 min                                                                                                                                                                                          |
-| Relearning steps | per deck, default 10 min                                                                                                                                                                                                    |
-| Maximum interval | per deck, default 36,500 days                                                                                                                                                                                               |
-| New words a day  | no setting of its own: Today takes them from **Minutes a day, at most** (Settings → Cards and new words, default 20), at most half as many words as minutes and more when nothing else is due; counted from 4:00 local time |
-| Spread           | answers of 3 days and more land on the lightest day within ts-fsrs's fuzz range (7.3.1); replays and the intervals on the buttons use the plain interval                                                                    |
+| Setting          | Value                                                                                                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parameters       | the learner's tuned ones (7.4); before the first tuning, Anki's own FSRS-6 parameters when the imported preset had them, else the FSRS-6 defaults                                                                                                  |
+| Target retention | per deck, default 0.9 (between 0.7 and 0.99)                                                                                                                                                                                                       |
+| Learning steps   | per deck, default 1 min and 10 min                                                                                                                                                                                                                 |
+| Relearning steps | per deck, default 10 min                                                                                                                                                                                                                           |
+| Maximum interval | per deck, default 36,500 days                                                                                                                                                                                                                      |
+| New words a day  | no setting of its own: Today takes them from **Minutes a day, at most** (Settings → Cards and new words, default 20), at least 3 while there are any, up to half as many as the minutes and more when nothing is due; counted from 4:00 local time |
+| Spread           | answers of 3 days and more land on the lightest day within ts-fsrs's fuzz range (7.3.1); replays and the intervals on the buttons use the plain interval                                                                                           |
 
 Imported decks bring their own steps and target retention.
 
@@ -1186,24 +1198,21 @@ The word buttons are the same as in connected mode (section 3.8), but they act o
 
 #### 7.5.1 One memory per word
 
-In native mode, an answer you give outside the review screen can answer the word's card (`evidence` in `apps/web/src/services/liveNative.ts`), so one word has one memory state.
+In native mode, one word has one memory state. Only the review screen and the reader's blanks grade its card. Exercises grade none, also those of the day's lesson.
 
-| What you do                                                                                                       | What happens to the word's review card                                                                                                               |
-| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Answer the exercise of a **due card** in the day's lesson                                                         | right is Good; wrong is Hard at a stage the word has not passed yet, and Again at one it has (`cardGrade`)                                           |
-| Answer the first exercise of a **new word** in the day's lesson, or of a practice item whose card has not started | the answer starts the card: right is Good, wrong is Hard                                                                                             |
-| Answer a **reader blank** (first answer)                                                                          | when the card is due today: wrong is Again, right after a letter hint is Hard, right is Good; a wrong answer also answers a card that is not due yet |
+| What you do                              | What happens to the word's review card                                                                                                               |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Answer a **reader blank** (first answer) | when the card is due today: wrong is Again, right after a letter hint is Hard, right is Good; a wrong answer also answers a card that is not due yet |
 
-- A card gets at most one answer a day this way, also when you answered it on the review screen first. A lesson can also answer new and learning cards, a blank only review cards. Suspended cards are left alone.
-- A second go, another example and practice you choose yourself grade no card.
-- When two cards of a word become one, the word is counted and asked through the card that stays. An answer in a lesson that was already open goes to that card too, unless the card has its answer of the day. When that card is not due yet, a wrong answer is Again, as in a reader blank.
-- A word can get a started card after the day's list was made, for example from a deck file. When that card is due, the word's planned exercise answers it.
-- These answers are reviews (source `practice` or `cloze`), so the optimizer trains on them.
-- Reading a word without a lookup is not recall, and neither is a lookup, so neither moves a review date. A lookup still makes a new word `seen` (3.6) and counts for Practice (5.7.2).
+- A card gets at most one answer a day from a blank, also when you answered it on the review screen first (`evidence` in `apps/web/src/services/liveNative.ts`). A blank answers only review cards, and suspended cards are left alone.
+- These answers are reviews (source `cloze`, and `practice` for the lessons of apps up to 0.5.2), so the optimizer trains on them.
+- Reading a word without a lookup is not recall, and neither is a lookup, so neither moves a review date. A lookup still makes a new word `seen` (3.6) and counts for Practice (5.7.2). A word looked up after the answer in the day's lesson comes first among the next new words, or first among the due ones (5.7.9).
 
 ### 7.6 The review screen
 
 You see the front, then press Space or **Show answer**, then Again / Hard / Good / Easy (keys 1–4, and Space or Enter is Good).
+
+From Today, Review shows the flashcards of the day's list, or those of the open round (5.7.9), and ends with the lesson that comes next or with the end of the day. The × goes back to Today. A new word's first flashcard has **I know it**, with Undo. A word of the list without a card shows as a new card, and its first answer writes note, card and answer in one write (`wordCards.ts`), with an id made from the word, so two devices make the same card. A word without English gets no card and leaves the day. When only the server can give the English and it can't be reached, Review says so and keeps the word open.
 
 A swipe answers too, also on the front: left is Again, right is Good, up is Easy and down is Hard (`useSwipe`). It counts past 90 px, or as a quick flick past 28 px, along the larger of the two directions. A shorter drag springs back. A card too long for the screen scrolls up and down inside itself, so a drag up or down on it gives no answer. A swipe that starts within 24 px of the top of the page is left to the system, where Android opens the notification shade.
 
@@ -1211,7 +1220,7 @@ Z or **Undo** takes back the latest answer, then the one before, also after a re
 
 A vocabulary card whose template shows the word on the front is laid out by Vuurtoren, with the word and its sentence on the front, and the meaning and the sentence translation on the back. Clozes and other templates are rendered from the note type's own template (fields, conditional sections, `FrontSide`, clozes, hints). They are shown through an allow-list sanitizer that keeps formatting tags only, with no scripts, styles, frames, forms or event handlers, and only the card's own images. Sounds get a play button. After the answer, a sentence with the word from your own texts is shown when one exists.
 
-**Your words and your reviews.** In native mode Words has a **Due** view. It lists the words with a card due now (`nativeDueKeys`), earliest first, each with how long it has been due. With a source chosen, it shows only that text's, unit's or session's words. The word inspector lists the word's latest ten answers under **Your reviews**, with the day, the answer and the interval it gave. These come from the card's history replayed, and the latest answer shows the due date the card really got. The activity behind Progress counts the reviews answered in Vuurtoren per day; an undone answer does not count.
+**Your words and your reviews.** In native mode Words has a **Due** view. It lists the words with a card due now (`nativeDueKeys`) and the words of the day's list that have no card yet, earliest first, each with how long it has been due. With a source chosen, it shows only that text's, unit's or session's words. The word inspector lists the word's latest ten answers under **Your reviews**, with the day, the answer and the interval it gave. These come from the card's history replayed, and the latest answer shows the due date the card really got. The activity behind Progress counts the reviews answered in Vuurtoren per day; an undone answer does not count.
 
 ### 7.7 Export to .apkg
 
