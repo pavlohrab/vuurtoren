@@ -412,7 +412,12 @@ export function createMockToday(
     day?: MockDay;
     now?: () => number;
   },
-): TodayServices & TodayDataServices & Pick<AppServices, "answerExercise"> {
+): TodayServices &
+  TodayDataServices &
+  Pick<AppServices, "answerExercise"> & {
+    /** The flashcards that are open now; none while a lesson is next. */
+    openCards(): ItemRef[];
+  } {
   const asked = deps.day ?? "normal";
   const end = isEnd(asked) ? ENDS[asked] : null;
   const day = isEnd(asked) ? ENDS[asked].day : asked;
@@ -598,6 +603,10 @@ export function createMockToday(
   const answer = <T>(value: T) => wait().then(() => value);
 
   return {
+    openCards() {
+      const next = openOf(plan())[0];
+      return next?.step === "cards" ? next.refs : [];
+    },
     async today() {
       await wait();
       if (!here()) return null;

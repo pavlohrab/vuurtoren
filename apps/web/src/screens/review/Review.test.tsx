@@ -203,10 +203,12 @@ describe("Review", () => {
 
   it("after the day's cards, goes on with new words or learning words on request", async () => {
     const reviewQueue = vi.fn(async () => ({ cards: [], due: 0, fresh: 0, nextDue: null }));
-    const { user } = setup("/review", { reviewQueue });
+    const { user } = setup("/review", { reviewQueue, moreNewCards: async () => [7, 8, 9] });
     expect(await screen.findByText(/^No cards are due now\./)).toBeVisible();
     await user.click(await screen.findByRole("link", { name: "Continue with new words" }));
-    await waitFor(() => expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 10 }));
+    await waitFor(() =>
+      expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 3, ids: [7, 8, 9] }),
+    );
     await user.click(screen.getByRole("link", { name: "Continue with words you are learning" }));
     await waitFor(() =>
       expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "learning", count: 20 }),
@@ -223,9 +225,11 @@ describe("Review", () => {
     const done: number[] = [];
     const reviewQueue = vi.fn(async (extra?: { count: number }) => {
       const cards = fresh.filter((c) => !done.includes(c.cardId));
-      return { ...full, cards, remaining: extra?.count ?? 0, waiting: 0, nextDue: null };
+      const remaining = (extra?.count ?? 0) - done.length;
+      return { ...full, cards, remaining, waiting: 0, nextDue: null };
     });
     const { user } = setup("/review?more=new", {
+      moreNewCards: async () => Array.from({ length: 10 }, (_, i) => i + 1),
       reviewQueue: reviewQueue as AppServices["reviewQueue"],
       answerReview: async (cardId) => {
         done.push(cardId);
@@ -266,12 +270,14 @@ describe("Review", () => {
       isNew: true,
     }));
     const done: number[] = [];
-    const reviewQueue = vi.fn(async (extra?: { count: number }) => {
-      const cards = fresh.filter((c) => !done.includes(c.cardId)).slice(0, extra?.count ?? 0);
+    const ids = fresh.slice(0, 10).map((c) => c.cardId);
+    const reviewQueue = vi.fn(async (extra?: { ids?: number[] }) => {
+      const cards = fresh.filter((c) => extra?.ids?.includes(c.cardId) && !done.includes(c.cardId));
       return { ...full, cards, remaining: cards.length, waiting: 0, nextDue: null };
     });
     const pause = () => new Promise((r) => setTimeout(r, 30));
     setup("/review?more=new", {
+      moreNewCards: async () => ids,
       reviewQueue: reviewQueue as AppServices["reviewQueue"],
       answerReview: async (cardId) => {
         await pause();
@@ -293,7 +299,11 @@ describe("Review", () => {
     fireEvent.keyDown(window, { key: "z" });
     expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
     expect(done).toEqual([500, 501]);
-    expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 8 }, expect.anything());
+    // The words of the run stay the same ten; an answered one leaves by itself.
+    expect(reviewQueue).toHaveBeenLastCalledWith(
+      { kind: "new", count: 10, ids },
+      expect.anything(),
+    );
     for (let i = 0; i < 8; i++) good();
     expect(await screen.findByText(/^10 answers in this review\./)).toBeVisible();
     expect(done).toEqual([500, 501, 502, 503, 504, 505, 506, 507, 508, 509]);

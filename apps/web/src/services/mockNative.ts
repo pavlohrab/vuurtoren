@@ -4,10 +4,12 @@ import {
   type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  type ItemRef,
   type LanguageProfile,
   answerCard,
   formatInterval,
   previewCard,
+  ref,
 } from "@app/core";
 import { type StarterWord, starterKey } from "@app/anki";
 import type { NativeServices, ReviewCard, TuningInfo } from "./nativeTypes.js";
@@ -161,6 +163,8 @@ export function createMockNative(
   },
   now: () => number = Date.now,
   demo?: DemoCards,
+  /** Today's cards that are asked now: with rounds those of the open one. */
+  openCards?: () => readonly ItemRef[],
 ): NativeServices & {
   todayWords(): { key: string; due: number }[];
   /** What Today says of the cards: which were answered, and which wait after its list. */
@@ -211,16 +215,26 @@ export function createMockNative(
       const due = now.filter((c) => c.schedule).length;
       return { native: true, due, fresh: now.length - due };
     },
-    async reviewQueue(extra) {
+    async reviewQueue(extra, _retries, o) {
       await wait();
-      const today = offered();
+      const open = o?.today && openCards ? new Set(openCards()) : null;
+      // A missed card comes back with the cards that are open then.
+      const today = offered().filter(
+        (c) =>
+          !open ||
+          (c.answered && open.size > 0) ||
+          open.has(ref.card(c.card.cardId)) ||
+          open.has(ref.newWord(c.key ?? "")),
+      );
       const more = extra
         ? cards
             .filter((c) => {
-              if (extra.kind === "new") return !c.schedule && !today.includes(c);
-              if (extra.kind === "learning") return c.schedule && !isDue(c);
               // An answered one leaves by itself.
-              return extra.ids?.includes(c.card.cardId) && isDue(c) && !today.includes(c);
+              if (extra.ids)
+                return extra.ids.includes(c.card.cardId) && isDue(c) && !today.includes(c);
+              return extra.kind === "new"
+                ? !c.schedule && !today.includes(c)
+                : c.schedule && !isDue(c);
             })
             .slice(0, extra.count)
         : [];

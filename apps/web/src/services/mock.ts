@@ -1039,6 +1039,7 @@ export function createMockServices(
     },
     undefined,
     demoCards,
+    demoCards && (() => openCards()),
   );
   /** The flashcards of the demo's day: words that are being learned, and new ones. */
   function demoDayCards(): DemoCards {
@@ -1181,22 +1182,23 @@ export function createMockServices(
       lastSegments.set(id, 1);
     }
   }
+  const { openCards, ...demoToday } = createMockToday(wait, {
+    profile: profile.current,
+    // From a practice store of its own: what was answered today leaves the next lesson whole.
+    lesson: () => createMockPractice(wait).startPractice({}),
+    answer: practice.answerExercise,
+    shelf: demoShelf,
+    daysInARow: () => settings.daysInARow,
+    mixRounds: () => settings.mixRounds,
+    cards: dayCards,
+    freshKeys: demoCards?.fresh.map(starterKey),
+    day,
+  });
   const services: AppServices = {
     ...profile.services,
     ...native,
     ...practice,
-    ...createMockToday(wait, {
-      profile: profile.current,
-      // From a practice store of its own: what was answered today leaves the next lesson whole.
-      lesson: () => createMockPractice(wait).startPractice({}),
-      answer: practice.answerExercise,
-      shelf: demoShelf,
-      daysInARow: () => settings.daysInARow,
-      mixRounds: () => settings.mixRounds,
-      cards: dayCards,
-      freshKeys: demoCards?.fresh.map(starterKey),
-      day,
-    }),
+    ...demoToday,
     // The texts read to their end here, as the live services tell them.
     async finishedTexts() {
       await wait();

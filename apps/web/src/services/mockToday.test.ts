@@ -296,6 +296,28 @@ describe("the demo's day moves on", () => {
     expect((await s.today())!.progress).toMatchObject({ done: 72, finished: true });
   });
 
+  it("with rounds Review from Today has the open round, and Review from Words the whole list", async () => {
+    const s = demo({ day: "normal" });
+    await s.saveSettings({ mixRounds: true });
+    const ofToday = async () => (await s.reviewQueue(undefined, undefined, { today: true })).cards;
+    expect(await ofToday()).toHaveLength(20);
+    expect((await s.reviewQueue()).cards).toHaveLength(59);
+    await review(s, 20);
+    // Its exercises are next.
+    expect(await ofToday()).toEqual([]);
+    await finish(s);
+    expect(await ofToday()).toHaveLength(20);
+    await s.saveSettings({ mixRounds: false });
+    expect(await ofToday()).toHaveLength(39);
+  });
+
+  it("the words met while reading have cards of their own", async () => {
+    const s = demo({ day: "done" });
+    const ids = await s.metCards();
+    const { cards } = await s.reviewQueue({ kind: "new", count: ids.length, ids });
+    expect(cards.map((c) => c.cardId)).toEqual(ids);
+  });
+
   it("a lesson that was only begun does not count, and one end counts once", async () => {
     const s = demo({ day: "walk" });
     await s.startToday();

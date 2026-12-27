@@ -43,6 +43,31 @@
   padding-left: 16px;
   border-left: 1px solid var(--line-strong);
 }
+.ld-nums[data-of="3"] {
+  grid-template-columns: repeat(3, 1fr);
+}
+.ld-nums[data-of="1"] {
+  grid-template-columns: 1fr;
+}
+/* The day's beam stands right over the title. */
+.ld .td-beam {
+  margin-bottom: 0;
+}
+/* The part of the day that comes next. */
+.ld-next {
+  margin-top: 22px;
+}
+.ld-next .k-slip {
+  width: 100%;
+}
+.ld-next .k-slip-head {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.ld-next .k-slip-line {
+  text-wrap: balance;
+}
 /* Large text on a phone: a number does not fit in half the width. */
 @container ld-nums (width < 15em) or (width < 15rem) {
   .ld-nums > div {
@@ -259,6 +284,7 @@
     max-width: none;
     padding: 0;
   }
+  .ld--framed,
   .review-end {
     /* The line with × stands over it, on the same sheet. */
     --end-under: calc(330px + var(--lesson-head-h));
@@ -416,6 +442,7 @@
     .review-end {
       --end-under: 200px;
     }
+    .ld--framed,
     .review-end {
       --end-under: calc(200px + var(--lesson-head-h));
     }

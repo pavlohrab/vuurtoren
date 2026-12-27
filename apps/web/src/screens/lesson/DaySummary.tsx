@@ -1,10 +1,10 @@
-/** The page after a day's lesson: what was done, and the next lesson or reading. */
+/** The page after a day's lesson: what was done, and the next part of the day or reading. */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
-import { holdsLine } from "@app/core";
-import { Count, PhoneSheet, RESULT_RESTS, RowLink, shortcutBlocked } from "@app/ui";
+import { partLine } from "@app/core";
+import { PhoneSheet, RESULT_RESTS, RowLink, shortcutBlocked } from "@app/ui";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
@@ -13,12 +13,14 @@ import { useBackClose } from "../../shell/backStack.js";
 import { UpLink, useGoUp } from "../../shell/UpLink.js";
 import { writeLocalJSON } from "../../storage/local.js";
 import { pickContinue } from "../../textPages.js";
-import { doneLine, tomorrowLine } from "../../todayText.js";
+import { openPart, tomorrowLine } from "../../todayText.js";
 import { answersSaved } from "../answerSaves.js";
 import { lessonCounts, rightFirst, uncheckedLine } from "../lessonCounts.js";
 import type { SessionState } from "../practiceSession.js";
+import { Beam } from "../today/Beam.js";
 import { useFirstWeek } from "../today/useMoreToday.js";
 import { useKeysThatFit } from "./keysThatFit.js";
+import { NextPart, Numbers, dayNumbers, enterKey, lessonNumber, wayOn } from "./NextPart.js";
 import { LEVEL_ROW } from "../settings/places.js";
 import { Arriving } from "./Session.js";
 import "./lessonDone.css";
@@ -37,22 +39,29 @@ interface DaySummaryProps {
   view: TodayView | null | undefined;
   /** The day as read while the lesson ran: only the room its lines need. */
   ahead: TodayView | null;
-  /** The day had counted before this lesson. */
-  counted: boolean;
-  /** The day began to count in this lesson. */
-  countedNow: boolean;
   onNext: () => void;
 }
 
-export function DaySummary({
-  state,
-  lesson,
-  view,
-  ahead,
-  counted,
-  countedNow,
-  onNext,
-}: DaySummaryProps) {
+/** The day of before the lesson, as it is once part `index` (from 1) is done. */
+function afterPart(day: TodayView, index: number): TodayView {
+  const parts = day.parts.map((p, i) =>
+    i === index - 1 ? { ...p, done: p.total, secondsLeft: 0 } : p,
+  );
+  const at = parts.findIndex((p) => p.done < p.total);
+  const open = parts[at];
+  const left = open ? open.total - open.done : 0;
+  return {
+    ...day,
+    parts,
+    next: !open
+      ? null
+      : open.kind === "cards"
+        ? { review: left }
+        : { index: at + 1, of: parts.length, left, done: open.done },
+  };
+}
+
+export function DaySummary({ state, lesson, view, ahead, onNext }: DaySummaryProps) {
   const services = useServices();
   const feel = useFeel();
   const goUp = useGoUp();
@@ -105,29 +114,31 @@ export function DaySummary({
   const day = settled?.day ?? null;
   const reading = settled?.reading ?? null;
   const tomorrowSays = settled?.tomorrow;
-  const next = day?.next && "index" in day.next ? day.next : null;
+  const next = day && openPart(day) >= 0 ? day : null;
   const last = !!day?.progress.finished;
   const { index } = lesson.lesson;
-  const of = Math.max(index, day ? day.progress.lessons : lesson.lesson.of);
-  const holds = next ? day!.holds[next.index - 1] : null;
   // A page that came before the day keeps the places it came with.
   const [waited] = useState(waits);
+  // Until the day is there: as it was when the lesson began, with this lesson done.
+  const expected = ahead && afterPart(ahead, index);
+  const expectsLast = expected ? !expected.next : index >= lesson.lesson.of;
+  const ends = settled ? last : expectsLast && !!expected;
+  const parts = day?.parts ?? expected?.parts ?? [];
+  const { n, of } = lessonNumber(parts, index);
 
-  // The room for lines that are not there yet, from the day as it was during the lesson.
-  const expectsLast = index >= (ahead?.progress.lessons ?? lesson.lesson.of);
-  const expected = ahead?.holds[index];
-  const room = !waited
-    ? null
-    : expectsLast
-      ? `Done for today, ${ahead ? doneLine(ahead) : `${of} lessons, 20 minutes`}`
-      : `Next is lesson ${index + 1}, with ${
-          expected ? holdsLine(expected) : "10 cards that are due"
-        }.`;
-  const line = next
-    ? `Next is lesson ${next.index}${holds ? `, with ${holdsLine(holds)}` : ""}.`
-    : last
-      ? `Done for today, ${doneLine(day!)}`
+  const nextLesson = (of: TodayView) => {
+    const at = openPart(of);
+    const part = of.parts[at];
+    return part?.kind === "lesson"
+      ? `Next is lesson ${lessonNumber(of.parts, at + 1).n}, with ${partLine(part.holds)}.`
       : null;
+  };
+  /** What comes next: a line about the lesson, or the flashcards as a row. */
+  const nextPart = (of: TodayView) => {
+    const line = nextLesson(of);
+    return line ? <p>{line}</p> : <NextPart day={of} />;
+  };
+  const cardsNext = !!next && wayOn(next).to === "/review";
 
   const ai = useQuery({
     queryKey: ["ai-status"],
@@ -144,8 +155,10 @@ export function DaySummary({
   const [weakId, weakMisses = 0] = [...misses].sort((a, b) => b[1] - a[1])[0] ?? [];
   const weak = weakId && weakMisses >= 2 ? grammarTopic(weakId) : undefined;
 
-  // A grammar lesson has no words to show in Words.
-  const hadWords = lesson.lesson.step !== "grammar";
+  // Grammar has no words to show in Words.
+  const hadWords = state.answered.some(
+    (a) => !a.exercise.planRefs?.some((r) => r.startsWith("g:")),
+  );
   const talks = last && !!ai.data?.configured && talk.length > 0;
 
   const headRef = useRef<HTMLHeadingElement>(null);
@@ -179,48 +192,41 @@ export function DaySummary({
   }, [goUp, cameAt]);
 
   const button = (filled: boolean) => `k-btn k-btn--${filled ? "primary" : "secondary"} k-btn--lg`;
-  const enter = feel.keysForAnswers ? (
-    <kbd className="ex-key" aria-hidden>
-      Enter
-    </kbd>
-  ) : null;
-  const number = (value: number, delay: number, label: string) => (
-    <div>
-      <b>
-        <Count value={value} from={0} delay={delay} animated={moving(feel)} />
-      </b>
-      <span>{label}</span>
-    </div>
-  );
+  const enter = enterKey(feel.keysForAnswers);
+  const ofLesson = [
+    [words, words === 1 ? "exercise done" : "exercises done"],
+    [right, "right the first time"],
+  ] as const;
 
   return (
     <Arriving meet={false} className="ld ld--sheet" data-look="0.5">
       <PhoneSheet>
         <div className="ld-top">
+          {parts.length > 0 ? <Beam parts={parts} /> : null}
           <h1 className="page-title" tabIndex={-1} ref={headRef}>
-            Lesson {index} of {of} is done
+            {ends ? "Done for today" : of > 1 ? `Lesson ${n} of ${of} is done` : "Lesson done"}
           </h1>
-          {countedNow && next ? (
-            <p className="ld-count">Today counts, even if you stop here.</p>
-          ) : waited && !counted && !expectsLast ? (
-            <p className="ld-count ld-room" aria-hidden>
-              Today counts, even if you stop here.
+          {!ends ? (
+            <Numbers of={ofLesson} animated={moving(feel)} />
+          ) : day ? (
+            <Numbers of={dayNumbers(day)} animated={moving(feel)} />
+          ) : (
+            // The minutes are not known yet: the room of the numbers.
+            <div className="ld-room" aria-hidden>
+              <Numbers of={dayNumbers(expected!)} animated={false} />
+            </div>
+          )}
+          {ends && words > 0 ? (
+            <p className="ld-small">
+              {right} of {words} right the first time
             </p>
           ) : null}
-          <div className="ld-nums">
-            {number(
-              words,
-              0,
-              lesson.lesson.step === "grammar" ? "exercises done" : "words practiced",
-            )}
-            {number(right, 80, "right the first time")}
-          </div>
-          {line ? (
-            <p>{line}</p>
-          ) : room ? (
-            <p className="ld-room" aria-hidden>
-              {room}
-            </p>
+          {next ? (
+            nextPart(next)
+          ) : waited && !expectsLast && expected ? (
+            <div className="ld-room" aria-hidden>
+              {nextPart(expected)}
+            </div>
           ) : null}
           {state.unchecked > 0 && right === words ? (
             <p>{uncheckedLine(state.unchecked, words > 0)}</p>
@@ -244,7 +250,11 @@ export function DaySummary({
           <UpLink to="/" className={button(!!settled && !next && !reading)}>
             {next ? "Stop here" : "Back to Today"} {settled && !next && !reading ? enter : null}
           </UpLink>
-          {next ? (
+          {next && cardsNext ? (
+            <Link {...wayOn(next)} className={button(true)}>
+              Continue {enter}
+            </Link>
+          ) : next ? (
             <Link
               to="/lesson"
               search={{}}
