@@ -414,7 +414,7 @@ describe("a word that changed meanwhile", () => {
       expect((await a.repo.nativeCard("nl", id))!.note.key).toBe("sluis");
     });
 
-    it("the starter's own id: the word gets one of its own, and the level then skips it", async () => {
+    it("the starter's own id: the word gets one of its own, with the starter's text", async () => {
       const kit = await setup(NEW, {
         wordCards: { starterWords: async () => starterList(1, 500, { 7: "gracht" }) },
       });

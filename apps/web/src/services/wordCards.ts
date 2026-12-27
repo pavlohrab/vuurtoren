@@ -154,8 +154,8 @@ export function createWordCards(deps: WordCardsDeps) {
   }
 
   /**
-   * These cards, each on an id that no card of another word has. Only the word and what is stored
-   * decide it, so devices with the same cards choose the same one.
+   * These cards, each on an id that no card of another word has: its own, else the first free one of
+   * a row that the language and the word give. So devices with the same cards choose the same id.
    */
   async function onFreeIds(cards: readonly UnsavedCard[]): Promise<UnsavedCard[]> {
     const out = [...cards];
