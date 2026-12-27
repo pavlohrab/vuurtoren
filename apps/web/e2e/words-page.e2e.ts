@@ -576,3 +576,21 @@ test("Sort new words at 360 px and 200% text: nothing reaches past the page", as
   );
   expect(past).toBeLessThanOrEqual(0);
 });
+
+for (const width of [1024, 1440, 1920])
+  test(`a computer of ${width} px, Due: a gap stays between a word's state and its level`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/words?demo&state=due&group=none");
+    await expect(page.locator(".wl-rows[data-due] .wl-row").first()).toBeVisible({ timeout: 20000 });
+    await page.evaluate(() => document.fonts.ready);
+    const gaps = await page.locator(".wl-rows[data-due] .wl-row").evaluateAll((all) =>
+      all.map((row) => {
+        const chips = row.querySelector(".wl-state")!;
+        const right = Math.max(...[...chips.children].map((c) => c.getBoundingClientRect().right));
+        return row.querySelector(".wl-level")!.getBoundingClientRect().left - right;
+      }),
+    );
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
+  });
