@@ -102,8 +102,10 @@ export function Waiting() {
   if (!saved?.waiting) return null;
   return (
     <p className="wp-meta wp-waiting">
-      {counted(saved.waiting, "saved word waits", "saved words wait")} for a lesson. Your lessons
-      take {num.format(saved.aDay)} a day. The words of your level come first, then the newest ones.
+      {saved.waiting === 1
+        ? "1 saved word waits to become a flashcard."
+        : `${num.format(saved.waiting)} saved words wait to become flashcards.`}{" "}
+      The words of your level come first, then the newest ones.
     </p>
   );
 }

@@ -1449,6 +1449,38 @@ describe("Review in the frame", () => {
     expect(reviewCounts({ answered: 0, retries: 0, left: 0 }).share).toBe(0);
   });
 
+  it("opened again from Today the bar goes on from the cards of the day that are done", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const { user } = setup("/review?from=today", {
+      reviewQueue: async (...args) => ({ ...(await base.reviewQueue(...args)), done: 4 }),
+      answerReview: (...args) => base.answerReview(...args),
+    });
+    await screen.findByText("de fiets");
+    const left = (await base.reviewQueue()).cards.length;
+    const bar = screen.getByRole("progressbar", { name: "Review" });
+    expect(bar).toHaveAttribute("aria-valuetext", `4 of ${4 + left}`);
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await waitFor(() => expect(bar).toHaveAttribute("aria-valuetext", `5 of ${4 + left}`));
+  });
+
+  it("an answer of before the page opened, taken back, leaves the done cards", async () => {
+    let done = 4;
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const { user } = setup("/review?from=today", {
+      reviewQueue: async (...args) => ({ ...(await base.reviewQueue(...args)), done }),
+      lastReview: async () => ({ cardId: 1, reviewId: "earlier", at: 0 }),
+      undoReview: async () => void (done = 3),
+    });
+    await screen.findByText("de fiets");
+    const bar = screen.getByRole("progressbar", { name: "Review" });
+    const before = Number(bar.getAttribute("aria-valuetext")!.split(" of ")[1]) - 4;
+    const undo = await screen.findByRole("button", { name: /Undo/ });
+    await waitFor(() => expect(undo).toBeEnabled());
+    await user.click(undo);
+    await waitFor(() => expect(bar).toHaveAttribute("aria-valuetext", `3 of ${3 + before}`));
+  });
+
   it("has Close Review and Escape, both back to where you came from", async () => {
     const { user, history } = setup("/review?from=today");
     await screen.findByText("de fiets");

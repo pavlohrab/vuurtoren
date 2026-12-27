@@ -1149,6 +1149,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     plan: DayPlan;
     open: ItemRef[];
     more?: true;
+    done?: number;
   } | null> {
     const now = await currentPlan("other");
     if (!now) return null;
@@ -1173,6 +1174,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const mine = cards[at] ?? [];
     return {
       plan,
+      done: slots[at]?.step === "cards" ? slots[at].refs.length - mine.length : 0,
       // Words that wait don't hold the part open. With rounds they can be of a later one.
       open: mine.length > 0 && !settings.mixRounds ? [...new Set([...mine, ...missing])] : mine,
       ...(cards.slice(at + 1).some((c) => c.length > 0) && { more: true as const }),

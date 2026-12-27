@@ -165,6 +165,8 @@ export function createMockNative(
   demo?: DemoCards,
   /** Today's cards that are asked now: with rounds those of the open one. */
   openCards?: () => readonly ItemRef[],
+  /** The done flashcards of that open part. */
+  doneCards?: () => number,
 ): NativeServices & {
   todayWords(): { key: string; due: number }[];
   /** What Today says of the cards: which were answered, and which wait after its list. */
@@ -246,6 +248,7 @@ export function createMockNative(
       const queue = [...today, ...more];
       return {
         cards: queue.map(view),
+        ...(open && { done: doneCards?.() }),
         due: queue.filter((c) => c.schedule).length,
         fresh: queue.filter((c) => !c.schedule).length,
         nextDue:

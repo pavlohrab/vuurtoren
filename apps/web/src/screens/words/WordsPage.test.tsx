@@ -64,7 +64,7 @@ describe("Words, the page", () => {
     expect(await row(/^Sort new words [\d,]+ new words? to sort$/)).toBeVisible();
     expect(
       await screen.findByText(
-        "32 saved words wait for a lesson. Your lessons take 7 a day. The words of your level come first, then the newest ones.",
+        "32 saved words wait to become flashcards. The words of your level come first, then the newest ones.",
       ),
     ).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -98,7 +98,7 @@ describe("Words, the page", () => {
     expect(await row(/^Review 2 /)).toBeVisible();
     expect(
       await screen.findByText(
-        "1 saved word waits for a lesson. Your lessons take 7 a day. The words of your level come first, then the newest ones.",
+        "1 saved word waits to become a flashcard. The words of your level come first, then the newest ones.",
       ),
     ).toBeVisible();
   });
@@ -114,7 +114,7 @@ describe("Words, the page", () => {
     });
     expect(await row(/^Review 0$/)).toBeVisible();
     expect(await row(/^Sort new words All new words are sorted\.$/)).toBeVisible();
-    expect(screen.queryByText(/wait for a lesson|waits for a lesson/)).toBeNull();
+    expect(screen.queryByText(/wait to become flashcards|waits to become a flashcard/)).toBeNull();
   });
 
   it("with Anki no goal, no Review, no Sort", async () => {
@@ -123,7 +123,7 @@ describe("Words, the page", () => {
       await screen.findByText("You study your cards in Anki. Words you add go to your Anki deck."),
     ).toBeVisible();
     expect(screen.queryByRole("link", { name: /^(Review|Sort new words|Words for)/ })).toBeNull();
-    expect(screen.queryByText(/wait for a lesson/)).toBeNull();
+    expect(screen.queryByText(/wait to become flashcards/)).toBeNull();
   });
 
   it("nothing about either before the profile is read", async () => {

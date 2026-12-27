@@ -127,7 +127,7 @@ export interface LiveNativeDeps {
   plan: (opts?: {
     later?: boolean | undefined;
     part?: boolean | undefined;
-  }) => Promise<{ plan: DayPlan; open: readonly ItemRef[]; more?: boolean } | null>;
+  }) => Promise<{ plan: DayPlan; open: readonly ItemRef[]; more?: boolean; done?: number } | null>;
   /** The first cards of words without one (wordCards.ts); absent: such words are not asked. */
   wordCards?: WordCards;
   /** Refs of the day that this device can't ask, and the way to note them (liveToday). */
@@ -1050,6 +1050,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       onHold,
       newKeys,
       more: today?.more ?? false,
+      done: opts?.part ? today?.done : undefined,
     };
   }
   type Planned = Awaited<ReturnType<typeof planned>>;
@@ -1217,6 +1218,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         ...q,
         ...counted(q, plan, made),
         cards,
+        done: plan.done,
         waits: words?.later.length ?? 0,
         ...(q.remaining === undefined ? {} : { remaining: q.remaining + unsaved.size }),
         // As with every card that can be asked now.

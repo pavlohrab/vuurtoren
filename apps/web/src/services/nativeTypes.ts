@@ -63,6 +63,8 @@ interface ReviewSession {
    * `cards`. With no card left it means that the server was away or silent.
    */
   waits?: number;
+  /** With `today`: the flashcards of the open part of the day that are done already. */
+  done?: number | undefined;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */
