@@ -237,13 +237,19 @@ describe("the end of a day's lesson", () => {
     expect(number("exercises")).toHaveTextContent("13");
     expect(number("minutes")).toHaveTextContent("20");
     // What the lesson said of itself stays, under the numbers of the day.
-    expect(screen.getByText("1 of 2 right the first time")).toBeVisible();
+    expect(screen.getByText("You got 1 of 2 right the first time.")).toBeVisible();
     expect(document.querySelectorAll(".td-beam-seg")).toHaveLength(2);
     expect(link("Back to Today")).toBeVisible();
     expect(await screen.findByRole("link", { name: /^(Continue|Start) reading/ })).toBeVisible();
     expect(await screen.findByRole("link", { name: "Talk about these words" })).toBeVisible();
     expect(screen.queryByText(/Today counts/)).toBeNull();
     expect(screen.queryByText(/Tomorrow:/)).toBeNull();
+  });
+
+  it("the only lesson, with flashcards after it", async () => {
+    await finish({ lesson: 1, parts: [lessonOf(2, 0, 2), cards(5)] });
+    expect(screen.getByRole("heading", { level: 1, name: "Your lesson is done" })).toBeVisible();
+    expect(link(/^Flashcards/)).toBeVisible();
   });
 
   it("the flashcards are no lesson in the number of the lessons", async () => {
@@ -277,7 +283,7 @@ describe("the end of a day's lesson", () => {
       parts: [cards(20, 20), lessonOf(4, 0, 4), cards(20, 20, 2), lessonOf(0, 2, 2, 2)],
     });
     expect(number("exercises")).toHaveTextContent("6");
-    expect(screen.getByText("1 of 2 right the first time in this lesson")).toBeVisible();
+    expect(screen.getByText("You got 1 of 2 right the first time in this lesson.")).toBeVisible();
   });
 
   it("in the first week: what comes tomorrow, and the level", async () => {

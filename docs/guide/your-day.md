@@ -10,7 +10,7 @@ Press **Continue** on Today. First you review your flashcards: the cards that ar
 words. A card is due when it is time to see it again. Then comes a lesson with sentences and grammar
 exercises, and it adapts to your level. You can stop at any moment and go on later.
 
-After the flashcards, press **Continue** for the lesson or **Stop here**.
+After the flashcards, press **Continue** to start the lesson, or **Stop here** to go back to Today.
 
 On Today, the line under the button says how much there is to practice, for example **40 to practice
 today**. Press it to see the day's list. A new day starts at 4:00 in the morning, with a new list.

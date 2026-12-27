@@ -204,7 +204,11 @@ export function DaySummary({ state, lesson, view, ahead, onNext }: DaySummaryPro
         <div className="ld-top">
           {parts.length > 0 ? <Beam parts={parts} /> : null}
           <h1 className="page-title" tabIndex={-1} ref={headRef}>
-            {ends ? "Done for today" : of > 1 ? `Lesson ${n} of ${of} is done` : "Lesson done"}
+            {ends
+              ? "Done for today"
+              : of > 1
+                ? `Lesson ${n} of ${of} is done`
+                : "Your lesson is done"}
           </h1>
           {!ends ? (
             <Numbers of={ofLesson} animated={moving(feel)} />
@@ -218,7 +222,7 @@ export function DaySummary({ state, lesson, view, ahead, onNext }: DaySummaryPro
           )}
           {ends && words > 0 ? (
             <p className="ld-small">
-              {right} of {words} right the first time{of > 1 ? " in this lesson" : ""}
+              You got {right} of {words} right the first time{of > 1 ? " in this lesson" : ""}.
             </p>
           ) : null}
           {next ? (
