@@ -300,42 +300,4 @@ describe("the end of a lesson by choice", () => {
     expect(screen.queryByText("No exercises were answered.")).toBeNull();
     expect(vi.mocked(play).mock.calls.filter(([sound]) => sound === "done")).toHaveLength(1);
   });
-
-  /** A lesson of more due words, up to its end. */
-  async function finishDue() {
-    const mock = createMockServices({ latencyMs: 0, native: true });
-    delete mock.comeBack;
-    const services: AppServices = {
-      ...mock,
-      startMoreDue: async () => [question(0)],
-      moreDue: async () => ({ refs: ["a", "b"] }) as never,
-      answerExercise: async () => ({ grade: "good", correct: true }),
-    };
-    const history = createMemoryHistory({ initialEntries: ["/lesson?due=1"] });
-    render(<App services={services} history={history} />);
-    await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
-    await userEvent.keyboard("1");
-    await resultRested();
-    await userEvent.keyboard("{Enter}");
-    return screen.findByRole("button", { name: "Practice 2 more words that are due" });
-  }
-
-  it("on a computer more due words come first among the ways on", async () => {
-    const more = await finishDue();
-    const ways = screen.getByRole("navigation", { name: "Next steps" });
-    expect(more.compareDocumentPosition(ways)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(screen.getAllByRole("button", { name: /more words that are due/ })).toHaveLength(1);
-  });
-
-  it("on a phone they come after them", async () => {
-    vi.stubGlobal("matchMedia", (media: string) => ({
-      matches: media === PHONE,
-      media,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    const more = await finishDue();
-    const ways = screen.getByRole("navigation", { name: "Next steps" });
-    expect(more.compareDocumentPosition(ways)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
-  });
 });

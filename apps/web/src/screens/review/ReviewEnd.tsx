@@ -145,7 +145,7 @@ function useActions({
 /** An undo that could not be saved, with no card to show it under. */
 type UndoFailed = { text: string; onRetry: () => void } | undefined;
 
-function UndoNotice({ failed }: { failed: UndoFailed }) {
+export function UndoNotice({ failed }: { failed: UndoFailed }) {
   return failed ? (
     <>
       <p className="error-text review-error" role="alert">

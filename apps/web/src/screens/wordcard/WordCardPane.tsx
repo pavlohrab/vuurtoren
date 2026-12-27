@@ -2,7 +2,7 @@
  * The word card outside the reader: it loads the word and gives it to `WordCardBody`. In a `WordCardSheet` on a phone, else a column.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { type InspectorEntry, normalizeKey, splitMeaningKey } from "@app/core";
 import type { CardAct, CardTab } from "@app/ui";
 import { useServices } from "../../services/context.js";
@@ -30,6 +30,8 @@ export interface WordCardPaneProps {
   /** The panel that holds the card is shut, and the card is still in it. */
   shut?: boolean;
   onDone?(act: CardAct, key: string): void;
+  /** The word that was pressed on the page, by its key, once it is read. */
+  onLookup?: ((key: string) => void) | undefined;
 }
 
 /**
@@ -87,6 +89,11 @@ export function WordCardPane(p: WordCardPaneProps) {
   });
   // A failed read leaves no old copy to act on.
   const entry: InspectorEntry | null = inspect.isError ? null : (inspect.data ?? null);
+  const looked = useEffectEvent((found: string) => p.onLookup?.(found));
+  const pressed = byForm ? entry?.key : undefined;
+  useEffect(() => {
+    if (pressed) looked(pressed);
+  }, [asked, pressed]);
   // The text that the word's own sentence is from.
   const texts = useQuery({
     queryKey: ["texts"],

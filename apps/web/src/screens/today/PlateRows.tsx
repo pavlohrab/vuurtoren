@@ -22,7 +22,7 @@ import { Beam } from "./Beam.js";
 import {
   type Words,
   landOf,
-  lessonsDone,
+  partsDone,
   playBeam,
   playOf,
   quietWayOn,
@@ -112,7 +112,7 @@ let stood: Words | null = null;
 /** An answer that is still being saved can bring the lesson this long after the card, ms. */
 const LATE_MS = 2000;
 
-/** Shows once on the card what the lesson that just ended did, and draws the weather for it. */
+/** Shows once on the card what the flashcards or the lesson that just ended did, and draws the weather for it. */
 function useBeamPlay(view: TodayView | null) {
   const card = useRef<HTMLElement>(null);
   /** The card has shown its count on this visit: a change of it now is a sync's. */
@@ -123,7 +123,7 @@ function useBeamPlay(view: TodayView | null) {
     return play && landOf(play, flickerOf(now), moves);
   });
   useLayoutEffect(() => {
-    const done = view && lessonsDone(view);
+    const done = view && partsDone(view);
     if (!view || done === null || !card.current) return;
     const old = stood;
     stood = wordsOf(card.current, view);
@@ -171,7 +171,6 @@ export function PlateRows({
   note,
   action,
   under,
-  beam,
   busy = false,
 }: {
   /** Null while the day is read. */
@@ -185,7 +184,6 @@ export function PlateRows({
   action: ReactNode;
   /** What stands under the button. */
   under?: ReactNode;
-  beam: { lessons: number; done: number; lit: boolean };
   busy?: boolean;
 }) {
   const id = useId();
@@ -215,13 +213,7 @@ export function PlateRows({
       {...(title ? { "aria-labelledby": id } : {})}
     >
       <Plate as="div">
-        <Beam
-          {...beam}
-          lit={beam.lit || !!weather?.lit}
-          holds={view?.holds ?? []}
-          steps={view?.lessonSteps ?? []}
-          weather={weather}
-        />
+        <Beam parts={view?.parts ?? []} lit={!!weather?.lit} weather={weather} />
         {title ? (
           <h2 className="td-title" id={id}>
             {title}

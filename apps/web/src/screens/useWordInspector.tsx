@@ -34,12 +34,13 @@ const LIVE = "a, button, input, textarea, select, label, summary, [role], [tabin
 
 /**
  * `source` picks the deck that words added from this screen go to. `onDone` hears what was done to a
- * word on the card. With `sheet` the card is a sheet on a computer too.
+ * word on the card, `onLookup` which written word was opened. With `sheet` the card is a sheet on a
+ * computer too.
  */
 export function useWordInspector(
   source: AddSource,
   onDone?: WordCardPaneProps["onDone"],
-  { sheet = false }: { sheet?: boolean } = {},
+  { sheet = false, onLookup }: { sheet?: boolean; onLookup?: (key: string) => void } = {},
 ): WordInspectorHandle {
   const { inspectorEl, setInspectorAvailable, inspectorOpen, setInspectorOpen } = useShell();
   const phone = !useIsComputer(false) || sheet;
@@ -124,7 +125,9 @@ export function useWordInspector(
     return () => document.removeEventListener("click", onClick);
   }, [isOpen, phone, close]);
 
-  const card = target ? { ...target, source, onClose: close, ...(onDone ? { onDone } : {}) } : null;
+  const card = target
+    ? { ...target, source, onClose: close, onLookup, ...(onDone ? { onDone } : {}) }
+    : null;
   const portal = !card ? null : phone ? (
     <WordCardSheet open={isOpen} onOpenChange={setInspectorOpen}>
       {(size) => <WordCardPane as="sheet" atPeek={size === "peek"} {...card} />}

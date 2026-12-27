@@ -96,7 +96,7 @@ describe("Review's ends", () => {
   });
 
   it("on a computer Enter goes back, but not in the first moment of the end", async () => {
-    const { user, history } = review(await cardsThen(1), "/review?from=today");
+    const { user, history } = review(await cardsThen(1), "/review?from=words");
     await answerAll(user, 1);
     const title = await screen.findByRole("heading", { name: "Your review is done" });
     expect(title).toHaveFocus();
@@ -104,7 +104,7 @@ describe("Review's ends", () => {
     expect(history.location.pathname).toBe("/review");
     await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(history.location.pathname).toBe("/"));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
   });
 
   it("on a phone the end is headed Your review is done", async () => {
@@ -130,14 +130,14 @@ describe("Review's ends", () => {
       addEventListener: (_: string, f: () => void) => heard.add(f),
       removeEventListener: (_: string, f: () => void) => heard.delete(f),
     }));
-    const { user } = review(await cardsThen(1), "/review?from=today");
+    const { user } = review(await cardsThen(1), "/review?from=words");
     await answerAll(user, 1);
     await screen.findByRole("heading", { name: "Your review is done" });
-    const back = screen.getByRole("link", { name: /Back to Today/ });
+    const back = screen.getByRole("link", { name: /Back to Words/ });
     back.focus();
     for (phone of [true, false]) act(() => heard.forEach((f) => f()));
     await screen.findByRole("heading", { name: "Your review is done" });
-    expect(screen.getByRole("link", { name: /Back to Today/ })).toHaveFocus();
+    expect(screen.getByRole("link", { name: /Back to Words/ })).toHaveFocus();
   });
 
   it("R45: a review of two cards is done to its end with no network", async () => {

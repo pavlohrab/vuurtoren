@@ -115,7 +115,7 @@ describe("Today: Continue reading", () => {
     setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     const today = await screen.findByRole("region", { name: "Continue reading" });
-    const go = await within(today).findByRole("link", { name: /^(Continue|Start reading)/ });
+    const go = await within(today).findByRole("link", { name: /^(Continue|Start) reading/ });
     expect(go).toHaveAttribute("href", expect.stringMatching(/^\/read\//));
     // Connected to Anki the lesson card has no follower for the exercises (197).
     // Optional's slips of words lead to Practice, also then.
@@ -343,13 +343,13 @@ describe("Today: Continue reading", () => {
     const link = async () =>
       within(
         await screen.findByRole("region", { name: /^(Continue reading|Next to read)$/ }),
-      ).findByRole("link", { name: /^(Continue|Start reading)/ });
+      ).findByRole("link", { name: /^(Continue|Start) reading/ });
     renderApp("/", demo({ day: "normal" }));
-    await screen.findByRole("link", { name: "Start lesson" });
+    await screen.findByRole("link", { name: "Continue" });
     expect(await link()).toHaveClass("k-link");
     cleanup();
     renderApp("/", { ...demo({ day: "normal" }), todayFirst: async () => "reading" });
-    await screen.findByRole("link", { name: "Start lesson" });
+    await screen.findByRole("link", { name: "Continue" });
     expect(await link()).toHaveClass("k-btn--primary");
     expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
     cleanup();

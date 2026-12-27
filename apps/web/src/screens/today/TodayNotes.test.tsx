@@ -119,7 +119,7 @@ describe("sync stopped on Today", () => {
     await waitFor(() => expect(history.location.search).toContain("section=devices"));
   });
 
-  const card = () => screen.findByRole("link", { name: "Start lesson" });
+  const card = () => screen.findByRole("link", { name: "Continue" });
   const under = (a: Element, b: Element) =>
     !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
@@ -183,7 +183,7 @@ it("the card waits for the notes", async () => {
   const minutesNotice = vi.fn(() => new Promise<never>(() => {}));
   renderApp("/", { ...services, minutesNotice });
   await screen.findByRole("link", { name: /Your mistakes this week/ });
-  expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
 });
 
 it("after Close on a note the focus is on the page's title", async () => {

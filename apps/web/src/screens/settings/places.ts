@@ -43,7 +43,7 @@ export const SETTING_PLACES: Record<keyof Settings, SettingPlace | { none: strin
   newWordsPerDay: { none: "Only 0.4.x uses it, as its limit." },
   minutesPerDay: { section: "words" },
   lessonSize: { section: "words" },
-  mixRounds: { none: "Its checkbox comes with the new day on Today." },
+  mixRounds: { section: "words" },
   daysInARow: { section: "words" },
   minutesNotice: { none: "The app sets it when the minutes are new." },
   reverseCards: { section: "words", fold: "schedule" },

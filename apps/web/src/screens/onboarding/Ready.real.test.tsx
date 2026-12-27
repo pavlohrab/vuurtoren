@@ -19,7 +19,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const LESSON = "Today has your first lesson and your first story.";
+const LESSON = "Today has your first words and your first story.";
 const STORY = "Today has your first story.";
 const NATIVE: LanguageProfile = { ...defaultProfile("nl", [], "native"), starterFrom: 1 };
 /** The first visit at one of its steps, with a profile, over a database of its own. */
@@ -56,8 +56,8 @@ async function says({ user, services }: Visit, sentence: string) {
   const view = await services.today({ noVoice: true });
   expect(!!view && (view.next !== null || view.counting)).toBe(sentence === LESSON);
   if (sentence === LESSON)
-    expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
-  else expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeVisible();
+  else expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
   return view;
 }
 

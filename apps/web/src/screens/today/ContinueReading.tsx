@@ -88,7 +88,7 @@ function Open({ next, main }: { next: Extract<Continue, { kind: "book" }>; main:
         <Meta level={next.level} time={next.time} />
         <Line text={next.line} />
         <Link {...to} className={main ? "k-btn k-btn--primary cr-go" : "k-link cr-go"}>
-          {next.started ? "Continue" : "Start reading"}
+          {next.started ? "Continue reading" : "Start reading"}
           {main ? null : <ArrowRight size={14} aria-hidden />}
         </Link>
       </div>

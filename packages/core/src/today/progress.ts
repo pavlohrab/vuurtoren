@@ -183,6 +183,8 @@ export interface DayPart {
   seconds: number;
   secondsLeft: number;
   holds: LessonHolds;
+  /** What is still open of it. */
+  left: LessonHolds;
   /** As in `PartSlot`. */
   round?: number;
 }
@@ -197,15 +199,17 @@ export function dayParts(
   opts?: PartOptions,
 ): DayPart[] {
   return partSlots(plan, size, not, opts).map(({ step, refs, round }) => {
-    const done = refs.filter((r) => isDone(r, facts)).length;
+    const open = refs.filter((r) => !isDone(r, facts));
+    const done = refs.length - open.length;
     const pace = step === "cards" ? (plan.cardPace ?? CARD_PACE_START) : plan.pace;
     return {
       kind: step,
       total: refs.length,
       done,
       seconds: refs.length * pace,
-      secondsLeft: (refs.length - done) * pace,
+      secondsLeft: open.length * pace,
       holds: partHolds(refs, from),
+      left: partHolds(open, from),
       ...(round !== undefined && { round }),
     };
   });

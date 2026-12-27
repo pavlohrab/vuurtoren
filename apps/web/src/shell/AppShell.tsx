@@ -384,8 +384,8 @@ export function AppShell() {
             : []),
           {
             id: "action:practice",
-            label: "Start lesson",
-            keywords: ["practise", "exercises"],
+            label: "Practice for today",
+            keywords: ["practise", "exercises", "start lesson", "flashcards", "continue"],
             icon: <Dumbbell size={16} />,
             onSelect: () => void startNext(qc, navigate, ankiKnown),
           },
