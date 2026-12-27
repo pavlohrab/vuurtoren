@@ -226,11 +226,13 @@ export function createTodaySlips(
         return { ...(await slipOf(best.keys)), textId, title: titles.get(textId)! };
       }
       if (!next) return null;
+      // With words in Anki they open as a lesson.
+      const cards = asCards && w.here;
       // A flashcard needs no voice, so the tile and its run find the same words with or without one.
-      const asked = await askable(next.keys, next.textId, asCards ? { noVoice: true } : voice);
+      const asked = await askable(next.keys, next.textId, cards ? { noVoice: true } : voice);
       // As flashcards a word counts only when it can have a card: not one that only the server can
-      // explain, before it did. With words in Anki they open as a lesson.
-      const carded = asCards && w.here ? (await deps.wordCards.ensure([...asked])).made : null;
+      // explain, before it did.
+      const carded = cards ? (await deps.wordCards.ensure([...asked])).made : null;
       for (const key of asked) if (carded?.has(key) ?? true) can.add(key);
       looked.push(...left.filter((t) => t.textId === next.textId));
       left = left.filter((t) => t.textId !== next.textId);
