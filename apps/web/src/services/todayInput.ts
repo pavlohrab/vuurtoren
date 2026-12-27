@@ -301,7 +301,6 @@ export async function dayPlanInput(
     savedLevel: words.savedLevel,
     saved: words.saved,
     level,
-    early: [],
     tapped: last,
     grammar: { topics, allMastered, saved: lastPlan[0]?.grammarSaved ?? 0 },
     away,

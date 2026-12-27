@@ -256,7 +256,9 @@ describe("the rows of the day's list", () => {
         savedLevel: names("m", seed % 4),
         saved: names("s", some(12)),
         level: names("w", some(40)),
-        early: [],
+        cardPace: 9,
+        able: { due: new Set(), spare: 0 },
+        looked: [],
         tapped: [],
         grammar: {
           topics: names("t", some(4)).map((topic) => ({ topic, fresh: some(20) })),

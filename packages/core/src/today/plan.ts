@@ -44,20 +44,17 @@ export interface DayPlanInput {
    */
   first: boolean;
   minutes: Minutes;
-  /** Seconds an item. */
+  /** Seconds an exercise. */
   pace: number;
-  /**
-   * Seconds a flashcard. With it the day is flashcards, places for sentences and grammar. Without it
-   * the day is the one of 0.5.2, and `able` and `looked` are not read.
-   */
-  cardPace?: number;
+  /** Seconds a flashcard. */
+  cardPace: number;
   /**
    * Which words can have a sentence today: the due ones that were remembered on a day before, and
    * how many words are ready for one without being due.
    */
-  able?: { due: ReadonlySet<string>; spare: number } | undefined;
+  able: { due: ReadonlySet<string>; spare: number };
   /** Words looked up in a lesson whose card had no answer since. They come first where they stand. */
-  looked?: readonly string[];
+  looked: readonly string[];
   /** Items in a lesson. Only a day back reads it, for the cards of its first lesson. */
   lessonSize: number;
   /** Words with a card. Their practice items are retired (S9). */
@@ -76,11 +73,6 @@ export interface DayPlanInput {
   saved: readonly string[];
   /** The stop's new words, then new words of lower levels. */
   level: readonly string[];
-  /**
-   * Words of lower levels that come before they are due. Only a day of 0.5.2 reads them, where they
-   * take places of new words; by the rules of 0.5.3 they come as sentences (`able.spare`).
-   */
-  early: readonly DueEntry[];
   /** Words that take a place only when nothing else can. */
   tapped: readonly string[];
   /** The topics in the order of S17, and `grammarSaved` of the last plan. */
@@ -94,10 +86,7 @@ export interface DayPlanInput {
 
 export function buildDayPlan(input: DayPlanInput): DayPlan {
   const { day, dayEnd, stop, minutes, pace, cardPace } = input;
-  const head = {
-    ...{ day, dayEnd, stop, minutes, pace },
-    ...(cardPace !== undefined && { cardPace }),
-  };
+  const head = { day, dayEnd, stop, minutes, pace, cardPace };
   if (input.first) {
     const words = [...input.savedLevel, ...input.level, ...input.saved, ...input.tapped].map(
       ref.newWord,
@@ -114,10 +103,8 @@ export function buildDayPlan(input: DayPlanInput): DayPlan {
   });
   const exercises = grammar.sets.reduce((n, s) => n + s.size, 0);
   const due = [...input.cards, ...input.items.filter((i) => !input.cardKeys.has(i.key))];
-  const { items, spread, sentences } =
-    cardPace === undefined
-      ? { ...wordsOf(input, due, size - exercises, size, 1), sentences: 0 }
-      : cardWords(input, due, { minutes, pace, cardPace, grammar: exercises });
+  const time = { minutes, pace, cardPace, grammar: exercises };
+  const { items, spread, sentences } = cardWords(input, due, time);
   const back = daysBackOf(input);
 
   return {
@@ -155,11 +142,11 @@ function cardWords(
   const anyDue = due.some((e) => !checked.has(e.key));
   const pick = (able: number) => {
     const { cards } = daySplit({ ...time, able, anyDue });
-    return { cards, ...wordsOf(input, due, cards, cards, NEW_WORDS_MIN) };
+    return wordsOf(input, due, cards);
   };
   const ableOf = (kept: readonly DueEntry[]) => {
-    const words = new Set(kept.filter((e) => input.able?.due.has(e.key)).map((e) => e.key));
-    return words.size * REMEMBERED_TODAY + (input.able?.spare ?? 0);
+    const words = new Set(kept.filter((e) => input.able.due.has(e.key)).map((e) => e.key));
+    return words.size * REMEMBERED_TODAY + input.able.spare;
   };
   // Which of the due words are in the day tells how many can have a sentence, so it is asked twice.
   const first = pick(Infinity);
@@ -172,32 +159,23 @@ function cardWords(
   return { ...words, sentences };
 }
 
-/**
- * The words of a day with `room` places: checks, due words and new words. `size` is what the shares
- * of the new words and checks are of, and `least` the fewest new words.
- */
+/** The words of a day with `room` places: checks, due words and new words. */
 function wordsOf(
   input: DayPlanInput,
   due: readonly DueEntry[],
   room: number,
-  size: number,
-  least: number,
 ): { items: ItemRef[]; kept: DueEntry[]; spread: number } {
-  // A grammar lesson can fill the smallest day, so the checks fit in the room too.
-  const checked = input.knownChecks.slice(
-    0,
-    Math.min(KNOWN_CHECKS_PER_DAY, Math.floor(size / 4), room),
-  );
+  const checked = input.knownChecks.slice(0, Math.min(KNOWN_CHECKS_PER_DAY, Math.floor(room / 4)));
   const checks = checked.map(ref.known);
   const free = room - checks.length;
 
-  const looked = new Set(input.cardPace === undefined ? [] : input.looked);
+  const looked = new Set(input.looked);
   // The answer to a check is its word's answer of the day, so what is due of it waits.
   const pile = due
     .filter((e) => !checked.includes(e.key))
     .sort((a, b) => Number(looked.has(b.key)) - Number(looked.has(a.key)) || byDue(a, b));
-  const range = newWordRange(input.minutes, size);
-  const few = Math.max(least, range.few);
+  const range = newWordRange(input.minutes, room);
+  const few = Math.max(NEW_WORDS_MIN, range.few);
   const top = pile.length === 0 ? free : Math.max(few, range.most);
   const n = Math.min(free, Math.max(few, Math.min(top, free - pile.length)));
   const fresh = newWords(input, looked, n);
@@ -243,11 +221,10 @@ function newWords(input: DayPlanInput, looked: ReadonlySet<string>, n: number): 
     .map(ref.newWord);
   const free = n - taken.length;
 
-  const early = input.cardPace === undefined ? input.early.map((e) => e.ref) : [];
   const places = newWordPlaces(free);
   const first = plain(input.savedLevel).slice(0, free);
   const left = free - first.length;
-  const levelRest = [...plain(input.level), ...early];
+  const levelRest = plain(input.level);
   const saved = plain(input.saved);
   const forLevel = Math.max(0, places.level - first.length);
   const fromLevel = Math.min(levelRest.length, Math.max(forLevel, left - saved.length));
