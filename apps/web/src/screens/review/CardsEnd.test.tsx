@@ -31,12 +31,21 @@ interface Run {
   /** The day after so many answers. */
   day?: (answered: number) => TodayView;
   waiting?: number;
+  /** Words whose English only the server can give. */
+  waits?: number;
   more?: Partial<AppServices>;
   at?: string;
 }
 
 /** Review from Today with `n` cards, over a day that counts them. */
-async function run({ n = 2, day, waiting = 0, more = {}, at = "/review?from=today" }: Run = {}) {
+async function run({
+  n = 2,
+  day,
+  waiting = 0,
+  waits = 0,
+  more = {},
+  at = "/review?from=today",
+}: Run = {}) {
   const full = await mock().reviewQueue();
   let left = full.cards.slice(0, n);
   const answers = () => n - left.length;
@@ -49,6 +58,7 @@ async function run({ n = 2, day, waiting = 0, more = {}, at = "/review?from=toda
       remaining: left.length,
       waiting: left.length ? 0 : waiting,
       nextDue: null,
+      waits,
     })),
     answerReview: async (cardId) => {
       left = left.filter((c) => c.cardId !== cardId);
@@ -381,4 +391,49 @@ it("Review opened from Words ends as it did", async () => {
   expect(link(/^Back to Words/)).toHaveClass("k-btn--primary");
   expect(link("Continue with words you are learning")).toBeVisible();
   expect(vi.mocked(services.reviewQueue).mock.calls.every((c) => c[2] === undefined)).toBe(true);
+});
+
+describe("words that only the server can explain, without internet", () => {
+  const AWAY = /could not reach its server/;
+
+  it("only such words: Review says it, and reads again when the learner asks", async () => {
+    const { user, services } = await run({
+      ...{ n: 0, waits: 2 },
+      day: () => dayOf([cards(2), lesson(7, 6)]),
+    });
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    expect(screen.queryByText(/No cards are due/)).toBeNull();
+    expect(link(/^Continue$/)).toBeNull();
+    const before = vi.mocked(services.reviewQueue).mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(vi.mocked(services.reviewQueue).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+
+  it("one is left after two answers: no Continue to flashcards that are not there", async () => {
+    const { user, history } = await run({
+      waits: 1,
+      day: (done) => dayOf([cards(3, done), lesson(7, 6)]),
+    });
+    await answerAll(user, 2);
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(link(/^Continue/)).toBeNull();
+    expect(link(/^Flashcards/)).toBeNull();
+    await rests();
+    await user.click(screen.getByRole("link", { name: /Back to Today/ }));
+    await waitFor(() => expect(history.location.pathname).toBe("/"));
+  });
+
+  it("and the lesson stays open once the day goes past such a word", async () => {
+    const { user, history } = await run({ waits: 1 });
+    await answerAll(user, 2);
+    await title(DONE);
+    expect(screen.getByText(AWAY)).toBeVisible();
+    await rests();
+    await user.click(link(/^Continue/)!);
+    expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+    expect(history.location.pathname).toBe("/lesson");
+  });
 });

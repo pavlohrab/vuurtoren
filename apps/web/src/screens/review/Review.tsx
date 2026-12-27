@@ -45,7 +45,7 @@ import {
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { comesBack } from "../../format.js";
 import { useServices } from "../../services/context.js";
-import { errorText } from "../../services/errors.js";
+import { NO_CONNECTION, errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
 import type { KnownUndo } from "../../services/types.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
@@ -774,6 +774,15 @@ export function Review() {
   useEffect(() => {
     if (inAnki) void navigate({ to: "/words", replace: true });
   }, [inAnki, navigate]);
+  // Only the server can say what the words that are left mean, and it was away or silent.
+  const away =
+    !card && queue.data?.waits ? (
+      <ErrorNotice
+        error={NO_CONNECTION.message}
+        said={NO_CONNECTION}
+        onRetry={() => setRound((r) => r + 1)}
+      />
+    ) : null;
   const ways = {
     from,
     readAt: queue.dataUpdatedAt,
@@ -799,6 +808,7 @@ export function Review() {
     return (
       <EmptyReview
         {...ways}
+        away={away}
         nextDue={queue.data?.nextDue ?? null}
         onUndo={canUndo ? () => takeBack() : undefined}
         undoFailed={undoFailed}
@@ -919,6 +929,7 @@ export function Review() {
           day={day.data ?? null}
           answers={answerCount}
           waiting={waiting}
+          away={away}
           notice={<UndoNotice failed={undoFailed} />}
           onMoreCards={() => setRound((r) => r + 1)}
         />

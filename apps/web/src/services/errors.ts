@@ -245,6 +245,11 @@ export class ServerUnreachableError extends OurError {
     this.name = "ServerUnreachableError";
   }
 }
+/** Said by Review when only the server can explain the words that are left. */
+export const NO_CONNECTION = {
+  message: "Vuurtoren could not reach its server.",
+  next: "Check your connection, then try again.",
+} as const;
 /** True when `e` says the language server did not answer (`ServerUnreachableError`). */
 export const serverUnreachable = (e: unknown): boolean => e instanceof ServerUnreachableError;
 
@@ -398,8 +403,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
   if (lostConnection(raw)) {
     return withDetails({
       source: "network",
-      message: "Vuurtoren could not reach its server.",
-      next: "Check your connection, then try again.",
+      ...NO_CONNECTION,
     });
   }
   if (raw && !technical(raw)) return { source: "other", message: raw };

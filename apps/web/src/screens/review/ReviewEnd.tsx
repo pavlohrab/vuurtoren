@@ -160,11 +160,18 @@ export function UndoNotice({ failed }: { failed: UndoFailed }) {
 
 /** Nothing due: a page of its own, with the app around it. */
 export function EmptyReview({
+  away,
   nextDue,
   onUndo,
   undoFailed,
   ...ways
-}: Ways & { nextDue: number | null; onUndo: (() => void) | undefined; undoFailed: UndoFailed }) {
+}: Ways & {
+  /** Said when words wait for the server: some cards are due then, and can't be shown. */
+  away: ReactNode;
+  nextDue: number | null;
+  onUndo: (() => void) | undefined;
+  undoFailed: UndoFailed;
+}) {
   const home = reviewHome(ways.from);
   const next = dueLine(nextDue, ways.readAt);
   const due = useMoreDue(ways.readAt);
@@ -174,9 +181,10 @@ export function EmptyReview({
   const { main, rest } = useActions({ ...ways, due, dueFirst: true });
   const top = (
     <>
-      {none ? (
-        <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
-      ) : null}
+      {away ??
+        (none ? (
+          <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
+        ) : null)}
       <UndoNotice failed={undoFailed} />
     </>
   );
