@@ -99,6 +99,14 @@ describe("the contract of Today's data", () => {
     const v = (await services.today())!;
     expect([v.spentMinutes, v.holds.length]).toEqual([0, v.progress.lessons]);
   });
+
+  it("Today says its parts, and a list of 0.5.2 has its words as flashcards", async () => {
+    const { services } = await todaySetup({ events: [...usedApp(), dueCards(12)] });
+    const v = (await services.today())!;
+    const [words] = v.progress.steps;
+    expect(v.parts[0]).toMatchObject({ kind: "cards", total: words!.total, done: 0 });
+    expect(v.parts.reduce((n, p) => n + p.total, 0)).toBe(v.progress.total);
+  });
 });
 
 describe("the days and events of the tests", () => {

@@ -12,6 +12,7 @@ import {
   MINUTES_DEFAULT,
   type PlanStep,
   awayStage,
+  dayParts,
   isDone,
   lessonHolds,
   lessonSlots,
@@ -515,6 +516,7 @@ export function createMockToday(
         stepNames: p.steps.map(stepName),
         spentMinutes: progress.done ? minutesFor(progress.done, PACE) : 0,
         ...lessonsOf(p),
+        parts: dayParts(p, done, LESSON_SIZE),
       };
     },
     todayCounted: () => wait(),
@@ -524,7 +526,10 @@ export function createMockToday(
       const p = plan();
       const lesson = nextLesson(p, done, LESSON_SIZE);
       if (!lesson) return null;
-      const pool = day === "kinds" || walk ? [] : await deps.lesson(lesson.step);
+      const pool =
+        day === "kinds" || walk
+          ? []
+          : await deps.lesson(lesson.step === "grammar" ? "grammar" : "words");
       const ofStep =
         lesson.step === "grammar" ? pool.filter((e) => GRAMMAR_KINDS.has(e.kind)) : pool;
       return {
@@ -641,6 +646,8 @@ export function createMockToday(
     },
     // The demo's due words are its due cards, which Review has by itself.
     moreDueCards: () => answer([]),
+    moreNewCards: () => answer([]),
+    metCards: () => answer([]),
     async startMoreDue() {
       await wait();
       return lessonOf(dueNow().slice(0, 10), "due");

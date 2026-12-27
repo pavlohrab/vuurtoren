@@ -12,7 +12,7 @@ import { createTodayWeather } from "./todayWeather.js";
 
 export function createTodayServices(
   deps: TodayDataDeps,
-): Omit<TodayDataServices, "minutesNotice" | "minutesNoticeSeen"> {
+): Omit<TodayDataServices, "minutesNotice" | "minutesNoticeSeen" | "moreNewCards" | "metCards"> {
   return {
     ...createTodayDays(deps),
     ...createTodayPostcard(deps),

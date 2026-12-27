@@ -617,6 +617,8 @@ export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Prom
     await answer(kit, ex, correct);
   } else if (p.type === "g") {
     await kit.repo.append(topicAnswered(p.topic, kit.clock.now(), [r]));
+  } else if (p.type === "s") {
+    throw new Error(`No lesson has sentences yet: ${r}`);
   } else {
     const id =
       p.type === "c"

@@ -573,6 +573,9 @@ export function createLiveServices(
       services: () => services,
       coverageOf: stories.newsKnown,
     }),
+    // No screen asks these yet.
+    moreNewCards: async () => [],
+    metCards: async () => [],
     ...createLiveRoute({ ...todayDeps, services: () => services }),
     ...createProgressData({ ...todayDeps, services: () => services, aiReady: ai.aiReady }),
     textGrammar: grammar.textGrammar,
