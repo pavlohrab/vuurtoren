@@ -211,6 +211,8 @@ export interface RouteView {
   listUsedUp: boolean;
   /** How long the goals still take; null when not asked for, or as long as nothing can be said. */
   times: GoalTimes | null;
+  /** There is study enough for times, so a read that asks for them is expected to have them. */
+  timed: boolean;
 }
 
 export interface RouteServices {

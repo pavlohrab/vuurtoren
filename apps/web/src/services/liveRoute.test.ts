@@ -796,6 +796,13 @@ describe("how long the goals still take", () => {
     expect(await times({ place: "A2", events: [...start(56), ...counted(20, 1)] })).not.toBeNull();
   });
 
+  it("a read without times says whether there are times to come", async () => {
+    const before = await setup({ place: "A2", events: [...counted(30, 1)] });
+    expect(await before.services.route()).toMatchObject({ times: null, timed: false });
+    const after = await setup({ place: "A2", events: HISTORY });
+    expect(await after.services.route()).toMatchObject({ times: null, timed: true });
+  });
+
   it("no new word in 8 weeks: no time for the words, and none for the level", async () => {
     const stuck = HISTORY.map((e) =>
       e.type === "ExerciseAnswered" && !e.fromTopic ? { ...e, at: e.at - 10 * DAY } : e,

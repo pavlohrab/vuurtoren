@@ -1408,6 +1408,14 @@ button.k-word-chip {
   background: var(--sk, var(--surface-2));
   animation: none;
 }
+/* Text that is still read (TextWait): its own lines, quiet and without the words. */
+.k-textwait {
+  color: transparent;
+  background: var(--sk, var(--surface-2));
+  border-radius: var(--radius-control);
+  box-decoration-break: clone;
+  user-select: none;
+}
 .k-empty {
   display: flex;
   flex-direction: column;

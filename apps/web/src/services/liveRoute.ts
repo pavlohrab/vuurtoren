@@ -17,7 +17,7 @@ import {
 } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { practicableTopics } from "./grammarLevels.js";
-import { routeTimes } from "./routeTimes.js";
+import { routeTimes, studyForTimes } from "./routeTimes.js";
 import { startStop } from "./startStop.js";
 import { levelSizes } from "./todayGoal.js";
 import { stopListUsedUp } from "./todayInput.js";
@@ -85,12 +85,14 @@ export function createLiveRoute(
     const listUsedUp =
       place !== "B2" &&
       (here ? await stopListUsedUp(repo, lang, place, studyDayStart(clock())) : goals[place].done);
+    const study = await studyForTimes(repo, lang, clock(), goals[place]);
     const times =
       withTimes &&
+      study &&
       (await routeTimes({
         repo,
         lang,
-        now: clock(),
+        study,
         goals: goals[place],
         rungs,
         scores,
@@ -105,6 +107,7 @@ export function createLiveRoute(
           ? place
           : null,
       listUsedUp,
+      timed: study !== null,
       // A level that was reached stays so, and there is no time to it when a goal drops.
       times: times ? { ...times, ...(reached[place] !== undefined ? { level: null } : {}) } : null,
     };

@@ -77,7 +77,7 @@ export function RoutePage() {
           )
         }
         waiting={q.isPending && <OpenStopsWait />}
-        next={route ? <OpenStops route={route} {...stops} /> : null}
+        next={route ? <OpenStops route={route} timing={q.isPlaceholderData} {...stops} /> : null}
         // Without the map its half is kept, so the bars and the line stand where the stops will.
         aside={
           map ? (
@@ -92,7 +92,7 @@ export function RoutePage() {
             <div className="route-map" role="img" aria-label="Your route along the coast">
               <CoastMap {...map} />
             </div>
-            <PhoneStops route={route} />
+            <PhoneStops route={route} timing={q.isPlaceholderData} />
           </div>
         ) : q.isError ? null : (
           <div className="route-cols" aria-hidden="true">
