@@ -275,11 +275,19 @@ for (const [width, at, answer] of [
     const sizes = () =>
       page.locator(".ex-choice").evaluateAll((all) =>
         all.map((el) => {
-          const text = el.querySelector("[lang], span:not(.ex-mark-place)")!.firstChild!;
+          const text = el.querySelector("[lang], span:not(.ex-mark-place)")!;
+          // After the answer each word of a Dutch one has its own element.
+          const place = (at: number): [Node, number] => {
+            const nodes = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+            let node = nodes.nextNode()!;
+            for (; at > node.textContent!.length; node = nodes.nextNode()!)
+              at -= node.textContent!.length;
+            return [node, at];
+          };
           const lines = (from: number, to: number) => {
             const range = document.createRange();
-            range.setStart(text, from);
-            range.setEnd(text, to);
+            range.setStart(...place(from));
+            range.setEnd(...place(to));
             return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
           };
           const broken = [...text.textContent!.matchAll(/\S+/g)].filter(

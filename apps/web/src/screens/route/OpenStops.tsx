@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { STOP_NAMES, STOPS, type StopLevel } from "@app/core";
-import { Goals, motionAttr, Skeleton, useMotion } from "@app/ui";
+import { Goals, motionAttr, Skeleton, TextWait, useMotion } from "@app/ui";
 import type { RouteView } from "../../services/types.js";
 import { goalsOf } from "../../shell/routeGoals.js";
 import { PAGE_OF } from "../today/TodayRoute.js";
@@ -32,12 +32,18 @@ export function useOpenStop(route: RouteView | undefined) {
 const n = (count: number) => count.toLocaleString("en-US");
 
 /** The goals: links with bars where they still count, else what they were or will be. */
-function StopGoals({ facts: { status, goals, times } }: { facts: StopFacts }) {
+function StopGoals({ facts: { status, goals, times, waits } }: { facts: StopFacts }) {
   if (status === "skipped") return null;
   const all = goalsOf(goals).map((g) => ({ ...g, started: undefined }));
   if (status === "current" || status === "left")
     return (
-      <Goals as="stack" goals={all} times={times} link={(g) => <Link to={PAGE_OF[g.key]} />} />
+      <Goals
+        as="stack"
+        goals={all}
+        times={times}
+        timesWait={waits}
+        link={(g) => <Link to={PAGE_OF[g.key]} />}
+      />
     );
   return (
     <ul className="rt-asks">
@@ -57,11 +63,12 @@ function StopGoals({ facts: { status, goals, times } }: { facts: StopFacts }) {
 
 export function OpenStops({
   route,
+  timing,
   open,
   show,
   toggle,
   follow,
-}: { route: RouteView } & ReturnType<typeof useOpenStop>) {
+}: { route: RouteView; timing: boolean } & ReturnType<typeof useOpenStop>) {
   const id = useId();
   const moves = useMotion();
   const list = useRef<HTMLOListElement>(null);
@@ -100,8 +107,8 @@ export function OpenStops({
         if (e.propertyName === "grid-template-rows") bring();
       }}
     >
-      {factsOf(route, asking).map((facts) => {
-        const { stop, status, anki, line, note, onTo } = facts;
+      {factsOf(route, asking, timing).map((facts) => {
+        const { stop, status, anki, line, waits, note, onTo } = facts;
         const current = status === "current";
         return (
           <li key={stop} aria-labelledby={`${id}-${stop}`} data-open={stop === open || undefined}>
@@ -123,7 +130,9 @@ export function OpenStops({
                   {line ? <p>{line}</p> : null}
                   <StopGoals facts={facts} />
                   {/* With words in Anki the note would be "This is an estimate." and nothing more. */}
-                  {note && !anki ? <p className="rt-note">{note}</p> : null}
+                  {note && !anki ? (
+                    <p className="rt-note">{waits ? <TextWait>{note}</TextWait> : note}</p>
+                  ) : null}
                   {current || onTo ? (
                     <div className="rt-acts">
                       {current ? (

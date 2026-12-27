@@ -1,11 +1,14 @@
 /** The numbers of Progress: the weeks from Monday, the month and the words by skill. */
 import {
   type DayMark,
+  type EloAnswer,
   type StopLevel,
   type WordRungRow,
+  type WordSteps,
   byWord,
   reachedRung,
   rungCounts,
+  rungsReached,
   splitMeaningKey,
   stepsByWord,
   studyDayStart,
@@ -13,6 +16,8 @@ import {
   wordsHere,
 } from "@app/core";
 import { type ActivityDay, type ActivityWeek, type KnownPoint, localDate } from "./activity.js";
+import { toEloAnswers } from "./lessonSignals.js";
+import { KNOWN_KINDS } from "./livePractice.js";
 import { addDays } from "./todayDays.js";
 import type { TodayDataDeps } from "./todayTypes.js";
 
@@ -159,18 +164,47 @@ export function createProgressData(
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
 
+  /**
+   * In the week a learner gets the day with flashcards: the steps by exercises alone, as an older app
+   * counted them, so that this week's numbers do not fall. A card can have brought the word to
+   * Understand weeks ago. Empty from the next week on.
+   */
+  async function byExercises(lang: string, monday: number): Promise<Map<string, WordSteps>> {
+    const [last] = await repo.lastPlansBefore(lang, monday, 1);
+    if (last?.cardPace !== undefined) return new Map();
+    const right = new Map<string, EloAnswer[]>();
+    for (const a of toEloAnswers(await repo.practiceAnswers(lang), KNOWN_KINDS)) {
+      if (a.fromTopic || a.result !== 1) continue;
+      const of = right.get(a.key);
+      if (of) of.push(a);
+      else right.set(a.key, [a]);
+    }
+    return stepsByWord(
+      [...right].map(([key, answers]) => {
+        const at = new Map(rungsReached(answers).map((r) => [r.rung, r.reachedAt]));
+        return {
+          key,
+          firstAt: answers[0]!.at,
+          reachedAt: [at.get(1) ?? null, at.get(2) ?? null, at.get(3) ?? null] as const,
+        };
+      }),
+    );
+  }
+
   /** How many of the words that count at each rung did not on Monday. */
   async function gained(rows: readonly WordRungRow[]): Promise<SkillCounts["week"]> {
     const lang = await deps.lang();
     const now = clock();
     const monday = weekStart(now);
     const steps = stepsByWord(await repo.wordSteps(lang));
-    const since = (lemma: string, rung: 1 | 2 | 3) => {
-      const word = steps.get(lemma);
-      const at = word ? reachedRung(word, rung) : null;
-      // A time still to come is that of a clock that once ran ahead.
-      return at !== null && at >= monday && at <= now;
-    };
+    const old = await byExercises(lang, monday);
+    const since = (lemma: string, rung: 1 | 2 | 3) =>
+      [steps, old].some((of) => {
+        const word = of.get(lemma);
+        const at = word ? reachedRung(word, rung) : null;
+        // A time still to come is that of a clock that once ran ahead.
+        return at !== null && at >= monday && at <= now;
+      });
     const fresh = byWord(rows).filter((w) => ([1, 2, 3] as const).some((r) => since(w.lemma, r)));
     if (fresh.length === 0) return { understand: 0, build: 0, write: 0 };
 
@@ -189,8 +223,8 @@ export function createProgressData(
       const { lemma } = splitMeaningKey(key);
       before.set(lemma, Math.max(rung, before.get(lemma) ?? 0));
     };
-    const old = await repo.rungsBefore(lang, Math.min(startDay ?? monday, monday), keys);
-    for (const [key, rung] of old) note(key, rung);
+    const reached = await repo.rungsBefore(lang, Math.min(startDay ?? monday, monday), keys);
+    for (const [key, rung] of reached) note(key, rung);
     const markedNow = new Set(marks.flatMap((m) => (m.at >= monday ? [m.key] : [])));
     for (const w of words) if (w.state === "known" && !markedNow.has(w.key)) note(w.key, 1);
 

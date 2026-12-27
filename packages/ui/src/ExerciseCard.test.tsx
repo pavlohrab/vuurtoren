@@ -152,11 +152,13 @@ describe("ExerciseCard feedback", () => {
         onWord={onWord}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "station" }));
+    // The question has the sentence too: this is the one in the result.
+    const result = within(screen.getByTestId("result"));
+    fireEvent.click(result.getByRole("button", { name: "station" }));
     expect(onWord).toHaveBeenCalledWith("station", cloze.prompt.sentence, expect.any(HTMLElement));
 
     // A word reached with the keyboard opens on Enter, and the lesson stays.
-    const lopen = screen.getByRole("button", { name: "lopen" });
+    const lopen = result.getByRole("button", { name: "lopen" });
     fireEvent.keyDown(document.body, { key: "Tab" });
     lopen.focus();
     arrived();
@@ -182,7 +184,8 @@ describe("ExerciseCard feedback", () => {
         onWord={onWord}
       />,
     );
-    const station = screen.getByRole("button", { name: "station" });
+    const result = within(screen.getByTestId("result"));
+    const station = result.getByRole("button", { name: "station" });
     arrived();
     fireEvent.pointerDown(station);
     fireEvent.click(station);

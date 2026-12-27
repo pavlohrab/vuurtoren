@@ -155,6 +155,17 @@ export const scheduleDue = (
   lastReview,
 });
 
+/** An answer on a flashcard. */
+export const reviewed = (cardId: number, at: number, rating: 1 | 2 | 3 | 4 = 3): AppEvent => ({
+  type: "CardReviewed",
+  lang: "nl",
+  cardId,
+  rating,
+  at,
+  durationMs: 1000,
+  schedule: scheduleDue(at + 4 * DAY, at, 4),
+});
+
 /** Words with a card. No `due`: never answered. */
 export function cards(
   words: readonly {

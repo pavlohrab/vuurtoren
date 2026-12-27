@@ -76,7 +76,7 @@ describe("App with mock services", () => {
   it("Review on Words opens the review alone, and its close comes back", async () => {
     const history = createMemoryHistory({ initialEntries: ["/words"] });
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    await userEvent.click(await screen.findByRole("link", { name: /^Review \d+ cards?/ }));
+    await userEvent.click(await screen.findByRole("link", { name: /^Review\s*\d+/ }));
     await waitFor(() => expect(history.location.pathname).toBe("/review"));
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-focus"));
     await userEvent.click(await screen.findByRole("button", { name: "Close Review" }));

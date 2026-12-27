@@ -100,6 +100,7 @@ export function createMockRoute(
       sheet: sheet ? place : null,
       listUsedUp: false,
       times: timed ? times(goals[place].words !== null) : null,
+      timed,
     };
   };
 

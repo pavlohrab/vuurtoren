@@ -57,7 +57,7 @@ describe("today's cards", () => {
     } as AppServices;
   };
 
-  it("Review on Words says the cards and the new words; Words has no badge", async () => {
+  it("Review on Words counts the cards and the new words; Words has no badge", async () => {
     open("/", services());
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = within(nav).getByRole("link", { name: /^Words/ });
@@ -66,9 +66,7 @@ describe("today's cards", () => {
     cleanup();
 
     open("/words", services());
-    expect(
-      await screen.findByRole("link", { name: /^Review 3 cards and 2 new words$/ }),
-    ).toBeVisible();
+    expect(await screen.findByRole("link", { name: /^Review\s*5\b/ })).toBeVisible();
   });
 
   it("the view Due holds the words of the cards that Review counts", async () => {
