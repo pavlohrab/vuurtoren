@@ -2204,7 +2204,7 @@ export async function createRepository(
                   json_extract(payload, '$.textId') AS text_id, MAX(hlc) AS last
              FROM events
             WHERE type = 'WordLookedUp' AND json_extract(payload, '$.lang') = ?
-              AND json_extract(payload, '$.textId') <> ?
+              AND json_extract(payload, '$.textId') IS NOT ?
             GROUP BY 1, 2 ORDER BY last`,
           [lang, LESSON_LOOKUP],
         );
