@@ -560,6 +560,7 @@ export async function todaySetup(o: Kit = {}) {
     dictionary.clearGlosses();
     native.invalidate();
     practice.invalidate();
+    today.invalidate();
   };
   const { inspectWord, markKnown, undoKnown } = createLiveWords({
     repo,

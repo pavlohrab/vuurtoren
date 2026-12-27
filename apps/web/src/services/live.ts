@@ -520,6 +520,7 @@ export function createLiveServices(
     profile.invalidate();
     native.invalidate();
     invalidatePractice();
+    today.invalidate();
   };
 
   const device = currentDevice();
