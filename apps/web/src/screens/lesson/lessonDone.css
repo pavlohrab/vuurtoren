@@ -58,7 +58,9 @@
   margin-top: 22px;
 }
 .ld-next .k-slip {
+  gap: 6px;
   width: 100%;
+  min-height: 72px;
 }
 .ld-next .k-slip-head {
   flex-direction: row;
@@ -406,9 +408,6 @@
   .ld .done-word {
     hyphens: auto;
     overflow-wrap: anywhere;
-  }
-  .ld .practice-next-due {
-    margin-bottom: 24px;
   }
   .review-end .review-end-actions {
     display: contents;

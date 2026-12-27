@@ -236,7 +236,7 @@ describe("Review with more words", () => {
     ["met", "today", "metCards", "today", "new"],
     ["met", "words", "metCards", "practice", "new"],
   ] as const)("?more=%s from %s asks the words of %s", async (more, from, ask, place, kind) => {
-    const words = vi.fn(async (_?: string) => [3, 4]);
+    const words = vi.fn<(place?: string) => Promise<number[]>>(async () => [3, 4]);
     const { services } = await run({
       at: `/review?more=${more}&from=${from}`,
       more: { [ask]: words },

@@ -1575,9 +1575,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   text-underline-offset: 3px;
 }
 /* ---------- Practice: Practice vs Anki, next steps ---------- */
-.practice-next-due > .k-hint {
-  margin: 6px 0 0;
-}
 .import-page > form {
   max-width: var(--w-read);
 }
