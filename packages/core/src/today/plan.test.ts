@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { studyDayStart } from "../native/text.js";
 import { ALL_SKILLS } from "../practice/types.js";
-import { daySize, MINUTES } from "./minutes.js";
+import { MINUTES } from "./minutes.js";
 import {
   answerRefs,
   buildDayPlan,
