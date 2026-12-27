@@ -306,8 +306,8 @@ describe("word_rung", () => {
       { key: "hond", firstAt: D3, reachedAt: [null, null, null] },
       { key: "kat", firstAt: D1, reachedAt: [D2, null, D3] },
     ]);
-    // The exercises, the answers on cards, and two for where the words are; not one for each word.
-    expect(reads).toBe(4);
+    // The exercises, the cards, their answers, and two for where the words are; not one for each word.
+    expect(reads).toBe(5);
     expect(await repo.wordSteps("de")).toEqual([]);
   });
 

@@ -334,22 +334,45 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
     keys?: readonly string[],
   ): Promise<Map<string, Remembered>> {
     if (!(await isNative(lang))) return new Map();
-    // CROSS JOIN: the words asked first, so that each finds its cards and answers by the index.
-    const from = keys
-      ? `(SELECT DISTINCT value AS key FROM json_each(?)) k
+    const answers = (columns: string, from: string, params: readonly SqlValue[]) =>
+      packedRows(
+        driver,
+        `${columns}, r.at, r.rating`,
+        "r.at, r.id",
+        `FROM ${from} WHERE r.lang = ? AND r.rating > 0`,
+        [...params, lang],
+      );
+    if (keys) {
+      // CROSS JOIN: the words asked first, so that each finds its cards and answers by the index.
+      const rows = await answers(
+        "n.key",
+        `(SELECT DISTINCT value AS key FROM json_each(?)) k
           CROSS JOIN native_notes n ON n.key = k.key AND n.lang = ?
           CROSS JOIN native_cards c ON c.note_id = n.id
-          CROSS JOIN native_reviews r ON r.card_id = c.id`
-      : `native_reviews r JOIN native_cards c ON c.id = r.card_id
-          JOIN native_notes n ON n.id = c.note_id AND n.key IS NOT NULL`;
-    const rows = await packedRows(
-      driver,
-      "n.key, r.at, r.rating",
-      "r.at, r.id",
-      `FROM ${from} WHERE r.lang = ? AND r.rating > 0`,
-      keys ? [JSON.stringify(keys), lang, lang] : [lang],
+          CROSS JOIN native_reviews r ON r.card_id = c.id`,
+        [JSON.stringify(keys), lang],
+      );
+      return rememberedOf(rows as [string, number, number][]);
+    }
+    // The word of each card in a read of its own: with a join for each of 50,000 answers this takes
+    // three times as long.
+    const cards = new Map(
+      (await packedRows(
+        driver,
+        "c.id, n.key",
+        "c.id",
+        `FROM native_cards c JOIN native_notes n ON n.id = c.note_id
+          WHERE c.lang = ? AND n.key IS NOT NULL`,
+        [lang],
+      )) as [number, string][],
     );
-    return rememberedOf(rows as [string, number, number][]);
+    const rows = (await answers("r.card_id", "native_reviews r", [])) as [number, number, number][];
+    return rememberedOf(
+      rows.flatMap(([card, at, rating]): [string, number, number][] => {
+        const key = cards.get(card);
+        return key === undefined ? [] : [[key, at, rating]];
+      }),
+    );
   }
 
   return {
