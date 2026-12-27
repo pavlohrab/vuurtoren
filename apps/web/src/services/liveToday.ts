@@ -412,7 +412,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
       .wait(
         () => mine.open,
         undefined,
-        () => true,
+        // It also ends when the question failed, so a late end is no sign that the server is back.
+        () => false,
       )
       .then(() => void (mine.wait = null));
   }

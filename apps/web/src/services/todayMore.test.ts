@@ -20,6 +20,7 @@ import {
   type TodayKit,
   answer,
   answerRef,
+  answered,
   bare,
   cards,
   closeAll,
@@ -345,6 +346,29 @@ describe("More that is due", () => {
     const lessons = (await doMore(kit)).flat();
     expect(lessons).toHaveLength(16 - listed.size);
     expect(new Set([...lessons, ...listed]).size).toBe(16);
+  });
+
+  it("a word that is due in two skills is one word: named once, and its one answer is for both", async () => {
+    const two = Array.from({ length: 14 }, (_, i) => `twee${i}`);
+    const kit = await setup({
+      events: [
+        dueCards(10, 100, DAY0 - 3 * DAY),
+        ...two.flatMap((key, i) =>
+          (["recognition", "recall"] as const).map((skill, n) =>
+            answered(key, DAY0 - 4 * DAY + i * MIN + n, { skill, due: DAY0 - DAY + (i + n) * MIN }),
+          ),
+        ),
+      ],
+    });
+    expect(await finishDay(kit)).toHaveLength(10);
+    const more = (await kit.services.moreDue())!;
+    // The earliest due first, and of each word what came due first (244).
+    expect(more).toEqual({
+      refs: two.slice(0, 10).map((key) => ref.item(key, "recognition")),
+      left: 14,
+    });
+    expect((await doMore(kit)).flat()).toEqual(two);
+    expect(await kit.services.moreDue()).toBeNull();
   });
 
   it("tomorrow's list has none of them that are not due, and its number follows", async () => {

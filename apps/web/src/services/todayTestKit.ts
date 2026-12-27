@@ -527,6 +527,7 @@ export async function todaySetup(o: Kit = {}) {
       (gloss
         ? dictionary.dictionaryHere
         : async (lemmas) => ({ found: await pack(lemmas), pack: true })),
+    ...(o.practice?.searchDictionary ? { searchDictionary: o.practice.searchDictionary } : {}),
     ...(gloss
       ? { searchDictionary: (l: string[]) => dictionary.dictionaryOnDevice(l, { orServer: true }) }
       : {}),
