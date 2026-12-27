@@ -14,6 +14,13 @@
   color: var(--ink);
   text-decoration: none;
 }
+/* A finger needs 44 px. It takes 5 px on each side from the space around, so nothing moves. */
+.k-psheet-phone .wp-goal {
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-block: -5px;
+  padding-block: 5px;
+}
 .wp-goal-line {
   display: flex;
   flex-wrap: wrap;
