@@ -204,7 +204,10 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
   const countSentence = (w: Word) => {
     w.passed = passedRung(w.answers, w.key);
     const open = openRung(w.answers, w.key, firstDay, 1);
-    w.begun = rungsReached(w.answers.filter((a) => a.result === 1)).some((x) => x.rung === open);
+    // A word that passed Write has no next step.
+    w.begun =
+      w.passed < 3 &&
+      rungsReached(w.answers.filter((a) => a.result === 1)).some((x) => x.rung === open);
     count(w);
   };
 
