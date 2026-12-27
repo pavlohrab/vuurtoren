@@ -34,6 +34,7 @@ import { createLiveRoute } from "./liveRoute.js";
 import { createProgressData } from "./progressData.js";
 import { routePlace } from "./routePlace.js";
 import { createLiveToday } from "./liveToday.js";
+import { createTodayCards } from "./todayCards.js";
 import { createTodayServices } from "./todayServices.js";
 import type { TodayDataDeps } from "./todayTypes.js";
 import { createNewsSource, newsBaseUrl } from "./news.js";
@@ -43,6 +44,7 @@ import { chunkText, createLiveTexts } from "./liveTexts.js";
 import { assumedFamiliarKeys } from "./assumedFamiliar.js";
 import { loadStarterWords } from "./starterWords.js";
 import { createLiveWords } from "./liveWords.js";
+import { createWordCards } from "./wordCards.js";
 import { createLiveSync } from "./liveSync.js";
 import { desktopBridge } from "../desktop/bridge.js";
 import { currentDevice, isAndroidApp } from "../platform/index.js";
@@ -465,8 +467,19 @@ export function createLiveServices(
   };
   const today = createLiveToday(todayDeps);
 
+  const wordCards = createWordCards({
+    repo,
+    lang,
+    profile: profile.current,
+    starterWords: loadStarterWords,
+    dictionaryHere: dictionary.dictionaryHere,
+    searchDictionary: (lemmas) => dictionary.dictionaryOnDevice(lemmas, { orServer: true }),
+  });
   const native = createLiveNative({
     repo,
+    wordCards,
+    notAsked: { on: today.notAskedOn, note: today.noteNotAsked },
+    serverLimit,
     asked,
     storage: platform.storage,
     plan: today.reviewPlan,
@@ -573,9 +586,13 @@ export function createLiveServices(
       services: () => services,
       coverageOf: stories.newsKnown,
     }),
-    // No screen asks these yet.
-    moreNewCards: async () => [],
-    metCards: async () => [],
+    ...createTodayCards({
+      ...todayDeps,
+      list: today,
+      services: () => services,
+      coverageOf: stories.newsKnown,
+      wordCards,
+    }),
     ...createLiveRoute({ ...todayDeps, services: () => services }),
     ...createProgressData({ ...todayDeps, services: () => services, aiReady: ai.aiReady }),
     textGrammar: grammar.textGrammar,
@@ -675,7 +692,7 @@ export function createLiveServices(
     // Before the questions: their answers go by the cards as they are now.
     await replay(letIn);
     await asked.again({
-      review: native.services.answerReview,
+      review: native.reviewAgain,
       undoReview: (...undo: Parameters<NonNullable<AppServices["keepUndo"]>>) =>
         native.services.keepUndo!(...undo)(),
       profile: profile.services.saveLanguageProfile,
@@ -718,6 +735,8 @@ export function createLiveServices(
     };
   services.reviewQueue = waits(services.reviewQueue);
   services.moreDueCards = waits(services.moreDueCards);
+  services.moreNewCards = waits(services.moreNewCards);
+  services.metCards = waits(services.metCards);
   services.lastReview = waits(services.lastReview);
   services.startPractice = waits(services.startPractice);
   services.startTopicPractice = waits(services.startTopicPractice);

@@ -40,7 +40,7 @@ import type { NlpClient, PracticeData } from "@app/nlp-client";
 import { vi } from "vitest";
 import { type LiveDictionary, composeGlosses, createLiveDictionary } from "./liveDictionary.js";
 import { createLearnerCache } from "./liveLearner.js";
-import { createLiveNative } from "./liveNative.js";
+import { type LiveNativeDeps, createLiveNative } from "./liveNative.js";
 import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import type { LiveTexts } from "./liveTexts.js";
@@ -48,7 +48,9 @@ import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
 import { createLiveRoute } from "./liveRoute.js";
 import { createLiveWords } from "./liveWords.js";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
+import { createTodayCards } from "./todayCards.js";
 import { createTodayServices } from "./todayServices.js";
+import { type WordCardsDeps, createWordCards } from "./wordCards.js";
 import { watchWrites } from "./studyWrites.js";
 import type { AppServices, Settings } from "./types.js";
 
@@ -316,6 +318,9 @@ export interface Kit {
   practice?: Partial<LivePracticeDeps>;
   /** The server's dictionary, on a device without a pack: the app's own code asks and keeps it. */
   gloss?: LivePracticeDeps["dictionary"];
+  /** What Review reads the list with. Default: `reviewPlan` of these services. */
+  reviewPlan?: LiveNativeDeps["plan"];
+  wordCards?: Partial<WordCardsDeps>;
   /** The lesson that Practice makes for its count. Default: that of these services. */
   counting?: () => Promise<void>;
   /** Sentences per grammar topic, one scramble each; without it no topic has any. */
@@ -491,14 +496,31 @@ export async function todaySetup(o: Kit = {}) {
     ...o.deps,
   };
   const today = createLiveToday(todayDeps);
+  const wordCards = createWordCards({
+    repo,
+    now: clock.now,
+    lang: async () => "nl",
+    profile: async () => profile,
+    starterWords: async () => starter,
+    dictionaryHere: gloss
+      ? dictionary.dictionaryHere
+      : async (lemmas) => ({ found: await pack(lemmas), pack: true }),
+    ...(gloss
+      ? { searchDictionary: (l: string[]) => dictionary.dictionaryOnDevice(l, { orServer: true }) }
+      : {}),
+    ...o.wordCards,
+  });
   const native = createLiveNative({
     repo,
+    wordCards,
+    notAsked: { on: today.notAskedOn, note: today.noteNotAsked },
+    serverLimit: practice.serverLimit,
     storage,
     now: clock.now,
     lang: async () => "nl",
     profile: async () => profile,
     saveProfile,
-    plan: today.reviewPlan,
+    plan: o.reviewPlan ?? today.reviewPlan,
     anki: () => Promise.reject(new Error("no Anki")),
     nlp: () => Promise.reject(new Error("no server")),
     changed: () => undefined,
@@ -541,6 +563,14 @@ export async function todaySetup(o: Kit = {}) {
       services: () => all.services!,
       coverageOf: async () => 0,
     }),
+    ...createTodayCards({
+      ...todayDeps,
+      storage,
+      list: today,
+      services: () => all.services!,
+      coverageOf: async () => 0,
+      wordCards,
+    }),
     ...createLiveRoute({ ...todayDeps, services: () => all.services! }),
     inspectWord,
     markKnown,
@@ -576,6 +606,8 @@ export async function todaySetup(o: Kit = {}) {
     dropCaches,
     profile: () => profile,
     lessonsBuilt: () => built,
+    todayWords: native.todayWords,
+    reviewAgain: native.reviewAgain,
   };
 }
 export type TodayKit = Awaited<ReturnType<typeof todaySetup>>;

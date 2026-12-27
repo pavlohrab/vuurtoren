@@ -1016,10 +1016,10 @@ function dayHash(id: number, day: number): number {
  * New cards spread evenly through the reviews, as Anki does by default ("mix with reviews"):
  * with 100 reviews and 20 new cards, a new card about every sixth card.
  */
-export function mixIn(reviews: readonly number[], fresh: readonly number[]): number[] {
+export function mixIn<T>(reviews: readonly T[], fresh: readonly T[]): T[] {
   if (fresh.length === 0) return [...reviews];
   if (reviews.length === 0) return [...fresh];
-  const out: number[] = [];
+  const out: T[] = [];
   const total = reviews.length + fresh.length;
   let r = 0;
   let f = 0;

@@ -181,8 +181,8 @@ export interface TodayDataServices {
   moreDueCards(): Promise<number[]>;
   /** The cards of the next ten new words after the day's list, those looked up in a lesson first. */
   moreNewCards(): Promise<number[]>;
-  /** The cards of the words that the slip of words met while reading names. */
-  metCards(): Promise<number[]>;
+  /** The cards of the words that the slip of words met while reading names on that page. */
+  metCards(place?: "today" | "practice"): Promise<number[]>;
 }
 
 /** What each of the files behind Today's data gets. */
