@@ -11,6 +11,7 @@ import { createLiveServices } from "./live.js";
 import {
   DAY,
   MIN,
+  answered,
   cards,
   dueCards,
   dueItems,
@@ -91,6 +92,8 @@ async function app(events: AppEvent[] = []) {
     // Words of A1 that the goal of A2 asks a step further: remembered on two days, and not due.
     cards(["huis", "man", "vrouw"].map((key, i) => ({ key, id: 200 + i, deck: A1 }))),
     ...[200, 201, 202].flatMap((id) => [remembered(id, 12), remembered(id, 9, 12)]),
+    // The last sentence of one was missed, so only what the goal asks can bring it another.
+    answered("huis", TODAY - 5 * DAY, { correct: false, due: TODAY + 30 * DAY }),
     ...events,
   ]);
   now = TODAY + 6 * 60 * MIN;
