@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ReadingView } from "../../services/types.js";
 import { ReaderFoot } from "./ReaderFoot.js";
 
@@ -60,5 +60,57 @@ describe("ReaderFoot", () => {
     foot({ ticks: [4] });
     fireEvent.change(screen.getByRole("slider"), { target: { value: "5" } });
     expect(screen.getByRole("status")).toHaveTextContent("Page 5 of 7, bookmark");
+  });
+
+  describe("with a grammar topic", () => {
+    const topic = { title: "Separable verbs", count: 3, onShow: () => {} };
+    const named = () => screen.queryAllByRole("button", { name: /^Show grammar/ });
+
+    for (const book of [true, false]) {
+      const props = { book, flowChar: 0 };
+      const mode = book ? "Book" : "Scroll";
+
+      it(`${mode}: one button names the topic and how many are on screen`, () => {
+        foot({ ...props, topic });
+        expect(named()).toHaveLength(1);
+        expect(named()[0]).toHaveAccessibleName("Show grammar: Separable verbs, 3 on screen");
+        expect(named()[0]).toHaveTextContent(/^Separable verbs, 3$/);
+      });
+
+      it(`${mode}: none on screen`, () => {
+        foot({ ...props, topic: { ...topic, count: 0 } });
+        expect(named()[0]).toHaveAccessibleName("Show grammar: Separable verbs, none on screen");
+        expect(named()[0]).toHaveTextContent(/^Separable verbs, none$/);
+      });
+
+      it(`${mode}: no button without a topic`, () => {
+        foot({ ...props, topic: null });
+        expect(named()).toHaveLength(0);
+      });
+
+      it(`${mode}: a press asks for the topic's bar`, () => {
+        const onShow = vi.fn();
+        foot({ ...props, topic: { ...topic, onShow } });
+        fireEvent.click(named()[0]!);
+        expect(onShow).toHaveBeenCalledOnce();
+      });
+    }
+
+    it("Scroll: the share and the minutes stand at the ends, as in Book", () => {
+      const { container } = foot({ book: false, flowChar: 0, topic });
+      const line = container.querySelector(".book-left")!;
+      expect([...line.children].map((e) => e.textContent)).toEqual([
+        "0% read",
+        "Separable verbs, 3",
+        "3 min left",
+      ]);
+    });
+
+    it("Scroll: they stand there for the chip too, without a button", () => {
+      const { container } = foot({ book: false, flowChar: 0, chip: true });
+      const line = container.querySelector(".book-left")!;
+      expect([...line.children].map((e) => e.textContent)).toEqual(["0% read", "3 min left"]);
+      expect(container.querySelector(".book-chrome")).toHaveAttribute("data-topic");
+    });
   });
 });

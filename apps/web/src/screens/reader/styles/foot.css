@@ -26,6 +26,78 @@
 .book-left.scroll-left {
   justify-content: center;
 }
+/* Show grammar's topic is chosen: the facts at the two ends, and between them its name (bars away)
+   or its chip (grammar.css). The name gives way with an ellipsis, the facts never. */
+.book-chrome[data-topic] .book-left {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  column-gap: 16px;
+  overflow: visible;
+}
+.book-chrome[data-topic] .book-left > span {
+  justify-self: start;
+}
+.book-chrome[data-topic] .book-left > span:last-child {
+  grid-column: 3;
+  justify-self: end;
+}
+.foot-topic {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 1.4em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 12px/1.4 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  pointer-events: auto;
+}
+/* 24px high, down into the room under the line: over it are the scrub line and the text. */
+.foot-topic::before {
+  content: "";
+  position: absolute;
+  inset: -3.7px -8px -4.2px;
+}
+.foot-topic-mark {
+  flex: none;
+  width: 14px;
+  height: 10px;
+  margin-right: 7px;
+  border-bottom: 2px solid var(--state-grammar-line);
+  background: var(--state-grammar-bg);
+}
+.foot-topic-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.foot-topic-count {
+  flex: none;
+  white-space: pre;
+}
+.foot-topic:focus-visible {
+  outline: none;
+}
+.foot-topic:focus-visible::before {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+@media (hover: hover) {
+  .foot-topic:hover .foot-topic-title {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+/* A computer: room for the chip between the facts. */
+@media (min-width: 700px) and (min-height: 560px) {
+  .book-chrome[data-topic] {
+    width: min(100%, 644px);
+  }
+}
 /* Without a scrub line (Scroll, or a text of one page) the line stands alone. */
 .book-left:first-child {
   margin-top: 0;

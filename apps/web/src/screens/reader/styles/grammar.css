@@ -41,6 +41,22 @@
     margin-inline: auto;
   }
 }
+/* It stands in the foot's line there, between the page and the time left (foot.css): 104px for
+   each of them and its gap. In a narrower page it stands above that line. */
+@media (min-width: 700px) and (min-height: 560px) {
+  .reader-bottom {
+    container-type: inline-size;
+  }
+  .gfocus {
+    max-width: calc(min(100cqw, 644px) - 252px);
+  }
+  @container (max-width: 579px) {
+    .gfocus {
+      max-width: 100%;
+      margin-bottom: 34px;
+    }
+  }
+}
 /* The chip goes with the bars, and in focus mode. */
 :root[data-book-bare] .gfocus,
 :root[data-reading-focus] .gfocus {
@@ -81,6 +97,13 @@
   background: none;
   color: var(--ink);
   cursor: pointer;
+}
+/* Under Book's scrub line it is lower for a mouse, so the dot on that line shows whole. */
+@media (min-width: 700px) and (min-height: 560px) and (pointer: fine) {
+  .book-chrome:has(> .book-scrub) + .reader-bottom :is(.gfocus-topic, .gfocus-btn) {
+    height: 36px;
+    min-height: 0;
+  }
 }
 .gfocus-topic:focus-visible,
 .gfocus-btn:focus-visible {

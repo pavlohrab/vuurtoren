@@ -36,7 +36,7 @@
   padding-bottom: 1px;
   margin-bottom: -1px;
 }
-/* While a word has the dots of Show grammar, which stand under its text, all have that room. It is
+/* While a word has the mark of Show grammar, which goes on under its text, all have that room. It is
    a border, so that a word's tint and its lines stay as they are, and a browser that rounds it does
    so for all. Reader.tsx says when: a :has() here gave every word of the text its style again each
    time the word card changed anything on the page, and the card stuttered. */
@@ -47,7 +47,7 @@
   background-clip: padding-box;
 }
 .scroll-flow .k-tok.k-tok--spot {
-  /* The English keeps its distance to the dots. It is set at 0.55em, so 0.473em there is 0.26em. */
+  /* The English keeps its distance to the line. It is set at 0.55em, so 0.473em there is 0.26em. */
   --under: calc(1px - 0.473em);
   padding-bottom: 1px;
   margin-bottom: -1px;

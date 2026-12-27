@@ -1,4 +1,4 @@
-/** Show grammar on the page itself: what its dots and its chip may not change or cover. */
+/** Show grammar on the page itself: what its marks, its chip and its name at the foot may not change or cover. */
 import { type Page, expect, test } from "@playwright/test";
 import { barsUp, openStory } from "./reader.js";
 
@@ -23,6 +23,114 @@ async function showGrammar(page: Page): Promise<void> {
   await expect(chip(page)).toBeVisible();
 }
 
+/** This topic, chosen in the picker. */
+async function showTopic(page: Page, title: string): Promise<void> {
+  await barsUp(page);
+  await page.getByRole("button", { name: "More reading options" }).click();
+  await page.getByRole("menuitem", { name: /^Show grammar/ }).click();
+  await page.getByRole("option", { name: title }).first().click();
+  await expect(chip(page)).toBeVisible();
+}
+
+const name = (page: Page) =>
+  page.getByRole("button", { name: /^Show grammar: .+, (\d+|none) on screen$/ });
+
+/** The bars and the chip away, as after a tap in the middle of the page. */
+async function barsAway(page: Page): Promise<void> {
+  if (!(await page.evaluate(() => "bookBare" in document.documentElement.dataset))) {
+    const at = await page.evaluate(() => {
+      const p = document.querySelector(".k-reader p:last-of-type")!;
+      const r = p.getBoundingClientRect();
+      for (let x = r.right - 2; x > r.left; x -= 2)
+        for (let y = r.top + 2; y < r.bottom; y += 2)
+          if (document.elementFromPoint(x, y) === p) return { x, y };
+      return null;
+    });
+    // Scroll: any place that is not a word. Book turns the page at the sides.
+    if (await page.locator(".scroll-flow").count()) await page.mouse.click(at!.x, at!.y);
+    else {
+      const vp = (await page.locator(".book-vp").boundingBox())!;
+      const book = (await page.locator(".book").boundingBox())!;
+      await page.mouse.click(book.x + book.width / 2, vp.y + vp.height * 0.8);
+    }
+  }
+  await expect(name(page)).toBeVisible();
+}
+
+/** Every word's top, and the foot's height. */
+const tops = (page: Page) =>
+  page.evaluate(() => ({
+    words: [...document.querySelectorAll(".k-reader .k-tok")].map((el) =>
+      Math.round(el.getClientRects()[0]!.top),
+    ),
+    foot: document.querySelector(".book-chrome")!.getBoundingClientRect().height,
+  }));
+
+/** `selector` stands whole between the two facts of the foot's line, and they are whole too. */
+async function expectBetween(page: Page, selector: string): Promise<void> {
+  const at = await page.evaluate((s) => {
+    const r = (el: Element) => el.getBoundingClientRect();
+    const facts = [...document.querySelectorAll(".book-left > span")];
+    return {
+      left: r(facts[0]!).right,
+      right: r(facts[1]!).left,
+      box: { left: r(document.querySelector(s)!).left, right: r(document.querySelector(s)!).right },
+      whole: facts.every((f) => f.scrollWidth <= f.clientWidth + 1 && r(f).left >= 0),
+      inside: r(facts[1]!).right <= innerWidth,
+    };
+  }, selector);
+  expect(at.box.left).toBeGreaterThan(at.left);
+  expect(at.box.right).toBeLessThan(at.right);
+  expect(at.whole && at.inside).toBe(true);
+}
+
+const LONG = "Linking adverbs (daarom, toch, dus, immers)";
+
+for (const [where, use] of [
+  ["phone 412px", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }],
+  ["phone 360px", { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }],
+  ["computer 1440px", { viewport: { width: 1440, height: 900 } }],
+] as const)
+  test.describe(where, () => {
+    test.use(use);
+    const phone = "isMobile" in use;
+
+    for (const pages of ["turn", "scroll"] as const)
+      test(`${pages === "turn" ? "Book" : "Scroll"}: the topic stands between the numbers and no line moves`, async ({
+        page,
+      }) => {
+        await openUtrecht(page, pages);
+        const before = await tops(page);
+        await showTopic(page, LONG);
+        expect(await tops(page)).toEqual(before);
+        if (!phone) await expectBetween(page, ".gfocus");
+        await barsAway(page);
+        expect(await tops(page)).toEqual(before);
+        await expectBetween(page, ".foot-topic");
+        // Its target: 24px high, in the foot, and a tap there reaches it.
+        const target = await page.evaluate(() => {
+          const b = document.querySelector(".foot-topic")!;
+          const r = b.getBoundingClientRect();
+          const text = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+          let top = r.top;
+          let bottom = r.bottom;
+          const x = r.left + r.width / 2;
+          while (top > 0 && document.elementFromPoint(x, top - 0.5) === b) top -= 0.5;
+          while (bottom < innerHeight && document.elementFromPoint(x, bottom + 0.5) === b)
+            bottom += 0.5;
+          return { height: bottom - top, over: text.bottom - top };
+        });
+        expect(target.height).toBeGreaterThanOrEqual(23.5);
+        // The phone's line at the foot is 22px high, so 3px of the 24 are in the empty room under
+        // the last line of text (rounded to the half pixels it is measured in).
+        expect(target.over).toBeLessThanOrEqual(3.5);
+        await name(page).click();
+        await expect(chip(page)).toBeVisible();
+        await expect(name(page)).toHaveCount(0);
+        await expect(chip(page).getByRole("button", { name: "Next one" })).toBeVisible();
+      });
+  });
+
 /** The last value: the highest window in which the button to practice can be at the page's foot. */
 for (const [name, use, highest] of [
   ["phone 412px", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }, 400],
@@ -31,9 +139,7 @@ for (const [name, use, highest] of [
   test.describe(name, () => {
     test.use(use);
 
-    test("Scroll: a word with a dotted line has the box of the words beside it", async ({
-      page,
-    }) => {
+    test("Scroll: a marked word has the box of the words beside it", async ({ page }) => {
       await openUtrecht(page, "scroll");
       /** Each word that is not in a heading, by its top and its height. */
       const boxes = () =>
