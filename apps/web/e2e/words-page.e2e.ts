@@ -583,7 +583,9 @@ for (const width of [1024, 1440, 1920])
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/words?demo&state=due&group=none");
-    await expect(page.locator(".wl-rows[data-due] .wl-row").first()).toBeVisible({ timeout: 20000 });
+    await expect(page.locator(".wl-rows[data-due] .wl-row").first()).toBeVisible({
+      timeout: 20000,
+    });
     await page.evaluate(() => document.fonts.ready);
     const gaps = await page.locator(".wl-rows[data-due] .wl-row").evaluateAll((all) =>
       all.map((row) => {
