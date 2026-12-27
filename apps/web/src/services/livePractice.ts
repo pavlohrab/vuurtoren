@@ -2103,7 +2103,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // A saved word counts as one with a card from the start; before its first answer it is new. A
     // word asked for its card has one, whatever its state.
     const withCard = new Set(
-      plan?.items.flatMap((i) => (i.cardId === undefined ? [] : [i.key])) ?? [],
+      plan?.items.flatMap((i) => (i.cardId === undefined && !i.inSentence ? [] : [i.key])) ?? [],
     );
     const signals = allSignals
       .filter((s) => !others.has(s.key))
@@ -2181,7 +2181,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(plan
           ? {
               scheduled: plan.items,
-              startAtBuild: begunAtBuild(plan.below, answers),
+              startAtBuild: new Set([
+                ...begunAtBuild(plan.below, answers),
+                // A word gets a sentence once it was remembered on two days.
+                ...plan.items.flatMap((i) => (i.inSentence ? [i.key] : [])),
+              ]),
             }
           : {}),
       },
@@ -2488,6 +2492,52 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const ahead = new Set(from < 0 ? checks : checks.slice(0, from));
     const isAhead = (e: Exercise) => e.knownCheck === true && ahead.has(e.key);
     return [...lesson.filter(isAhead), ...lesson.filter((e) => !isAhead(e))];
+  }
+
+  /**
+   * The sentences of the day's lesson: the first of `words` that can be asked in a sentence get the
+   * `places` in their order, from Build on. Their answers grade no card and start none. Places are
+   * left over when the words run out.
+   */
+  async function sentenceLesson(
+    {
+      places,
+      words,
+      plan,
+    }: { places: readonly ItemRef[]; words: readonly string[]; plan: DayPlan },
+    { off, noVoice, ...opts }: TodayOptions = {},
+  ): Promise<Exercise[]> {
+    const size = places.length;
+    if (size === 0 || words.length === 0) return [];
+    forgetOtherDays(plan.day);
+    const lang = await deps.lang();
+    const startDay = await repo.startDay(lang);
+    const rules = {
+      checks: NO_WORDS,
+      fresh: NO_WORDS,
+      below: NO_WORDS,
+      startDay,
+      ...(off ? { avoid: new Set(off) } : {}),
+      ...(noVoice ? { noVoice } : {}),
+    };
+    let later: TimeLimit | undefined;
+    // As with due words: when the first ones do not fill the places, the next ones come in too.
+    for (let left = [...new Set(words)], pool = Math.max(30, size * 4); ; pool *= 2) {
+      const keys = left.slice(0, pool);
+      const items = keys.map((key): PlanItem => ({ key, skill: "form", inSentence: true }));
+      const made = await startLesson({ ...opts, keys, size }, lang, clock(), {
+        plan: { ...rules, items },
+        ...(later ? { later } : {}),
+      });
+      const lesson = made.filter(isGraded);
+      if (lesson.length >= size || left.length <= pool) {
+        rememberHandedOut(lesson);
+        return lesson.map((e, i) => ({ ...e, planRefs: [places[i]!] }));
+      }
+      later ??= serverLimit(CHOICES_MS);
+      const had = new Set(lesson.map((e) => e.key));
+      left = left.filter((key, at) => at >= pool || had.has(key));
+    }
   }
 
   /** The words among `keys` that have only cards of starter levels below the plan's stop. */
@@ -4069,6 +4119,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     grammarShown,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),
+    sentenceLesson: (...a: Parameters<typeof sentenceLesson>) =>
+      openLesson(() => sentenceLesson(...a)),
     answerExercise,
     comeBack,
     anotherExample,

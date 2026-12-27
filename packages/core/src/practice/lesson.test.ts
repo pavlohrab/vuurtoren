@@ -1083,6 +1083,62 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     expect(graded({ ...noBuild, ...ask })[0]!.askedRung).toBe(1);
   });
 
+  describe("a place for a sentence (decision 300)", () => {
+    const place = { key: "kat", skill: "form", inSentence: true } as const;
+    const ask = { scheduled: [place], startAtBuild: new Set(["kat"]) };
+
+    it("asks Build in the exercise's own skill, for no card and no grade", () => {
+      for (let seed = 1; seed < 20; seed++) {
+        const [ex, ...more] = graded({ ...lessonBase, ...ask }, seed);
+        expect(more).toEqual([]);
+        expect(ex!.kind).toMatch(/^(scramble|listen-build)$/);
+        expect(ex!.skill).toBe(SKILL_OF[ex!.kind]);
+        for (const of of ["cardId", "startsCard", "askedRung"]) expect(ex).not.toHaveProperty(of);
+      }
+    });
+
+    it("falls back to an easier kind with a sentence when none can be built", () => {
+      const long = sentenced("kat", {
+        sentences: [
+          sentence("De kat staat vandaag weer bij de deur van het huis.", "kat", {
+            translation: "The cat is at the door again today.",
+          }),
+        ],
+      });
+      for (let seed = 1; seed < 20; seed++) {
+        const [ex] = graded({ ...lessonBase, words: [long, ...pool], ...ask }, seed);
+        expect(STEP_OF[ex!.kind]).toBe(2);
+        expect(ex!.prompt.sentence).toContain("kat");
+      }
+    });
+
+    it("asks a word at Write in a sentence, not with its English alone", () => {
+      for (let seed = 1; seed < 20; seed++) {
+        const [ex] = graded({ ...lessonBase, answers: HISTORY[3], ...ask }, seed);
+        expect(STEP_OF[ex!.kind]).toBe(5);
+        expect(ex!.kind).not.toBe("write");
+      }
+    });
+
+    it("leaves out a word without a sentence, whatever else it could be asked", () => {
+      expect(graded({ ...noBuild, ...ask })).toEqual([]);
+      expect(graded({ ...noBuild, scheduled: planned })).toHaveLength(1);
+    });
+
+    it("does not count a meaning choice as one, which shows the sentence it was met in", () => {
+      const met = { ...stepOneKat, sentences: [sentence("Kat kat.", "Kat")] };
+      const input = {
+        ...lessonBase,
+        words: [met, ...pool],
+        cannot: () => HEARD,
+        meaningFirst: true,
+      };
+      const [choice] = graded({ ...input, scheduled: planned, answers: [onDay(1, "word-choice")] });
+      expect(choice).toMatchObject({ kind: "meaning-choice", prompt: { sentence: "Kat kat." } });
+      expect(graded({ ...input, ...ask })).toEqual([]);
+    });
+  });
+
   it("a word planned in two skills is asked in two ways", () => {
     const two = [...planned, { key: "kat", skill: "recall" }] as const;
     for (const open of [1, 2, 3] as const)
