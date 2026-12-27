@@ -12,6 +12,7 @@ import type { RouterHistory } from "@tanstack/react-router";
 import { UpdateBanner } from "./pwa/PwaControls.js";
 import { installOwnVoice } from "./platform/ownVoice.js";
 import { installShare } from "./platform/share.js";
+import { useFileGuard } from "./shell/fileGuard.js";
 import { useFollowTextOrigin } from "./shell/textOrigin.js";
 import { useFollowHistory } from "./shell/viewTransition.js";
 
@@ -61,6 +62,7 @@ export function App({
   // A replace's screen change knows it is a replace (shell/viewTransition.ts).
   useFollowHistory(router.history);
   useFollowTextOrigin(router.history);
+  useFileGuard();
   // Android: a text or link shared to Vuurtoren opens Add text with it (platform/share.ts).
   useEffect(
     () =>

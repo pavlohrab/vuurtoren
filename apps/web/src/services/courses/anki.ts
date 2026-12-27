@@ -1,5 +1,11 @@
 /** Course words and Anki: deck mapping, Learn next, adding a unit's words. */
-import { addWord, heldWords, studyNativeFirst, studyWordsFirst } from "@app/anki";
+import {
+  addWord,
+  heldWords,
+  studyNativeFirst,
+  studyWordsFirst,
+  withListedArticle,
+} from "@app/anki";
 import {
   type LanguageProfile,
   type Unit,
@@ -17,10 +23,11 @@ import type {
   DeckMapping,
   LearnNextResult,
 } from "../courseTypes.js";
+import { loadStarterWords } from "../starterWords.js";
 import { type CourseContext, unitSentences } from "./context.js";
 
 export function createCourseAnki(ctx: CourseContext) {
-  const { deps, repo, courseOrThrow, keyOf, wordMap, currentProfile } = ctx;
+  const { deps, repo, courseOrThrow, keyOf, shownWords, wordMap, currentProfile } = ctx;
 
   async function deckMapping(courseId: string): Promise<DeckMapping> {
     const course = await courseOrThrow(courseId);
@@ -48,7 +55,8 @@ export function createCourseAnki(ctx: CourseContext) {
   async function mapDecks(courseId: string, mapping: Record<number, string[]>): Promise<void> {
     const course = await courseOrThrow(courseId);
     const lang = (await deps.settings()).lang;
-    const all = await repo.words(lang);
+    const [stored, list] = await Promise.all([repo.words(lang), loadStarterWords()]);
+    const all = stored.map((w) => withListedArticle(list, w));
     for (const unit of course.units) {
       const decks = mapping[unit.n];
       if (!decks) continue;
@@ -171,7 +179,7 @@ export function createCourseAnki(ctx: CourseContext) {
     const seen = new Set<string>();
     for (const unit of units) {
       const exampleFor = exampleFinder(unitSentences(blocks, unit));
-      for (const w of await repo.unitWords(courseId, unit.n)) {
+      for (const w of await shownWords(courseId, unit.n)) {
         const key = keyOf(w);
         if (seen.has(key)) continue;
         seen.add(key);

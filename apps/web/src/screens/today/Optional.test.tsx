@@ -1,12 +1,16 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dayMonth } from "../../format.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { readPrefs, writePrefs } from "../reader/readerPrefs.js";
 import { demo, renderApp } from "./testKit.js";
 
+// A computer leaves out two of its parts (TodayComputer.test.tsx).
+beforeEach(() => layout("phone"));
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   localStorage.clear();
   vi.useRealTimers();

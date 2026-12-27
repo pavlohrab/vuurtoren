@@ -4,12 +4,27 @@ import type { DragEvent } from "react";
 import { Button } from "@app/ui";
 
 /** A finger, not a mouse: no drag and drop, and a camera may be at hand. */
-function useTouch(): boolean {
+export function useTouch(): boolean {
   const [touch] = useState(
     () =>
       typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true,
   );
   return touch;
+}
+
+/** An address to show a chosen photo with, for as long as it is on the screen. */
+export function usePreview(photo: File | null): string | null {
+  const preview = useMemo(
+    () => (photo && typeof URL.createObjectURL === "function" ? URL.createObjectURL(photo) : null),
+    [photo],
+  );
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
+  return preview;
 }
 
 interface FilePickProps {
@@ -28,19 +43,7 @@ export function FilePick({ kind, file, onFile }: FilePickProps) {
   const pick = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState(false);
-  const preview = useMemo(
-    () =>
-      file && kind === "image" && typeof URL.createObjectURL === "function"
-        ? URL.createObjectURL(file)
-        : null,
-    [file, kind],
-  );
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
+  const preview = usePreview(kind === "image" ? file : null);
   const accept = kind === "pdf" ? "application/pdf" : "image/*";
   const noun = kind === "pdf" ? "PDF" : "photo";
   const inputs = (

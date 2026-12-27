@@ -5,6 +5,7 @@ import {
   Fragment,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -14,6 +15,7 @@ import {
 import type { Exercise } from "@app/core";
 import { grammarTopic } from "@app/content";
 import {
+  ComputerFrameContext,
   ExerciseCard,
   GESTURE,
   LessonFrame,
@@ -52,6 +54,7 @@ import {
 } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { useSheetBars } from "../../theme.js";
 import { aboutWord } from "./aboutWord.js";
 import { UncheckedPanel, UnsavedPanel } from "./NotTaken.js";
 
@@ -165,6 +168,7 @@ export function Session({
     marked,
   } = state;
   useNoMenus();
+  useSheetBars(!useContext(ComputerFrameContext));
   // Another device's changes wait until the session ends.
   useHoldFreshness();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -251,6 +255,7 @@ export function Session({
   return (
     <LessonFrame
       label={title}
+      parts
       contentKey={current.id}
       onLeave={() => {
         // Esc. A dialog that did not take the key itself still keeps the lesson.
@@ -485,7 +490,10 @@ function showAnswers() {
   room.scrollTo?.({ top: to, behavior: "smooth" });
 }
 
-/** Keeps the answers in sight over the panel: when it comes, and when its words change its height. */
+/**
+ * Keeps the answers in sight over the panel: when it comes, and when its words change its height. A
+ * sentence that was opened in it moves nothing: the question keeps its place (InSentence.tsx).
+ */
 export function useAnswersInSight(result: boolean, question: string) {
   useLayoutEffect(() => {
     if (!result) return;
@@ -493,9 +501,13 @@ export function useAnswersInSight(result: boolean, question: string) {
     const panel = document.querySelector<HTMLElement>(PANEL);
     if (!panel || typeof ResizeObserver === "undefined") return;
     let high = panel.offsetHeight;
+    let opened = false;
     const ro = new ResizeObserver(() => {
       if (panel.offsetHeight === high) return;
       high = panel.offsetHeight;
+      const was = opened;
+      opened = panel.querySelector(".ex-in-sentence") !== null;
+      if (opened && !was) return;
       // Over an open word card the question stays in sight instead (revealAboveSheet.ts).
       if (!document.querySelector('.k-sheet[data-live="page"][data-state="open"]')) showAnswers();
     });

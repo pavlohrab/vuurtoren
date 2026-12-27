@@ -39,6 +39,10 @@ function typesSupported(): boolean {
 /** The last history action (PUSH, REPLACE, BACK, FORWARD, GO), from `followHistory`. */
 let lastAction: string | undefined;
 
+/** The page came with a step in the history, so it stands where the person left it. */
+export const isStepBack = (): boolean =>
+  lastAction === "BACK" || lastAction === "FORWARD" || lastAction === "GO";
+
 /**
  * Remembers each history action. A replace that runs while the screen before it still loads
  * (a `<Navigate replace>` from Words' home) finds the router's last screen one index lower,
@@ -109,6 +113,18 @@ export function stepsToLeave(history: { location: Entry }, path: string): number
     if (href.split(/[?#]/)[0] !== path) return n;
   }
   return undefined;
+}
+
+/**
+ * How many entries back `path` is, when it is the page that this one was opened from. Entries of
+ * this page itself, such as one with a card open, are passed over.
+ */
+export function stepsBackTo(history: { location: Entry }, path: string): number | undefined {
+  const pathOf = (href: string) => href.split(/[?#]/)[0]!;
+  const steps = stepsToLeave(history, pathOf(history.location.href));
+  if (steps === undefined) return undefined;
+  const href = trail[(history.location.state.__TSR_index ?? 0) - steps];
+  return href !== undefined && pathOf(href) === path ? steps : undefined;
 }
 
 type Types = (info: Parameters<typeof viewTransitionTypes>[0]) => string[] | false;

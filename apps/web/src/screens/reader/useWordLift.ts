@@ -1,5 +1,6 @@
 import { type RefObject, useEffect } from "react";
-import { liftAboveSheet } from "../../shell/revealAboveSheet.js";
+import { liftAboveSheet, liftIntoRoom } from "../../shell/revealAboveSheet.js";
+import { phoneWide } from "./useBars.js";
 
 /** Lifts the text while a word's sheet is open, so the word stays above it. */
 export function useWordLift({
@@ -49,10 +50,27 @@ export function useWordLift({
       later = window.setTimeout(run, 200);
     };
     window.addEventListener("resize", turned);
+    // On a computer the text gets narrower beside the card. Scroll keeps its first word then, and
+    // the frame after that has the lines as they stay.
+    const room = book || phoneWide() ? null : document.querySelector(".scroll-flow");
+    let narrower = 0;
+    const lines = () => {
+      cancelAnimationFrame(narrower);
+      narrower = requestAnimationFrame(() => {
+        narrower = requestAnimationFrame(() => {
+          const word = room?.querySelector(`.k-tok[data-i="${selected}"]`) ?? null;
+          setLift(Math.max(liftIntoRoom(word, room), liftRestRef.current));
+        });
+      });
+    };
+    const ro = room && typeof ResizeObserver === "function" ? new ResizeObserver(lines) : null;
+    if (room) ro?.observe(room);
     return () => {
+      ro?.disconnect();
+      cancelAnimationFrame(narrower);
       cancelAnimationFrame(frame);
       window.clearTimeout(later);
       window.removeEventListener("resize", turned);
     };
-  }, [flow, selected, inspectorOpen, setLift, liftRestRef]);
+  }, [flow, book, selected, inspectorOpen, setLift, liftRestRef]);
 }

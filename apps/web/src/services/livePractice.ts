@@ -7,6 +7,7 @@ import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import {
   ALL_SKILLS,
   sameAgain,
+  isMeaningKey,
   splitMeaningKey,
   type AnalyzedToken,
   type DayPlan,
@@ -33,6 +34,7 @@ import {
   withObserved,
   normalizeKey,
   distractors,
+  askedEnglish,
   sameAnswers,
   sharesMeaning,
   nextStudyDayStart,
@@ -40,7 +42,14 @@ import {
   parseRef,
   studyDayStart,
 } from "@app/core";
-import { type StarterWord, starterBand, starterKey, starterLevelOf } from "@app/anki";
+import {
+  type StarterWord,
+  starterBand,
+  starterKey,
+  starterKeys,
+  starterLevelOf,
+  withListedArticle,
+} from "@app/anki";
 import { DatabaseTerminatedError } from "@app/db";
 import type {
   AppEvent,
@@ -56,7 +65,7 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
-import { serverAnswered } from "./liveDictionary.js";
+import { entryOfMeaning, serverAnswered } from "./liveDictionary.js";
 import { withoutMerged } from "./liveLearner.js";
 import type { LessonReview } from "./liveNative.js";
 import { missedCheck } from "./liveToday.js";
@@ -118,6 +127,8 @@ import {
   SENTENCE_KINDS,
   score as lessonScore,
   unknownOthers,
+  withArticle,
+  withoutArticle,
 } from "@app/core";
 import { lessonCandidate, lessonSignals, toEloAnswers } from "./lessonSignals.js";
 import { createPracticeTuning } from "./practiceTuning.js";
@@ -182,6 +193,8 @@ export interface LivePracticeDeps {
     info: WordInfo | null,
     entries: DictEntries | undefined,
     pos: string,
+    /** The word's key, when `info` is not there to say it: a meaning has its own article. */
+    key?: string,
   ) => { glosses: string[]; article: string | undefined };
   data: PracticeData;
   /** The language server can hear speech (the "say" exercise). */
@@ -532,10 +545,26 @@ interface Occurrence {
   lemma: string;
   pos: string;
   zipf: number;
-  sentences: ExampleSentence[];
+  /** The sentences where it is a noun or a name, and those where it is another sort of word. */
+  sentences: { noun: ExampleSentence[]; other: ExampleSentence[] };
   /** The title of the text that the sentence on the word's card is from. */
   cardTitle?: string;
 }
+
+const isNounSort = (pos: string): boolean => pos === "NOUN" || pos === "PROPN";
+
+/** The sentences where the word is of the sort it is asked as; both when its sort is not known. */
+const sentencesAs = (o: Occurrence | undefined, pos: string): ExampleSentence[] => {
+  if (!o) return [];
+  const { noun, other } = o.sentences;
+  return pos === "X" ? [...noun, ...other] : isNounSort(pos) ? noun : other;
+};
+/** The texts may have too few sentences of the sort that the word is asked as. */
+const needsSentences = (o: Occurrence | undefined): boolean => {
+  if (!o) return true;
+  const counts = [o.sentences.noun.length, o.sentences.other.length].filter((n) => n > 0);
+  return !counts.length || Math.min(...counts) < 2;
+};
 
 /** A sentence as a card has it: its spaces and line ends are single spaces. */
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
@@ -590,7 +619,8 @@ const isShort = (text: string, short: number | undefined): boolean =>
   short === undefined || text.split(/\s+/).filter(Boolean).length <= short;
 
 /**
- * Usable example sentences of the analysed texts, grouped by the practised keys: three for a word.
+ * Usable example sentences of the analysed texts, grouped by the practised keys: three for a word as
+ * a noun and three as another sort.
  * With `short`, three of at most that many words and three longer ones.
  */
 function sentencesFromTexts(
@@ -615,15 +645,22 @@ function sentencesFromTexts(
     if (!t.is_word || t.particle_of !== null) continue;
     const key = tokenKey(t, model, split.has(t.i));
     if (!wanted.has(key)) continue;
-    const occ = into.get(key) ?? { lemma: t.lemma, pos: t.pos, zipf: t.zipf, sentences: [] };
+    const occ = into.get(key) ?? {
+      lemma: t.lemma,
+      pos: t.pos,
+      zipf: t.zipf,
+      sentences: { noun: [], other: [] },
+    };
     into.set(key, occ);
     const s = spans.get(t.sent);
     const onCard = occ.cardTitle === undefined ? onCards?.get(key) : undefined;
     if (s && onCard && oneLine(content.slice(s.start, s.end)) === onCard) occ.cardTitle = title;
     if (!s || s.words < MIN_SENTENCE_WORDS || s.words > MAX_SENTENCE_WORDS) continue;
     const text = content.slice(s.start, s.end);
-    if (text.includes("\n") || occ.sentences.some((x) => x.text === text)) continue;
-    const alike = occ.sentences.filter((x) => isShort(x.text, short) === isShort(text, short));
+    const { noun, other } = occ.sentences;
+    if (text.includes("\n") || [...noun, ...other].some((x) => x.text === text)) continue;
+    const same = isNounSort(t.pos) ? noun : other;
+    const alike = same.filter((x) => isShort(x.text, short) === isShort(text, short));
     if (alike.length >= SENTENCES_PER_WORD) continue;
     const sentence: ExampleSentence = {
       text,
@@ -634,7 +671,7 @@ function sentencesFromTexts(
     // Which form the word has here ("jij bakt"), so a blank's options take the same one.
     const slot = slotOf(t.i);
     if (slot) sentence.slot = slot;
-    occ.sentences.push(sentence);
+    same.push(sentence);
   }
 }
 
@@ -1295,7 +1332,70 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const wordOf = (key: string, occ: ReadonlyMap<string, Occurrence>) =>
     occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
 
-  /** Words with their lemma, part of speech, meanings and article: from the texts, then the dictionary. */
+  /**
+   * The words of the starter list by key, with their second meanings. A second meaning without an
+   * article is no noun; of which sort it is, the list does not say.
+   */
+  type Listed = Pick<StarterWord, "word" | "gloss" | "article"> & { pos: string };
+  let wordsInList: { of: readonly StarterWord[]; byKey: Map<string, Listed> } | undefined;
+  function listedWords(of: readonly StarterWord[]): ReadonlyMap<string, Listed> {
+    if (wordsInList?.of !== of)
+      wordsInList = {
+        of,
+        byKey: new Map(
+          of.flatMap((w) => {
+            const words: [string, Listed][] = [[starterKey(w), { ...w, pos: UPOS[w.pos] ?? "X" }]];
+            if (w.second)
+              words.push([
+                starterKeys(w)[1]!,
+                { ...w.second, word: w.word, pos: w.second.article ? "NOUN" : "X" },
+              ]);
+            return words;
+          }),
+        ),
+      };
+    return wordsInList.byKey;
+  }
+  const secondsOf = new WeakMap<readonly StarterWord[], ReadonlyMap<string, string[]>>();
+  /** The key of each word's second meaning in the list, by the word's own key. */
+  function secondKeys(list: readonly StarterWord[]): ReadonlyMap<string, string[]> {
+    let keys = secondsOf.get(list);
+    if (!keys) {
+      keys = new Map(
+        list.flatMap((w) => (w.second ? [[starterKey(w), [starterKeys(w)[1]!]]] : [])),
+      );
+      secondsOf.set(list, keys);
+    }
+    return keys;
+  }
+  /** Another word that is written the same ("arm", poor) has another meaning on its card. */
+  const isListed = (w: Listed, info: WordInfo | null) =>
+    !info?.gloss ||
+    withoutArticle(info.gloss) === withoutArticle(w.gloss) ||
+    (!!info.article && info.article === w.article);
+
+  /**
+   * The sort of word that a card of the learner's own is for, by its English: that of the only
+   * dictionary entries with it, a verb for "to walk", a noun for a card with an article.
+   */
+  function sortOnCard(info: WordInfo | null, entries: DictEntries | undefined): string | undefined {
+    const parts = (g: string) => g.split(/[,;]/).map((p) => p.trim().toLowerCase());
+    const card = info?.gloss ? parts(info.gloss) : [];
+    if (card.length) {
+      const saying = (entries ?? []).filter((e) =>
+        e.glosses.some((g) => parts(g).includes(card[0]!)),
+      );
+      const sorts = [...new Set(saying.map((e) => UPOS[e.pos] ?? "X"))];
+      if (sorts.length && new Set(sorts.map(isNounSort)).size === 1) return sorts[0];
+      if (/^to \p{L}/u.test(card[0]!)) return "VERB";
+    }
+    return info?.article ? "NOUN" : undefined;
+  }
+
+  /**
+   * Words with their lemma, part of speech, meanings and article: from the texts, then the
+   * dictionary, then the starter list, which knows its nouns when there is no server.
+   */
   async function describeWords(
     entries: readonly { key: string; info: WordInfo | null }[],
     occ: ReadonlyMap<string, Occurrence>,
@@ -1303,15 +1403,76 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ) {
     // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
     // with the meaning's own English first (the card's gloss).
-    const dict = await look([...new Set(entries.map((e) => wordOf(e.key, occ)))]);
-    return entries.map(({ key, info }) => {
+    const [dict, list] = await Promise.all([
+      look([...new Set(entries.map((e) => wordOf(e.key, occ)))]),
+      deps.starter?.words() ?? [],
+    ]);
+    const listed = listedWords(list);
+    return entries.map(({ key, info: stored }) => {
+      const info = stored && withListedArticle(list, stored);
       const o = occ.get(key);
       const lemma = wordOf(key, occ);
       const dictEntries = dict[lemma];
-      const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? "X";
-      const { glosses, article } = deps.composeGlosses(info, dictEntries, pos);
-      return { key, info, lemma, pos, glosses, article, o };
+      // Another meaning of a noun can be of another gender ("het blik") or no noun ("stuk"), so the
+      // word's own article and part of speech are not said of it.
+      const meaning = isMeaningKey(key);
+      const inList = listed.get(meaning ? key : normalizeKey(lemma));
+      const ofList = inList && (meaning || isListed(inList, info)) ? inList : undefined;
+      const noun = ofList && isNounSort(ofList.pos) ? ofList : undefined;
+      const ownEntry = entryOfMeaning(key, dictEntries);
+      const found =
+        UPOS[ownEntry?.pos ?? ""] ??
+        (meaning ? noun?.pos : undefined) ??
+        o?.pos ??
+        noun?.pos ??
+        UPOS[dictEntries?.[0]?.pos ?? ""] ??
+        "X";
+      const said = deps.composeGlosses(info, dictEntries, found, key);
+      // A text can have the word as another sort ("Het lopen gaat goed"), and the dictionary can have
+      // another sort first. The word stays what its English says it is: that of its card, by the
+      // list or else by the card alone, or the first English when it has no card.
+      const english = info?.gloss ?? said.glosses[0];
+      const itsSort =
+        inList &&
+        (meaning || (!!english && withoutArticle(english) === withoutArticle(inList.gloss)))
+          ? inList.pos
+          : meaning
+            ? undefined
+            : sortOnCard(info, dictEntries);
+      const moves =
+        itsSort !== undefined && itsSort !== found && (isNounSort(itsSort) || isNounSort(found));
+      const pos = moves ? itsSort : found;
+      const { glosses, article } = moves ? deps.composeGlosses(info, dictEntries, pos, key) : said;
+      // The list says it of its own nouns, also that one has none (Halloween) or both (soort).
+      const nounEntry = meaning ? ownEntry : dictEntries?.find((e) => e.pos === "noun");
+      const itsArticle = noun
+        ? (info?.article ?? noun.article)
+        : pos === "PROPN"
+          ? info?.article
+          : (article ?? nounEntry?.article ?? undefined);
+      return {
+        key,
+        info,
+        lemma,
+        /** As the list writes it: a key has no capitals ("Pasen", "de Nederlander"). */
+        spelled: inList?.word ?? lemma,
+        pos,
+        // The meaning that says which sort it is comes first.
+        glosses: moves && english ? [...new Set([withoutArticle(english), ...glosses])] : glosses,
+        ...articlesOf(pos, itsArticle),
+        o,
+      };
     });
+  }
+
+  /** What an exercise needs of the article of a noun or a name (de Maas): the one it has, or that it takes both. */
+  function articlesOf(
+    pos: string,
+    article: string | undefined,
+  ): Pick<WordData, "article" | "bothArticles"> {
+    if (!isNounSort(pos)) return {};
+    if (article === "de" || article === "het") return { article };
+    return article?.includes("/") ? { bothArticles: true } : {};
   }
 
   /** The dictionary within `limit`. When it is over, only what is on the device. */
@@ -1328,19 +1489,26 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const wordAlone = ({
     key,
     info,
-    lemma,
+    spelled,
     pos,
     glosses,
     o,
   }: Awaited<ReturnType<typeof describeWords>>[number]): WordData => ({
     key,
-    lemma,
+    lemma: spelled,
     pos,
     glosses,
     zipf: o?.zipf ?? 0,
     state: info?.state ?? "unknown",
     pKnown: info?.pKnown ?? 0,
     sentences: [],
+  });
+
+  /** The same with what is known of a noun's article. */
+  const wordNamed = (d: Awaited<ReturnType<typeof describeWords>>[number]): WordData => ({
+    ...wordAlone(d),
+    ...(d.article ? { article: d.article } : {}),
+    ...(d.bothArticles ? { bothArticles: d.bothArticles } : {}),
   });
 
   /**
@@ -1380,6 +1548,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const keys = new Set(entries.map((e) => e.key));
     const occ = here?.occ ?? (await occurrences(keys, learner, texts, short, onCards));
+    // The list's second meaning has its own sentences, also before it has a card.
+    const secondOf = secondKeys((await deps.starter?.words()) ?? []);
     // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
@@ -1387,7 +1557,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (sense) meanings.set(lemma, [...(meanings.get(lemma) ?? []), k]);
     }
     const siblings = (key: string, lemma: string) =>
-      (meanings.get(lemma) ?? []).filter((k) => k !== key);
+      [...new Set([...(meanings.get(lemma) ?? []), ...(secondOf.get(lemma) ?? [])])].filter(
+        (k) => k !== key,
+      );
 
     const look = here ? englishHere : limit ? lookWithin(limit) : undefined;
     const ask = async <T extends object>(request: () => Promise<T>): Promise<T> => {
@@ -1412,7 +1584,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         deps.data.sentences(
           lang,
           entries
-            .filter(({ key }) => short !== undefined || (occ.get(key)?.sentences.length ?? 0) < 2)
+            .filter(({ key }) => short !== undefined || needsSentences(occ.get(key)))
             .map(({ key }) => wordOf(key, occ)),
           { limit: 2, maxWords: short ?? 14 },
         ),
@@ -1425,7 +1597,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const formsOf = (lemma: string) =>
       askableForms(lemma, withObserved(serverForms[lemma], seen.get(lemma.toLowerCase())));
 
-    const words: WordData[] = base.map(({ key, info, lemma, pos, glosses, article, o }) => {
+    const words: WordData[] = base.map((d) => {
+      const { key, info, lemma, pos, glosses, o } = d;
       const sentences: ExampleSentence[] = [];
       if (info?.sentence) {
         const forms = formsOf(lemma);
@@ -1442,22 +1615,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
       }
       // Anki, then the learner's texts, then earlier AI sentences, then Tatoeba (server).
       sentences.push(
-        ...(o?.sentences ?? []),
+        ...sentencesAs(o, pos),
         ...(aiByKey.get(key)?.sentences.flatMap(aiExample) ?? []),
         ...(serverSentences[lemma] ?? []),
       );
       const word: WordData = {
-        key,
-        lemma,
-        pos,
-        glosses,
-        zipf: o?.zipf ?? 0,
-        state: info?.state ?? "unknown",
-        pKnown: info?.pKnown ?? 0,
+        ...wordNamed(d),
         sentences: sentencesForMeaning(key, glosses[0], sentences, siblings(key, lemma)),
       };
-      if (article && pos === "NOUN" && (article === "de" || article === "het"))
-        word.article = article;
       const f = formsOf(lemma);
       if (f) word.forms = f;
       return word;
@@ -1589,11 +1754,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       return left.length === 0;
     };
     const described = async (look: LivePracticeDeps["dictionary"]) =>
-      (await describeWords(entries(), new Map(), look)).map((d): WordData => {
-        const { article, pos } = d;
-        const noun = pos === "NOUN" && (article === "de" || article === "het");
-        return noun ? { ...wordAlone(d), article } : wordAlone(d);
-      });
+      (await describeWords(entries(), new Map(), look)).map(wordNamed);
 
     if (take(await described(async () => ({})), { cannot: silent })) return found;
     const words = await described(englishHere);
@@ -1665,9 +1826,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       new Map(),
       async (lemmas) => (await deps.dictionaryHere?.(lemmas))?.found ?? {},
     );
-    return described.map(({ lemma, pos, article }) =>
-      article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
-    );
+    return described.map((d) => withArticle(wordNamed(d)));
   }
 
   /**
@@ -2079,7 +2238,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * the starter list says that it means.
    */
   async function markFromList(words: WordData[], infos: readonly WordInfo[]): Promise<void> {
-    const starters = ((await deps.starter?.words()) ?? []).map((w) => ({
+    const list = (await deps.starter?.words()) ?? [];
+    const starters = list.map((w) => ({
       word: w.article && !w.article.includes("/") ? `${w.article} ${w.word}` : w.word,
       ...(UPOS[w.pos] ? { pos: UPOS[w.pos] } : {}),
       glosses: [w.gloss, ...(w.second ? [w.second.gloss] : [])],
@@ -2089,24 +2249,58 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const sortIn = (lemma: string, known?: string) =>
       known && known !== "X" ? known : sorts.get(normalizeKey(lemma));
     const meansIn = new Map(starters.map((s) => [nameIn(s.word), s.glosses]));
-    const own = infos.flatMap((w) => {
-      if (!w.gloss) return [];
-      const { lemma } = splitMeaningKey(w.key);
-      const article = w.article === "de" || w.article === "het" ? w.article : null;
-      const pos = sortIn(lemma) ?? (article ? "NOUN" : undefined);
+    // Apart, with its own article: "stuk" is broken, "het stuk" is not.
+    const meanings = list.flatMap((w) => {
+      if (!w.second) return [];
+      const { article, gloss } = w.second;
+      const pos = article || w.pos !== "noun" ? UPOS[article ? "noun" : w.pos] : undefined;
       return [
         {
-          word: article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
+          word: withArticle({
+            key: starterKeys(w)[1]!,
+            lemma: w.word,
+            pos: article ? "NOUN" : "X",
+            ...(article === "de" || article === "het" ? { article } : {}),
+          }),
+          ...(pos ? { pos } : {}),
+          glosses: [gloss],
+          key: starterKeys(w)[1]!,
+        },
+      ];
+    });
+    // The list's sort is the word's own: "stuk" as broken is not a noun as "het stuk" is.
+    const meaningSorts = new Map(meanings.map((m) => [m.key, m.pos]));
+    const sortOf = (w: WordData) => {
+      if (!isMeaningKey(w.key)) return sortIn(w.lemma, w.pos);
+      return w.pos === "X" ? meaningSorts.get(w.key) : w.pos;
+    };
+    const own = infos.flatMap((stored) => {
+      const w = withListedArticle(list, stored);
+      if (!w.gloss) return [];
+      const { lemma, sense } = splitMeaningKey(w.key);
+      const article = w.article === "de" || w.article === "het" ? w.article : null;
+      const pos = (sense === null ? sortIn(lemma) : undefined) ?? (article ? "NOUN" : undefined);
+      return [
+        {
+          word: withArticle({
+            key: w.key,
+            lemma,
+            pos: pos ?? "X",
+            ...(article ? { article } : {}),
+          }),
           ...(pos ? { pos } : {}),
           glosses: [w.gloss],
         },
       ];
     });
-    const others = sameAnswers([...starters, ...own]);
+    const others = sameAnswers([
+      ...starters.map((s) => ({ ...s, glosses: s.glosses.slice(0, 1) })),
+      ...meanings,
+      ...own,
+    ]);
     words.forEach((w, i) => {
-      const same = w.glosses[0]
-        ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, w.glosses[0])
-        : [];
+      const shown = askedEnglish(w);
+      const same = shown ? others({ word: w.lemma, pos: sortOf(w) }, shown) : [];
       const alsoMeans = meansIn.get(normalizeKey(w.lemma));
       if (same.length > 0 || alsoMeans)
         words[i] = {
@@ -2559,10 +2753,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     for (const batch of batches) {
       const occ = await occurrences(new Set(batch.map((b) => b.key)), model, texts);
       for (const d of await describeWords(batch, occ, lookWithin(limit))) {
-        const word = wordAlone(d);
-        if (d.pos === "NOUN" && (d.article === "de" || d.article === "het"))
-          word.article = d.article;
-        words.push(word);
+        words.push(wordNamed(d));
       }
       cards = buildSession(words, [], { size, kinds: ["pairs"], newItems: 0, now }, createRng(now));
       if (cards.length === pairCardsIn(size)) break;
@@ -3238,9 +3429,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ),
     ]);
     const infoByKey = new Map(infos.map((w) => [w.key, w]));
+    const list = (await deps.starter?.words()) ?? [];
     const words: WordData[] = entries.map(([key, w]) => {
-      const info = infoByKey.get(key) ?? null;
-      const { glosses, article } = deps.composeGlosses(info, dict[w.lemma], w.pos);
+      const stored = infoByKey.get(key) ?? null;
+      const info = stored && withListedArticle(list, stored);
+      const { glosses, article } = deps.composeGlosses(info, dict[w.lemma], w.pos, key);
       const word: WordData = {
         key,
         lemma: w.lemma,

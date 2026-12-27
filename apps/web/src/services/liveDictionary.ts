@@ -9,10 +9,13 @@
  */
 import {
   formOfTarget,
+  isMeaningKey,
+  meaningKey,
   meaningSenses,
   PARTICLE_GLOSSES,
   shortGloss,
   senseInSentence,
+  splitMeaningKey,
   usualMeaning,
   withoutArticle,
 } from "@app/core";
@@ -129,10 +132,24 @@ function addMeaning(glosses: string[], g: string): void {
   if (parts.size && ![...parts].every((p) => shown.has(p))) glosses.push(g);
 }
 
+/**
+ * The dictionary's entry of a meaning key (`blik~a-can-a-tin-container`), which has that
+ * meaning's part of speech and article. Undefined for a word's own key.
+ */
+export function entryOfMeaning<T extends { glosses: string[] }>(
+  key: string,
+  entries: readonly T[] | undefined,
+): T | undefined {
+  const { lemma, sense } = splitMeaningKey(key);
+  if (sense === null) return undefined;
+  return entries?.find((e) => e.glosses.some((g) => meaningKey(lemma, g) === key));
+}
+
 export function composeGlosses(
   info: WordInfo | null,
   entries: Dictionary[string] | undefined,
   pos: string,
+  key = info?.key ?? "",
 ): {
   glosses: string[];
   article: string | undefined;
@@ -153,13 +170,22 @@ export function composeGlosses(
   // An article only for a word used as a noun, and only from a noun sense: "haar" (her) must not
   // borrow "het haar" (hair), nor "ons" (us) "het ons" (an ounce).
   const asNoun = pos ? /^(NOUN|PROPN)$/i.test(pos) : ordered[0]?.pos === "noun";
-  const article =
-    info?.article ??
-    (asNoun
-      ? ordered.find((e) => e.pos === "noun" && (e.article === "de" || e.article === "het"))
-          ?.article
-      : undefined) ??
-    undefined;
+  const single = (e: Dictionary[string][number] | undefined) =>
+    e?.article === "de" || e?.article === "het" ? e.article : undefined;
+  let article: string | undefined;
+  if (isMeaningKey(key)) {
+    // Another meaning of the word can be of another gender, or no noun: only what the dictionary
+    // says of it, or of every meaning.
+    const meaning = entryOfMeaning(key, entries);
+    const all = new Set((entries ?? []).map((e) => (e.pos === "noun" ? single(e) : undefined)));
+    // A noun without one there (a plural, or both) has its card's.
+    article = meaning
+      ? (single(meaning) ?? (meaning.pos === "noun" ? info?.article : undefined))
+      : (info?.article ?? (all.size === 1 ? [...all][0] : undefined));
+  } else {
+    const noun = asNoun ? ordered.find((e) => e.pos === "noun" && single(e)) : undefined;
+    article = info?.article ?? single(noun);
+  }
   const note = info?.gloss ? undefined : partsNote(ordered[0]);
   const guess = note ? ordered[0]?.origin : undefined;
   return {
@@ -429,62 +455,94 @@ export function createLiveDictionary({
    * the translation model is unavailable.
    */
   async function alignWords(words: WordInSentence[]): Promise<Map<string, AlignedMeaning>> {
-    const todo = words.filter((w) => !alignCache.has(alignKey(w)) && !gaveUp(w.sentence));
-    if (todo.length) {
-      const bySentence = new Map<string, [number, number][]>();
-      for (const w of todo) {
-        const spans = bySentence.get(w.sentence) ?? [];
-        if (!spans.some(([a, b]) => a === w.start && b === w.end)) spans.push([w.start, w.end]);
-        bySentence.set(w.sentence, spans);
-      }
-      try {
-        // A sentence whose English is known (stored with the text, or asked this session): the
-        // words are read off that English, which stays the sentence's English everywhere.
-        const res = await (
-          await nlp()
-        ).align(
-          [...bySentence].map(([text, spans]) => {
-            const translation = translationCache.get(text);
-            return translation ? { text, spans, translation } : { text, spans };
-          }),
-        );
-        clearDegraded("translate");
-        for (const r of res) {
-          const known = translationCache.get(r.text);
-          if (known) {
-            // An older server ignores the given English and translates: its words fit only
-            // when its English is the same.
-            if (r.source !== "given" && r.translation !== known) continue;
-          } else {
-            answered(r.text, r.translation);
-            // An empty English (the server rejected the sentence) is not kept: asked again.
-            if (!r.translation) continue;
-            translationCache.set(r.text, r.translation);
-          }
-          for (const word of r.words) {
-            alignCache.set(
-              alignKey({ sentence: r.text, start: word.start, end: word.end }),
-              word.text
-                ? {
-                    text: word.text,
-                    confident: word.confidence >= ALIGN_MIN_CONFIDENCE,
-                    confidence: word.confidence,
-                  }
-                : null,
-            );
-          }
-        }
-      } catch (e) {
-        // optional: model not fetched (503) or server down
-        await translationFailed(e);
-      }
+    const open = () => words.filter((w) => !alignCache.has(alignKey(w)) && !gaveUp(w.sentence));
+    let first = new Map<string, AlignedMeaning>();
+    try {
+      const { learned, read } = await askWords(open());
+      // The server reads a word off its own new English a little differently ("She lives" for
+      // "woont") than off a given one ("lives"), as a text's extras do (liveExtras.ts). The words
+      // are asked for again with that English, so a tap before the extras says the same.
+      first = read;
+      if (learned.size) await askWords(open().filter((w) => learned.has(w.sentence)));
+      first = new Map();
+    } catch (e) {
+      // optional: model not fetched (503) or server down
+      await translationFailed(e);
     }
     const out = new Map<string, AlignedMeaning>();
     for (const w of words) {
-      const a = alignCache.get(alignKey(w));
-      if (a) out.set(alignKey(w), a);
+      const key = alignKey(w);
+      // The second question failed: the first answer serves this time, and the next asks again.
+      const a = alignCache.has(key) ? alignCache.get(key) : first.get(key);
+      if (a) out.set(key, a);
     }
     return out;
+  }
+
+  /**
+   * One request for the English of `words`, kept where it was read off the sentence's English. The
+   * sentences whose words still have to be read off the English that came with this answer
+   * (`learned`), and what this answer says of those words (`read`).
+   */
+  async function askWords(
+    words: WordInSentence[],
+  ): Promise<{ learned: Set<string>; read: Map<string, AlignedMeaning> }> {
+    const learned = new Set<string>();
+    const read = new Map<string, AlignedMeaning>();
+    if (!words.length) return { learned, read };
+    const bySentence = new Map<string, [number, number][]>();
+    for (const w of words) {
+      const spans = bySentence.get(w.sentence) ?? [];
+      if (!spans.some(([a, b]) => a === w.start && b === w.end)) spans.push([w.start, w.end]);
+      bySentence.set(w.sentence, spans);
+    }
+    // A sentence whose English is known (stored with the text, or asked this session): the
+    // words are read off that English, which stays the sentence's English everywhere.
+    const given = new Map([...bySentence.keys()].map((text) => [text, translationCache.get(text)]));
+    const res = await (
+      await nlp()
+    ).align(
+      [...bySentence].map(([text, spans]) => {
+        const translation = given.get(text);
+        return translation ? { text, spans, translation } : { text, spans };
+      }),
+    );
+    clearDegraded("translate");
+    for (const r of res) {
+      if (!translationCache.has(r.text)) {
+        answered(r.text, r.translation);
+        // An empty English (the server rejected the sentence) is not kept: asked again.
+        if (!r.translation) continue;
+        translationCache.set(r.text, r.translation);
+      }
+      const known = translationCache.get(r.text);
+      const asked = given.get(r.text);
+      const meanings = r.words.map((word) => ({
+        key: alignKey({ sentence: r.text, start: word.start, end: word.end }),
+        meaning: word.text
+          ? {
+              text: word.text,
+              confident: word.confidence >= ALIGN_MIN_CONFIDENCE,
+              confidence: word.confidence,
+            }
+          : null,
+      }));
+      if (asked ? asked !== known : r.source === "mt") {
+        learned.add(r.text);
+        // Read off another English than the sentence has now: of no use.
+        if (r.translation === known)
+          for (const { key, meaning } of meanings) if (meaning) read.set(key, meaning);
+        continue;
+      }
+      // An older server ignores the given English and translates: its words fit only when its
+      // English is the same.
+      if (r.source !== "given" && r.translation !== known) continue;
+      for (const { key, meaning } of meanings) {
+        // The text's extras came while the server answered: their English stays.
+        if (!alignCache.has(key)) alignCache.set(key, meaning);
+      }
+    }
+    return { learned, read };
   }
 
   /** Sentence translations (offline MT), cached; missing entries when the model is unavailable. */

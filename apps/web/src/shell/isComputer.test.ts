@@ -126,7 +126,7 @@ describe("the stylesheets", () => {
     // alone says whether × has a place beside the column.
     const CLOSE_IN_THE_LINE = "(max-height: 439px) and (max-width: 699px)";
     for (const q of queries(f).filter(
-      (q) => /(699|700)px/.test(q) && !/ and \(pointer: fine\)$/.test(q),
+      (q) => /width[^)]*(699|700)px/.test(q) && !/ and \(pointer: fine\)$/.test(q),
     ))
       expect([COMPUTER, PHONE, CLOSE_IN_THE_LINE]).toContain(q);
   });
@@ -142,7 +142,9 @@ describe("the stylesheets", () => {
     const left = ["library", "words", "review"].flatMap((d) =>
       files(`src/screens/${d}`).flatMap((f) =>
         [
-          ...readFileSync(f, "utf8").matchAll(/@media \([^{]*(?:699|700)px[^{]*\{\s*([^{]+)\{/g),
+          ...readFileSync(f, "utf8").matchAll(
+            /@media [^{]*width[^{)]*(?:699|700)px[^{]*\{\s*([^{]+)\{/g,
+          ),
         ].map((m) => m[1]!.trim()),
       ),
     );

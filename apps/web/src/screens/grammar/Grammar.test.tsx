@@ -1,15 +1,20 @@
+import { PHONE } from "../../shell/isComputer.js";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { curriculum, grammarTopic, grammarTopics } from "@app/content";
-import type { Exercise } from "@app/core";
+import type { Exercise, TopicScore } from "@app/core";
+import { RESULT_RESTS } from "@app/ui";
 import { App } from "../../App.js";
 import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
-import { ServerUnreachableError } from "../../services/errors.js";
+import { AICheckError, ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
+import { nextTopics } from "./GrammarNext.js";
+import { layout } from "../../shell/testLayout.js";
+import { resultRested } from "../lesson/testResult.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
 import { practiceOffer, topicLine } from "./GrammarCommon.js";
 import { splitMistake } from "./GrammarTopic.js";
@@ -61,7 +66,28 @@ describe("a grammar topic", () => {
   });
 });
 
+/** What Practice names, for the choice of the next topic. */
+const named =
+  (...ids: string[]): AppServices["slips"] =>
+  async () => ({
+    met: null,
+    mistakes: null,
+    more: null,
+    topics: ids.map((id) => ({ id, title: id, percent: 70, state: "progress" as const })),
+  });
+/** The topics that may come next for a learner on the way to A2 who has practiced none. */
+const inOrder = () => nextTopics([], curriculum(), {}, "A2");
+const unpractised = (s: AppServices): AppServices => ({
+  ...s,
+  slips: named(),
+  grammarScores: async () => ({}),
+});
+
 describe("a row's line", () => {
+  // The list as a phone has it. GrammarSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   it("goes on with a small letter after a comma", () => {
     const line = (state: string) => render(topicLine({ level: "A2", state })).container.textContent;
     expect(line("Not practiced yet")).toBe("A2, not practiced yet");
@@ -69,57 +95,71 @@ describe("a row's line", () => {
   });
 
   it("says Next for you, seen so many times", async () => {
-    setup("/grammar");
-    const both = await screen.findByText(/^Next for you, /);
-    expect(both).toHaveTextContent(/^Next for you, seen \d+ times?$/);
+    setup("/grammar", (s) => ({ ...s, slips: named("separable-verbs") }));
+    expect(await screen.findByText(/^Next for you, /)).toHaveTextContent(
+      "Next for you, seen 4 times",
+    );
   });
 });
 
 describe("Grammar index", () => {
+  // The list as a phone has it. GrammarSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   const nextRows = () =>
     [...document.querySelectorAll(".k-rowlink")].filter((r) =>
       within(r as HTMLElement).queryByText(/^Next for you/),
     );
-  const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
 
-  it("marks the first topic with exercises that is not yet practised with Next, and no other", async () => {
-    const [first] = practisable();
-    // The path starts with topics that have no exercises: Next skips them.
-    expect(curriculum()[0]).not.toBe(first);
-    setup("/grammar", allReady);
+  it("marks the topic that a computer offers with Next, and no other", async () => {
+    const [first] = inOrder();
+    setup("/grammar", (s) => allReady(unpractised(s)));
     await waitFor(() => expect(nextRows()).toHaveLength(1));
     expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(first!.title);
   });
 
-  it("moves Next past a topic once its practice is finished, on any device", async () => {
-    const [first, second] = practisable();
-    const base = createMockServices({ latencyMs: 0 });
-    await base.markTopicPractised(first!.id);
-    const history = createMemoryHistory({ initialEntries: ["/grammar"] });
-    render(<App services={allReady(base)} history={history} />);
+  it("moves Next past a topic once it is mastered", async () => {
+    const [first, second] = inOrder();
+    const mastered: TopicScore = {
+      state: "mastered",
+      answers: 20,
+      window: 20,
+      right: 18,
+      percent: 90,
+      lastAt: 1,
+      refreshDue: false,
+      refreshOn: null,
+      inProgressSince: null,
+    };
+    setup("/grammar", (s) => ({
+      ...allReady(unpractised(s)),
+      grammarScores: async () => ({ [first!.id]: mastered }),
+    }));
     await waitFor(() => expect(nextRows()).toHaveLength(1));
     expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
   });
 
-  it("moves Next on after a topic's practice is answered", async () => {
-    const [first, second] = practisable();
+  it("keeps Next at a topic after one answer: it is not mastered yet", async () => {
+    const [first] = inOrder();
     const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
     const base = createMockServices({ latencyMs: 0 });
     const history = createMemoryHistory({ initialEntries: [`/grammar/${first!.id}/practice`] });
     render(
       <App
-        services={{ ...allReady(base), startTopicPractice: async () => [gender] }}
+        services={{ ...allReady(base), slips: named(), startTopicPractice: async () => [gender] }}
         history={history}
       />,
     );
     await screen.findByText("schuur");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByRole("link", { name: /Back to/ });
     expect(await base.practisedTopics()).toEqual([first!.id]);
     history.push("/grammar");
     await waitFor(() => expect(nextRows()).toHaveLength(1));
-    expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
+    expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(first!.title);
   });
 
   it("groups topics by level with hit counts from Your texts", async () => {
@@ -201,6 +241,10 @@ describe("Grammar index", () => {
 });
 
 describe("Grammar topic page", () => {
+  // The page as a phone has it. TopicSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   it("renders the page, your examples before Tatoeba, and a Practise link", async () => {
     setup("/grammar/separable-verbs", allReady);
     expect(
@@ -420,6 +464,7 @@ describe("Topic exercises", () => {
   async function secondGo(word: string, key: string) {
     await screen.findByText(word);
     await userEvent.keyboard(key);
+    await resultRested();
     await userEvent.keyboard("{Enter}");
   }
 
@@ -430,9 +475,11 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await secondGo("schuur", "d");
     await secondGo("boek", "h");
@@ -454,6 +501,7 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     const back = await screen.findByRole("link", { name: /^Back to/ });
     const again = screen.getByRole("button", { name: "Practice again" });
@@ -468,10 +516,12 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     // schuur takes de (missed), boek takes het (right).
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await secondGo("schuur", "d");
     const head = await screen.findByRole("heading", { level: 1, name: "Practice done" });
@@ -486,6 +536,92 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("link", { name: /^Back to/ })).toHaveClass("k-btn--primary");
   });
 
+  it.each([
+    [false, "The AI could not check 1 sentence."],
+    [true, "You made no mistakes, but the AI could not check 1 sentence."],
+  ])(
+    "says that the AI could not check a sentence (another answer right: %s)",
+    async (right, line) => {
+      const base = createMockServices({ latencyMs: 0 });
+      setup("/grammar/de-het/practice", (s) => ({
+        ...s,
+        startTopicPractice: async () => [
+          ...(right ? [topicGender("boek")] : []),
+          { ...topicGender("schuur"), id: "unchecked" },
+        ],
+        answerExercise: async (x, ...rest) => {
+          if (x.id === "unchecked") throw new AICheckError("no");
+          return base.answerExercise(x, ...rest);
+        },
+      }));
+      if (right) {
+        await screen.findByText("boek");
+        await userEvent.keyboard("h");
+        await resultRested();
+        await userEvent.keyboard("{Enter}");
+      }
+      await screen.findByText("schuur");
+      await userEvent.keyboard("d");
+      await screen.findByTestId("not-checked");
+      // The panel takes presses 400 ms after it came.
+      await act(() => new Promise<void>((r) => setTimeout(r, 450)));
+      await userEvent.click(await screen.findByRole("button", { name: /^(Continue|Finish)/ }));
+      await screen.findByRole("heading", { level: 1, name: "Practice done" });
+      expect(screen.getByText(line)).toBeVisible();
+    },
+  );
+
+  /** A topic session of one right answer, to its end. */
+  async function topicDone() {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("d");
+    await resultRested();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("heading", { level: 1, name: "Practice done" });
+  }
+
+  it.each(["{Enter}", "{Escape}"])(
+    "on a computer %s at the end goes back to the topic, after the rest",
+    async (key) => {
+      await topicDone();
+      if (key === "{Enter}") {
+        await userEvent.keyboard(key);
+        expect(screen.getByRole("heading", { level: 1, name: "Practice done" })).toBeVisible();
+        await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+      }
+      await userEvent.keyboard(key);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: grammarTopic("de-het")!.title }),
+      ).toBeVisible();
+    },
+  );
+
+  it("on a computer the end names Enter, and leads to all grammar topics too", async () => {
+    await topicDone();
+    expect(screen.getByRole("link", { name: /^Back to/ })).toHaveTextContent("Enter");
+    expect(screen.getByRole("link", { name: "All grammar topics" })).toHaveClass("k-rowlink");
+  });
+
+  it("on a phone the end has its two buttons only, and Enter does nothing", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === PHONE,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await topicDone();
+    expect(screen.queryByRole("link", { name: "All grammar topics" })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Back to/ })).not.toHaveTextContent("Enter");
+    await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { level: 1, name: "Practice done" })).toBeVisible();
+    vi.unstubAllGlobals();
+  });
+
   it("a topic session left early goes back to its topic, without a summary", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
@@ -494,6 +630,7 @@ describe("Topic exercises", () => {
     await screen.findByText("schuur");
     // Right, so no second go is added.
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     await userEvent.keyboard("{Escape}");
@@ -511,9 +648,11 @@ describe("Topic exercises", () => {
     }));
     await screen.findByText("schuur");
     await userEvent.keyboard("h");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await screen.findByText("boek");
     await userEvent.keyboard("d");
+    await resultRested();
     await userEvent.keyboard("{Enter}");
     await secondGo("schuur", "d");
     await secondGo("boek", "h");
@@ -605,6 +744,9 @@ describe("Topic exercises", () => {
 });
 
 describe("Practice shows only with 5 items", () => {
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
   /** The topic page's Practice button (the side bar has a Practice link too). */
   const practiceLink = (id: string) =>
@@ -861,10 +1003,9 @@ describe("Practice shows only with 5 items", () => {
   it("the index checks up to 4 topics at a time and still picks by position", async () => {
     let open = 0;
     let most = 0;
-    const [, , , , fifth] = practisable();
+    const [, , , , fifth] = inOrder();
     setup("/grammar", (s) => ({
-      ...s,
-      practisedTopics: async () => [],
+      ...unpractised(s),
       topicPracticeReady: async (o) => {
         open++;
         most = Math.max(most, open);
@@ -880,9 +1021,9 @@ describe("Practice shows only with 5 items", () => {
   });
 
   it("the path's Next skips a topic that is not ready", async () => {
-    const [first, second] = practisable();
+    const [first, second] = inOrder();
     setup("/grammar", (s) => ({
-      ...s,
+      ...unpractised(s),
       topicPracticeReady: async (o) => o.topicId !== first!.id,
     }));
     await waitFor(() => expect(nextTitle()).toBe(second!.title));
@@ -1028,6 +1169,10 @@ describe("Reader grammar", () => {
 });
 
 describe("Grammar in the new look", () => {
+  // The page as a phone has it. TopicSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   const everyHit = (s: AppServices): AppServices => {
     const counts = Object.fromEntries(grammarTopics().flatMap((t) => t.detects.map((d) => [d, 3])));
     return {

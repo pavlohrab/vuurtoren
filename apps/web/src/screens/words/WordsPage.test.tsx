@@ -1,6 +1,6 @@
 /** The page Words. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,8 +42,18 @@ const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ total: 1, na
 /** A row of the page by the name a screen reader says. */
 const row = (name: RegExp) => screen.findByRole("link", { name });
 
+/** A phone has these under the title; a computer in its head (WordsColumns.test.tsx). */
+const phone = () =>
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width"),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+
 describe("Words, the page", () => {
   it("has the goal, Review and Sort in their order", async () => {
+    phone();
     setup(PAGE, {
       wordsGoal: async () => goal,
       reviewOverview: overview(22, 10),
@@ -65,7 +75,12 @@ describe("Words, the page", () => {
     expect(document.body).not.toHaveTextContent("·");
   });
 
-  it("the goal opens Progress", async () => {
+  it("the goal opens Progress on a phone, and the picture of the words on a computer", async () => {
+    const computer = setup(PAGE);
+    await computer.user.click(await row(/^Words for /));
+    await waitFor(() => expect(computer.history.location.pathname).toBe("/words/map"));
+    cleanup();
+    phone();
     const { history, user } = setup(PAGE);
     await user.click(await row(/^Words for /));
     await waitFor(() => expect(history.location.pathname).toBe("/progress"));
@@ -117,6 +132,7 @@ describe("Words, the page", () => {
   });
 
   it("nothing about either before the profile is read", async () => {
+    phone();
     setup(PAGE, { reviewOverview: () => new Promise(() => {}) });
     expect(await screen.findByRole("heading", { level: 1, name: "Words" })).toBeVisible();
     expect(screen.queryByText(/Anki|Review|Sort new words|Words for|saved word/)).toBeNull();
@@ -125,6 +141,7 @@ describe("Words, the page", () => {
   });
 
   it("a service that fails leaves the rest of the page", async () => {
+    phone();
     const fail = async (): Promise<never> => {
       throw new Error("no");
     };

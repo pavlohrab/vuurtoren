@@ -267,7 +267,7 @@ describe("Anki words to Vuurtoren words", () => {
       note(81, ["bank", "shoal"], "bank"),
       bank,
       { gloss: "bench", zipf: 5 },
-      { key: "bank~shoal", gloss: "shoal (in the sea)" },
+      { key: "bank~shoal", gloss: "shoal (in the sea)", article: "de" },
     );
     expect(c!.deck).toBe(RARER_DECK);
     expect(c!.note).toMatchObject({ id: 81, key: "bank~shoal", gloss: "shoal (in the sea)" });
@@ -275,6 +275,17 @@ describe("Anki words to Vuurtoren words", () => {
     // It is no rare word: the list of rarer words has it under no frequency.
     expect(c!.note.zipf).toBeUndefined();
     expect(c!.position).toBeGreaterThan(10_000);
+  });
+
+  it("gives another meaning no article when nothing says its own", async () => {
+    const c = await convertWordNote(
+      note(82, ["bank", "shoal"], "bank"),
+      bank,
+      { gloss: "bench", article: "de", zipf: 5 },
+      { key: "bank~shoal", gloss: "shoal (in the sea)" },
+    );
+    expect(c!.note.fields[0]).toBe("bank");
+    expect(c!.note.article).toBeUndefined();
   });
 });
 

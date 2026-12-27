@@ -1,0 +1,43 @@
+/* The coast on the sheet of Today and Progress (CoastLink.tsx). A page whose sheet has another
+   space at its foot than PageSheet gives it says so in --sea-foot. */
+/* The map: the sea is the sheet, and the way to Your route stands at the lower right. */
+.rt-sea {
+  position: relative;
+  display: block;
+  height: 380px;
+  container: rt-sea / size;
+  color: var(--accent);
+  text-decoration: none;
+}
+.rt-sea-go {
+  position: absolute;
+  right: var(--page-pad);
+  bottom: 14px;
+  margin-right: -8px;
+  padding: 5px 8px;
+  background: var(--sheet);
+}
+.rt-sea:hover .rt-sea-go {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rt-sea:focus-visible {
+  outline-offset: -6px;
+}
+/* Smaller than this its names lie over each other. The link stays. */
+@container rt-sea (width < 360px) or (height < 302px) {
+  .rt-sea > .cm-ground {
+    display: none;
+  }
+}
+/* Under the goals or the lesson in one column, up to the sheet's edges and its line. */
+@container page (max-width: 759.98px) {
+  .rt-sea {
+    margin: 0 calc(-1 * var(--page-pad)) calc(-1 * var(--sea-foot, 32px));
+  }
+}
+@container page (min-width: 760px) {
+  .rt-sea {
+    height: 100%;
+  }
+}

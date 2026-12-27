@@ -57,7 +57,7 @@ async function openSheet() {
   localStorage.clear();
   URL.createObjectURL = () => "blob:shot";
   URL.revokeObjectURL = () => undefined;
-  const { user, sent } = setup("/settings?section=data");
+  const { user, sent } = setup("/settings?section=app");
   const section = await screen.findByRole("region", { name: "This app" });
   await user.click(within(section).getByRole("button", { name: "Send feedback" }));
   return { user, sent, panel: await screen.findByRole("dialog", { name: /feedback/i }) };
@@ -66,7 +66,7 @@ async function openSheet() {
 describe("the feedback button", () => {
   it("without the facts about the text the report has none of them", async () => {
     setReadingFacts({ text: "t42", page: "1 of 3" });
-    const sent = await sendFrom("/settings?section=data", {
+    const sent = await sendFrom("/settings?section=app", {
       uncheck: "Facts about the text you are reading",
     });
     setReadingFacts(null);
@@ -100,14 +100,14 @@ describe("the feedback button", () => {
 
   it("is not there without a key in the build", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "");
-    setup("/settings?section=data");
-    await screen.findByRole("heading", { name: /Data/ });
+    setup("/settings?section=app");
+    await screen.findByRole("heading", { name: "This app" });
     expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
   });
 
   it("Settings → This app → Send feedback opens the panel; Send goes to Pavlo after the Undo time", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
-    const { sent, user } = setup("/settings?section=data");
+    const { sent, user } = setup("/settings?section=app");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     const panel = await screen.findByRole("dialog", { name: /feedback/i });
@@ -140,7 +140,7 @@ describe("the feedback button", () => {
 
   it("a report from a text carries what the reader showed, in its log", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
-    const { sent, user } = setup("/settings?section=data");
+    const { sent, user } = setup("/settings?section=app");
     setReadingFacts({ text: "t1", analyzer: "3.8.0+x", highlighted: 4 });
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
@@ -156,7 +156,7 @@ describe("the feedback button", () => {
   it("Esc closes the panel and nothing under it, and a sheet over the panel first", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const leave = vi.fn();
-    const { user } = setup("/settings?section=data");
+    const { user } = setup("/settings?section=app");
     render(
       <LessonFrame label="A lesson" top={null} onLeave={leave}>
         <p>The task</p>
@@ -185,7 +185,7 @@ describe("the feedback button", () => {
 
   it("says what's missing when there's nothing to send", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
-    const { user } = setup("/settings?section=data");
+    const { user } = setup("/settings?section=app");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     const panel = await screen.findByRole("dialog", { name: /feedback/i });
@@ -195,7 +195,7 @@ describe("the feedback button", () => {
 
   it("shows the count near the limit and keeps an over-limit draft", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
-    const { user, sent } = setup("/settings?section=data");
+    const { user, sent } = setup("/settings?section=app");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     const panel = await screen.findByRole("dialog", { name: /feedback/i });
@@ -214,7 +214,7 @@ describe("the feedback button", () => {
   it("is one conversation: what was sent, then Pavlo's answer under it", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     localStorage.clear();
-    const { sent, user } = setup("/settings?section=data");
+    const { sent, user } = setup("/settings?section=app");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
     let panel = await screen.findByRole("dialog", { name: /feedback/i });

@@ -34,7 +34,7 @@ async function openIn(page: Page, mode: RegExp): Promise<English> {
   for (let k = 0; k < 60; k++)
     text += `De ${noun(k)} staat bij de ${noun(200 + k)} en de buurvrouw koopt verse kaas op de markt van het ${noun(400 + k)}. `;
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(text);
+  await page.getByLabel(/^Dutch text/).fill(text);
   await page.getByRole("button", { name: "Add text" }).click();
   await page.waitForURL(/\/read\//);
   await expect(page.locator(".book .k-reader .k-tok").first()).toBeVisible();
@@ -383,7 +383,7 @@ async function openDeep(
   // Read to 60 % in Scroll, which records the pages passed and saves the place.
   await prefer("scroll");
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(DEEP_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(DEEP_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await page.waitForURL(/\/read\//);
   await expect(page.locator(".scroll-flow .k-tok").first()).toBeVisible();

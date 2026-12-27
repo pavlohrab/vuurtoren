@@ -21,6 +21,7 @@ import { createToolHandlers } from "@app/mcp-tools";
 import { desktopDbPath } from "./dbPath.js";
 import { createAnkiHandler } from "./handlers.js";
 import { openLocalData } from "./localData.js";
+import { withArticles } from "./starterList.js";
 import { buildServer } from "./server.js";
 
 async function main(): Promise<void> {
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
   });
   const handlers = createToolHandlers({
     repo,
+    withArticles,
     analyze: nlp
       ? async (text) => (await nlp.analyzeText("nl", [text]))[0]?.tokens ?? []
       : undefined,

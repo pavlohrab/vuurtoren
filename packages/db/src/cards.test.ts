@@ -1,6 +1,8 @@
 import {
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  SECOND_ID_BASE,
+  STARTER_ID_BASE,
   type CardSchedule,
   type NativeNotetype,
   answerCard,
@@ -621,6 +623,55 @@ describe("native card store", () => {
       noteIds: [11, 14],
       decks: ["Dutch", "Second"],
     });
+  });
+
+  it("a word says where it stands in its card's sentence, when the card marks it", async () => {
+    const { repo } = await newRepo();
+    const [huis, fiets, boom] = imported.notes;
+    await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
+    const text = "Mijn fiets is de oude fiets.";
+    const marked = "Mijn fiets is de oude <b>fiets</b>.";
+    await repo.append({
+      ...imported,
+      notes: [
+        { ...huis!, fields: ["huis", "house", "Het huis."], sentence: "Het huis." },
+        { ...fiets!, fields: ["fiets", "bike", marked], sentence: text },
+        // The field has another sentence than the word.
+        { ...boom!, fields: ["boom", "tree", "Een <b>boom</b>."], sentence: "De boom is oud." },
+      ],
+    });
+    const placeOf = (list: { key: string; sentenceHighlight?: [number, number] }[]) =>
+      Object.fromEntries(list.map((w) => [w.key, w.sentenceHighlight]));
+    const want = { huis: undefined, fiets: [22, 27], boom: undefined };
+    expect(placeOf(await repo.words("nl"))).toEqual(want);
+    expect(placeOf(await repo.wordsByKeys("nl", ["huis", "fiets", "boom"]))).toEqual(want);
+  });
+
+  it("a starter id says that the card does not mark the place, however the words are read", async () => {
+    const { repo } = await newRepo();
+    await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
+    const [huis, fiets, boom] = imported.notes;
+    const marked = (note: (typeof imported.notes)[number], id: number) => ({
+      ...note,
+      id,
+      fields: [note.key!, "", `<b>${note.key}</b>.`],
+      sentence: `${note.key}.`,
+    });
+    // A starter word and a second meaning have their ids, the learner's own note has Anki's.
+    await repo.append({
+      ...imported,
+      notes: [
+        marked(huis!, STARTER_ID_BASE + 2),
+        marked(fiets!, SECOND_ID_BASE + 2),
+        marked(boom!, 13),
+      ],
+      cards: [],
+    });
+    const want = { huis: undefined, fiets: undefined, boom: [0, 4] };
+    for (const read of [repo.words("nl"), repo.wordsByKeys("nl", ["huis", "fiets", "boom"])]) {
+      const words = await read;
+      expect(Object.fromEntries(words.map((w) => [w.key, w.sentenceHighlight]))).toEqual(want);
+    }
   });
 
   it("a word added in Vuurtoren is learning until its first answer", async () => {

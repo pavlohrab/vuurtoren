@@ -1,16 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { splitMeaningKey } from "@app/core";
-import { Button, PageHead, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
+import {
+  Button,
+  ComputerFrameContext,
+  PageSheet,
+  PhoneSheet,
+  RESULT_RESTS,
+  RowLink,
+  shortcutBlocked,
+  useNativeMode,
+} from "@app/ui";
 import { plural } from "../../format.js";
+import { uncheckedLine } from "../lessonCounts.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { pickContinue } from "../../textPages.js";
+import { NEW_TEXTS } from "../../texts050.js";
 import type { Answered } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 import { useKeysThatFit } from "./keysThatFit.js";
@@ -87,14 +98,26 @@ export function backFor(origin: string | undefined): BackTo | null {
   return null;
 }
 
-export function BackLink({ back, quiet = false }: { back: BackTo; quiet?: boolean }) {
+export function BackLink({
+  back,
+  quiet = false,
+  hint,
+}: {
+  back: BackTo;
+  quiet?: boolean;
+  /** The key that presses it, after its name. */
+  hint?: ReactNode;
+}) {
   const look = quiet ? {} : { className: "k-btn k-btn--primary done-back" };
   const label = quiet ? (
     <>
       <ArrowLeft size={14} aria-hidden /> {back.label}
     </>
   ) : (
-    back.label
+    <>
+      {back.label}
+      {hint}
+    </>
   );
   return back.to === "/" || back.to === "/library" || back.to === "/words" ? (
     <UpLink to={back.to} {...look}>
@@ -133,6 +156,12 @@ interface SummaryProps {
   onAgain: () => void;
   emptyTitle?: string;
   emptyText?: ReactNode;
+  /** Every pair of a game of pairs was matched: it has no right or wrong answers to count. */
+  matched?: boolean | undefined;
+  /** The lesson was new words' cards only, which ask for no answer. */
+  newOnly?: boolean | undefined;
+  /** More to practice, first among the ways on. */
+  more?: ReactNode;
   /** The ways on from an empty lesson. */
   actions?: ReactNode;
 }
@@ -143,6 +172,9 @@ export function Summary({
   empty,
   unchecked = 0,
   counts,
+  matched = false,
+  newOnly = false,
+  more,
   onAgain,
   emptyTitle = "Practice",
   emptyText,
@@ -152,6 +184,7 @@ export function Summary({
   origin,
 }: SummaryProps) {
   const native = useNativeMode();
+  const computer = useContext(ComputerFrameContext);
   const services = useServices();
   const back = backFor(origin);
   const fromTextId = back && "params" in back ? back.params.textId : null;
@@ -181,17 +214,24 @@ export function Summary({
     document.querySelector("main.content")?.scrollTo?.({ top: 0 });
     headRef.current?.focus({ preventScroll: true });
   }, []);
+  // A game of pairs has no ring, which has the closing sound of the other ends.
+  useEffect(() => {
+    if (matched && !counts?.total) playSound("done");
+    // Once, when the end comes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (empty) {
     const lede =
       emptyText ??
       (native
         ? "Nothing to practice yet. Read a text and start learning a few words."
         : "Nothing to practice yet. Open Settings → Cards and new words and press Sync from Anki, or read a text and start learning a few words.");
+    const ways =
+      actions ?? (back ? <BackLink back={back} /> : <Button onClick={onAgain}>Back</Button>);
     return (
-      <>
-        <PageHead title={emptyTitle} line={lede} />
-        {actions ?? (back ? <BackLink back={back} /> : <Button onClick={onAgain}>Back</Button>)}
-      </>
+      <PageSheet title={emptyTitle} line={lede} phone={ways}>
+        {computer ? ways : null}
+      </PageSheet>
     );
   }
   const again = [...new Set(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key))];
@@ -207,6 +247,17 @@ export function Summary({
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;
   const right = practised.filter((k) => !again.includes(k));
+  const result = again.length
+    ? `${plural(again.length, "word")} to practice again`
+    : unchecked > 0
+      ? uncheckedLine(unchecked, answered.length > 0 || matched)
+      : answered.length > 0
+        ? "Every word right"
+        : matched
+          ? NEW_TEXTS.pairsMatched
+          : newOnly
+            ? null
+            : "No exercises were answered.";
   const wordRow = (k: string) => (
     <li key={k}>
       <button
@@ -229,40 +280,38 @@ export function Summary({
     </li>
   );
   return (
-    <Arriving meet={false} className="ld" data-look="0.5">
-      {/* The result and the way back on the first screen; the words below. */}
-      <header className="done-head">
-        {total > 0 ? <DoneRing correct={correct} total={total} /> : null}
-        <div className="done-head-text">
-          <h1 className="page-title done-title" tabIndex={-1} ref={headRef}>
-            Lesson done
-          </h1>
-          {/* The ring is a picture: the result in words for screen readers. */}
-          {total > 0 ? (
-            <p className="k-sr">
-              {correct} of {total} correct.
-            </p>
-          ) : null}
-          {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
-          <p className="done-sub">
-            {answered.length === 0
-              ? "No exercises were answered."
-              : again.length
-                ? `${plural(again.length, "word")} to practice again`
-                : unchecked > 0
-                  ? `You made no mistakes, but the AI could not check ${plural(unchecked, "sentence")}.`
-                  : "Every word right"}
-          </p>
-        </div>
-      </header>
-      {answered.length > 0 && ms !== undefined ? <p className="ld-small">{minutes} min</p> : null}
-      {skipped > 0 ? (
-        <p className="ld-small">
-          {skipped} listening {skipped === 1 ? "exercise was" : "exercises were"} skipped, because
-          this device has no Dutch voice.
-        </p>
-      ) : null}
+    <Arriving meet={false} className="ld ld--sheet" data-look="0.5">
       <Ways
+        // The result and the way back on the first screen; the words below.
+        top={
+          <div className="ld-top">
+            <header className="done-head">
+              {total > 0 ? <DoneRing correct={correct} total={total} /> : null}
+              <div className="done-head-text">
+                <h1 className="page-title done-title" tabIndex={-1} ref={headRef}>
+                  Lesson done
+                </h1>
+                {/* The ring is a picture: the result in words for screen readers. */}
+                {total > 0 ? (
+                  <p className="k-sr">
+                    {correct} of {total} correct.
+                  </p>
+                ) : null}
+                {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
+                {result ? <p className="done-sub">{result}</p> : null}
+              </div>
+            </header>
+            {answered.length > 0 && ms !== undefined ? (
+              <p className="ld-small">{minutes} min</p>
+            ) : null}
+            {skipped > 0 ? (
+              <p className="ld-small">
+                {skipped} listening {skipped === 1 ? "exercise was" : "exercises were"} skipped,
+                because this device has no Dutch voice.
+              </p>
+            ) : null}
+          </div>
+        }
         back={back}
         onAgain={onAgain}
         lists={
@@ -285,6 +334,7 @@ export function Summary({
             ) : null}
           </>
         }
+        more={more}
         weak={weak ? { id: weak.id, line: `${weak.title}: ${weakMisses} missed` } : null}
         again={again}
         practised={practised}
@@ -296,23 +346,25 @@ export function Summary({
   );
 }
 
-/** From here on a key counts, after the lesson's last Continue (ms). */
-const RESTS = 300;
-
 /** The way back to where the lesson began, the words, and where else to go. */
 function Ways({
+  top,
   back,
   onAgain,
   lists,
+  more,
   weak,
   again,
   practised,
   hadWords,
   native,
 }: {
+  /** The result, on a phone's sheet with the button. */
+  top: ReactNode;
   back: BackTo | null;
   onAgain: () => void;
   lists: ReactNode;
+  more: ReactNode;
   weak: { id: string; line: string } | null;
   again: string[];
   practised: string[];
@@ -333,13 +385,23 @@ function Ways({
   const [cameAt] = useState(() => performance.now());
   const way = useRef<HTMLDivElement>(null);
   useKeysThatFit(way);
-  // Enter goes on reading, Esc back to where the lesson began.
+  const computer = useContext(ComputerFrameContext);
+  const keys = useFeel().keysForAnswers;
+  const enter =
+    computer && keys ? (
+      <kbd className="ex-key" aria-hidden>
+        Enter
+      </kbd>
+    ) : null;
+  // On a computer Enter presses the filled button, as at every end; on a phone it goes on
+  // reading. Esc goes back to where the lesson began.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.key !== "Enter" && e.key !== "Escape") || e.repeat || shortcutBlocked(e)) return;
-      if (e.key === "Enter" && performance.now() < cameAt + RESTS) return e.preventDefault();
-      if (e.target instanceof Element && e.target.closest("button,a,input")) return;
-      if (e.key === "Escape") {
+      if (e.key === "Enter" && performance.now() < cameAt + RESULT_RESTS) return e.preventDefault();
+      // A focused button or link, and an open word card, keep their keys.
+      if (e.target instanceof Element && e.target.closest("button,a,input,.k-wc")) return;
+      if (e.key === "Escape" || computer) {
         e.preventDefault();
         way.current?.querySelector<HTMLElement>(".k-btn")?.click();
       } else if (next) {
@@ -349,77 +411,91 @@ function Ways({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [next, navigate, cameAt]);
+  }, [next, navigate, cameAt, computer]);
   return (
     <>
-      <div className="ld-acts" ref={way}>
-        {back ? (
-          <BackLink back={back} />
-        ) : (
-          <Button variant="primary" size="lg" onClick={onAgain}>
-            Back to Practice{" "}
-            <kbd className="ex-key" aria-hidden>
-              Esc
-            </kbd>
-          </Button>
-        )}
-      </div>
-      {lists}
-      {weak ? (
-        <ul className="k-list">
-          <li>
-            <RowLink
-              label="Read about it"
-              line={weak.line}
-              link={<Link to="/grammar/$topic" params={{ topic: weak.id }} />}
-            />
-          </li>
-        </ul>
-      ) : null}
-      {/* A lesson from a text has one way back, to its text. */}
-      {fromText || !(hadWords || talks || next || today) ? null : (
-        <nav aria-label="Next steps">
-          <ul className="k-list">
-            {hadWords ? (
+      <PhoneSheet>
+        {top}
+        <div className="ld-acts" ref={way}>
+          {back ? (
+            <BackLink back={back} hint={enter} />
+          ) : (
+            <Button variant="primary" size="lg" onClick={onAgain}>
+              Back to Practice{" "}
+              {computer ? (
+                enter
+              ) : (
+                <kbd className="ex-key" aria-hidden>
+                  Esc
+                </kbd>
+              )}
+            </Button>
+          )}
+        </div>
+      </PhoneSheet>
+      <div className="ld-under">
+        <div className="ld-words">{lists}</div>
+        <div className="ld-ways">
+          {more}
+          {weak ? (
+            <ul className="k-list">
               <li>
                 <RowLink
-                  label="See these words in Words"
-                  {...(again.length ? { line: `${again.length} to look at again` } : {})}
-                  link={
-                    <Link
-                      to="/words"
-                      search={again.length ? { source: "practice-again" } : { state: "learning" }}
-                      state={OPENED}
+                  label="Read about it"
+                  line={weak.line}
+                  link={<Link to="/grammar/$topic" params={{ topic: weak.id }} />}
+                />
+              </li>
+            </ul>
+          ) : null}
+          {/* A lesson from a text has one way back, to its text. */}
+          {fromText || !(hadWords || talks || next || today) ? null : (
+            <nav aria-label="Next steps">
+              <ul className="k-list">
+                {hadWords ? (
+                  <li>
+                    <RowLink
+                      label="See these words in Words"
+                      {...(again.length ? { line: `${again.length} to look at again` } : {})}
+                      link={
+                        <Link
+                          to="/words"
+                          search={
+                            again.length ? { source: "practice-again" } : { state: "learning" }
+                          }
+                          state={OPENED}
+                        />
+                      }
                     />
-                  }
-                />
-              </li>
-            ) : null}
-            {talks ? (
-              <li>
-                <RowLink
-                  label="Talk about these words"
-                  link={<Link to="/talk" search={{ words: talkWords.join(",") }} />}
-                />
-              </li>
-            ) : null}
-            {next ? (
-              <li>
-                <RowLink
-                  label={next.started ? "Continue reading" : "Next text"}
-                  line={next.text.title}
-                  link={<Link to="/read/$textId" params={{ textId: next.text.id }} />}
-                />
-              </li>
-            ) : null}
-            {today ? (
-              <li>
-                <RowLink label="Open Today" link={<Link to="/" />} />
-              </li>
-            ) : null}
-          </ul>
-        </nav>
-      )}
+                  </li>
+                ) : null}
+                {talks ? (
+                  <li>
+                    <RowLink
+                      label="Talk about these words"
+                      link={<Link to="/talk" search={{ words: talkWords.join(",") }} />}
+                    />
+                  </li>
+                ) : null}
+                {next ? (
+                  <li>
+                    <RowLink
+                      label={next.started ? "Continue reading" : "Next text"}
+                      line={next.text.title}
+                      link={<Link to="/read/$textId" params={{ textId: next.text.id }} />}
+                    />
+                  </li>
+                ) : null}
+                {today ? (
+                  <li>
+                    <RowLink label="Open Today" link={<Link to="/" />} />
+                  </li>
+                ) : null}
+              </ul>
+            </nav>
+          )}
+        </div>
+      </div>
     </>
   );
 }

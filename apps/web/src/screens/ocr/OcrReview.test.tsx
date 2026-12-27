@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CarefulChange, CarefulOutcome } from "@app/ai";
 import type { LeftOutBlock, OcrBlock, OcrFlag } from "@app/nlp-client";
 import { App } from "../../App.js";
@@ -17,6 +17,8 @@ import {
 import { reasonLabel } from "./LeftOut.js";
 import type { MenuItem } from "../library/MenuButton.js";
 import { OcrReview } from "./OcrReview.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 function Pages({ flags = [] }: { flags?: OcrFlag[] }) {
   const [value, setValue] = useState(() => initReview("Een zin over het huis.", flags));
@@ -245,47 +247,62 @@ describe("OcrReview pages", () => {
   });
 });
 
-async function toReview() {
+/** A window with the layout of a phone, where Add text has tabs. */
+function onAPhone() {
+  const real = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (q: string) => ({ ...real(q), matches: q.includes("max-width: 699px") }) as MediaQueryList,
+  );
+}
+
+async function toReview(layout: "computer" | "phone" = "computer") {
+  if (layout === "phone") onAPhone();
   const services = createMockServices({ latencyMs: 0 });
   const history = createMemoryHistory({ initialEntries: ["/import"] });
   render(<App services={services} history={history} />);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("tab", { name: "Photo" }));
-  await user.upload(
-    screen.getByLabelText("Choose a photo or drop it here"),
-    new File(["x"], "page.jpg", { type: "image/jpeg" }),
-  );
+  const photo = new File(["x"], "page.jpg", { type: "image/jpeg" });
+  if (layout === "phone") {
+    await user.click(await screen.findByRole("tab", { name: "Photo" }));
+    await user.upload(screen.getByLabelText("Choose a photo or drop it here"), photo);
+  } else {
+    // A computer has one sheet, without tabs.
+    await user.upload(await screen.findByLabelText("Choose a file"), photo);
+  }
   await user.click(screen.getByRole("button", { name: "Add text" }));
   await screen.findByRole("heading", { name: "Check the text" });
   return { services, history, user };
 }
 
 describe("OCR review in Import", () => {
-  it("fixes words by keyboard and by Accept all, then imports the corrected text", async () => {
-    const { services, history, user } = await toReview();
-    expect(screen.getByRole("status")).toHaveTextContent("4 words to check");
-    // The first flagged word is chosen: take its first suggestion with "1".
-    expect(screen.getByRole("button", { name: "hu1s", pressed: true })).toBeInTheDocument();
-    await user.keyboard("1");
-    expect(screen.getByRole("status")).toHaveTextContent("3 words to check");
-    // Now "rnaakt" is chosen; move on to "soep" and keep it.
-    await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("button", { name: "soep", pressed: true })).toBeInTheDocument();
-    await user.keyboard("k");
-    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
-    expect(screen.getByRole("status")).toHaveTextContent("All 4 words checked.");
-    // The back link above the title is also "Add text": press the one beside Cancel.
-    const checkActions = screen.getByRole("button", { name: "Cancel" }).parentElement!;
-    await user.click(within(checkActions).getByRole("button", { name: "Add text" }));
-    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
-    const id = history.location.pathname.split("/").pop() ?? "";
-    const view = await services.getReading(id);
-    const text = view?.text.content ?? "";
-    expect(text).toContain("voor het huis");
-    expect(text).toContain("maakt een grote pot soep");
-    expect(text).toContain("onze vrienden");
-  });
+  it.each(["computer", "phone"] as const)(
+    "fixes words by keyboard and by Accept all, then imports the corrected text, on a %s",
+    async (layout) => {
+      const { services, history, user } = await toReview(layout);
+      expect(screen.getByRole("status")).toHaveTextContent("4 words to check");
+      // The first flagged word is chosen: take its first suggestion with "1".
+      expect(screen.getByRole("button", { name: "hu1s", pressed: true })).toBeInTheDocument();
+      await user.keyboard("1");
+      expect(screen.getByRole("status")).toHaveTextContent("3 words to check");
+      // Now "rnaakt" is chosen; move on to "soep" and keep it.
+      await user.keyboard("{ArrowRight}");
+      expect(screen.getByRole("button", { name: "soep", pressed: true })).toBeInTheDocument();
+      await user.keyboard("k");
+      await user.click(screen.getByRole("button", { name: "Menu of this text" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
+      expect(screen.getByRole("status")).toHaveTextContent("All 4 words checked.");
+      // The back link above the title is also "Add text": press the one beside Cancel.
+      const checkActions = screen.getByRole("button", { name: "Cancel" }).parentElement!;
+      await user.click(within(checkActions).getByRole("button", { name: "Add text" }));
+      await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+      const id = history.location.pathname.split("/").pop() ?? "";
+      const view = await services.getReading(id);
+      const text = view?.text.content ?? "";
+      expect(text).toContain("voor het huis");
+      expect(text).toContain("maakt een grote pot soep");
+      expect(text).toContain("onze vrienden");
+    },
+  );
 
   it("a scan's check lets the learner mark headings", async () => {
     const { user } = await toReview();

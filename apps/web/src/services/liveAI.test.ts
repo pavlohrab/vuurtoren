@@ -176,6 +176,36 @@ describe("live AI services", () => {
     expect((await ai.aiUsage()).calls).toBe(3);
   });
 
+  it("a talk with a first line of ours starts without the AI, and the AI goes on from it", async () => {
+    const bodies = stubNetwork([turn("Jij drink koffie")]);
+    const { ai } = await setup();
+    await expect(
+      ai.startConversation({ topic: "koffie", opening: "Drink jij koffie?" }),
+    ).rejects.toThrow(/key/i);
+    await ai.saveAIKey("sk-x");
+    const c = await ai.startConversation({ topic: "koffie", opening: "Drink jij koffie?" });
+    expect(bodies).toHaveLength(0);
+    expect(c.messages.map((m) => [m.role, m.text])).toEqual([["assistant", "Drink jij koffie?"]]);
+    expect(c.messages[0]!.coverage).toBe(1);
+    const after = await ai.sendConversationMessage(c.id, "Ik drink koffie");
+    expect(bodies[0]).toContain("Drink jij koffie?");
+    expect(after.messages).toHaveLength(3);
+  });
+
+  it("a first line of ours waits two seconds at most for the language server", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<never>(() => undefined)),
+    );
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const began = performance.now();
+    const c = await ai.startConversation({ topic: "koffie", opening: "Drink jij koffie?" });
+    expect(performance.now() - began).toBeLessThan(4000);
+    expect(c.messages.map((m) => m.text)).toEqual(["Drink jij koffie?"]);
+    expect(c.messages[0]!.coverage ?? null).toBeNull();
+  }, 10_000);
+
   it("a message whose reply failed to save is stored once when it is sent again", async () => {
     stubNetwork([turn("Ik drink koffie"), turn("Jij drink koffie"), turn("Jij drink koffie")]);
     let replies = 0;

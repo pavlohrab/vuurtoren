@@ -1,0 +1,128 @@
+/* The sheet a page stands on (PageSheet.tsx). apps/web/src/index.css gives the page its frame: the
+   sheet from edge to edge, the body under it and, on a computer, `@container page`. */
+/* Every sheet: its paper and the line that closes it. A lesson's question stands on one too
+   (exercise/parts.css), and so does a lesson that is being made (lessonFrame.css). */
+.k-psheet,
+.k-psheet-phone,
+.k-lesson .ex-q,
+.k-lesson:is([data-sheet], [data-parts])
+  .k-lesson-body:not(:has(.ex-q, .k-psheet-phone, [data-swipe-card="xy"])),
+.k-lesson[data-parts] .k-lesson-body > div:has(> [data-swipe-card="xy"])::before {
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
+.k-psheet-off {
+  display: contents;
+}
+/* It goes over its page's own space, to the page's top and both edges. The page says how much that
+   is: `--psheet-top` and `--psheet-side`. */
+.k-psheet-phone {
+  --psheet-top: 28px;
+  --psheet-side: 16px;
+  flex: none;
+  align-self: stretch;
+  margin: calc(-1 * var(--psheet-top)) calc(-1 * var(--psheet-side)) 28px;
+  padding: var(--psheet-top) var(--psheet-side) 20px;
+  /* On a phone on its side the page is a column at the left. The paper and its line go on to the
+     screen's edge, which gives nothing to scroll to. */
+  border-image: linear-gradient(0deg, var(--tower) 2px, var(--sheet) 2px) 0 fill / 0 / 0 100vw 0 0;
+}
+.k-psheet-phone-on {
+  margin-top: 20px;
+}
+/* A line about the page (the one right under the title: pageHead.css). The sheet has the room under it. */
+:root [data-look="0.5"] .k-psheet-phone > .k-notice.k-noteline {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+/* The last thing on the sheet: the sheet's own line closes it. */
+.k-psheet-phone > .k-noteline:last-child,
+:root [data-look="0.5"] .k-psheet-phone-on > .k-noteline:last-child,
+:root [data-look="0.5"] .k-psheet-phone-on > :last-child > .k-noteline:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+/* The sheet is the card's paper, so a card on it has no frame. */
+.k-psheet-phone .k-plate {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.k-psheet {
+  position: relative;
+  box-sizing: border-box;
+  margin-bottom: 28px;
+  padding: 24px max(var(--page-pad), 100cqi - 1440px - var(--page-pad)) 32px var(--page-pad);
+}
+/* Over look050.css, which takes every notice's margin away. */
+:root [data-look="0.5"] .k-psheet > .k-notice.k-noteline {
+  margin-top: 16px;
+}
+/* A page that could not be loaded: its box, as far under the head as the next thing stands. */
+.k-psheet > .error-notice {
+  margin-top: 20px;
+}
+.k-psheet-next {
+  margin-top: 20px;
+}
+.k-psheet-next:empty {
+  display: none;
+}
+
+/* Quiet bars in NextUp's frame: a name, its Dutch and a large button. */
+.k-psheet-wait-name {
+  width: min(180px, 60%);
+}
+.k-psheet-wait-line {
+  width: min(520px, 90%);
+  margin-top: 12px;
+}
+.k-psheet-wait-go {
+  width: 170px;
+  max-width: 100%;
+}
+
+/* In one column the picture stands under the next thing, at its own height. */
+.k-psheet-aside {
+  margin-top: 24px;
+}
+@container page (min-width: 760px) {
+  .k-psheet[data-aside] > :not(.k-psheet-aside) {
+    width: calc(50cqi - var(--page-pad) - 24px);
+    max-width: 560px;
+  }
+  /* It lies on the right half, from the sheet's top to its line, so it adds no height. */
+  .k-psheet > .k-psheet-aside {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 50cqi;
+    margin: 0;
+    overflow: hidden;
+  }
+}
+
+/* What follows the next thing, as the line of a lesson that failed, stands clear of it. Over
+   look050.css, as the notice above. */
+:root [data-look="0.5"] .k-psheet-next > * + * {
+  margin-top: 16px;
+}
+
+/* Loading bars on a sheet, a computer's and a phone's: darker than the paper, so that they are seen
+   in dark too. */
+.k-psheet,
+.k-psheet-phone {
+  --sk: color-mix(in srgb, var(--surface-2) 55%, var(--line-strong));
+  --sk-hi: color-mix(in srgb, var(--sheet) 70%, var(--sk));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.k-psheet, .k-psheet-phone) {
+    --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong));
+    --sk-hi: color-mix(in srgb, var(--ink) 14%, var(--sk));
+  }
+}
+:root[data-theme="dark"] :is(.k-psheet, .k-psheet-phone) {
+  --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong));
+  --sk-hi: color-mix(in srgb, var(--ink) 14%, var(--sk));
+}

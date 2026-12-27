@@ -132,8 +132,9 @@ test("Words on a computer: Review, the words, and the card of the chosen one", a
   await expect(page.getByRole("heading", { level: 1, name: "Words" })).toBeVisible();
   await expect(page.locator("#content").getByRole("link", { name: /^Review / })).toBeVisible();
   await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
+  await page.locator(".wl-row .wl-open").first().click();
   await expect(page.locator(".wp-card").getByRole("tab", { name: "Your card" })).toBeVisible();
-  // The three columns fit: nothing wider than the window.
+  // The list and its card fit: nothing wider than the window.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
 

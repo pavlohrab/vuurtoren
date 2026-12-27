@@ -1,10 +1,11 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { demo, renderApp } from "./testKit.js";
 import { shelfRows } from "../library/shelving.js";
@@ -21,7 +22,16 @@ function setup(patch: Partial<AppServices> = {}, opts: { native?: boolean } = {}
   return { services, history };
 }
 
-afterEach(() => localStorage.clear());
+// On a computer it stands on the sheet with words in Anki (TodayComputer.test.tsx).
+beforeEach(() => {
+  layout("phone");
+  // The last visit found the words in Anki, so the book stands on the sheet from the first moment.
+  localStorage.setItem("vuurtoren.today.none", "1");
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const text = (over: Partial<TextListItem>): TextListItem => ({
   id: "t",

@@ -67,6 +67,8 @@ src/
     words/WordsPage: Words (the goal, Review, Sort new words, the list, the word's card)
     words/SortWords: Sort new words, one card at a time
     words/levelData: the counts of the levels
+    words/rowSentence: the sentence of a row and where its word stands
+    words/useFieldCard: a word of the picture of the 5,000 words, with its actions
   services/           everything the screens call (AppServices), see below
   storage/            tab lock, local.ts (localStorage helpers)
   desktop/            the app's bridge, setup, data file and lock screens

@@ -20,7 +20,11 @@ async function openSettings(page: Page, phone: boolean, name?: string): Promise<
     .getByRole("link", { name })
     .click();
   await h1(page, name);
-  const advanced = page.locator(".settings-fold > summary", { hasText: /^Advanced/ }).first();
+  const advanced = page
+    .locator(".settings-fold > summary", {
+      hasText: name === PAGES.words ? /^How your cards are scheduled/ : /^Advanced/,
+    })
+    .first();
   // Reading has nothing folded away.
   if (name === PAGES.reading) return;
   await advanced.click();

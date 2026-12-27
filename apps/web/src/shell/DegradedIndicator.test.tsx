@@ -6,6 +6,7 @@ import { AIError } from "@app/ai";
 import { App } from "../App.js";
 import { reportDegraded, resetDegraded } from "../services/degraded.js";
 import { createMockServices } from "../services/mock.js";
+import { DegradedIndicator } from "./DegradedIndicator.js";
 
 const STOPPED =
   "Your server did not accept this device, so sync stopped. Open Settings → Your devices, press Stop syncing, and connect this device again.";
@@ -47,6 +48,20 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
     // No dots between facts.
     expect(within(pop).getByText(/^since \d\d:\d\d$/)).toBeVisible();
     expect(within(pop).queryByRole("button", { name: "Open Your devices" })).toBeNull();
+  });
+});
+
+describe("the sidebar's status without a server", { timeout: 20_000 }, () => {
+  it("says Limited features, and a screen reader and the pop-up have the full line", async () => {
+    const full = "Vuurtoren can't reach the language server.";
+    const user = userEvent.setup();
+    render(<DegradedIndicator short />);
+    act(() => reportDegraded("nlp", full, new Error("offline")));
+    const button = screen.getByRole("button", { name: `${full} Show details.` });
+    expect(button).toHaveTextContent(/^Limited features$/);
+    await user.click(button);
+    const pop = await screen.findByRole("dialog", { name: "Limited features" });
+    expect(within(pop).getByText(full)).toBeVisible();
   });
 });
 

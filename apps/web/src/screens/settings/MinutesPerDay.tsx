@@ -3,7 +3,7 @@
  * that means in months. Only for words in Vuurtoren (spec S64). The old new words a day is never
  * written: a 0.4.x device on the same sync still reads it.
  */
-import { type Minutes, MINUTES, wordsHere } from "@app/core";
+import { type Minutes, MINUTES, type RouteState, STOPS, wordsHere } from "@app/core";
 import { StepSlider } from "@app/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -12,9 +12,16 @@ import { useServices } from "../../services/context.js";
 import { startStop } from "../../services/startStop.js";
 import { minutesOf } from "../../services/todayInput.js";
 import { SavedNote } from "./SavedNote.js";
+import { useRoute } from "../today/useRoute.js";
 import { useAutosave } from "./useAutosave.js";
 
 const inMinutes = (m: number) => `${m} minutes`;
+
+/** The stop whose goals come next: where the learner is, or the one after it once that is reached. */
+function workingOn({ place, stops }: RouteState) {
+  const at = STOPS.indexOf(place);
+  return stops[at]!.reachedAt === null ? place : (STOPS[at + 1] ?? place);
+}
 
 export function MinutesPerDay() {
   const services = useServices();
@@ -24,6 +31,7 @@ export function MinutesPerDay() {
     queryKey: ["languageProfile"],
     queryFn: () => services.languageProfile(),
   });
+  const route = useRoute(!!profile.data && wordsHere(profile.data));
   // Only while a change waits or is being saved: the rest follows the saved settings.
   const [draft, setDraft] = useState<Minutes | null>(null);
   const save = useAutosave(draft, async (minutesPerDay) => {
@@ -34,7 +42,7 @@ export function MinutesPerDay() {
     setDraft((d) => (d === minutesPerDay ? null : d));
   });
   // While they are being read the slider keeps its room, unseen, so nothing below moves.
-  if (!settings.data || profile.data === undefined)
+  if (!settings.data || profile.data === undefined || route.isLoading)
     return settings.isError || profile.isError ? null : (
       <div style={{ visibility: "hidden" }}>
         <MinutesSlider
@@ -50,7 +58,10 @@ export function MinutesPerDay() {
     <div data-setting="minutesPerDay">
       <MinutesSlider
         value={draft ?? minutesOf(settings.data)}
-        start={minutesStart(startStop(profile.data ?? {}))}
+        // Without the route, the level where the learner began.
+        start={minutesStart(
+          route.data ? workingOn(route.data.state) : startStop(profile.data ?? {}),
+        )}
         label="Minutes a day, at most"
         onChange={setDraft}
       />

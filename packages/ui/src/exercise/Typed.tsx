@@ -1,10 +1,11 @@
-import type {
-  CSSProperties,
-  Dispatch,
-  FormEvent,
-  ReactNode,
-  RefObject,
-  SetStateAction,
+import {
+  type CSSProperties,
+  type Dispatch,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useLayoutEffect,
 } from "react";
 import type { Exercise } from "@app/core";
 import { ArrowRight } from "lucide-react";
@@ -20,9 +21,31 @@ interface FieldProps {
   checking: boolean;
   /** The answer is being saved. */
   saving: boolean;
-  /** `?` gives a hint. */
-  keys: boolean;
-  revealHint: () => void;
+  /** The elements that say what to type: the task, the question and the hint. */
+  describedBy?: string | undefined;
+}
+
+/** The field's class where it stands on the sheet by itself. */
+export const SHEET_FIELD = "ex-sheet-field";
+
+/**
+ * Makes a field in a blank or on the sheet as wide as the letters in it (--typed). `ch` is the width
+ * of a zero, so a word with an m or a w was cut off. In em, so it follows the text size.
+ */
+export function fitBlank(field: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (!field) return;
+  const fit = () => {
+    const css = getComputedStyle(field);
+    field.style.width = "0";
+    const all = field.scrollWidth;
+    const text = all - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0);
+    field.style.width = "";
+    // Nothing is laid out, so there is nothing to measure.
+    if (!all) return;
+    field.style.setProperty("--typed", `calc(${text / parseFloat(css.fontSize)}em + 0.5ch)`);
+  };
+  fit();
+  if (document.fonts?.status === "loading") void document.fonts.ready.then(fit);
 }
 
 /** The field a typed answer goes in: under the question, or in the blank of its sentence. */
@@ -33,17 +56,22 @@ export function AnswerField({
   answered,
   checking,
   saving,
-  keys,
-  revealHint,
   form,
   className,
   style,
   state,
   tall = false,
+  long = false,
+  mid = false,
   label = "Your answer",
+  describedBy,
 }: FieldProps & {
   /** Room for a whole sentence. Enter still checks. */
   tall?: boolean;
+  /** A long sentence stands smaller on the sheet. */
+  long?: boolean;
+  /** The same in a narrow lesson only. */
+  mid?: boolean;
   /** What goes there, for a screen reader. */
   label?: string;
   /** The form it belongs to, when it stands outside of it. */
@@ -53,6 +81,23 @@ export function AnswerField({
   state?: "right" | "wrong" | undefined;
 }) {
   const Field = tall ? "textarea" : "input";
+  // On the sheet a sentence's field starts as one line and grows with what is typed.
+  const grows = tall && className === SHEET_FIELD;
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!grows || !field) return;
+    const fit = () => {
+      field.style.height = "0";
+      field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [grows, text, inputRef]);
+  useLayoutEffect(() => {
+    if (!tall) fitBlank(inputRef.current);
+  }, [tall, text, inputRef]);
   return (
     <Field
       ref={inputRef as never}
@@ -60,8 +105,12 @@ export function AnswerField({
       className={cn("k-input ex-input ex-dutch", tall && "ex-input--tall", className)}
       style={style}
       data-s={state}
+      data-long={long || undefined}
+      data-mid={mid || undefined}
       lang="nl"
       aria-label={label}
+      aria-describedby={describedBy}
+      {...(grows ? { rows: 1 } : {})}
       autoComplete="off"
       autoCapitalize="off"
       spellCheck={false}
@@ -71,10 +120,7 @@ export function AnswerField({
       onChange={(ev) => setText(ev.target.value.replace(/\n+/g, " "))}
       onKeyDown={(ev) => {
         if (checking) return;
-        if (keys && ev.key === "?") {
-          ev.preventDefault();
-          revealHint();
-        } else if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {
+        if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {
           // Submit explicitly rather than relying on implicit form submission.
           ev.preventDefault();
           ev.currentTarget.form?.requestSubmit();
@@ -89,8 +135,8 @@ interface TypedProps extends FieldProps {
   onTypedSubmit: (ev: FormEvent) => void;
   hintText: string;
   blocksShown: boolean;
-  /** The field stands in the sentence's blank. */
-  inSentence: boolean;
+  /** The field stands in the question: in the sentence's blank, or on a computer's sheet. */
+  inQuestion: boolean;
 }
 
 /** The form of a typed answer, with the letters and words given as help. */
@@ -99,7 +145,7 @@ export function Typed({
   onTypedSubmit,
   hintText,
   blocksShown,
-  inSentence,
+  inQuestion,
   ...field
 }: TypedProps) {
   return (
@@ -119,7 +165,7 @@ export function Typed({
           ))}
         </p>
       ) : null}
-      {inSentence ? null : (
+      {inQuestion ? null : (
         <AnswerField
           {...field}
           tall={e.kind === "dictation" || e.kind === "use"}
@@ -174,7 +220,7 @@ export function HelpLink({
     </button>
   );
   if (mode === "scramble") return link("Show a hint", nextTile, "?");
-  if (e.kind !== "use") return link(lastStep ? "Show the answer" : "Show a hint", revealHint, "?");
+  if (e.kind !== "use") return link(lastStep ? "Show the answer" : "Show a hint", revealHint);
   // The lighter help first: a few words to build with. It counts as help.
   if (e.prompt.blocks && !blocksShown && !starterUsed)
     return link("Give me some words", () => {
@@ -203,6 +249,9 @@ interface AnswerFootProps {
   checking: boolean;
   text: string;
   onFoot: ((foot: ReactNode) => void) | undefined;
+  /** On a computer the hint stands before the button. */
+  help?: ReactNode;
+  two: boolean;
 }
 
 /** Check, under tiles or a typed answer: in a lesson in the bottom bar. */
@@ -215,6 +264,8 @@ export function AnswerFoot({
   checking,
   text,
   onFoot,
+  help,
+  two,
 }: AnswerFootProps) {
   return useFoot(
     onFoot,
@@ -225,6 +276,7 @@ export function AnswerFoot({
           Click a tile or press its number. <kbd className="ex-key">⌫</kbd> takes one back.
         </p>
       ) : null}
+      {help}
       {mode === "scramble" ? (
         <Button
           variant="primary"
@@ -245,7 +297,17 @@ export function AnswerFoot({
           form={`ex-form-${e.id}`}
           disabled={checking || !text.trim()}
         >
-          {checking ? <span role="status">Checking your sentence…</span> : "Check"}{" "}
+          {!checking ? (
+            "Check"
+          ) : two ? (
+            // The button keeps its width there. A screen reader hears the whole line.
+            <span role="status">
+              <span className="k-sr">Checking your sentence…</span>
+              <span aria-hidden>Checking…</span>
+            </span>
+          ) : (
+            <span role="status">Checking your sentence…</span>
+          )}{" "}
           <kbd className="ex-key" aria-hidden>
             Enter
           </kbd>

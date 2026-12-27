@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ArrowLeft, Image } from "lucide-react";
-import { Button, PageHead } from "@app/ui";
+import { Button, PageSheet } from "@app/ui";
 
 /** The line above the check screen naming the scanned pages where no text was found. */
 export function emptyPagesLine(pages: number[]): string | null {
@@ -34,16 +34,15 @@ export function NoTextFound({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <>
-      <PageHead
-        back={
-          <button type="button" className="k-back" onClick={onBack}>
-            <ArrowLeft size={16} aria-hidden /> Add text
-          </button>
-        }
-        title="No text found"
-        line="Scan the pages again, or choose a photo of them."
-      />
+    <PageSheet
+      back={
+        <button type="button" className="k-back" onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden /> Add text
+        </button>
+      }
+      title="No text found"
+      line="Scan the pages again, or choose a photo of them."
+    >
       <div className="row">
         {onChoosePhoto ? (
           <>
@@ -75,6 +74,6 @@ export function NoTextFound({
           Cancel
         </Button>
       </div>
-    </>
+    </PageSheet>
   );
 }

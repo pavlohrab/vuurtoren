@@ -21,6 +21,7 @@ import {
   starterRevisions,
   moveToAnki,
   clipId,
+  noteWithListedArticle,
   noteClipIds,
   withClipSounds,
   wordClipText,
@@ -859,7 +860,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const p = await params(lang);
       const own = await ownSentences(lang);
       const cards: ReviewCard[] = [];
-      for (const v of q.cards) {
+      const listed = await loadStarterWords();
+      for (const shown of q.cards) {
+        // A card made before the list had the article of a second meaning shows the list's.
+        const v = { ...shown, note: await noteWithListedArticle(listed, shown.note) };
         const media = await repo.nativeMedia(lang, mediaNames(v));
         const card = reviewCard(v, p, at, own, media);
         if (card.word) {

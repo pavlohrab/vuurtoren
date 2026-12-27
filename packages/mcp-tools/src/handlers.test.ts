@@ -234,6 +234,7 @@ describe("tool handlers", () => {
       words: [
         { lemma: "koffie", source: "wordlist", gloss: "coffee" },
         { lemma: "huis", article: "het", source: "wordlist" },
+        { lemma: "stuk~broken", article: "het", gloss: "broken", source: "anki" },
       ],
     });
     const topic = grammarTopics("nl")[0]!.id;
@@ -268,7 +269,18 @@ describe("tool handlers", () => {
     expect(u.words).toEqual([
       { word: "koffie", gloss: "coffee", state: "known" },
       { word: "het huis", state: "unknown" },
+      { word: "het stuk", gloss: "broken", state: "unknown" },
     ]);
+    // With the starter list, a second meaning has its own article or none.
+    const listed = createToolHandlers({
+      repo,
+      withArticles: async (words) =>
+        words.map((w) => (w.gloss === "broken" ? { lemma: w.lemma, source: w.source } : w)),
+    });
+    expect((await listed.getUnit({ unit: 2 })).words[2]).toEqual({
+      word: "stuk",
+      state: "unknown",
+    });
     expect(u.grammarTopics.map((t) => t.id)).toEqual([topic]);
     expect(u.grammarNotes).toEqual(["Het perfectum"]);
     expect(u.texts[0]?.content).toContain("Anne woont");

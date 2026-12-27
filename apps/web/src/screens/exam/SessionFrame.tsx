@@ -1,8 +1,16 @@
 /** A session's page, without the menus: a lesson's frame with the time and Hand in. */
-import { type ReactNode, useEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { LessonFrame, LessonLine, useMotion } from "@app/ui";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { useNoMenus } from "../../shell/pages.js";
+import { useSheetBars } from "../../theme.js";
 import { ExamClock, TimeSaid } from "./shared.js";
 
 /** The session's own page, without the menus: a lesson's frame with the time and Hand in. */
@@ -16,6 +24,7 @@ export function SessionFrame({
   clock,
   handIn,
   onHandIn,
+  checking = false,
   children,
 }: {
   label: string;
@@ -30,6 +39,8 @@ export function SessionFrame({
   /** The button at the end of the line. */
   handIn?: string | undefined;
   onHandIn?: () => void;
+  /** The learner checks what they wrote or said: one long page, and no text beside it. */
+  checking?: boolean;
   children: ReactNode;
 }) {
   useNoMenus();
@@ -42,6 +53,7 @@ export function SessionFrame({
     const title = content.current?.querySelector<HTMLElement>("[data-title]");
     (title ?? content.current)?.focus({ preventScroll: true });
   }, [screenKey]);
+  useSheetBars(useSheetOver(content, checking && !computer));
   const time = clock ? (
     <ExamClock
       remaining={clock.remaining}
@@ -53,6 +65,7 @@ export function SessionFrame({
     <LessonFrame
       label={label}
       contentKey={screenKey}
+      end={checking}
       onLeave={() => onEsc?.()}
       top={
         <>
@@ -78,9 +91,41 @@ export function SessionFrame({
         </>
       }
     >
-      <div className="exam-screen" ref={content} tabIndex={-1} role="group" aria-label={place}>
+      <div
+        className="exam-screen"
+        data-checking={checking || undefined}
+        ref={content}
+        tabIndex={-1}
+        role="group"
+        aria-label={place}
+        // The browser scrolls a field reached by key only as far as its caret, which leaves a
+        // tall one under the buttons of a computer.
+        onKeyUp={(e) => {
+          if (computer && e.key === "Tab" && (e.target as Element).matches("input, textarea"))
+            (e.target as Element).scrollIntoView({ block: "nearest" });
+        }}
+      >
         {children}
       </div>
     </LessonFrame>
   );
+}
+
+/** Whether the score's sheet is still under the phone's bar: the answers under it scroll over that. */
+function useSheetOver(content: RefObject<HTMLElement | null>, on: boolean): boolean {
+  const [over, setOver] = useState(on);
+  useLayoutEffect(() => {
+    const scroller = content.current?.closest(".k-lesson-scroll");
+    if (!on || !scroller) return;
+    const look = () => {
+      const sheet = scroller.querySelector(".k-psheet-phone");
+      setOver(
+        !!sheet && sheet.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top,
+      );
+    };
+    look();
+    scroller.addEventListener("scroll", look, { passive: true });
+    return () => scroller.removeEventListener("scroll", look);
+  }, [content, on]);
+  return on && over;
 }

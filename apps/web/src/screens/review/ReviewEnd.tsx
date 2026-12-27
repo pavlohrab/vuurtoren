@@ -2,14 +2,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useEffect } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { studyDayStart } from "@app/core";
-import { Button, PageHead } from "@app/ui";
+import {
+  Button,
+  ComputerFrameContext,
+  PageSheet,
+  PhoneSheet,
+  RESULT_RESTS,
+  shortcutBlocked,
+} from "@app/ui";
 import { plural } from "../../format.js";
-import { play as playSound } from "../../practice/feel.js";
+import { play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import "../lesson/lessonDone.css";
 
 /** Where the × and the end go: back to Today, else to Words. */
 export function reviewHome(from: string | undefined) {
@@ -58,16 +66,18 @@ function useMoreDue(readAt: number) {
 
 /**
  * The way back, then more cards: words that are due after Today's list, and only when none is left
- * new words. With `dueFirst` the due words lead, as on Today.
+ * new words. With `dueFirst` the due words lead, as on Today. `main` has the filled button, which
+ * a phone has on its sheet.
  */
-function Actions({
+function useActions({
   from,
   onDue,
   onNew,
   onLearning,
   due,
   dueFirst,
-}: Ways & { due: ReturnType<typeof useMoreDue>; dueFirst?: boolean }) {
+  enter,
+}: Ways & { due: ReturnType<typeof useMoreDue>; dueFirst?: boolean; enter?: ReactNode }) {
   const home = reviewHome(from);
   const search = (more: "new" | "learning" | "due") => ({ more, ...(from ? { from } : {}) });
   const ids = due.data ?? [];
@@ -75,44 +85,61 @@ function Actions({
   const back = (
     <Link to={home.to} className={`k-btn k-btn--${lead ? "secondary" : "primary"} k-btn--lg`}>
       {home.label}
+      {enter}
     </Link>
   );
-  return (
-    <div className="review-end-actions">
-      {lead ? null : back}
-      {ids.length > 0 ? (
-        <>
-          <Link
-            to="/review"
-            search={search("due")}
-            className={`k-btn k-btn--${lead ? "primary" : "secondary"} k-btn--lg`}
-            onClick={() => onDue(ids)}
-          >
-            {NEW_TEXTS.moreDue(ids.length)}
-          </Link>
-          <p className="review-end-hint">{NEW_TEXTS.moreDueHint}</p>
-          {lead ? back : null}
-        </>
-      ) : due.isPending ? null : (
+  const dueCards =
+    ids.length > 0 ? (
+      <>
         <Link
           to="/review"
-          search={search("new")}
-          className="k-btn k-btn--secondary k-btn--lg"
-          onClick={onNew}
+          search={search("due")}
+          className={`k-btn k-btn--${lead ? "primary" : "secondary"} k-btn--lg`}
+          onClick={() => onDue(ids)}
         >
-          Continue with new words
+          {NEW_TEXTS.moreDue(ids.length)}
         </Link>
-      )}
+        <p className="review-end-hint">{NEW_TEXTS.moreDueHint}</p>
+      </>
+    ) : due.isPending ? null : (
       <Link
         to="/review"
-        search={search("learning")}
+        search={search("new")}
         className="k-btn k-btn--secondary k-btn--lg"
-        onClick={onLearning}
+        onClick={onNew}
       >
-        Continue with words you are learning
+        Continue with new words
       </Link>
-    </div>
+    );
+  const learning = (
+    <Link
+      to="/review"
+      search={search("learning")}
+      className="k-btn k-btn--secondary k-btn--lg"
+      onClick={onLearning}
+    >
+      Continue with words you are learning
+    </Link>
   );
+  return lead
+    ? {
+        main: dueCards,
+        rest: (
+          <>
+            {back}
+            {learning}
+          </>
+        ),
+      }
+    : {
+        main: back,
+        rest: (
+          <div className="review-end-more">
+            {dueCards}
+            {learning}
+          </div>
+        ),
+      };
 }
 
 /** An undo that could not be saved, with no card to show it under. */
@@ -143,9 +170,19 @@ export function EmptyReview({
   const due = useMoreDue(ways.readAt);
   // With due words left the line would not be true, so it waits for them.
   const none = !due.isPending && !due.data?.length;
+  const computer = useContext(ComputerFrameContext);
+  const { main, rest } = useActions({ ...ways, due, dueFirst: true });
+  const top = (
+    <>
+      {none ? (
+        <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
+      ) : null}
+      <UndoNotice failed={undoFailed} />
+    </>
+  );
   return (
     <div className="page review-none" data-look="0.5">
-      <PageHead
+      <PageSheet
         title="Review"
         back={
           <UpLink to={home.to}>
@@ -159,12 +196,24 @@ export function EmptyReview({
             </Button>
           ) : undefined
         }
-      />
-      {none ? (
-        <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
-      ) : null}
-      <UndoNotice failed={undoFailed} />
-      <Actions {...ways} due={due} dueFirst />
+        next={
+          <>
+            {top}
+            <div className="review-end-actions">
+              {main}
+              {rest}
+            </div>
+          </>
+        }
+        phone={
+          <>
+            {top}
+            <div className="review-end-actions">{main}</div>
+          </>
+        }
+      >
+        {computer ? null : <div className="review-end-actions">{rest}</div>}
+      </PageSheet>
     </div>
   );
 }
@@ -182,19 +231,56 @@ export function ReviewEnd({
     // Once, when the end comes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // On a computer as at the end of a lesson: the title has the focus, and Enter goes back.
+  const computer = useContext(ComputerFrameContext);
+  const keys = useFeel().keysForAnswers;
+  const end = useRef<HTMLElement>(null);
+  const [cameAt] = useState(() => performance.now());
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!computer) return;
+    // Once: a window that changes its frame leaves the focus where the learner put it.
+    if (!focused.current) end.current?.querySelector("h1")?.focus({ preventScroll: true });
+    focused.current = true;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.repeat || shortcutBlocked(e)) return;
+      if (e.target instanceof Element && e.target.closest("button,a,input")) return;
+      e.preventDefault();
+      if (performance.now() < cameAt + RESULT_RESTS) return;
+      end.current?.querySelector<HTMLElement>(".k-btn--primary")?.click();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [computer, cameAt]);
+  const { main, rest } = useActions({
+    ...ways,
+    due,
+    enter:
+      computer && keys ? (
+        <kbd className="ex-key" aria-hidden>
+          Enter
+        </kbd>
+      ) : null,
+  });
   return (
-    <section className="review-end" aria-labelledby="review-end-title">
-      <h1 id="review-end-title" className="review-end-title">
-        {waiting > 0 ? "Almost done" : "Done for today"}
-      </h1>
-      <p className="review-end-lede">
-        {answers ? `${plural(answers, "answer")} in this review. ` : null}
-        {waiting > 0
-          ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
-          : "More cards are optional."}
-      </p>
-      <UndoNotice failed={undoFailed} />
-      <Actions {...ways} due={due} />
+    <section className="review-end" aria-labelledby="review-end-title" ref={end}>
+      <PhoneSheet>
+        <div className="ld-top">
+          <h1 id="review-end-title" className="review-end-title" tabIndex={-1}>
+            {/* Lessons can still be open on Today, so it names the review. */}
+            {waiting > 0 ? "Almost done" : "Your review is done"}
+          </h1>
+          <p className="review-end-lede">
+            {answers ? `${plural(answers, "answer")} in this review. ` : null}
+            {waiting > 0
+              ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
+              : "More cards are optional."}
+          </p>
+          <UndoNotice failed={undoFailed} />
+        </div>
+        <div className="review-end-actions">{main}</div>
+      </PhoneSheet>
+      <div className="review-end-actions">{rest}</div>
     </section>
   );
 }

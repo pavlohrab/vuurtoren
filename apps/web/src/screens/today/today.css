@@ -7,6 +7,13 @@
 .td-reading + .td-plate {
   margin-top: 32px;
 }
+/* The card has no frame under the sheet's line either, where it comes second. */
+.td-page .td-cols .k-plate {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
 /* A notice has one line under it, not a second one under the head's, and 20 px to the next part. */
 :root .td-page .k-notice {
   border-top: 0;
@@ -156,6 +163,12 @@
   line-height: 1.45;
   color: var(--ink);
   text-wrap: pretty;
+}
+/* On a phone the sheet's line is right over it. */
+.k-psheet-phone ~ .td-cols .td-move:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 .td-hint,
 .td-tomorrow {

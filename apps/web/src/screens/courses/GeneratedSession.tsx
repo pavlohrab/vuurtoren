@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Fragment,
+  useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -11,14 +13,18 @@ import { createPortal } from "react-dom";
 import type { Exercise } from "@app/core";
 import {
   Button,
+  ComputerFrameContext,
   Count,
   ExerciseCard,
   type ExerciseFeedback,
   type ExerciseSubmit,
   LessonFrame,
   LessonTop,
+  PhoneSheet,
   PinnedBar,
+  RESULT_RESTS,
   makeInert,
+  shortcutBlocked,
 } from "@app/ui";
 import {
   buzz,
@@ -32,7 +38,10 @@ import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { UnsavedPanel } from "../lesson/NotTaken.js";
 import { Arriving, footPlace, useAnswersInSight } from "../lesson/Session.js";
+import { useSheetBars } from "../../theme.js";
+import { UNSAVED } from "../practiceSession.js";
 import "../lesson/lessonDone.css";
 import "./courses.css";
 
@@ -86,6 +95,12 @@ export function GeneratedSession({
   const head = useRef<HTMLHeadingElement>(null);
   // An answer is saved once, also when it is sent twice before the first is in.
   const sent = useRef(false);
+  /** The answer that was given last, for Try again. */
+  const last = useRef<ExerciseSubmit | null>(null);
+  const endedAt = useRef(0);
+  // On a computer the answers stand far from the window's edge, and the panel says it there.
+  const panel = useContext(ComputerFrameContext);
+  useSheetBars(!panel);
   const here = useHere();
   // When the current card was shown (set after render; Date.now() is impure during render).
   const shownAt = useRef(0);
@@ -119,12 +134,28 @@ export function GeneratedSession({
   const answered = index + (feedback ? 1 : 0);
   const leave = () => onDone(correct, ended ? exercises.length : answered);
   useBackClose(true, leave);
+  // At the end Enter goes back, but not with the press that came for the last question.
+  const enter = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== "Enter" || shortcutBlocked(e)) return;
+    if (performance.now() < endedAt.current + RESULT_RESTS) return e.preventDefault();
+    if (e.repeat || (e.target instanceof Element && e.target.closest("button"))) return;
+    e.preventDefault();
+    leave();
+  });
+  useEffect(() => {
+    if (!ended || !panel) return;
+    endedAt.current = performance.now();
+    const key = (e: KeyboardEvent) => enter(e);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [ended, panel]);
   const current = exercises[index];
   if (!current) return null;
 
   const submit = async (s: ExerciseSubmit) => {
     if (sent.current) return;
     sent.current = true;
+    last.current = s;
     setSaving(true);
     setError(null);
     try {
@@ -143,7 +174,7 @@ export function GeneratedSession({
       if (!result.correct) buzz(feel);
     } catch (e) {
       sent.current = false;
-      setError(errorText(e, "The answer could not be saved."));
+      setError(errorText(e, UNSAVED));
     } finally {
       setSaving(false);
     }
@@ -164,79 +195,110 @@ export function GeneratedSession({
 
   const done = ended ? exercises.length : answered;
   return createPortal(
-    <LessonFrame
-      label={label}
-      contentKey={ended ? "end" : current.id}
-      onLeave={leave}
-      top={
-        ended ? null : (
-          <LessonTop
-            close="End"
-            onClose={leave}
-            share={done / exercises.length}
-            barText={`${index + 1} of ${exercises.length}`}
-            counts={{ answered: done, toRetry: 0, toGo: exercises.length - done, unit: "exercise" }}
-            motion={moving(feel)}
-          />
-        )
-      }
-      bottom={ended ? null : <Foot place={foot} at={current.id} />}
-    >
-      {ended ? (
-        <div className="ld cs-end">
-          <h1 className="page-title" tabIndex={-1} ref={head}>
-            Practice done
-          </h1>
-          <div className="ld-nums">
-            <div>
-              <b>
-                <Count value={exercises.length} />
-              </b>
-              <span>exercises done</span>
-            </div>
-            <div>
-              <b>
-                <Count value={correct} />
-              </b>
-              <span>right</span>
-            </div>
+    // Outside the shell, with the frame that the end's look asks for (lessonDone.css).
+    <div className="cs-over" data-frame={panel ? "computer" : "phone"}>
+      <LessonFrame
+        label={label}
+        parts
+        end={ended}
+        contentKey={ended ? "end" : current.id}
+        onLeave={leave}
+        top={
+          ended ? null : (
+            <LessonTop
+              close="End"
+              onClose={leave}
+              share={done / exercises.length}
+              barText={`${index + 1} of ${exercises.length}`}
+              counts={{
+                answered: done,
+                toRetry: 0,
+                toGo: exercises.length - done,
+                unit: "exercise",
+              }}
+              motion={moving(feel)}
+            />
+          )
+        }
+        bottom={
+          ended ? null : error && panel ? (
+            <UnsavedPanel
+              message={error}
+              onTryAgain={() => last.current && void submit(last.current)}
+              motion={moving(feel)}
+              keys
+            />
+          ) : (
+            <Foot place={foot} at={current.id} />
+          )
+        }
+      >
+        {ended ? (
+          <div className="ld ld--sheet cs-end">
+            <PhoneSheet>
+              <div className="ld-top">
+                <h1 className="page-title" tabIndex={-1} ref={head}>
+                  Practice done
+                </h1>
+                <div className="ld-nums">
+                  <div>
+                    <b>
+                      <Count value={exercises.length} />
+                    </b>
+                    <span>{exercises.length === 1 ? "exercise" : "exercises"} done</span>
+                  </div>
+                  <div>
+                    <b>
+                      <Count value={correct} />
+                    </b>
+                    <span>right</span>
+                  </div>
+                </div>
+              </div>
+              <div className="ld-acts">
+                <Button variant="primary" size="lg" onClick={leave}>
+                  Continue
+                  {panel && feel.keysForAnswers ? (
+                    <kbd className="ex-key" aria-hidden>
+                      Enter
+                    </kbd>
+                  ) : null}
+                </Button>
+              </div>
+            </PhoneSheet>
           </div>
-          <div className="ld-acts">
-            <Button variant="primary" size="lg" onClick={leave}>
-              Continue
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Arriving
-          key={current.id}
-          meet={current.kind === "meet"}
-          className={`practice-card${moving(feel) ? " practice-move" : ""}${index === 0 ? " practice-first" : ""}`}
-          ref={card}
-        >
-          <ExerciseCard
+        ) : (
+          <Arriving
             key={current.id}
-            exercise={current}
-            saving={saving}
-            feedback={feedback}
-            submitted={submitted}
-            onSubmit={(s) => void submit(s)}
-            onContinue={next}
-            continueLabel={index + 1 >= exercises.length ? "Finish" : "Continue"}
-            motion={moving(feel)}
-            onTick={() => playSound(current.kind === "pairs" ? "pair" : "tick", feel)}
-            onMiss={() => playSound("wrong", feel)}
-            onRight={() => playSound("right", feel)}
-            onFoot={foot.put}
-          />
-          {error ? (
-            <p className="error-text" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </Arriving>
-      )}
-    </LessonFrame>,
+            meet={current.kind === "meet"}
+            className={`practice-card${moving(feel) ? " practice-move" : ""}${index === 0 ? " practice-first" : ""}`}
+            ref={card}
+          >
+            <ExerciseCard
+              key={current.id}
+              exercise={current}
+              saving={saving}
+              feedback={feedback}
+              submitted={submitted}
+              onSubmit={(s) => void submit(s)}
+              {...(panel ? { onEdit: () => setError(null) } : {})}
+              onContinue={next}
+              continueLabel={index + 1 >= exercises.length ? "Finish" : "Continue"}
+              motion={moving(feel)}
+              onTick={() => playSound(current.kind === "pairs" ? "pair" : "tick", feel)}
+              onMiss={() => playSound("wrong", feel)}
+              onRight={() => playSound("right", feel)}
+              onFoot={foot.put}
+            />
+            {error && !panel ? (
+              <p className="error-text" role="alert">
+                {error}
+              </p>
+            ) : null}
+          </Arriving>
+        )}
+      </LessonFrame>
+    </div>,
     host,
   );
 }

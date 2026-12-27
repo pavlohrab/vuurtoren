@@ -3,7 +3,9 @@ import { createNodeDriver } from "@app/db/node";
 import { failOnce } from "@app/db/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultProfile, parseCoursePack } from "@app/core";
+import { starterKeys } from "@app/anki";
 import { createLiveServices } from "./live.js";
+import { loadStarterWords } from "./starterWords.js";
 
 /** A two-page invented book: one theme with an exercise and a text, then the word list. */
 const PROSE =
@@ -252,6 +254,49 @@ describe("live courses", () => {
       { title: "Kennismaken", pages: [3, 3], kind: "theme" },
     ]);
     expect(await decks()).toEqual({ 1: [], 2: ["Thema"] });
+  });
+
+  it("a unit's words have the article of their own meaning, also those stored before", async () => {
+    const { services, repo } = await setup();
+    const id = await services.importCourse({ kind: "text", title: "Boek", text: PAGES.join("\f") });
+    await services.editOutline(id, [
+      { title: "Een", pages: [2, 2], kind: "theme" },
+      { title: "Twee", pages: [3, 3], kind: "theme" },
+    ]);
+    const list = await loadStarterWords();
+    const words = ["stuk", "blik", "weer"].map((word) => {
+      const w = list.find((x) => x.word === word)!;
+      return { key: starterKeys(w)[1]!, ...(w.article ? { article: w.article } : {}) };
+    });
+    await repo.append({
+      type: "AnkiSnapshotImported",
+      lang: "nl",
+      sources: ["Lijst"],
+      entries: words.map((w, i) => ({
+        ...w,
+        state: "learning",
+        pKnown: 0.5,
+        noteIds: [900 + i],
+        decks: ["Lijst"],
+      })),
+    });
+    for (const n of [1, 2])
+      await repo.append({ type: "UnitWordsSet", courseId: id, unitN: n, words: [] });
+    await services.mapDecks(id, { 1: ["Lijst"] });
+    const articles = (ws: readonly { lemma: string; article?: string }[]) =>
+      Object.fromEntries(ws.map((w) => [w.lemma.split("~")[0], w.article]));
+    const right = { stuk: undefined, blik: "het", weer: "het" };
+    expect(articles(await repo.unitWords(id, 1))).toEqual(right);
+    // As an older version stored them: they are shown right, and the stored ones stay.
+    const before = words.map((w) => ({
+      lemma: w.key,
+      source: "anki" as const,
+      ...(w.article ? { article: w.article } : {}),
+    }));
+    await repo.append({ type: "UnitWordsSet", courseId: id, unitN: 2, words: before });
+    expect(articles((await services.unit(id, 2))!.words)).toEqual(right);
+    expect(articles((await services.addWordsPreview(id, 2)).rows)).toEqual(right);
+    expect(articles(await repo.unitWords(id, 2))).toEqual(articles(before));
   });
 
   it("keeps the title a unit's text was stored with, and adds no second one", async () => {

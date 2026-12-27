@@ -13,7 +13,7 @@ import { privacyPage } from "./privacy.mjs";
 // </body>. scripts: the page's own files beside site.js. draft: not ready, so the build leaves the page of
 // today alone. alone: a page that search and shared links must not get, such as Connect.
 // asks: the only address elsewhere that the page may ask for, and the file that answers in check.mjs.
-// maxKB: the most that the page may load, when that is more than the 500 KB of check.mjs.
+// maxKB: the most that the page may load before anyone scrolls, when that is more than the 500 KB of check.mjs.
 const TODAY = {
   url: "https://data.vuurtoren.app/news/nl/today.json",
   example: "src/today.example.json",

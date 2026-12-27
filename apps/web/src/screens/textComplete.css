@@ -172,3 +172,24 @@
     padding-inline: 0;
   }
 }
+
+/* On a computer it stands on the sheet, and its column starts under the title (PageSheet.tsx). */
+.text-done-page > .text-done {
+  width: 100%;
+  padding-top: 0;
+  margin: 0;
+}
+.text-done-page .text-done-check {
+  align-self: flex-start;
+  margin-top: 0;
+}
+.text-done-page .text-done-block {
+  align-items: flex-start;
+  text-align: start;
+}
+.text-done-page .text-done-practice {
+  justify-items: start;
+}
+.text-done-page .text-done-practice .page-end-chips {
+  justify-content: flex-start;
+}

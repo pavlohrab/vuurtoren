@@ -363,15 +363,6 @@
   transform-origin: left;
   transition: transform var(--dur-slow) var(--ease-out);
 }
-/* On a computer: the same column in the middle of the window. */
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  .ob-shell {
-    padding-top: calc(96px + var(--safe-top));
-  }
-  .ob-card h1 {
-    font-size: 44px;
-  }
-}
 /* The end of the welcome: try Practice, Check your level, what it means. */
 .ob-practice {
   display: grid;

@@ -15,6 +15,7 @@ import { Volume2 } from "lucide-react";
 import {
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -25,15 +26,19 @@ import {
 import {
   ArmedButton,
   Button,
+  ComputerFrameContext,
   type Direction,
+  GESTURE,
   LessonFrame,
   LessonTop,
+  Lit,
   MOTION,
   PinnedBar,
   type Rate,
   RateButtons,
   Skeleton,
   useToast,
+  Wire,
 } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { comesBack } from "../../format.js";
@@ -44,6 +49,7 @@ import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useMenus } from "../../shell/pages.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { sanitizeCardHtml } from "./sanitize.js";
+import { showMeaning } from "./showAnswer.js";
 import { useMediaUrls } from "./useMedia.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PlayButton, useSay } from "../../audio/useSay.js";
@@ -51,6 +57,7 @@ import { useFeel, useSoundUnlock } from "../../practice/feel.js";
 import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
 import { reviewCounts } from "./reviewCounts.js";
+import { useSheetBars } from "../../theme.js";
 import { EmptyReview, ReviewEnd, reviewHome } from "./ReviewEnd.js";
 import "./review.css";
 
@@ -91,8 +98,16 @@ const RATING = { again: 1, hard: 2, good: 3, easy: 4 } as const;
 const LEAN: Record<Direction, Rate> = { left: "again", down: "hard", right: "good", up: "easy" };
 /** A card that came by a swipe or a button takes a press on Show answer after this long (ms). */
 const CARD_ARRIVES = 200;
+/**
+ * Space and Enter turn the card and also say Good. For this long after the turn (ms) they answer
+ * nothing, so a double press never answers a card unread. The four buttons take no press for as
+ * long, and the keys 1 to 4 answer at once.
+ */
+const TURN_RESTS = CARD_ARRIVES + GESTURE.armMs;
 /** A word of more letters than this is set smaller (the article left out). */
 const LONG_WORD = 16;
+/** A sentence of this many letters is set smaller on a computer, as in a lesson. */
+const LONG_SENTENCE = 110;
 
 export function Review() {
   usePageHeader("Review");
@@ -575,6 +590,11 @@ export function Review() {
       el.focus({ preventScroll: true });
   }, [cardKey]);
 
+  useLayoutEffect(() => {
+    if (shown && cardRef.current) return showMeaning(cardRef.current);
+    return undefined;
+  }, [shown, cardKey]);
+
   const answerByKey = useEffectEvent((dir: Direction) => swipe.key(dir));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -588,7 +608,8 @@ export function Review() {
       if ((e.key === " " || e.key === "Enter") && target?.closest?.("button, a[href]")) return;
       if (e.key === "z" || e.key === "Z") {
         e.preventDefault();
-        takeBack();
+        // Held down it would go on to the answers of earlier days.
+        if (!e.repeat) takeBack();
         return;
       }
       if (!card) return;
@@ -600,7 +621,7 @@ export function Review() {
       if (!shown) {
         if (e.key === " " || e.key === "Enter") {
           e.preventDefault();
-          reveal();
+          if (!e.repeat) reveal();
         }
         return;
       }
@@ -608,15 +629,16 @@ export function Review() {
       const n = Number(e.key);
       if (n >= 1 && n <= 4) {
         e.preventDefault();
-        answerByKey(FLING[n as CardRating]);
+        if (!e.repeat) answerByKey(FLING[n as CardRating]);
       } else if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
-        answerByKey(FLING[3]);
+        // A key that is held down goes through no cards.
+        if (!e.repeat && performance.now() > answerAt + TURN_RESTS) answerByKey(FLING[3]);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keys, card, shown, reveal, takeBack, wordSaying, play]);
+  }, [keys, card, shown, answerAt, reveal, takeBack, wordSaying, play]);
 
   const navigate = useNavigate();
   const leave = () => void navigate({ to: home.to });
@@ -637,6 +659,15 @@ export function Review() {
     (!error || !!error.undo);
   // A failed undo with no card: the page stays, and says it.
   const undoFailed = error?.undo ? { text: error.text, onRetry: () => takeBack() } : undefined;
+  /** No card, and nothing is loading or has failed: the end after the last card. */
+  const atEnd =
+    !card &&
+    !queue.isPending &&
+    !queue.isError &&
+    !busy &&
+    !(queue.isFetching && left > 0) &&
+    !(error && !error.undo);
+  useSheetBars(!useContext(ComputerFrameContext) && atEnd);
   const empty = ended && answerCount === 0 && waiting === 0;
   useFocusMode(!empty);
   useMenus(empty);
@@ -686,7 +717,9 @@ export function Review() {
     <LessonFrame
       label="Review"
       place="center"
+      parts
       held={!!card && shown}
+      end={atEnd}
       contentKey={cardKey}
       swipe={swipe.handlers}
       onLeave={leave}
@@ -839,6 +872,129 @@ function CardView({
   const front = useMemo(() => sanitizeCardHtml(card.front, urls), [card.front, urls]);
   const back = useMemo(() => sanitizeCardHtml(card.back, urls), [card.back, urls]);
   const audio = shown ? [...new Set([...card.audioFront, ...card.audioBack])] : card.audioFront;
+  const vocab = card.layout === "vocab";
+  const two = useContext(ComputerFrameContext);
+  const metaLine = meta.length ? (
+    <div className="review-meta">
+      {meta.map((m) => (
+        <span key={m}>{m}</span>
+      ))}
+    </div>
+  ) : null;
+  const sayWord = card.spoken ? (
+    <PlayButton
+      {...(keys ? { label: "Play the word (R)" } : {})}
+      word={card.spoken}
+      playing={playing === "word"}
+      check={{
+        key: `word:${card.wordAudio ?? ""}:${card.spoken}`,
+        what: () => ({ clip: card.wordAudio, text: card.spoken }),
+      }}
+      onPlay={() => onPlay("word")}
+    />
+  ) : null;
+  const ask = vocab ? (
+    <>
+      <div className="review-said">
+        {sayWord}
+        <p className={long ? "review-word review-word--long" : "review-word"} lang="nl">
+          {card.article ? <span className="review-article">{card.article} </span> : null}
+          {card.word}
+        </p>
+      </div>
+      {card.sentence ? (
+        <div className="review-said">
+          <PlayButton
+            label="Play the sentence"
+            playing={playing === "sentence"}
+            check={{
+              key: `sentence:${card.sentenceAudio ?? ""}:${card.sentence}`,
+              what: () => ({ clip: card.sentenceAudio, text: card.sentence }),
+            }}
+            onPlay={() => onPlay("sentence")}
+          />
+          <p
+            className="review-sentence"
+            lang="nl"
+            data-long={two && card.sentence.length >= LONG_SENTENCE ? "" : undefined}
+          >
+            {two ? (
+              <Lit
+                text={card.sentence}
+                spans={card.sentenceHighlight ? [card.sentenceHighlight] : []}
+              />
+            ) : (
+              <Marked text={card.sentence} at={card.sentenceHighlight} />
+            )}
+          </p>
+        </div>
+      ) : null}
+    </>
+  ) : (
+    <>
+      <div
+        className="review-html"
+        lang="nl"
+        // Sanitised above: formatting tags only, no scripts or event handlers.
+        dangerouslySetInnerHTML={{ __html: shown ? back : front }}
+      />
+      {shown && card.spoken ? (
+        <div className="review-said">
+          {sayWord}
+          <span className="review-spoken" lang="nl">
+            {card.spoken}
+          </span>
+        </div>
+      ) : null}
+    </>
+  );
+  const meaning =
+    vocab && shown ? (
+      <div className="review-back">
+        <p className="review-gloss">{card.gloss ?? "No meaning on this card."}</p>
+        {card.sentenceTranslation ? (
+          <p className="review-translation">{card.sentenceTranslation}</p>
+        ) : null}
+      </div>
+    ) : null;
+  const sounds = audio.length ? (
+    <div className="row review-audio">
+      {audio.map((name) =>
+        urls[name] ? (
+          <Button
+            key={name}
+            size="sm"
+            variant="ghost"
+            onClick={() => void new Audio(urls[name]).play().catch(() => undefined)}
+          >
+            <Volume2 size={14} aria-hidden /> Play sound
+          </Button>
+        ) : null,
+      )}
+    </div>
+  ) : null;
+  const own =
+    shown && card.ownSentence ? (
+      <figure className="review-own">
+        <figcaption>
+          From your texts: <span lang="nl">{card.ownSentence.title}</span>
+        </figcaption>
+        <div className="review-said">
+          <PlayButton
+            label={`Play the sentence, From your texts: ${card.ownSentence.title}`}
+            playing={playing === "own"}
+            check={{
+              key: `own:${card.ownSentence.text}`,
+              what: () => ({ text: card.ownSentence!.text }),
+            }}
+            onPlay={() => onPlay("own")}
+          />
+          <blockquote lang="nl">
+            <Marked text={card.ownSentence.text} at={card.ownSentence.highlight} />
+          </blockquote>
+        </div>
+      </figure>
+    ) : null;
   return (
     <article
       ref={ref}
@@ -859,132 +1015,49 @@ function CardView({
         if (!shown && !(e.target as HTMLElement).closest("button")) onReveal();
       }}
     >
-      {meta.length ? (
-        <div className="review-meta">
-          {meta.map((m) => (
-            <span key={m}>{m}</span>
-          ))}
-        </div>
-      ) : null}
-      {card.layout === "vocab" ? (
+      {two ? (
         <>
-          <div className="review-said">
-            {card.spoken ? (
-              <PlayButton
-                {...(keys ? { label: "Play the word (R)" } : {})}
-                word={card.spoken}
-                playing={playing === "word"}
-                check={{
-                  key: `word:${card.wordAudio ?? ""}:${card.spoken}`,
-                  what: () => ({ clip: card.wordAudio, text: card.spoken }),
-                }}
-                onPlay={() => onPlay("word")}
-              />
-            ) : null}
-            <p className={long ? "review-word review-word--long" : "review-word"} lang="nl">
-              {card.article ? <span className="review-article">{card.article} </span> : null}
-              {card.word}
-            </p>
+          <div className="review-q">
+            <div className="review-over">{metaLine}</div>
+            <div className="review-front" data-wire-part>
+              {ask}
+              {sounds}
+            </div>
           </div>
-          {card.sentence ? (
-            <div className="review-said">
-              <PlayButton
-                label="Play the sentence"
-                playing={playing === "sentence"}
-                check={{
-                  key: `sentence:${card.sentenceAudio ?? ""}:${card.sentence}`,
-                  what: () => ({ clip: card.sentenceAudio, text: card.sentence }),
-                }}
-                onPlay={() => onPlay("sentence")}
-              />
-              <p className="review-sentence" lang="nl">
-                {card.sentenceHighlight ? (
-                  <>
-                    {card.sentence.slice(0, card.sentenceHighlight[0])}
-                    <mark>{card.sentence.slice(...card.sentenceHighlight)}</mark>
-                    {card.sentence.slice(card.sentenceHighlight[1])}
-                  </>
-                ) : (
-                  card.sentence
-                )}
-              </p>
-            </div>
-          ) : null}
-          {shown ? (
-            <div className="review-back">
-              <p className="review-gloss">{card.gloss ?? "No meaning on this card."}</p>
-              {card.sentenceTranslation ? (
-                <p className="review-translation">{card.sentenceTranslation}</p>
-              ) : null}
-            </div>
+          <div className="review-a" data-wire-part>
+            {meaning}
+            {own}
+          </div>
+          {/* Drawn once the card has risen: until then its words are still on their way. */}
+          {meaning && !enter ? (
+            <Wire
+              from={card.sentence ? ".review-sentence .k-lit" : ".review-word"}
+              to=".review-gloss"
+              tone="word"
+            />
           ) : null}
         </>
       ) : (
         <>
-          <div
-            className="review-html"
-            lang="nl"
-            // Sanitised above: formatting tags only, no scripts or event handlers.
-            dangerouslySetInnerHTML={{ __html: shown ? back : front }}
-          />
-          {shown && card.spoken ? (
-            <div className="review-said">
-              <PlayButton
-                {...(keys ? { label: "Play the word (R)" } : {})}
-                word={card.spoken}
-                playing={playing === "word"}
-                check={{
-                  key: `word:${card.wordAudio ?? ""}:${card.spoken}`,
-                  what: () => ({ clip: card.wordAudio, text: card.spoken }),
-                }}
-                onPlay={() => onPlay("word")}
-              />
-              <span className="review-spoken" lang="nl">
-                {card.spoken}
-              </span>
-            </div>
-          ) : null}
+          {metaLine}
+          {ask}
+          {meaning}
+          {sounds}
+          {own}
         </>
       )}
-      {audio.length ? (
-        <div className="row review-audio">
-          {audio.map((name) =>
-            urls[name] ? (
-              <Button
-                key={name}
-                size="sm"
-                variant="ghost"
-                onClick={() => void new Audio(urls[name]).play().catch(() => undefined)}
-              >
-                <Volume2 size={14} aria-hidden /> Play sound
-              </Button>
-            ) : null,
-          )}
-        </div>
-      ) : null}
-      {shown && card.ownSentence ? (
-        <figure className="review-own">
-          <figcaption>
-            From your texts: <span lang="nl">{card.ownSentence.title}</span>
-          </figcaption>
-          <div className="review-said">
-            <PlayButton
-              label={`Play the sentence, From your texts: ${card.ownSentence.title}`}
-              playing={playing === "own"}
-              check={{
-                key: `own:${card.ownSentence.text}`,
-                what: () => ({ text: card.ownSentence!.text }),
-              }}
-              onPlay={() => onPlay("own")}
-            />
-            <blockquote lang="nl">
-              {card.ownSentence.text.slice(0, card.ownSentence.highlight[0])}
-              <mark>{card.ownSentence.text.slice(...card.ownSentence.highlight)}</mark>
-              {card.ownSentence.text.slice(card.ownSentence.highlight[1])}
-            </blockquote>
-          </div>
-        </figure>
-      ) : null}
     </article>
+  );
+}
+
+/** Dutch with its word underlined. */
+function Marked({ text, at }: { text: string; at: [number, number] | undefined }) {
+  if (!at) return text;
+  return (
+    <>
+      {text.slice(0, at[0])}
+      <mark>{text.slice(...at)}</mark>
+      {text.slice(at[1])}
+    </>
   );
 }

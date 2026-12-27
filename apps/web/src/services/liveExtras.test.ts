@@ -295,6 +295,97 @@ describe("text extras", () => {
     expect(await alone.extras.joinedAlign(text, tokens, 5)).toBeUndefined();
   });
 
+  it("a separable verb tapped before the extras gets its joined pair from the server", async () => {
+    const tokens = TOKENS.map((t) => (t.text === "op" ? { ...t, particle_of: 5 } : t));
+    const repo = await repoWithText();
+    await repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      tokens,
+      analyzerVersion: "v1",
+    });
+    const pairs = vi.fn(async (items: PairItem[]) =>
+      items.map((it) => ({
+        text: it.text,
+        translation: "Tomorrow I ring up.",
+        source: "mt",
+        english: englishTokens("Tomorrow I ring up."),
+        words: [],
+        pairs: [{ nl: [1, 3], en: [2, 3], confidence: 0.9 }],
+      })),
+    );
+    const align = async (items: AlignItem[]) =>
+      items.map((it) => ({
+        text: it.text,
+        translation: it.translation,
+        source: "given",
+        words: [],
+      }));
+    const extras = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: async () => ({ pairs, align }) as unknown as NlpClient,
+      dictionary: { seedSentences: () => undefined },
+    });
+    const text = (await repo.getText("t1"))!;
+    // Lists of words ask for many: they take only what is stored.
+    expect(await extras.joinedAlign(text, tokens, 5)).toBeUndefined();
+    expect(pairs).not.toHaveBeenCalled();
+
+    const before = await extras.joinedAlign(text, tokens, 5, true);
+    expect(before?.text).toBe("ring up");
+    expect(pairs.mock.calls[0]![0].map((it) => it.text)).toEqual(["Morgen bel ik op."]);
+    // Any other word has none, and asks nothing.
+    expect(await extras.joinedAlign(text, tokens, 6, true)).toBeUndefined();
+    expect(pairs).toHaveBeenCalledTimes(1);
+
+    await extras.make("t1");
+    pairs.mockClear();
+    expect(await extras.joinedAlign(text, tokens, 5, true)).toEqual(before);
+    expect(pairs).not.toHaveBeenCalled();
+
+    const away = createLiveExtras({
+      repo: await repoWithText(),
+      bundledFor: none,
+      nlp: down,
+      dictionary: { seedSentences: () => undefined },
+    });
+    expect(await away.joinedAlign(text, tokens, 5, true)).toBeUndefined();
+  });
+
+  it("a separable verb's pairs are asked for once in a session, and again after a failure", async () => {
+    const tokens = TOKENS.map((t) => (t.text === "op" ? { ...t, particle_of: 5 } : t));
+    const repo = await repoWithText();
+    const text = (await repo.getText("t1"))!;
+    const answers = ["away", "", "Tomorrow I ring up."];
+    const pairs = vi.fn(async (items: PairItem[]) => {
+      const translation = answers.shift()!;
+      if (translation === "away") throw new Error("away");
+      return items.map((it) => ({
+        text: it.text,
+        translation,
+        source: "mt",
+        english: englishTokens(translation),
+        words: [],
+        pairs: translation ? [{ nl: [1, 3], en: [2, 3], confidence: 0.9 }] : [],
+      }));
+    });
+    const extras = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: async () => ({ pairs }) as unknown as NlpClient,
+      dictionary: { seedSentences: () => undefined },
+    });
+    const tap = async () => (await extras.joinedAlign(text, tokens, 5, true))?.text;
+    expect(await tap()).toBeUndefined();
+    // The server rejected the sentence: no answer either.
+    expect(await tap()).toBeUndefined();
+    // Two taps while it answers share one question.
+    expect(await Promise.all([tap(), tap()])).toEqual(["ring up", "ring up"]);
+    expect(await tap()).toBe("ring up");
+    expect(pairs).toHaveBeenCalledTimes(3);
+  });
+
   it("format 2: a word the server had no English for is kept, so the phone doesn't ask again", async () => {
     const repo = await repoWithText();
     const server = fakeServer();

@@ -23,7 +23,7 @@ function watchErrors(page: Page): string[] {
 
 async function importAndRead(page: Page): Promise<void> {
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
@@ -50,7 +50,12 @@ async function changeTextSize(page: Page): Promise<void> {
 
 async function answerOneExercise(page: Page): Promise<void> {
   await page.goto("/practice");
-  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
+  // Without mistakes they are on the sheet of the page, and else in Words.
+  await page
+    .locator(".pr-next, .k-slip-cell")
+    .filter({ hasText: /^Words you met while reading/ })
+    .getByRole("button")
+    .click();
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await takesTaps(page, place);
@@ -175,7 +180,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
     .click();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   // Saved before leaving the page.
-  await expect(page.getByText(/^(Marked to learn next|Added, new card)$/)).toBeVisible();
+  await expect(page.getByText(/^(Marked to learn next: .+|Added, new card)$/)).toBeVisible();
   await page.goto("/review");
   await expect(page.locator(".review-word")).toBeVisible();
   await expect(page.locator(".review-word")).not.toContainText("buurvrouw");

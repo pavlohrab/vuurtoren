@@ -383,3 +383,40 @@ test.describe("the word card with a person's own words", () => {
     await expect(word).toHaveAttribute("data-label", before);
   });
 });
+
+test.describe("a low word over the phone's home bar", () => {
+  test.use({ viewport: { width: 412, height: 842 }, hasTouch: true, isMobile: true });
+
+  for (const bar of [0, 20, 48])
+    test(`with a bar of ${bar} px the word stands 24 px over the card`, async ({ page }) => {
+      await page.addInitScript((bottom) => {
+        (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
+          get: () => JSON.stringify({ top: 0, right: 0, bottom, left: 0 }),
+        };
+      }, bar);
+      await fakeNlp(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      const words = page.locator(".book > .book-inner .k-tok");
+      await expect(words.first()).toBeVisible();
+      // The last word on the screen: the card would stand over it.
+      const low = await words.evaluateAll((all) => {
+        const ends = all.map((el) => {
+          const r = el.getBoundingClientRect();
+          const seen = r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+          return seen ? r.bottom : 0;
+        });
+        return ends.lastIndexOf(Math.max(...ends));
+      });
+      const word = words.nth(low);
+      expect((await word.boundingBox())!.y).toBeGreaterThan(842 - 401);
+      await word.tap();
+      await rests(page, "peek");
+      expect(await top(page)).toBeCloseTo(842 - 401 - bar, 0);
+      const gap = async () => {
+        const r = (await word.boundingBox())!;
+        return Math.round((await top(page)) - r.y - r.height);
+      };
+      await expect.poll(gap).toBe(24);
+    });
+});

@@ -1,0 +1,22 @@
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+reader-contents-1440-dark the pop-ups and the panel at the side have the color and the edge of the sheet
+reader-contents-1440-light the pop-ups and the panel at the side have the color and the edge of the sheet
+reader-contents-1024-light the pop-ups and the panel at the side have the color and the edge of the sheet
+reader-card-1440-dark the book keeps its frame and its two pages beside the word, and the panel of the word has the color and the edge of the sheet
+reader-card-1440-light the book keeps its frame and its two pages beside the word, and the panel of the word has the color and the edge of the sheet
+reader-card-1024-light the book keeps its frame and its two pages beside the word, and the panel of the word has the color and the edge of the sheet
+wordcard-1440-dark the book keeps its frame and its two pages beside the word, and the panel of the word has the color and the edge of the sheet
+wordcard-1440-light the book keeps its frame and its two pages beside the word, and the panel of the word has the color and the edge of the sheet
+wordcard-1024-light the book keeps its frame and its two pages beside the word, and the panel of the word has the color and the edge of the sheet
+reader-select-1440-dark the bar over a held word has the color and the edge of the sheet
+reader-select-1440-light the bar over a held word has the color and the edge of the sheet
+reader-select-1024-light the bar over a held word has the color and the edge of the sheet
+reader-aa-1440-dark the reading settings have the edge of the sheet and no wide shadow
+reader-aa-1440-light the reading settings have the edge of the sheet and no wide shadow
+reader-aa-1024-light the reading settings have the edge of the sheet and no wide shadow
+reader-more-1440-dark the menu has the edge of the sheet and no wide shadow
+reader-more-1440-light the menu has the edge of the sheet and no wide shadow
+reader-more-1024-light the menu has the edge of the sheet and no wide shadow
+reader-end-1440-dark the title of the text stands on a sheet, and what comes next starts at the left under it
+reader-end-1440-light the title of the text stands on a sheet, and what comes next starts at the left under it
+reader-end-1024-light the title of the text stands on a sheet, and what comes next starts at the left under it

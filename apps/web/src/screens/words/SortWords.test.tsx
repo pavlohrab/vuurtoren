@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { later } from "../wordcard/wordCardTestKit.js";
 import { loadStarterIndex } from "./levelData.js";
 
@@ -49,8 +50,8 @@ const card = () => screen.findByRole("group", { name: /Swipe right/ });
 
 describe("sorting new words", () => {
   it.each([
-    [true, /Press the right arrow key for “I know it”, the left arrow key for “Keep learning”/],
-    [false, /Swipe right for “I know it”, left for “Keep learning”/],
+    [true, /Press the right arrow key for “I know it”, the left arrow key for “Learn it”/],
+    [false, /Swipe right for “I know it”, left for “Learn it”/],
   ])("with a mouse %s it says how to answer", async (mouse, line) => {
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("hover: hover") && mouse,
@@ -60,6 +61,25 @@ describe("sorting new words", () => {
     try {
       open("/words/sort");
       expect(await screen.findByText(line)).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("on a phone the left answer is named by the set too", async () => {
+    layout("phone");
+    try {
+      const { user } = open("/words/sort?pile=reading");
+      const says = async (left: string, other: string) => {
+        expect(await screen.findByRole("button", { name: left })).toBeVisible();
+        expect(screen.queryByRole("button", { name: other })).toBeNull();
+        expect(await card()).toHaveAccessibleName(new RegExp(`, left for ${left},`));
+        expect(document.querySelector(".word-stack-stamp--learn")).toHaveTextContent(left);
+        expect(screen.getByText(/^Say which words/)).toHaveTextContent(`left for “${left}”.`);
+      };
+      await says("Learn it", "Keep learning");
+      await user.click(screen.getByRole("radio", { name: "Learning" }));
+      await says("Keep learning", "Learn it");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -207,7 +227,10 @@ describe("Sort new words, the page", () => {
     await card();
     expect(history.location.pathname).toBe("/words/sort");
     expect(decodeURIComponent(history.location.search)).toContain("pile=level:3");
-    expect(await screen.findByRole("radio", { name: /1,001 to 1,500$/ })).toBeChecked();
+    // On a computer the menu Levels says which level is chosen.
+    expect(
+      await screen.findByRole("button", { name: /^Levels.*1,001 to 1,500$/ }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -307,8 +330,8 @@ describe("the number of words to go", () => {
     // takes a press 300 ms after the answer.
     hold = new Promise((done) => (release = done));
     await new Promise((r) => setTimeout(r, 320));
-    await user.click(await screen.findByRole("button", { name: /Keep learning/ }));
-    await screen.findByText(/Kept for learning/);
+    await user.click(await screen.findByRole("button", { name: /Learn it/ }));
+    await screen.findByText(/Marked to learn/);
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByText(left(start - 2))).toBeInTheDocument();
     hold = null;

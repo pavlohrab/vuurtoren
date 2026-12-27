@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { ExerciseKind } from "@app/core";
 import { grammarTopic } from "@app/content";
-import { Button, PageHead } from "@app/ui";
+import { Button, ComputerFrameContext, PageSheet } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
@@ -45,6 +45,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const [ended, setEnded] = useState<SessionState | null>(null);
   // Why an empty session is empty: the server was not reached, or the AI could not fill it.
   const [emptyWhy, setEmptyWhy] = useState<NotReadyWhy>("read");
+  const computer = useContext(ComputerFrameContext);
   const inspector = useWordInspector("reading");
   useSoundUnlock();
   const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
@@ -124,14 +125,18 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   }, [services, client, topic, run, aiKnown, aiOn]);
 
   if (!topic) {
+    const all = (
+      <div className="ld-acts ld-acts-topic ld-acts--under-head">
+        <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
+          All grammar topics
+        </Link>
+      </div>
+    );
     return (
       <div className="page page--narrow practice">
-        <PageHead title="Practice" line="This grammar topic was not found." />
-        <div className="ld-acts ld-acts-topic ld-acts--under-head">
-          <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
-            All grammar topics
-          </Link>
-        </div>
+        <PageSheet title="Practice" line="This grammar topic was not found." phone={all}>
+          {computer ? all : null}
+        </PageSheet>
       </div>
     );
   }
@@ -152,6 +157,14 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       {backLink("secondary")}
     </div>
   );
+  const failure = (
+    <>
+      <p className="error-text" role="alert">
+        {error}
+      </p>
+      {back}
+    </>
+  );
   // Nothing to practice: trying again would build the same empty session.
   const backOnly = (
     <div className="ld-acts ld-acts-topic ld-acts--under-head">{backLink("primary")}</div>
@@ -161,13 +174,13 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       {phase.name === "loading" ? (
         <LessonWaiting title={`Practice: ${topic.title}`} onLeave={() => void leave()} />
       ) : phase.name === "start" ? (
-        <>
-          <PageHead title={`Practice: ${topic.title}`} line="The lesson could not be prepared." />
-          <p className="error-text" role="alert">
-            {error}
-          </p>
-          {back}
-        </>
+        <PageSheet
+          title={`Practice: ${topic.title}`}
+          line="The lesson could not be prepared."
+          phone={failure}
+        >
+          {computer ? failure : null}
+        </PageSheet>
       ) : phase.name === "session" ? (
         <Session
           exercises={phase.exercises}

@@ -56,6 +56,18 @@ const SAVED_WORDS =
   "If you save many words from outside your level, you reach the goals later, because you learn those words in the same minutes.";
 const NOT_READING = "Reading is not counted in the minutes.";
 
+const span = (from: number, to: number) => `${from} to ${to} months`;
+
+/** The same months for the map: how long the goals of each stop take. Empty without an estimate. */
+export function goalMonths(
+  start: MinutesStart,
+  minutes: Minutes,
+): Partial<Record<StopLevel, string>> {
+  return Object.fromEntries(
+    (MONTHS[start][minutes] ?? []).map(([goals, from, to]) => [goals, span(from, to)]),
+  );
+}
+
 export function minutesText(start: MinutesStart, minutes: Minutes): string {
   if (minutes === 5) return `5 minutes a day helps you keep the words you know. ${NOT_READING}`;
   const months = MONTHS[start][minutes];
@@ -63,7 +75,7 @@ export function minutesText(start: MinutesStart, minutes: Minutes): string {
     const goals = start === "zero" ? "A1" : start;
     return `We have no good estimate of how long ${goals} takes at ${minutes} minutes a day. ${NOT_READING}`;
   }
-  const reach = months.map(([g, from, to]) => `the ${g} goals in about ${from} to ${to} months`);
+  const reach = months.map(([g, from, to]) => `the ${g} goals in about ${span(from, to)}`);
   return `If you study ${minutes} minutes on 5 days a week, you reach ${reach.join(" and ")}. This is an estimate. ${SAVED_WORDS} ${NOT_READING}`;
 }
 

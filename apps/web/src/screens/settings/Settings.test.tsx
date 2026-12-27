@@ -43,7 +43,7 @@ describe("Settings: the list, the way back and the links out", () => {
   it("on a computer the page's title is the first heading", async () => {
     layout("computer");
     setup("/settings?section=reading");
-    await screen.findByRole("heading", { name: "This app" });
+    await screen.findByRole("heading", { name: "Reading" });
     expect(screen.getAllByRole("heading")[0]).toHaveTextContent("Reading");
   });
 
@@ -97,7 +97,7 @@ describe("Settings: the list, the way back and the links out", () => {
 });
 
 describe("Settings", () => {
-  it("has five sections in plain words, with Anki's connection at the top of Cards and new words", async () => {
+  it("has its sections in plain words, with Anki's connection at the top of Cards and new words", async () => {
     setup("/settings");
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
     const names = within(nav)
@@ -109,14 +109,11 @@ describe("Settings", () => {
       "Your devices",
       "AI settings",
       "Data",
+      "This app",
     ]);
     expect(screen.getByRole("heading", { level: 1, name: "Cards and new words" })).toBeVisible();
-    // With words in Anki there are no minutes to name.
-    expect(await screen.findByText("Your cards and deck files.")).toBeVisible();
     const anki = await screen.findByRole("group", { name: "Anki connection" });
     expect(await within(anki).findByText(/Anki is (connected|not connected)/)).toBeInTheDocument();
-    // The theme is in This app, under the list.
-    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save settings/ })).toBeNull();
   });
 

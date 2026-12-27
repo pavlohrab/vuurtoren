@@ -142,8 +142,14 @@ describe("the choices and the title", () => {
     expect(answerWords(ex)).toBe("the canal");
   });
 
+  it("say the others with it beside one that has its own, so that it does not stand out", () => {
+    const ex = nouns("the past", "canal");
+    expect(said(ex)).toEqual(["the past", "the canal"]);
+    expect(answerWords(ex)).toBe("the past");
+  });
+
   it("say no choice with it when one of them can't have it", () => {
-    for (const other of ["love", "Dutch person", "the past"]) {
+    for (const other of ["love", "Dutch person"]) {
       const ex = nouns("canal", other);
       expect(said(ex)).toEqual(["canal", other]);
       expect(answerWords(ex)).toBe("canal");

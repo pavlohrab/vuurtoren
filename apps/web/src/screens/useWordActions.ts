@@ -42,6 +42,8 @@ interface ActionProps {
 const WORD_ACT = ["word-act"];
 const WORD_UNDO = [...WORD_ACT, "undo"];
 const lemmaOf = (key: string) => splitMeaningKey(key).lemma;
+/** A message can come after the person went on to another word, so it names its own. */
+const about = (what: string, key: string) => `${what}: ${lemmaOf(key)}`;
 /** The notes of a word's card and of its meanings' cards. */
 const notesOf = (e: InspectorEntry) => [e, ...(e.senseCards ?? [])].flatMap((c) => c.anki.noteIds);
 /** How long "✓ Added · Undo" (or "✓ Known · Undo") stays after the action. */
@@ -152,22 +154,29 @@ export function useWordActions(
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.addToAnki(e, deckOpts),
     onSuccess: async ({ deck, noteId }, e) => {
-      say(e.key, isNative(e) ? "Added to your words" : "Added to Anki", deckName(deck));
+      say(
+        e.key,
+        about(isNative(e) ? "Added to your words" : "Added to Anki", e.key),
+        deckName(deck),
+      );
       if (isNative(e) && services.removeWord) setJustAdded({ key: e.key, noteId });
       await done("add", e.key, "learning");
     },
     onError: (err, e) =>
-      toast(isNative(e) ? "Could not add the word" : "Could not add to Anki", errorText(err)),
+      toast(
+        about(isNative(e) ? "Could not add the word" : "Could not add to Anki", e.key),
+        errorText(err),
+      ),
   });
   const learnNext = useMutation({
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.learnNext(e),
     onSuccess: async (_r, e) => {
       // Also with the card open: the line of a word that you are learning stays the same.
-      toast("Marked to learn next");
+      toast(about("Marked to learn next", e.key));
       await done("learn", e.key);
     },
-    onError: (e) => toast("Could not move the card", errorText(e)),
+    onError: (err, e) => toast(about("Could not move the card", e.key), errorText(err)),
   });
   const markKnown = useMutation({
     mutationKey: WORD_ACT,
@@ -179,7 +188,7 @@ export function useWordActions(
         ? toast
         : (...what: Parameters<typeof toast>) => say(e.key, ...what);
       tellIt(
-        "Marked as known",
+        about("Marked as known", e.key),
         addedToDeck
           ? `${isNative(e) ? "Added to your words" : "Added to Anki"}, ${deckName(addedToDeck)}`
           : undefined,
@@ -190,7 +199,7 @@ export function useWordActions(
       );
       await done("know", e.key, "known");
     },
-    onError: (e) => toast("Could not mark the word as known", errorText(e)),
+    onError: (err, e) => toast(about("Could not mark the word as known", e.key), errorText(err)),
   });
   const resetState = useMutation({
     mutationKey: WORD_ACT,
@@ -198,13 +207,16 @@ export function useWordActions(
     onSuccess: async (_r, e) => {
       say(
         e.key,
-        e.state === "known"
-          ? "Not marked as known anymore"
-          : e.state === "ignored"
-            ? "Not ignored anymore"
-            : isNative(e)
-              ? "Following your practice here"
-              : "Following your Anki card",
+        about(
+          e.state === "known"
+            ? "Not marked as known anymore"
+            : e.state === "ignored"
+              ? "Not ignored anymore"
+              : isNative(e)
+                ? "Following your practice here"
+                : "Following your Anki card",
+          e.key,
+        ),
       );
       const act =
         e.state === "ignored"
@@ -214,7 +226,7 @@ export function useWordActions(
             : ("followAnki" as const);
       await done(act, e.key);
     },
-    onError: (e) => toast("Could not reset the word", errorText(e)),
+    onError: (err, e) => toast(about("Could not reset the word", e.key), errorText(err)),
   });
   const undo = useMutation({
     mutationKey: WORD_UNDO,
@@ -222,11 +234,11 @@ export function useWordActions(
     onMutate: (added) => takeBack(added.key),
     onSuccess: async (_r, added) => {
       setJustAdded((cur) => (cur?.noteId === added.noteId ? null : cur));
-      say(added.key, "Taken out of your words");
+      say(added.key, about("Taken out of your words", added.key));
       await done("undo", added.key);
     },
-    onError: (e, _undo, again) => {
-      toast("Could not undo", errorText(e));
+    onError: (e, { key }, again) => {
+      toast(about("Could not undo", key), errorText(e));
       again?.();
       void qc.invalidateQueries({ queryKey: ["words"] });
     },
@@ -237,11 +249,11 @@ export function useWordActions(
     onMutate: (k) => takeBack(k.key),
     onSuccess: async (_r, k) => {
       setJustKnown((cur) => (cur?.undo === k.undo ? null : cur));
-      say(k.key, "Not marked as known anymore");
+      say(k.key, about("Not marked as known anymore", k.key));
       await done("undo", k.key);
     },
-    onError: (e, _undo, again) => {
-      toast("Could not undo", errorText(e));
+    onError: (e, { key }, again) => {
+      toast(about("Could not undo", key), errorText(e));
       again?.();
       void qc.invalidateQueries({ queryKey: ["words"] });
     },
@@ -250,10 +262,10 @@ export function useWordActions(
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.relearnWord!(e),
     onSuccess: async (_r, e) => {
-      say(e.key, "Back to learning", "It comes back with your new words.");
+      say(e.key, about("Back to learning", e.key), "It comes back with your new words.");
       await done("relearn", e.key, "learning");
     },
-    onError: (e) => toast("Could not change the word", errorText(e)),
+    onError: (err, e) => toast(about("Could not change the word", e.key), errorText(err)),
   });
   // Of every screen, also of a card that was closed with its action still running.
   const acting = useMutationState({

@@ -1,3 +1,5 @@
+import { withoutArticle } from "../nl/contextGloss.js";
+import { askedEnglish } from "./askedEnglish.js";
 import { sortOf } from "./inBlank.js";
 import { shuffle, type Rng } from "./rng.js";
 import type { SameWord, WordData } from "./types.js";
@@ -5,7 +7,6 @@ import type { SameWord, WordData } from "./types.js";
 /** Widest Zipf difference tried when the ±1 band holds too few candidates. */
 const MAX_BAND = 8;
 
-const firstGloss = (w: WordData): string | undefined => w.glosses[0];
 const lc = (s: string) => s.toLowerCase();
 /** Normalise one gloss into comparable meaning variants: lowercase, no parentheses, articles or "to ". */
 function glossVariants(gloss: string): string[] {
@@ -37,24 +38,43 @@ export function sharesMeaning(a: readonly string[], b: readonly string[]): boole
 
 /**
  * The parts of a shown meaning, as they are written: "so, therefore" is two. Beside `glossVariants`,
- * since here "to", the brackets and the capitals tell words apart.
+ * since here "to", the brackets and the capitals tell words apart. "a teacher" is "teacher", as a
+ * question shows it.
  */
 const shownParts = (gloss: string): string[] =>
   gloss
     .split(/[,;/](?![^(]*\))/)
-    .map(oneSpace)
+    // Shown with its article, and right for the gift too, whose English is "present".
+    .map((p) => withoutArticle(oneSpace(p)).replace(/^the (?=present$)/, ""))
     .filter(Boolean);
 
 const oneSpace = (s: string) => s.trim().replace(/\s+/g, " ");
+const meaningOf = (gloss: string) => shownParts(gloss).join(", ");
 const withoutBrackets = (s: string) => oneSpace(s.replace(/\([^)]*\)/g, " "));
 
-const nameOf = (word: string) => lc(word).replace(/^(de|het)\s+/, "");
-
-/** Sorts that count for no other one: "back" is "de rug" or "terug", and the learner knows which. */
-const APART = new Set(["NOUN", "PROPN", "VERB"]);
+const nameOf = (word: string) => lc(word).replace(/^(de|het|een)\s+/, "");
 
 /**
- * For a word and its shown English, the other words whose own English says all of it: "the" is
+ * Words that fit the pattern another word is asked with, where their own English has none: "zich
+ * aansluiten bij" is right for "to join (zich … bij)", the question for "voegen".
+ */
+const FITS_PATTERN: ReadonlyMap<string, string> = new Map([["aansluiten", "to join (zich … bij)"]]);
+
+/** What a word is found by: its English in full, as a question shows it, and the patterns it fits. */
+const foundBy = (word: string, glosses: readonly string[]): string[] => {
+  const lemma = nameOf(word);
+  const fits = FITS_PATTERN.get(lemma);
+  return [
+    ...glosses.flatMap((g) => [g, askedEnglish({ lemma, glosses: [g] })!]),
+    ...(fits ? [fits] : []),
+  ];
+};
+
+/** Sorts that count for no other one: "back" is "de rug" or "terug", and the learner knows which. */
+const APART = new Set(["NOUN", "VERB"]);
+
+/**
+ * For a word and its shown English (`askedEnglish`), the other words whose own English says all of it: "the" is
  * right for "de" and "het". What tells two words apart counts: "to work" is not "work", and
  * "you (plural)" is not every "you". A noun and a verb count for their own sort only, and a word of
  * no known sort only when its whole meaning is the one shown.
@@ -69,7 +89,8 @@ export function sameAnswers(
     whole: boolean;
   }
   const byPart = new Map<string, Map<string, Found>>();
-  for (const { word, pos, glosses } of words)
+  for (const { word, pos, glosses: own } of words) {
+    const glosses = foundBy(word, own);
     for (const part of glosses.flatMap(shownParts))
       for (const p of new Set([part, withoutBrackets(part)])) {
         let of = byPart.get(p);
@@ -79,10 +100,11 @@ export function sameAnswers(
         if (!had || (p === part && !had.whole))
           of.set(nameOf(word), { same: had?.same ?? same, glosses, whole: p === part });
       }
+  }
   return ({ word, pos }, shown) => {
     const parts = shownParts(shown).map((p) => byPart.get(p));
     const fits = (name: string, { same, glosses }: Found): boolean => {
-      if (!pos || !same.pos) return glosses.some((g) => oneSpace(g) === oneSpace(shown));
+      if (!pos || !same.pos) return glosses.some((g) => meaningOf(g) === meaningOf(shown));
       const [mine, its] = [sortOf(pos), sortOf(same.pos)];
       if (mine === its) return true;
       if (APART.has(mine) || APART.has(its)) return false;
@@ -104,7 +126,7 @@ const isFamiliar = (w: WordData) => w.state === "known" || w.state === "learning
  * Candidates share the POS, are never the word itself or a synonym (any gloss shared, see sharesMeaning),
  * lie within Zipf ±1 (widened stepwise until there are enough), and prefer words the
  * learner knows so that options are recognisable. Duplicates (case-insensitive) are removed.
- * `by: "lemma"` returns lemmas, `by: "gloss"` returns each candidate's first gloss, and a
+ * `by: "lemma"` returns lemmas, `by: "gloss"` returns each candidate's `askedEnglish`, and a
  * function returns its result (a candidate it gives undefined for is skipped).
  * Returns fewer than `n` if the pool is too small.
  */
@@ -132,7 +154,7 @@ export function wrongChoices(
   anySort = false,
 ): { w: WordData; out: string }[] {
   const output = (w: WordData): string | undefined =>
-    typeof by === "function" ? by(w) : by === "gloss" ? firstGloss(w) : w.lemma;
+    typeof by === "function" ? by(w) : by === "gloss" ? askedEnglish(w) : w.lemma;
 
   // Eligible candidates with their output string, deduplicated by that string.
   const meanings = (w: WordData) => (anySort ? [...w.glosses, ...(w.alsoMeans ?? [])] : w.glosses);

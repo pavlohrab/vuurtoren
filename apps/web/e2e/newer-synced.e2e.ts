@@ -131,7 +131,7 @@ for (const [device, width, height] of [
       // The page is loaded: nothing above or below the note still moves.
       await expect(page.locator(".k-skeleton")).toHaveCount(0, { timeout: 40_000 });
       // The note stands between the page's head and its first card.
-      const head = page.locator(".td-page > .k-pagehead");
+      const head = page.locator(".td-page .k-pagehead");
       const card = page.locator(".td-plate");
       await expect(head).toBeVisible();
       await expect(card).toBeVisible();

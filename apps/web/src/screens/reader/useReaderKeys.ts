@@ -4,6 +4,7 @@ import { isOnTop, openLayers, pushBack } from "../../shell/backStack.js";
 import { useStableHandler } from "../../useStableHandler.js";
 import type { BookHandle } from "./BookPages.js";
 import type { ScrollHandle } from "./ScrollFlow.js";
+import { focusFirstWord } from "./textFocus.js";
 
 /**
  * Elements that use the arrow keys themselves, so ← → do not turn the page there. A plain button
@@ -117,6 +118,10 @@ export function useReaderKeys(p: ReaderKeys): void {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && ["+", "=", "-", "0"].includes(e.key)) {
         e.preventDefault();
         st.onSize(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
+        return;
+      }
+      if (e.key === "Tab" && !e.shiftKey && focusFirstWord(t)) {
+        e.preventDefault();
         return;
       }
       const typing = t?.closest("input, textarea, select, [contenteditable=true]");

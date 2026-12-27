@@ -494,3 +494,21 @@ test("five tabs at 320 px without a second row", async ({ page }) => {
   expect(new Set(large.map((t) => t.top)).size).toBe(1);
   expect(large.filter((t) => t.cut)).toEqual([]);
 });
+
+test("Add text in a low window: nothing covers the button that has the focus", async ({ page }) => {
+  // 1440 x 900 at 200% zoom.
+  await page.setViewportSize({ width: 720, height: 450 });
+  await page.goto("/import?demo");
+  const button = page.getByRole("button", { name: "Choose a file" });
+  await page.getByRole("textbox", { name: "Dutch text or a link" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+  await expect
+    .poll(() =>
+      button.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.bottom - 2));
+      }),
+    )
+    .toBe(true);
+});

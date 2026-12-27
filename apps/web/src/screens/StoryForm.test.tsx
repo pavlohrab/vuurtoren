@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AIError } from "@app/ai";
 import { App } from "../App.js";
 import { MOCK_STORY } from "../services/mockAI.js";
@@ -15,6 +15,14 @@ function setup(path = "/", patch: Partial<AppServices> = {}) {
   render(<App services={services} history={history} />);
   return { services, history, user: userEvent.setup() };
 }
+
+const anyWindow = window.matchMedia;
+/** The five tabs are a narrow window's; a computer has one sheet (import/addSheet.test.tsx). */
+beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (q: string) => ({ ...anyWindow(q), matches: q.includes("max-width: 699px") }) as MediaQueryList,
+  );
+});
 
 describe("Write a story", () => {
   afterEach(() => vi.restoreAllMocks());

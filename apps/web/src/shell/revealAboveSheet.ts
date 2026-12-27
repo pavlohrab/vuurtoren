@@ -24,8 +24,6 @@ export function usePhoneWindow(): boolean {
   );
 }
 
-/** The word card's peek, at most half the screen. */
-const CARD_PEEK = 401;
 const MARGIN = 24;
 /** How many frames the card's sheet is waited for. */
 const SHEET_WAIT = 30;
@@ -33,8 +31,7 @@ const SHEET_WAIT = 30;
 const LESSON_MARGIN = 10;
 
 /** The word card is open as a sheet. */
-const cardSheet = () =>
-  document.querySelector('.k-sheet[data-live="page"][data-state="open"]') !== null;
+const cardSheet = () => document.querySelector('.k-sheet[data-live="page"][data-state="open"]');
 
 const isSheet = () =>
   typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
@@ -42,11 +39,16 @@ const isSheet = () =>
 /**
  * Where the top of the sheet's peek comes to rest (the sheet may still be sliding), or null
  * without a sheet: on a computer the card is a column, also under 900 px. The peek is what the text
- * keeps clear of, and it has one height (WordCardSheet.tsx). Pulled up to full, the card covers the
+ * keeps clear of, and it has one height (--card-peek in packages/ui/src/styles.css). Pulled up to full, the card covers the
  * text, and the text stays where it is.
  */
-const sheetTop = (): number | null =>
-  cardSheet() ? window.innerHeight - Math.min(CARD_PEEK, window.innerHeight / 2) : null;
+function sheetTop(): number | null {
+  const sheet = cardSheet();
+  if (!sheet) return null;
+  const peek = parseFloat(getComputedStyle(sheet).getPropertyValue("--sheet-peek"));
+  // An old browser gives the text of a variable and not its length, or 0: half the screen then.
+  return window.innerHeight - (peek > 0 ? peek : window.innerHeight / 2);
+}
 
 /** Where the lesson or the page stood before the card moved it, and what was on it then. */
 let stood: { box: HTMLElement; kept: Element | null; top: number; text: number } | null = null;
@@ -132,6 +134,19 @@ function revealInLesson(lesson: HTMLElement, band: HTMLElement | null, target: E
   // Its first line stays in sight when it is higher than the room.
   const by = Math.min(Math.max(under, 0), r.top - room.top);
   if (by) lesson.scrollBy({ top: by, behavior: scrollBehavior() });
+}
+
+/**
+ * Scroll on a computer: the word card is a column and the lines are cut again, so a word low in the
+ * text can end up under the foot of `room`. How far (px) to lift the text so it shows again.
+ */
+export function liftIntoRoom(target: Element | null, room: Element | null): number {
+  if (!target || !room) return 0;
+  const current = liftedBy(target.closest(".scroll-lift"));
+  const word = target.getBoundingClientRect();
+  const box = room.getBoundingClientRect();
+  const under = word.bottom + current - box.bottom;
+  return under <= 0 ? 0 : Math.round(Math.min(under + MARGIN, word.top + current - box.top));
 }
 
 /** How far (px) `el` is lifted at this moment; it may be moving. */

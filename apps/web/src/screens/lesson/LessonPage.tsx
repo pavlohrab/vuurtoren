@@ -4,9 +4,9 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { type Exercise, UNGRADED } from "@app/core";
-import { Button, PageHead, shortcutBlocked } from "@app/ui";
+import { Button, ComputerFrameContext, PageSheet, PhoneSheet, shortcutBlocked } from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
@@ -78,6 +78,7 @@ type DayPhase =
       answered: Answered[];
       skipped: number;
       unchecked: number;
+      newOnly: boolean;
       counts: { total: number; right: number };
       ms: number;
     };
@@ -114,6 +115,7 @@ function Lesson({ which }: { which: Which }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const inspector = useWordInspector("reading");
+  const computer = useContext(ComputerFrameContext);
   const leave = useLeaveLesson();
   const saved = useLessonSaved();
   useSoundUnlock();
@@ -267,24 +269,42 @@ function Lesson({ which }: { which: Which }) {
     show(await read(), counts);
   };
 
-  if (phase.name === "ending") return <div className="page page--list practice" aria-busy />;
+  if (phase.name === "ending")
+    return (
+      <div className="page page--list practice" aria-busy>
+        {/* A phone goes from the lesson's sheet to the end's with no page without one between. */}
+        {computer ? null : <PhoneSheet className="ld-ending" />}
+      </div>
+    );
   if (phase.name === "loading")
     return (
       <div className="page page--list practice">
         <LessonWaiting title="Lesson" onLeave={() => void leave()} />
       </div>
     );
-  if (phase.name === "failed")
+  if (phase.name === "failed") {
+    const failure = (
+      <ErrorNotice error={phase.error} title="The lesson could not be prepared." onRetry={make} />
+    );
     return (
-      <div className="page page--list practice">
-        <PageHead
+      // On a computer the sheet lays the page out, as it does the other states. The lesson's own
+      // column would add its gap beside the sheet's.
+      <div
+        className={computer ? "page page--list" : "page page--list practice"}
+        // The notice has the look that it has on the other pages.
+        data-look={computer ? "0.5" : undefined}
+      >
+        <PageSheet
           title="Lesson"
           // A lesson has no menus: this is the way out.
           back={<EscBack back={backFor(from) ?? { to: "/", label: "Back to Today" }} />}
+          phone={failure}
+          // On a computer it stands in the sheet.
+          notice={computer ? failure : undefined}
         />
-        <ErrorNotice error={phase.error} title="The lesson could not be prepared." onRetry={make} />
       </div>
     );
+  }
   return (
     <div className="page page--list practice">
       {phase.name === "session" ? (
@@ -310,6 +330,7 @@ function Lesson({ which }: { which: Which }) {
               answered,
               skipped,
               unchecked: state.unchecked,
+              newOnly: state.exercises.every((x) => x.kind === "meet"),
               counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
               ms: Date.now() - startedAt.current,
             });
@@ -337,20 +358,22 @@ function Lesson({ which }: { which: Which }) {
           />
         </div>
       ) : (
-        // On a computer the end of a lesson stays in the lesson's column.
         <div className="practice-done">
           <Summary
             inspector={inspector}
             answered={phase.answered}
             skipped={phase.skipped}
             unchecked={phase.unchecked}
+            newOnly={phase.newOnly}
             counts={phase.counts}
             empty={false}
             origin={from}
             ms={phase.ms}
             onAgain={() => void navigate({ to: "/practice", search: {} })}
+            // On a computer it stands with the other ways on, beside the words.
+            more={which === "due" && computer ? <NextDue onStart={make} /> : null}
           />
-          {which === "due" ? <NextDue onStart={make} /> : null}
+          {which === "due" && !computer ? <NextDue onStart={make} /> : null}
         </div>
       )}
       {inspector.portal}
@@ -384,19 +407,15 @@ const dayCounts = async (services: AppServices): Promise<boolean> =>
 
 /** The way out of a lesson that could not be prepared, by Esc too. */
 function EscBack({ back }: { back: BackTo }) {
-  const way = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.repeat || shortcutBlocked(e)) return;
       e.preventDefault();
-      way.current?.querySelector("a")?.click();
+      // The head styles a link that is its own child, so it stands there unwrapped.
+      document.querySelector<HTMLElement>(".page .k-pagehead-back > a")?.click();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  return (
-    <span ref={way} style={{ display: "contents" }}>
-      <BackLink back={back} quiet />
-    </span>
-  );
+  return <BackLink back={back} quiet />;
 }

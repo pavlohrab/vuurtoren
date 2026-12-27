@@ -8,6 +8,7 @@ import type { ReadingView } from "../../services/types.js";
 import { NewsCredit } from "./NewsCredit.js";
 import { SidebarButton } from "./ReaderBar.js";
 import { StoryCredit } from "./StoryCredit.js";
+import { focusText } from "./textFocus.js";
 
 /** Where a story or a news text comes from. */
 function Credit({ sourceRef }: { sourceRef: ReadingView["text"]["sourceRef"] }) {
@@ -38,17 +39,14 @@ export function useCountedAtOpen() {
 }
 
 /**
- * Book after Read it again: the focus on the text, as Scroll takes it by itself. Set from
- * outside, as the book stays as it is. No ring: the whole page is not a control.
+ * Book after Read it again: the focus on the text, as Scroll takes it by itself.
  */
 export function useBookFocus(page: RefObject<HTMLElement | null>, on: boolean) {
   useEffect(() => {
     const book = on ? page.current?.querySelector<HTMLElement>(".book") : null;
     const at = document.activeElement;
     if (!book || (at && !at.contains(book))) return;
-    book.tabIndex = -1;
-    book.style.outline = "none";
-    book.focus({ preventScroll: true });
+    focusText(book);
   }, [page, on]);
 }
 

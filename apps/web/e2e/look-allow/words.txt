@@ -1,0 +1,92 @@
+# 0.5.2 against 0.5.1. T1 to T8 are the approved changes on the phone.
+words-1440-dark the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-1440-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-412-dark the goal, Review and Sort new words stand on the sheet under the title
+words-412-light the goal, Review and Sort new words stand on the sheet under the title
+words-1024-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-all-1440-dark the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-all-1440-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-all-412-dark the goal, Review and Sort new words stand on the sheet under the title
+words-all-412-light the goal, Review and Sort new words stand on the sheet under the title
+words-all-1024-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-own-1440-dark the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-own-1440-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-own-412-dark the goal, Review and Sort new words stand on the sheet under the title
+words-own-412-light the goal, Review and Sort new words stand on the sheet under the title
+words-own-1024-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-search-1440-dark the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-search-1440-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-search-412-dark the goal, Review and Sort new words stand on the sheet under the title
+words-search-412-light the goal, Review and Sort new words stand on the sheet under the title
+words-search-1024-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-search-window-412-dark the goal, Review and Sort new words stand on the sheet under the title
+words-search-window-412-light the goal, Review and Sort new words stand on the sheet under the title
+words-none-1440-dark the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-none-1440-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-none-412-dark the goal, Review and Sort new words stand on the sheet under the title
+words-none-412-light the goal, Review and Sort new words stand on the sheet under the title
+words-none-1024-light the goal, Review and Sort new words are in the title, the filters are one row, and the list has the sentence of each word
+words-none-window-412-dark the goal, Review and Sort new words stand on the sheet under the title
+words-none-window-412-light the goal, Review and Sort new words stand on the sheet under the title
+words-choosing-1440-dark the list has the sentence of each word, and the bar for the chosen words goes over its whole width
+words-choosing-1440-light the list has the sentence of each word, and the bar for the chosen words goes over its whole width
+words-choosing-412-dark the bar at the top has the color of the sheet, and the list is the same
+words-choosing-412-light the bar at the top has the color of the sheet, and the list is the same
+words-choosing-1024-light the list has the sentence of each word, and the bar for the chosen words goes over its whole width
+words-card-word-1440-dark the card of the word opens at the side on the sheet, and the list gives it room
+words-card-word-1440-light the card of the word opens at the side on the sheet, and the list gives it room
+words-card-word-412-dark the bar at the top has the color of the sheet; the card of the word is the same
+words-card-word-412-light the bar at the top has the color of the sheet; the card of the word is the same
+words-card-word-1024-light the card of the word opens at the side on the sheet, and the list gives it room
+words-card-sentence-1440-dark the card of the word opens at the side on the sheet, and the list gives it room
+words-card-sentence-1440-light the card of the word opens at the side on the sheet, and the list gives it room
+words-card-sentence-412-dark the bar at the top has the color of the sheet; the card of the word is the same
+words-card-sentence-412-light the bar at the top has the color of the sheet; the card of the word is the same
+words-card-sentence-1024-light the card of the word opens at the side on the sheet, and the list gives it room
+words-card-yours-1440-dark the card of the word opens at the side on the sheet, and the list gives it room
+words-card-yours-1440-light the card of the word opens at the side on the sheet, and the list gives it room
+words-card-yours-412-dark the bar at the top has the color of the sheet; the card of the word is the same
+words-card-yours-412-light the bar at the top has the color of the sheet; the card of the word is the same
+words-card-yours-1024-light the card of the word opens at the side on the sheet, and the list gives it room
+sort-1440-dark the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-1440-light the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-412-dark the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-412-light the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-1024-light the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-window-412-dark the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-window-412-light the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-own-1440-dark the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-own-1440-light the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-own-412-dark the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-own-412-light the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-own-1024-light the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-own-window-412-dark the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-own-window-412-light the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-undo-1440-dark the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-undo-1440-light the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-undo-412-dark the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-undo-412-light the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-undo-1024-light the word stands large on the sheet, Keep learning is called Learn it, the levels are in one menu, and the last answers are listed under it
+sort-undo-window-412-dark the title stands on the sheet over the whole width, closed by one line; the card is the same
+sort-undo-window-412-light the title stands on the sheet over the whole width, closed by one line; the card is the same
+text-words-1440-dark the title stands on the sheet over the whole width, closed by one line
+text-words-1440-light the title stands on the sheet over the whole width, closed by one line
+text-words-412-dark the title stands on the sheet over the whole width, closed by one line
+text-words-412-light the title stands on the sheet over the whole width, closed by one line
+text-words-1024-light the title stands on the sheet over the whole width, closed by one line
+text-words-window-412-dark the title stands on the sheet over the whole width, closed by one line
+text-words-window-412-light the title stands on the sheet over the whole width, closed by one line
+text-words-own-1440-dark the title stands on the sheet over the whole width, closed by one line
+text-words-own-1440-light the title stands on the sheet over the whole width, closed by one line
+text-words-own-412-dark the title stands on the sheet over the whole width, closed by one line
+text-words-own-412-light the title stands on the sheet over the whole width, closed by one line
+text-words-own-1024-light the title stands on the sheet over the whole width, closed by one line
+text-words-own-window-412-dark the title stands on the sheet over the whole width, closed by one line
+text-words-own-window-412-light the title stands on the sheet over the whole width, closed by one line
+text-words-applied-1440-dark the title stands on the sheet over the whole width, closed by one line
+text-words-applied-1440-light the title stands on the sheet over the whole width, closed by one line
+text-words-applied-412-dark the title stands on the sheet over the whole width, closed by one line
+text-words-applied-412-light the title stands on the sheet over the whole width, closed by one line
+text-words-applied-1024-light the title stands on the sheet over the whole width, closed by one line
+text-words-applied-window-412-dark the title stands on the sheet over the whole width, closed by one line
+text-words-applied-window-412-light the title stands on the sheet over the whole width, closed by one line

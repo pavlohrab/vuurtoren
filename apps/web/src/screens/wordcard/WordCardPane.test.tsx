@@ -121,7 +121,7 @@ describe("the word card outside the reader", () => {
     await user.click(word("gracht"));
     await user.click(await button("Learn “gracht-en”"));
     await says("Added, new card");
-    expect(screen.queryByText("Added to your words")).toBeNull();
+    expect(screen.queryByText(/^Added to your words/)).toBeNull();
     expect(await button("Undo")).toHaveFocus();
     await later();
     await user.click(await button("Undo"));
@@ -152,7 +152,7 @@ describe("the word card outside the reader", () => {
     await user.click(await button("Learn it again"));
     await says("Learning, new card");
     expect(services.relearnWord).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Back to learning")).toBeNull();
+    expect(screen.queryByText(/^Back to learning/)).toBeNull();
   });
 
   it("a failure has a toast", async () => {
@@ -161,7 +161,7 @@ describe("the word card outside the reader", () => {
     const user = open(services);
     await user.click(word("gracht"));
     await user.click(await button("Learn “gracht-en”"));
-    expect(await screen.findByText("Could not add the word")).toBeInTheDocument();
+    expect(await screen.findByText("Could not add the word: gracht")).toBeInTheDocument();
     await says("Not in your words");
   });
 
@@ -175,7 +175,7 @@ describe("the word card outside the reader", () => {
     await user.click(word("fiets"));
     await region("fiets");
     await act(async () => done());
-    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+    expect(await screen.findByText("Marked as known: gracht")).toBeInTheDocument();
   });
 
   it("a double tap makes one card and does not undo it", async () => {
@@ -309,7 +309,7 @@ describe("the word card outside the reader", () => {
     await user.click(word("fiets"));
     await region("fiets");
     await act(async () => saved());
-    await screen.findByText("Added to your words");
+    await screen.findByText("Added to your words: gracht");
     const load = services.inspectForm;
     let answer = () => {};
     services.inspectForm = vi.fn(load).mockImplementationOnce(

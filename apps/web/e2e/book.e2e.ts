@@ -158,7 +158,8 @@ test.describe("phone 412px", () => {
     const clear = async () => {
       const w = (await word.boundingBox())!;
       const rest = await sheet.evaluate(
-        () => window.innerHeight - Math.min(401, window.innerHeight / 2),
+        (el) =>
+          window.innerHeight - parseFloat(getComputedStyle(el).getPropertyValue("--sheet-peek")),
       );
       return rest - (w.y + w.height);
     };
@@ -542,7 +543,7 @@ for (const size of [
           Array.from({ length: 7 }, (_, k) => sentences[(q * 2 + k) % 9]).join(" "),
         ).join("\n\n");
         await page.goto("/import");
-        await page.getByLabel("Dutch text", { exact: true }).fill(text);
+        await page.getByLabel(/^Dutch text/).fill(text);
         await page.getByRole("button", { name: "Add text" }).click();
         await page.waitForURL(/\/read\//);
         await expect(page.locator(".k-gmark").first()).toBeAttached();

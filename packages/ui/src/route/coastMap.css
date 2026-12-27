@@ -181,3 +181,124 @@
     transform: scaleX(0);
   }
 }
+/* The map as the ground of a computer page. It fills its parent, which gives it a height. Its
+   lines grow with it, and its names get their size from groundLabels.ts. */
+.cm-ground {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.cm-ground .cm-map {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  border: 0;
+}
+.cm-ground :is(.cm-abroad, .cm-land, .cm-lake, .cm-lane, .cm-you, .cm-you-ring) {
+  vector-effect: none;
+}
+.cm-south {
+  fill: var(--abroad);
+}
+.cm-ground .cm-ring {
+  stroke-width: calc(var(--i) * 5.07px + 0.83px);
+}
+.cm-ground .cm-sea-st {
+  stroke-width: calc(var(--i) * 5.07px - 0.83px);
+}
+.cm-ground .cm-land {
+  stroke-width: 1.2px;
+}
+.cm-ground .cm-lane {
+  stroke-width: 1.85px;
+  opacity: 0.85;
+}
+.cm-ground .cm-lane-done {
+  stroke-width: 2.77px;
+}
+.cm-ground .cm-water {
+  text-anchor: middle;
+}
+.cm-ground .cm-tag,
+.cm-you-tag {
+  text-anchor: end;
+  paint-order: stroke;
+  stroke: var(--sheet);
+  stroke-width: 3.7px;
+  stroke-linejoin: round;
+}
+.cm-ground .cm-lv {
+  fill: var(--accent);
+}
+.cm-you-tag {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  text-anchor: start;
+  fill: var(--accent);
+}
+.cm-note {
+  font-weight: 600;
+  fill: var(--accent);
+}
+/* What changes with the learner's place fades, also with reduced motion: nothing moves in it. */
+.cm-ground[data-glide] .co-lh {
+  transition: opacity var(--dur-slow) !important;
+}
+.cm-ground[data-glide] :is(.cm-you-tag, .cm-note, .cm-beam) {
+  animation: cm-fade var(--dur-slow) both !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-ground[data-glide] .cm-you-mark {
+    animation: cm-fade var(--dur-slow) both !important;
+  }
+}
+@keyframes cm-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* A lighthouse as a button. The ring is a border, which forced colors keep. */
+.cm-stop {
+  position: absolute;
+  min-width: 44px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+/* Not on the ring of the open stop. */
+.cm-stop:focus-visible {
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .cm-stop:hover {
+    border-color: var(--line-strong);
+  }
+}
+.cm-stop[aria-current="true"] {
+  border-color: var(--accent);
+}
+@media (forced-colors: active) {
+  .cm-stop {
+    border-color: ButtonBorder;
+  }
+  .cm-stop[aria-current="true"] {
+    border-width: 4px;
+    border-color: Highlight;
+  }
+}
+/* Forced colors give an SVG no colors of their own, while the sheet, which is the sea here, gets
+   the system's. The text and its edge take them too, also where the app is set to Light. */
+@media (forced-colors: active) {
+  .cm-ground :is(.cm-tag, .cm-lv, .cm-note, .cm-water, .cm-you-tag) {
+    paint-order: stroke;
+    fill: CanvasText;
+    stroke: Canvas;
+    stroke-width: 3.7px;
+    stroke-linejoin: round;
+  }
+}

@@ -42,7 +42,11 @@ import {
   Input,
   ItemMenu,
   type ItemMenuEntry,
+  Lit,
+  type Goal,
+  Goals,
   Meter,
+  NextUp,
   NoticeLine,
   Plate,
   RowLink,
@@ -711,6 +715,41 @@ function TabRows() {
   );
 }
 
+const GOALS: Goal[] = [
+  { key: "words", name: "Words for A2", have: 1202, need: 1600, unit: "" },
+  { key: "Grammar", name: "Grammar", have: 9, need: 17, unit: " topics" },
+  { key: "Reading", name: "Reading", have: 2350, need: 5000, unit: " words" },
+];
+/** A goal that is done, one at zero and one with long numbers. */
+const ENDS: Goal[] = [
+  { ...GOALS[0]!, have: 1600, name: `Words for ${LONG}` },
+  { ...GOALS[1]!, have: 0 },
+  { ...GOALS[2]!, have: 123456, need: 1500000 },
+];
+const goalLink = () => <a href="#goals" />;
+
+function GoalRows() {
+  return (
+    <Part name="Goals">
+      <Goals goals={GOALS} link={goalLink} />
+      <Goals goals={GOALS.slice(1)} link={goalLink} />
+      <Goals goals={ENDS} link={goalLink} />
+      <Goals waiting link={goalLink} />
+      <div style={{ maxWidth: 760 }}>
+        <Goals goals={[{ ...GOALS[0]!, started: 34 }, GOALS[1]!, GOALS[2]!]} link={goalLink} />
+      </div>
+      <div style={{ maxWidth: 446 }}>
+        <Goals
+          as="stack"
+          goals={[{ ...GOALS[0]!, started: 34 }, GOALS[1]!, GOALS[2]!]}
+          times={{ level: null, words: [2, 4], grammar: [1, 2], reading: [1, 1] }}
+          link={goalLink}
+        />
+      </div>
+    </Part>
+  );
+}
+
 function Rows() {
   return (
     <Part name="Rows">
@@ -1145,6 +1184,97 @@ function Notices() {
   );
 }
 
+const LONGEST = "arbeidsongeschiktheidsverzekering";
+
+/** `word` lit where it stands in `sentence`. */
+function lit(sentence: string, word: string) {
+  const at = sentence.indexOf(word);
+  return <Lit text={sentence} spans={[[at, at + word.length]]} />;
+}
+
+function NextThings() {
+  return (
+    <Part name="Next thing and lit words">
+      <div>
+        <NextUp
+          name={
+            <>
+              <span lang="nl">Lezen</span>, set 2
+            </>
+          }
+          state="Not started"
+          line={lit("Wanneer kun je bellen voor een afspraak?", "afspraak")}
+          action={
+            <>
+              <Button size="lg">Mock exam</Button>
+              <Button variant="primary" size="lg">
+                Practice
+              </Button>
+            </>
+          }
+        />
+        <NextUp
+          name="Unit 3 of 4, Wonen"
+          state="4 of 12 words known"
+          meter={<Meter value={33} />}
+          line={lit(`Heeft Fatima een ${LONGEST}?`, LONGEST)}
+          action={
+            <Button variant="primary" size="lg">
+              Continue with Wonen
+            </Button>
+          }
+        />
+        <NextUp
+          name="At the bakery"
+          state="With no sentence"
+          action={
+            <Button variant="primary" size="lg">
+              Start
+            </Button>
+          }
+        />
+      </div>
+    </Part>
+  );
+}
+
+const WIDE = [
+  ["Lezen", "65 minutes, about 25 questions", "Practiced, mock exam 76%", 76],
+  ["Kennis van de Nederlandse Maatschappij", "45 minutes, about 40 questions", "Not started", 0],
+  [LONGEST, "4 tasks", "Not started", 13],
+] as const;
+
+function WideRows() {
+  return (
+    <Part name="Wide rows">
+      <ul className="k-list">
+        {WIDE.map(([name, facts, state]) => (
+          <li key={name}>
+            <RowLink
+              label={<span lang="nl">{name}</span>}
+              cols={[facts, state]}
+              onOpen={() => {}}
+            />
+          </li>
+        ))}
+      </ul>
+      <ul className="k-list">
+        {WIDE.map(([name, , , known]) => (
+          <li key={name}>
+            <RowLink
+              icon={<Search size={18} strokeWidth={1.5} />}
+              label={<span lang="nl">{name}</span>}
+              line="With an icon, a line and a bar"
+              cols={[<Meter key="bar" value={known} />, `${known}% known`]}
+              link={<a href="#elements" />}
+            />
+          </li>
+        ))}
+      </ul>
+    </Part>
+  );
+}
+
 function PlateAndSlips() {
   const [opened, setOpened] = useState("");
   const [sounds, setSounds] = useState(true);
@@ -1292,6 +1422,7 @@ function PlateAndSlips() {
           <Meter value={55} label="Adjective endings" />
         </div>
       </Part>
+      <GoalRows />
       <Part name="Notice line">
         <div>
           <NoticeLine>Talk needs a connection to your AI provider.</NoticeLine>
@@ -1453,6 +1584,8 @@ export function Elements() {
       <PageHead focusOnOpen={false} title="Elements" line="The shared parts of 0.5.0." />
       <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
         <Springs />
+        <NextThings />
+        <WideRows />
         <PlateAndSlips />
         <SortCard />
         <ReviewCard />

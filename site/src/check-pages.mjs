@@ -32,7 +32,7 @@ export function checkPages(files, onDisk) {
       if (!link.startsWith("#")) file(link);
     if (!name.endsWith(".html")) continue;
 
-    for (const [, link] of text.matchAll(/\s(?:src|poster)="([^"]+)"/g)) file(link);
+    for (const [, link] of text.matchAll(/\s(?:src|srcset|poster)="([^"]+)"/g)) file(link);
     for (const [tag, link] of text.matchAll(/<link\b[^>]*\shref="([^"]+)"[^>]*>/g))
       if (!/rel="canonical"/.test(tag)) file(link);
 

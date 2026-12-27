@@ -6,6 +6,7 @@
  */
 import {
   Component,
+  useContext,
   useEffect,
   useEffectEvent,
   useRef,
@@ -21,7 +22,9 @@ import { markIntroSeen } from "../screens/intro/due.js";
 import { withoutAddress } from "../services/errors.js";
 import { useAppInfo } from "./AppInfo.js";
 import { focusHeading } from "./focusHeading.js";
+import { useIsComputer } from "./isComputer.js";
 import { LonePage, onThisDevice } from "./LonePage.js";
+import { InShellContext } from "./PageFrame.js";
 import { previousHref } from "./viewTransition.js";
 
 function message(error: unknown): string {
@@ -96,11 +99,15 @@ function Details({ error }: { error: unknown }) {
 export function RouteError({ error, info }: ErrorComponentProps) {
   console.error(error);
   const place = crashPlace(error);
+  // A crash of the shell itself leaves no shell around this page. A computer's page then needs its
+  // own sheet and main; a phone's looks the same either way.
+  const inShell = useContext(InShellContext);
+  const computer = useIsComputer(false);
   useEffect(() => {
     rememberCrash(error, info?.componentStack);
   }, [error, info]);
   return (
-    <LonePage title="Something went wrong">
+    <LonePage title="Something went wrong" alone={computer && !inShell}>
       <Stopped />
       <div className="lone-act">
         <Reload />

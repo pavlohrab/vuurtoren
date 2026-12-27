@@ -13,6 +13,8 @@ export const SETUPS: Setup[] = [
   { width: 412, height: 915, phone: true, theme: "dark" },
   { width: 1440, height: 900, phone: false, theme: "light" },
   { width: 1440, height: 900, phone: false, theme: "dark" },
+  // The narrowest window with the sidebar, in light only: its dark colors are those of 1440.
+  { width: 1024, height: 768, phone: false, theme: "light" },
 ];
 
 export interface Screen {
@@ -160,8 +162,11 @@ export async function openTextMenu(page: Page): Promise<Locator> {
     top = now;
   }
   await button.click();
-  // The menu's visible box: the popover around the menu, or the menu that is the popover.
-  const content = page.locator(".k-popover:has([role=menu]), .k-popover[role=menu]");
+  // The menu's visible box: the popover around the menu, or the menu that is the popover. On a
+  // phone it is a sheet.
+  const content = page.locator(
+    ".k-popover:has([role=menu]), .k-popover[role=menu], .k-sheet:has([role=menu])",
+  );
   await expect(content).toBeVisible();
   return content;
 }

@@ -3,6 +3,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TodayView } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { sectionsOf } from "./Today.js";
 import { demo, renderApp, viewOf } from "./testKit.js";
@@ -117,11 +118,15 @@ describe("the page", () => {
   });
 
   it("Optional is a column of its own, last for a screen reader", async () => {
+    layout("phone");
     renderApp("/", demo({ day: "normal" }));
     await start();
     const [main, side, ...more] = document.querySelector(".td-cols")!.children;
     expect(more).toEqual([]);
-    expect(main).toContainElement(document.querySelector<HTMLElement>(".td-plate"));
+    // The lesson is over them, on the sheet with the title.
+    const sheet = document.querySelector<HTMLElement>(".k-psheet-phone")!;
+    expect(sheet).toContainElement(document.querySelector<HTMLElement>(".td-plate"));
+    expect(sheet.compareDocumentPosition(main!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(main).toContainElement(document.querySelector<HTMLElement>(".td-reading"));
     const optional = await screen.findByRole("region", { name: "Optional" });
     expect([...side!.children]).toEqual([optional]);

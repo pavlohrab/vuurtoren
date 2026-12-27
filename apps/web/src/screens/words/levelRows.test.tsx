@@ -24,6 +24,13 @@ beforeEach(() => {
     Object.defineProperty(on, name, { configurable: true, get: () => size });
     return was;
   });
+  // A phone: its levels stand on the page.
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width"),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
   vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
 });
 afterEach(() => {

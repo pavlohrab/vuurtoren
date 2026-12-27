@@ -70,6 +70,8 @@ describe("ExerciseCard feedback", () => {
     fireEvent.click(screen.getByRole("button", { name: "Give me some words" }));
     expect(screen.getByText("Words you could use:")).toBeInTheDocument();
     expect(screen.getByText("lopen")).toBeInTheDocument();
+    // Only words were given, and no letters of the asked word.
+    expect(document.querySelector(".ex-letters")).toBeNull();
     // The stronger help is still there after the words.
     fireEvent.click(screen.getByRole("button", { name: "Help me start" }));
     const answer = screen.getByRole("textbox", { name: "Your answer" });
@@ -91,6 +93,7 @@ describe("ExerciseCard feedback", () => {
     fireEvent.click(screen.getByRole("button", { name: "Help me start" }));
     const answer = screen.getByRole("textbox", { name: "Your answer" });
     expect(answer).toHaveValue("Wij lopen over de brug ");
+    expect(document.querySelector(".ex-letters")).toBeNull();
     expect(screen.queryByRole("button", { name: "Help me start" })).not.toBeInTheDocument();
     fireEvent.change(answer, { target: { value: "Wij lopen over de brug naar huis." } });
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
@@ -156,6 +159,7 @@ describe("ExerciseCard feedback", () => {
     const lopen = screen.getByRole("button", { name: "lopen" });
     fireEvent.keyDown(document.body, { key: "Tab" });
     lopen.focus();
+    arrived();
     fireEvent.keyDown(lopen, { key: "Enter" });
     expect(onWord).toHaveBeenLastCalledWith("lopen", cloze.prompt.sentence, lopen);
     expect(onContinue).not.toHaveBeenCalled();
@@ -778,6 +782,7 @@ describe("the card's keys", () => {
     await userEvent.tab({ shift: true });
     await userEvent.tab();
     expect(go).toHaveFocus();
+    arrived();
     await userEvent.keyboard(" ");
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
@@ -1097,6 +1102,52 @@ describe("ExerciseCard tiles: the meaning, the right order and the hint (L18, L1
     delete (Element.prototype as { animate?: unknown }).animate;
   });
 
+  it("a tile placed with the keyboard gives the focus to the next one, and the last to Check", async () => {
+    const onSubmit = vi.fn();
+    render(<ExerciseCard {...props} onSubmit={onSubmit} />);
+    while (document.activeElement !== tile("bel")) await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    expect(tile("hem")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(placed()).toEqual(["bel", "hem"]);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(tile("Ik")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: /^Check/ })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it("a word taken back with the keyboard has the focus in its old place", async () => {
+    const onSubmit = vi.fn();
+    render(<ExerciseCard {...props} onSubmit={onSubmit} />);
+    await userEvent.click(tile("Ik"));
+    await userEvent.click(tile("bel"));
+    const built = within(screen.getByRole("group", { name: "Your sentence" }));
+    while (document.activeElement !== built.getByRole("button", { name: "Ik" }))
+      await userEvent.tab({ shift: true });
+    await userEvent.keyboard("{Enter}");
+    expect(placed()).toEqual(["bel"]);
+    expect(tile("Ik")).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("a held Enter places one tile", () => {
+    render(<ExerciseCard {...props} />);
+    expect(fireEvent.keyDown(tile("Ik"), { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(tile("bel"), { key: "Enter", repeat: true })).toBe(false);
+  });
+
+  it("a tile placed with its number sounds and is said, as with a click", () => {
+    const onTick = vi.fn();
+    const onSpeak = vi.fn();
+    render(<ExerciseCard {...props} onTick={onTick} onSpeak={onSpeak} />);
+    fireEvent.keyDown(document.body, { key: "2" });
+    expect(placed()).toEqual(["bel"]);
+    expect(onTick).toHaveBeenCalledOnce();
+    expect(onSpeak).toHaveBeenCalledWith("bel", undefined);
+  });
+
   it("a press of 500 ms on a tile shows its meaning and places nothing", () => {
     vi.useFakeTimers();
     const onWord = vi.fn();
@@ -1299,12 +1350,41 @@ describe("ExerciseCard: the exercises as the mock has them", () => {
     expect(field).toHaveValue("Waar?");
   });
 
-  it("? in a dictation gives a hint and is not typed", async () => {
-    show(dictation);
+  it("? is an ordinary letter wherever the answer is typed", async () => {
+    const { unmount } = show(dictation);
     const field = screen.getByRole("textbox", { name: "The Dutch sentence" });
-    await userEvent.type(field, "?");
-    expect(field).toHaveValue("");
-    expect(screen.getByText(/^h/)).toHaveClass("ex-letters");
+    await userEvent.type(field, "Waar is het?");
+    expect(field).toHaveValue("Waar is het?");
+    expect(document.querySelector(".ex-letters")).toBeNull();
+    unmount();
+    show(cloze, { onFoot: vi.fn() });
+    const blank = screen.getByRole("textbox", { name: "The missing word" });
+    await userEvent.type(blank, "brug?");
+    expect(blank).toHaveValue("brug?");
+    expect(document.querySelector(".ex-letters")).toBeNull();
+  });
+
+  it("only the hint of the tiles shows ? as its key", () => {
+    const { unmount } = show(cloze);
+    expect(screen.getByRole("button", { name: "Show a hint" })).not.toHaveTextContent("?");
+    unmount();
+    show(tiles);
+    expect(screen.getByRole("button", { name: "Show a hint" })).toHaveTextContent("?");
+  });
+
+  it.each([
+    ["under its sentence", {}],
+    ["in the blank of its sentence", { onFoot: vi.fn() }],
+  ])("the field %s is described by the task and the question", (_, more) => {
+    show({ ...cloze, prompt: { ...cloze.prompt, hint: "a bridge" } }, more);
+    expect(screen.getByRole("textbox")).toHaveAccessibleDescription(
+      "Type the missing word Wij lopen over de blank naar het station. a bridge",
+    );
+  });
+
+  it("the field of what is heard is described by the task alone", () => {
+    show({ ...dictation, instruction: "Write what you hear" });
+    expect(screen.getByRole("textbox")).toHaveAccessibleDescription("Write what you hear");
   });
 
   it("the blank of a sentence is named The missing word", () => {

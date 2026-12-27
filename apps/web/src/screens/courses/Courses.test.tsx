@@ -1,11 +1,12 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 
 vi.mock("../../practice/feel.js", async (load) => ({
   ...(await load<typeof import("../../practice/feel.js")>()),
@@ -22,14 +23,22 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
   return { services, history, user: userEvent.setup() };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("Courses", () => {
   // A course unit is a chunk of its own. Its first load can take longer than one findBy waits.
   beforeAll(() => import("./routes.js"));
-  it("is in the sidebar and lists the course with its progress", async () => {
+  it("is in the sidebar and lists the units of the course", async () => {
     const { user, history } = setup("/library");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     await user.click(within(nav).getByRole("link", { name: "Courses" }));
     expect(history.location.pathname).toBe("/courses");
+    expect(await screen.findByRole("heading", { name: `All units of ${COURSE}` })).toBeVisible();
+  });
+
+  it("on a phone lists the course with its cover, its share and the way on", async () => {
+    layout("phone");
+    setup("/courses");
     expect(await screen.findByRole("heading", { name: COURSE })).toBeVisible();
     expect(await screen.findByText(/^\d+% of the words known$/)).toBeInTheDocument();
     expect(await screen.findByText(/^Unit 1 of 4,/)).toBeInTheDocument();
@@ -58,6 +67,7 @@ describe("Courses", () => {
   });
 
   it("Continue opens the unit that was open last, and the first one before that", async () => {
+    layout("phone");
     localStorage.clear();
     const { user, history } = setup("/courses/demo-course");
     const first = await screen.findByRole("link", { name: "Continue with Thema 1 Kennismaken" });
@@ -72,6 +82,7 @@ describe("Courses", () => {
   });
 
   it("a unit's row says how much is known and done", async () => {
+    layout("phone");
     setup("/courses/demo-course");
     expect(
       await screen.findByText(
@@ -167,7 +178,8 @@ describe("Courses", () => {
     expect(document.querySelector(".topbar-title")).toBeNull();
     const back = screen.getAllByRole("link", { name: /Nederlands voor beginners/ });
     expect(back.map((a) => a.getAttribute("href"))).toEqual(back.map(() => "/courses/demo-course"));
-    expect(screen.getByText("33% of the words known, 1 learning, 3 new.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 of 6 words known" })).toBeVisible();
+    expect(screen.getByText("1 learning, 3 new")).toBeVisible();
     // One primary at the top; Talk (and a story) as quiet links; no Anki buttons up there.
     // This unit's texts are not in Your texts: the primary opens its exercises.
     await user.click(screen.getByRole("tab", { name: /^Grammar/ }));
@@ -195,6 +207,16 @@ describe("Courses", () => {
     expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
   });
 
+  it("on a phone a unit says its words in one line under the title", async () => {
+    layout("phone");
+    setup("/courses/demo-course/1");
+    expect(
+      await screen.findByText("33% of the words known, 1 learning, 3 new."),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Continue the unit" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Talk about this unit" })).toHaveLength(1);
+  });
+
   it("adds a unit's words to Anki from a preview with the book's sentence", async () => {
     const addUnitWords = vi.fn(async () => ({ added: 1, failed: 0, deck: "Vuurtoren::Dutch" }));
     const { user } = setup("/courses/demo-course/1", { addUnitWords });
@@ -209,7 +231,7 @@ describe("Courses", () => {
   });
 
   it("checks a book exercise with one Check, and fixes an answer from an item's menu", async () => {
-    const { user, services } = setup("/courses/demo-course/1");
+    const { user, services } = setup("/courses/demo-course/1?tab=exercises");
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     // No Check or Fix answer on every line.
     expect(within(ex).queryByRole("button", { name: "Check" })).toBeNull();
@@ -218,7 +240,7 @@ describe("Courses", () => {
     await user.type(within(ex).getByLabelText("Answer 2"), "kom");
     await user.click(within(ex).getByRole("button", { name: "Check answers" }));
     expect(await within(ex).findByText("Correct")).toBeInTheDocument();
-    expect(within(ex).getByText(/Not quite\. Expected: komen/)).toBeInTheDocument();
+    expect(within(ex).getByText(/^Not quite\. Expected: komen/)).toBeInTheDocument();
     // One sound for the whole check.
     expect(vi.mocked(play).mock.calls).toEqual([["wrong"]]);
 
@@ -234,7 +256,7 @@ describe("Courses", () => {
   });
 
   it("the i of an unsure answer stays with the last word of its sentence", async () => {
-    setup("/courses/demo-course/1");
+    setup("/courses/demo-course/1?tab=exercises");
     const note = await screen.findByRole("button", { name: /may be wrong/ });
     expect(note.parentElement).toHaveClass("cs-last");
     expect(note.parentElement).toHaveTextContent(/^winkel\.$/);
@@ -242,7 +264,7 @@ describe("Courses", () => {
   });
 
   it("keeps what is typed and not checked across the unit's tabs", async () => {
-    const { user } = setup("/courses/demo-course/1");
+    const { user } = setup("/courses/demo-course/1?tab=exercises");
     let ex = await screen.findByRole("article", { name: "Exercise 1" });
     await user.type(within(ex).getByLabelText("Answer 1"), "woo");
     await user.click(within(ex).getByRole("button", { name: "Menu of item 4" }));
@@ -260,7 +282,7 @@ describe("Courses", () => {
   });
 
   it("marks a checked field as Practice does, until it is typed in again", async () => {
-    const { user } = setup("/courses/demo-course/1");
+    const { user } = setup("/courses/demo-course/1?tab=exercises");
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     const first = within(ex).getByLabelText("Answer 1");
     expect(first).toHaveClass("ex-input", "ex-blank-field");
@@ -287,7 +309,7 @@ describe("Courses", () => {
         skill: "recognize" as const,
       },
     ];
-    const { user } = setup("/courses/demo-course/1", {
+    const { user } = setup("/courses/demo-course/1?tab=exercises", {
       moreLikeThis: moreLikeThis as unknown as AppServices["moreLikeThis"],
       answerExercise: answerExercise as unknown as AppServices["answerExercise"],
     });
@@ -319,7 +341,7 @@ describe("Courses", () => {
 
   it("keeps Check able to hold the focus while it checks, and checks once", async () => {
     const checkBookItem = vi.fn(() => new Promise<never>(() => {}));
-    const { user } = setup("/courses/demo-course/1", { checkBookItem });
+    const { user } = setup("/courses/demo-course/1?tab=exercises", { checkBookItem });
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     await user.type(within(ex).getByLabelText("Answer 1"), "woont");
     await user.click(within(ex).getByRole("button", { name: "Check answers" }));
@@ -332,7 +354,7 @@ describe("Courses", () => {
   });
 
   it("moves the focus into a fix and back to its item, and back to the course's menu", async () => {
-    const { user, history } = setup("/courses/demo-course/1");
+    const { user, history } = setup("/courses/demo-course/1?tab=exercises");
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     const menu = within(ex).getByRole("button", { name: "Menu of item 4" });
     await user.click(menu);
@@ -351,7 +373,7 @@ describe("Courses", () => {
   });
 
   it("links the unit's grammar to topic pages and shows exercises made for it", async () => {
-    const { user } = setup("/courses/demo-course/1");
+    const { user } = setup("/courses/demo-course/1?tab=exercises");
     expect(
       await screen.findByRole("heading", { name: "Made for this unit", level: 2 }),
     ).toBeVisible();
@@ -467,7 +489,7 @@ describe("Courses", () => {
     cleanup();
     const second = setup("/courses", { importCoursePack });
     // A course pack is a tab of Add a course; the foot of Courses has no way of its own.
-    await screen.findByRole("heading", { name: COURSE });
+    await screen.findByRole("heading", { name: `All units of ${COURSE}` });
     expect(screen.queryByRole("link", { name: /Import a course pack/ })).toBeNull();
     await second.user.click(screen.getByRole("link", { name: "Add a course" }));
     await second.user.click(await screen.findByRole("tab", { name: "Course pack" }));
@@ -542,7 +564,10 @@ describe("Courses", () => {
 
   it("an answer or new exercises that fail print no raw message", async () => {
     const raw = async () => Promise.reject(new TypeError("Cannot read properties: TypeError: x"));
-    const { user } = setup("/courses/demo-course/1", { checkBookItem: raw, moreLikeThis: raw });
+    const { user } = setup("/courses/demo-course/1?tab=exercises", {
+      checkBookItem: raw,
+      moreLikeThis: raw,
+    });
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     await user.type(within(ex).getByLabelText("Answer 1"), "woont");
     await user.click(within(ex).getByRole("button", { name: "Check answers" }));
@@ -651,7 +676,7 @@ describe("Courses", () => {
         skill: "recognize" as const,
       },
     ];
-    const { user } = setup("/courses/demo-course/1", {
+    const { user } = setup("/courses/demo-course/1?tab=exercises", {
       moreLikeThis: moreLikeThis as unknown as AppServices["moreLikeThis"],
       answerExercise: answerExercise as unknown as AppServices["answerExercise"],
     });

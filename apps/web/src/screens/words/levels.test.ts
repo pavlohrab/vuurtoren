@@ -10,6 +10,7 @@ import {
   levelProgress,
   parseLevel,
   starterIndex,
+  wordField,
 } from "./levels.js";
 
 /** A starter list of 1200 words: w1 … w1200 (levels 1–3, the last one 200 words). */
@@ -153,5 +154,85 @@ describe("currentLevel", () => {
     expect(currentLevel([p(1, 0), p(2, 0)])?.level).toBe(1);
     expect(currentLevel([p(1, 500), p(2, 400)])?.level).toBe(2);
     expect(currentLevel([])).toBeNull();
+  });
+});
+
+describe("wordField", () => {
+  type Words = Parameters<typeof wordField>[0]["words"];
+  const field = (words: Words) => wordField({ starter: index, words });
+  /** The squares of the words that are not new. */
+  const met = (words: Words) => field(words).filter((w) => w.state !== "unknown");
+
+  it("has one entry for each word of the list, in the order of the list", () => {
+    const all = field([{ key: "huis", state: "known" }]);
+    expect(all).toHaveLength(1200);
+    expect(all[0]).toEqual({ key: "w1", rank: 1, state: "unknown" });
+    expect(all.map((w) => w.rank)).toEqual(WORDS.map((w) => w.rank));
+  });
+
+  it("gives a word the state of its strongest meaning", () => {
+    expect(
+      met([
+        { key: "w1", state: "learning" },
+        { key: "w1~love", state: "known" },
+        { key: "w2~love", state: "learning" },
+        { key: "w3", state: "unknown" },
+        { key: "w3~love", state: "seen" },
+      ]),
+    ).toEqual([
+      { key: "w1", rank: 1, state: "known" },
+      { key: "w2", rank: 2, state: "learning" },
+      { key: "w3", rank: 3, state: "seen" },
+    ]);
+  });
+
+  it("an ignored word is ignored with all its meanings, and an ignored meaning leaves its word", () => {
+    expect(
+      met([
+        { key: "w1", state: "ignored" },
+        { key: "w1~love", state: "known" },
+        { key: "w2~love", state: "ignored" },
+        { key: "w3~love", state: "ignored" },
+        { key: "w3", state: "learning" },
+      ]),
+    ).toEqual([
+      { key: "w1", rank: 1, state: "ignored" },
+      { key: "w3", rank: 3, state: "learning" },
+    ]);
+  });
+
+  it("a merged word stands at each of its names under the name that stayed, and counts at the first", () => {
+    expect(
+      met([
+        { key: "w600", state: "known", asked: ["w1"] },
+        { key: "huis", state: "learning", asked: ["w2", "w700"] },
+      ]),
+    ).toEqual([
+      { key: "w600", rank: 1, state: "known" },
+      { key: "huis", rank: 2, state: "learning" },
+      { key: "w600", rank: 600, state: "known", again: true },
+      { key: "huis", rank: 700, state: "learning", again: true },
+    ]);
+  });
+
+  it("counts what the levels count", () => {
+    const states = ["known", "learning", "seen", "ignored", "unknown"] as const;
+    const words: Words = Array.from({ length: 900 }, (_, i) => ({
+      key: `w${((i * 7) % 1200) + 1}${i % 5 === 0 ? "~love" : ""}`,
+      state: states[(i * 3) % 5]!,
+      ...(i % 50 === 1 ? { asked: [`w${1200 - i}`] } : {}),
+    }));
+    const all = field(words).filter((w) => !w.again);
+    const at = (level: number, state: string) =>
+      all.filter((w) => Math.ceil(w.rank / 500) === level && w.state === state).length;
+    expect(
+      [1, 2, 3].map((level) => ({
+        level,
+        known: at(level, "known"),
+        learning: at(level, "learning"),
+      })),
+    ).toEqual(
+      levelProgress(index, words).map(({ level, known, learning }) => ({ level, known, learning })),
+    );
   });
 });

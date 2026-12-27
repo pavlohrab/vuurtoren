@@ -8,8 +8,9 @@ import {
   useRef,
 } from "react";
 import { cn } from "./cn.js";
+import { GESTURE } from "./gesture.js";
 import { motionAttr, useMotion } from "./motion.js";
-import { SayResult } from "./sayResult.js";
+import { type Said, SayResult } from "./sayResult.js";
 import { useArmed } from "./useArmed.js";
 
 type DivProps = Omit<
@@ -23,9 +24,14 @@ export interface ResultSheetProps extends DivProps {
   /** The title as it is drawn, when it has more than its words: a tick, Dutch letters. */
   heading?: ReactNode;
   /** What a screen reader hears, when it is more than the title. */
-  say?: string;
+  say?: Said;
   /** Its words are an alert, read at once. The frame's live region then says nothing. */
   alert?: boolean;
+  /**
+   * On a computer: the title with these words under it is the first column, and the children the
+   * second one.
+   */
+  under?: ReactNode;
   ref?: Ref<HTMLDivElement> | undefined;
   children?: ReactNode;
   /** Continue and what stands beside it. They stay in view while the rest scrolls. */
@@ -41,6 +47,8 @@ export interface ResultSheetProps extends DivProps {
 
 /** It waits 100 ms and rises for 200 ms (lessonFrame.css). */
 const ARRIVES = 300;
+/** How long after it came the sheet takes no press, and Enter does not go on (ms). */
+export const RESULT_RESTS = ARRIVES + GESTURE.armMs;
 
 /**
  * The result of an answer, at the bottom of the frame in place of Check. It is no dialog: the
@@ -51,6 +59,7 @@ export function ResultSheet({
   tone,
   title,
   heading,
+  under,
   say: said = title,
   alert = false,
   children,
@@ -63,7 +72,9 @@ export function ResultSheet({
   const armed = useArmed(arrivedAt + ARRIVES);
   const moves = useMotion(motion);
   const say = useContext(SayResult);
-  useEffect(() => (alert ? undefined : say?.(said)), [say, said, alert]);
+  // By its words: a list of parts is new at every render, and would be said again.
+  const words = JSON.stringify(said);
+  useEffect(() => (alert ? undefined : say?.(JSON.parse(words) as Said)), [say, words, alert]);
   // Whether words are left under its edge, for the fade that shows it.
   const text = useRef<HTMLDivElement>(null);
   const markMore = () => {
@@ -97,7 +108,19 @@ export function ResultSheet({
         role={alert ? "alert" : undefined}
         onScroll={markMore}
       >
-        <p className="k-result-title">{heading ?? title}</p> {children}
+        {under === undefined ? (
+          <>
+            <p className="k-result-title">{heading ?? title}</p> {children}
+          </>
+        ) : (
+          <>
+            <div className="k-result-head">
+              <p className="k-result-title">{heading ?? title}</p>
+              {under}
+            </div>
+            <div className="k-result-rest">{children}</div>
+          </>
+        )}
       </div>
       <div className="k-result-actions">{actions}</div>
     </div>

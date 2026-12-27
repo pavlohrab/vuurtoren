@@ -20,6 +20,7 @@ import {
   starterSecondNote,
   starterTags,
   studyFirst,
+  withListedArticle,
 } from "@app/anki";
 import {
   type AnalyzedToken,
@@ -34,6 +35,7 @@ import {
   type NativeNote,
   notYet,
   sameText,
+  isMeaningKey,
   meaningInSentence,
   meaningKey,
   splitMeaningKey,
@@ -64,6 +66,7 @@ import {
   IN_SENTENCE,
   type LiveDictionary,
   composeGlosses,
+  entryOfMeaning,
   mainSenses,
   sameMeaning,
 } from "./liveDictionary.js";
@@ -169,7 +172,7 @@ function describeWord(
   },
 ): InspectorEntry {
   const [s0, s1] = spans.get(t.sent) ?? [t.start, t.end];
-  const { glosses, article, glossNote } = composeGlosses(w.info, w.dict[t.lemma], t.pos);
+  const { glosses, article, glossNote } = composeGlosses(w.info, w.dict[t.lemma], t.pos, w.key);
   const entry: InspectorEntry = {
     textId: v.text.id,
     tokenIndex: t.i,
@@ -213,7 +216,8 @@ export interface LiveWordsDeps {
   /**
    * A word's English from its sentence's word pairs, offline: a bundled story's for any word,
    * the text's extras' joined pair for a separable verb ("geeft … op" → "give up"). Undefined
-   * otherwise; null when the pair is no meaning.
+   * otherwise; null when the pair is no meaning. With `ask` the server gives the joined pair of a
+   * text that has no extras yet.
    */
   pairAlign?: (
     text: {
@@ -224,6 +228,7 @@ export interface LiveWordsDeps {
     },
     tokens: AnalyzedToken[],
     i: number,
+    ask?: boolean,
   ) => Promise<AlignedMeaning | null | undefined>;
   /**
    * Native mode: the words of today's cards, the ones Due today counts (new ones too), with the
@@ -258,11 +263,27 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return w ? starterSecondNote(w, starterTags(tags)) : undefined;
   }
 
+  /** The learner's words with the article of their own meaning (`withListedArticle`). */
+  async function withArticles(infos: WordInfo[]): Promise<WordInfo[]> {
+    if (!deps.starterWords || !infos.some((w) => isMeaningKey(w.key))) return infos;
+    const words = await deps.starterWords();
+    return infos.map((w) => withListedArticle(words, w));
+  }
+  const listedWord = async (info: WordInfo | null) =>
+    info ? (await withArticles([info]))[0]! : null;
+
+  /** The article for the card of `entry`: of the meaning it teaches, when that is another one. */
+  async function articleFor(entry: InspectorEntry): Promise<string | undefined> {
+    if (!entry.meaning) return entry.pos === "NOUN" ? entry.article : undefined;
+    const dict = await dictionary.dictionaryFor([entry.lemma]);
+    return composeGlosses(null, dict[entry.lemma], entry.pos, entry.key).article;
+  }
+
   /** The add request for a reader word (used by Add to Anki and Mark known). */
   const addRequest = async (entry: InspectorEntry, opts?: AddOptions) => {
     const v = await texts.view(entry.textId);
-    const word =
-      entry.article && entry.pos === "NOUN" ? `${entry.article} ${entry.lemma}` : entry.lemma;
+    const article = await articleFor(entry);
+    const word = article ? `${article} ${entry.lemma}` : entry.lemma;
     const profile = await deps.profile();
     const note = await starterSecondOf(entry, profile.tags);
     return {
@@ -507,7 +528,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         // A possessive, a name or a diminutive is not one of the dictionary's meanings.
         const grammar = contextGloss(t, v.tokens);
         if (grammar.notTheCard) continue;
-        const { glosses: senses, article } = composeGlosses(null, dict[lemma], t.pos);
+        const { glosses: senses } = composeGlosses(null, dict[lemma], t.pos);
         if (senses.length < 2) continue;
         const english = grammar.fixed ?? (await englishAt(v, i));
         const sense = english ? senseInSentence(english, senses) : null;
@@ -519,6 +540,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         const sp = spans.get(v) ?? sentenceSpans(v.tokens);
         spans.set(v, sp);
         const [s0, s1] = sp.get(t.sent) ?? [t.start, t.end];
+        const { article } = composeGlosses(null, dict[lemma], t.pos, key);
         found.set(key, {
           word,
           sense,
@@ -593,12 +615,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
   };
 
   async function inspectWord(key: string): Promise<InspectorEntry> {
-    const info = await repo.word(await lang(), key);
+    const info = await listedWord(await repo.word(await lang(), key));
     // A meaning key (`bank~bench`): the word's dictionary, the meaning's own card.
     const word = splitMeaningKey(key).lemma;
     const [dict, ankiState] = await Promise.all([dictionary.dictionaryFor([word]), liveAnki(info)]);
-    const pos = info?.article ? "NOUN" : (dict[word]?.[0]?.pos ?? "");
-    const { glosses, article } = composeGlosses(info, dict[word], pos);
+    const own = entryOfMeaning(key, dict[word]) ?? dict[word]?.[0];
+    const pos = info?.article ? "NOUN" : (own?.pos ?? "");
+    const { glosses, article } = composeGlosses(info, dict[word], pos, key);
     const senses = composeGlosses(null, dict[word], pos).glosses;
     const sentence = info?.sentence ?? "";
     const at = sentence.toLocaleLowerCase().indexOf(word.toLocaleLowerCase());
@@ -873,7 +896,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const storyEnglish = deps.storyLines
         ? (await deps.storyLines(v.text, v.tokens)).get(t.sent)
         : undefined;
-      const storyAligned = deps.pairAlign ? await deps.pairAlign(v.text, v.tokens, t.i) : undefined;
+      const storyAligned = await deps.pairAlign?.(v.text, v.tokens, t.i, true);
       // A separable verb: the verb alone ("gives") does not tell its meaning, only its pair.
       const separable = hasDetachedParticle(v.tokens, t);
       const here = contextGloss(t, v.tokens);
@@ -948,6 +971,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
         entry.meaning = { gloss: senseHere, wordKey: key };
         entry.senseHere = senseHere;
         entry.key = mk;
+        const { article } = composeGlosses(null, dict[t.lemma], t.pos, mk);
+        delete entry.article;
+        if (article) entry.article = article;
         entry.state = mInfo?.state ?? "unknown";
         entry.pKnown = mInfo?.pKnown ?? 0;
         entry.decks = mInfo?.decks ?? [];
@@ -1008,7 +1034,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
       if (picked.length === 0) return [];
       // One read of the picked words only, one dictionary request, one Anki request.
       const infoByKey = new Map(
-        (await repo.wordsByKeys(l, [...new Set(picked.map((c) => c.key))])).map((w) => [w.key, w]),
+        (await withArticles(await repo.wordsByKeys(l, [...new Set(picked.map((c) => c.key))]))).map(
+          (w) => [w.key, w],
+        ),
       );
       const labelAt = new Map(v.plans.flatMap((p) => p.tokens).map((p) => [p.i, p.label]));
       const chosen = picked.map((c) => ({ ...c, t: v.tokens[c.tokenIndex]! }));
@@ -1079,7 +1107,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
         if (withMeanings) addMetTokens(met, v);
       }
       const infos = new Map(
-        (await repo.wordsByKeys(l, [...new Set([...keys, ...met.keys()])])).map((w) => [w.key, w]),
+        (await withArticles(await repo.wordsByKeys(l, [...new Set([...keys, ...met.keys()])]))).map(
+          (w) => [w.key, w],
+        ),
       );
       const open = [...keys]
         .filter((k) => {
@@ -1096,7 +1126,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
           ])
         : {};
       const composed = new Map(
-        open.map((key) => [key, composeGlosses(infos.get(key) ?? null, dict[key], "")]),
+        open.map((key) => [key, composeGlosses(infos.get(key) ?? null, dict[key], "", key)]),
       );
       // Compounds and small forms (vriendinnetje, woonwijk) have no entry of their own: the
       // English they became in their sentence, as the word card shows it.
@@ -1302,10 +1332,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
       // A merged word is one row, under the name that stayed.
       const moved = await repo.nativeWordsNow(l);
       if (!opts.keys) {
-        if (!moved.size) return repo.words(l, opts);
+        if (!moved.size) return withArticles(await repo.words(l, opts));
         const { limit, offset = 0, ...q } = opts;
         const all = (await repo.words(l, q)).filter((w) => !moved.has(w.key));
-        return all.slice(offset, limit === undefined ? undefined : offset + limit);
+        return withArticles(all.slice(offset, limit === undefined ? undefined : offset + limit));
       }
       // Read only these words, not the whole table (Words' level progress asked for ~5,000 starter
       // keys this way), then the same filters as `repo.words`.
@@ -1333,7 +1363,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
             (!prefix || w.key.toLowerCase().startsWith(prefix)),
         )
         .map((w) => (asked.has(w.key) ? { ...w, asked: [...asked.get(w.key)!] } : w));
-      return rows.slice(offset, limit === undefined ? undefined : offset + limit);
+      return withArticles(rows.slice(offset, limit === undefined ? undefined : offset + limit));
     },
 
     async dueWords(opts = {}) {
@@ -1345,7 +1375,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const when = new Map(due.map((d) => [d.key, d.due]));
       // Only the due words, not every word filtered after (9,860 rows → 400, the same loader with a
       // key filter, so the rows are the same).
-      const infos = await repo.wordsByKeys(l, [...when.keys()]);
+      const infos = await withArticles(await repo.wordsByKeys(l, [...when.keys()]));
       return infos
         .map((w) => ({ ...w, due: when.get(w.key)! }))
         .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));

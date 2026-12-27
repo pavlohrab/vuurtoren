@@ -162,14 +162,20 @@ async function toCheck(page: Page, reply: Reply): Promise<void> {
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
-  await page.getByRole("tab", { name: "Photo" }).click();
-  await page.getByRole("checkbox", { name: /Make the sentences better with AI/ }).check();
-  if (reply === "corrections") {
-    const device = (page.viewportSize()?.width ?? 0) < 600 ? "phone" : "computer";
-    await shots(page, `careful-${device}-tick`, "h1");
+  // A computer has one sheet for everything, and the tick is by the chosen photo.
+  await expect(page.getByRole("heading", { name: "Add text" })).toBeVisible();
+  const phone = (await page.locator(".shell[data-frame='phone']").count()) > 0;
+  const tick = async () => {
+    await page.getByRole("checkbox", { name: /Make the sentences better with AI/ }).check();
+    if (reply === "corrections")
+      await shots(page, `careful-${phone ? "phone" : "computer"}-tick`, "h1");
+  };
+  if (phone) {
+    await page.getByRole("tab", { name: "Photo" }).click();
+    await tick();
   }
   const photo = { name: "page.png", mimeType: "image/png", buffer: Buffer.from("not a picture") };
-  const drop = page.getByLabel("Choose a photo or drop it here");
+  const drop = page.getByLabel("Choose a file");
   const choose = page.getByRole("button", { name: "Choose photo" });
   await drop.or(choose).first().waitFor({ state: "attached" });
   if (await drop.count()) await drop.setInputFiles(photo);
@@ -178,6 +184,7 @@ async function toCheck(page: Page, reply: Reply): Promise<void> {
     await choose.click();
     await (await chooser).setFiles(photo);
   }
+  if (!phone) await tick();
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page.getByRole("heading", { name: "Check the text" })).toBeVisible();
 }

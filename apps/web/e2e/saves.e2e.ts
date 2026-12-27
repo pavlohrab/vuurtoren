@@ -54,7 +54,8 @@ test("an answer in Review and in a lesson is there after a reload at once", asyn
   expect(await count(page, "CardReviewed")).toBe(1);
 
   await page.goto("/practice?words=huis&start=1");
-  const typed = page.locator(".ex-typed input, .ex-typed textarea");
+  // On a computer the field stands on the sheet, outside its form.
+  const typed = page.locator(".practice-card .ex-input");
   const choice = page.locator(".ex-choice");
   const pieces = page.locator(".ex-pieces button:not([disabled])");
   // The word is shown first, and asked after it.

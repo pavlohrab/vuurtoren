@@ -23,11 +23,15 @@
 @import "./controls.css";
 @import "./stepSlider.css";
 @import "./pageHead.css";
+@import "./pageSheet.css";
 @import "./lessonFrame.css";
 @import "./exercise/exercise.css";
 @import "./exercise/result.css";
 @import "./sayIt.css";
+@import "./exercise/parts.css";
 @import "./pageParts.css";
+@import "./nextUp.css";
+@import "./goals.css";
 @import "./look050.css";
 @import "./logo.css";
 @import "./wordCard.css";
@@ -78,6 +82,9 @@
   --safe-right: max(env(safe-area-inset-right, 0px), var(--native-safe-right, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--native-safe-left, 0px));
+  /* The word card's low height, with the phone's home bar under it. What stands over the card
+     counts with this; a script reads the sheet's own --sheet-peek, in px. */
+  --card-peek: calc(min(401px, 50dvh) + var(--safe-bottom));
   /* Hairline: the low-contrast divider for sections, list rows and quiet edges. */
   --hairline: color-mix(in srgb, var(--ink) 9%, transparent);
 
@@ -152,6 +159,11 @@
   --tower: #5b4636; /* the brown of its rules */
   /* The double rule of a mounted sheet: 2px outside, a hairline 5px in. */
   --chart-rule: inset 0 0 0 5px var(--sheet), inset 0 0 0 6px var(--tower);
+  /* The band of the book you are in, on Library on a computer: the one teal of the app. */
+  --cloth: #17474c;
+  --cloth-ink: #f6f0e6;
+  --cloth-muted: #c3d3d0;
+  --cloth-on: #17302f; /* text on a --cloth-ink fill */
   --ink: #2e2721;
   --ink-muted: #6e6457;
   --line: #ddd3c3;
@@ -216,6 +228,7 @@
     --surface-2: #221d19;
     --sheet: #211c18;
     --tower: #cbb9a2;
+    --cloth: #12383c;
     --ink: #d6cdbf;
     --ink-muted: #958b7e;
     --line: #2b2520;
@@ -260,6 +273,7 @@
   --surface-2: #221d19;
   --sheet: #211c18;
   --tower: #cbb9a2;
+  --cloth: #12383c;
   --ink: #d6cdbf;
   --ink-muted: #958b7e;
   --line: #2b2520;
@@ -1570,6 +1584,16 @@ button.k-word-chip {
   background-color: transparent;
   animation: none;
 }
+/* Forced colors take the tint and the line's layer away. */
+@media (forced-colors: active) {
+  .k-tok[data-label="introduce"] {
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+  }
+  .k-tok[data-label="introduce"][data-repeat] {
+    text-decoration-thickness: 1px;
+  }
+}
 /* Inside one of the learner's highlights the highlight is the word's ground (a layer under the
    words, apps/web HighlightLayer): the to-learn tint gives way, its line stays. The grammar dots
    and the tapped word's square are the word's own, so they stay above it. */
@@ -2048,7 +2072,7 @@ svg.lucide {
   margin: -8px 0 0;
   color: var(--ink-muted);
 }
-.ex-card > .ex-note {
+:is(.ex-card, .ex-a) > .ex-note {
   max-width: 60ch;
   margin: 0;
   text-wrap: balance;

@@ -8,7 +8,12 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await page.goto("/?demo&day=normal");
       await h1(page, /^(Today|Read)$/);
-      const coast = page.getByRole("link", { name: /Open Progress$/ }).last();
+      // A computer has the goals beside the map of the coast.
+      const coast = page
+        .getByRole("link", { name: /Open Progress$/ })
+        .filter({ hasText: "Grammar" })
+        .or(page.locator(".td-goals"))
+        .first();
       await expect(coast).toContainText("Grammar");
       await coast.scrollIntoViewIfNeeded();
     },

@@ -14,6 +14,7 @@ const ROUTES: Record<string, [string, string]> = {
   "/words": ["/words?word=huis", "Words"],
   "/words/all": ["/words/all?q=huis", "Words"],
   "/words/sort": ["/words/sort?q=huis", "Words"],
+  "/words/map": ["/words/map?word=huis", "Words"],
   "/practice": ["/practice?words=huis,boom", "Practice"],
   "/talk": ["/talk?topic=huis", "Talk"],
   "/converse": ["/converse", "Talk"],

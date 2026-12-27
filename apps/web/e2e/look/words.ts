@@ -40,7 +40,8 @@ export const SCREENS: Screen[] = [
     id: "words-search",
     open: async (page) => {
       await list(page, "&q=depart");
-      await expect(page.locator(".wl-row")).toHaveCount(1);
+      // "to depart" and "department".
+      await expect(page.locator(".wl-row")).toHaveCount(2);
     },
   },
   {

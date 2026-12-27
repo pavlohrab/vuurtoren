@@ -9,7 +9,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { noun } from "./reader.js";
+import { addText, noun } from "./reader.js";
 
 const TITLE = "Wat telt als gelezen";
 /** About 1,250 words: several spreads on a computer, many screens on a phone. */
@@ -51,9 +51,7 @@ async function open(page: Page, width: number, mode: Mode): Promise<Clock> {
   let now = await page.evaluate(() => Date.now());
   await page.clock.setFixedTime(now);
   await page.goto("/import");
-  await page.getByLabel("Title").fill(TITLE);
-  await page.getByLabel("Dutch text", { exact: true }).fill(TEXT);
-  await page.getByRole("button", { name: "Add text" }).click();
+  await addText(page, TEXT, TITLE);
   await page.waitForURL(/\/read\//, { timeout: 20_000 });
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);

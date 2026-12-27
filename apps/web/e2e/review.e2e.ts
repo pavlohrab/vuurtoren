@@ -542,3 +542,44 @@ for (const theme of ["light", "dark"] as const) {
     await expect(silent).toHaveCSS("color", await colorOf("--ink-muted"));
   });
 }
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 640 },
+  { width: 1024, height: 768 },
+]) {
+  test(`on a computer the card, the line and the answers keep their place from card to card (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const card = await demoReview(page);
+    const places = () =>
+      page.evaluate(() => {
+        const box = (q: string) => document.querySelector(q)?.getBoundingClientRect();
+        return {
+          card: box(".review-front")!.top,
+          line: box(".review-q")!.bottom,
+          band: box(".k-lesson-pinned")!.top,
+        };
+      });
+    const first = await places();
+    const rates = page.locator(".k-rates");
+    let answers: number | undefined;
+    // Vuurtoren's own cards, and the demo's cloze with a template of its own.
+    for (const next of ["gezellig", "elke dag naar school", null]) {
+      await page.keyboard.press("Space");
+      // A double press shows the answer and gives none.
+      await page.keyboard.press("Space");
+      await expect(rates).toBeVisible();
+      await finishAll(page);
+      expect(await places()).toEqual(first);
+      answers ??= (await rates.boundingBox())!.y;
+      expect((await rates.boundingBox())!.y).toBe(answers);
+      if (!next) break;
+      await page.keyboard.press("3");
+      await expect(card).toContainText(next);
+      await finishAll(page);
+      expect(await places()).toEqual(first);
+    }
+  });
+}

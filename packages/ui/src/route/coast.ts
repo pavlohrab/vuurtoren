@@ -1,5 +1,5 @@
 /**
- * The coast of the map, worked out once from the mock's `coastMap` at 380 wide. Natural Earth 1:10m, public domain. Only CoastMap reads it.
+ * The coast of the map, worked out once from the mock's `coastMap` at 380 wide. Natural Earth 1:10m, public domain. Only CoastMap and CoastGround read it.
  */
 export const WIDTH = 380;
 export const HEIGHT = 433;
@@ -40,3 +40,44 @@ export const TOWERS = [
   { x: 127.3, y: 121, lantern: [138.5, 130.5], tag: [155.2, 142.1] },
   { x: 180.3, y: 13.6, lantern: [191.5, 23.1], tag: [208.3, 34.7] },
 ] as const;
+
+/**
+ * The map as the ground of a computer page: the same shapes with a lane that starts at the foot of
+ * Westkapelle and goes round it through the sea, as in the mock of 0.5.1.
+ */
+export const GROUND = {
+  /** What is in view where the box has the mock's form: the left and upper edge, width and height. */
+  view: { x: -83, y: -27.7, width: 461.2, height: 387.4 },
+  /** The least width in view. A narrower box draws the map smaller. */
+  least: 373.5,
+  /** The lighthouse's width. */
+  tower: 24.9,
+  legs: [
+    [10.2, 313.1, 6.5, 293.8, 16.7, 266.1, 46.2, 265.2, 68.5],
+    [46.2, 265.2, 54.5, 264.9, 61.8, 264.5, 68.3, 257.9, 24],
+    [68.3, 257.9, 76.5, 248.8, 86.6, 239.1, 94.5, 227.8, 39.9],
+    [94.5, 227.8, 102.5, 216.6, 110.5, 202.4, 115.8, 190.4, 43.1],
+    [115.8, 190.4, 121.1, 178.3, 123.6, 168.4, 126.4, 155.7, 36.4],
+    [126.4, 155.7, 129.1, 143, 130.5, 127.4, 132.5, 113.9, 42.3],
+    [132.5, 113.9, 134.7, 100.4, 133.3, 86.2, 138.7, 75, 39.6],
+    [138.7, 75, 144.2, 63.6, 157.4, 52, 165.3, 46.1, 39.6],
+    [165.3, 46.1, 173, 40.2, 182.2, 40.8, 185.6, 39.7, 21.6],
+  ] as readonly (readonly number[])[],
+  /** How far along the lane each stop is. */
+  stops: [29, 135.8, 211.1, 354.9],
+  /** The foot of each lighthouse, and how far its name ends to the left of it. */
+  feet: [
+    { x: 35.2, y: 315.9, gap: 24.9 },
+    { x: 107.3, y: 232.6, gap: 20.3 },
+    { x: 138.5, y: 159, gap: 20.3 },
+    { x: 191.5, y: 51.6, gap: 18.4 },
+  ],
+  /** `most` is the largest type, in units, that a name has room for. */
+  water: [
+    { name: "Noordzee", x: 0, y: 42.4, turn: -62, space: 0.4, most: 15.5 },
+    { name: "Waddenzee", x: 202.5, y: 67.5, turn: -30, space: 0, most: 12.4 },
+    { name: "IJsselmeer", x: 202.9, y: 156.8, turn: -55, space: 0, most: 12.4 },
+  ],
+  /** Belgium and France under the cut edge of ABROAD. The ground fades out there. */
+  south: "M-41.2 404.9L-65.2 420.5L-115 431.5L-140.8 445.5V900H700V465.9H244.3V428.3H-41.2Z",
+};

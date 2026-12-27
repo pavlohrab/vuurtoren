@@ -199,8 +199,8 @@ for (const size of SIZES) {
       await page.goto("/settings?section=devices&demo");
       await expect(page.locator("#sync-h")).toBeVisible();
       const m = await page.evaluate(() => {
-        const head = document.querySelector(".k-pagehead")!.getBoundingClientRect();
-        const stack = document.querySelector(".k-pagehead + *")!;
+        const head = document.querySelector(".k-psheet-phone")!.getBoundingClientRect();
+        const stack = document.querySelector(".k-psheet-phone + *")!;
         const first = stack.querySelector("details, #sync-h")!.getBoundingClientRect();
         return {
           section: stack.getBoundingClientRect().top - head.bottom,
@@ -726,7 +726,7 @@ for (const size of SIZES) {
       await expect.poll(word).toBe(first);
 
       await swipe(page, [right, y], [left, y]);
-      await expect(page.getByRole("status").filter({ hasText: "Kept for learning" })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: "Marked to learn" })).toBeVisible();
       await expect.poll(word).not.toBe(first);
       // A short slow drag springs back: still the same card. Without the pause each step comes
       // a few ms after the last, which is a flick (FLICK_SPEED) and an answer.
@@ -811,7 +811,8 @@ for (const size of SIZES) {
       await page.waitForTimeout(500);
       const seen = await sheet.evaluate((el) => el.getBoundingClientRect().top);
       // Under half the screen: the word, its meaning, the sentence with its translation, buttons.
-      expect(size.height - seen).toBeLessThanOrEqual(size.height * 0.5);
+      // The 34px gesture line is under that.
+      expect(size.height - seen).toBeLessThanOrEqual(Math.min(401, size.height * 0.5) + 34);
       expect(size.height - seen).toBeGreaterThanOrEqual(size.height * 0.2);
       // The two main buttons, fully above the 34px gesture line; the details wait below.
       const known = sheet.getByRole("button", { name: "I know it" });
@@ -854,7 +855,7 @@ for (const size of SIZES) {
             .filter((f) => f.px < 16),
         );
       await page.goto("/import?demo");
-      await expect(page.getByLabel("Dutch text", { exact: true })).toBeVisible();
+      await expect(page.getByLabel(/^Dutch text/)).toBeVisible();
       expect(await small()).toEqual([]);
       await page.goto("/settings?demo");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -1032,13 +1033,15 @@ test.describe("phone landscape 844x390", () => {
 
 test.describe("computer width", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
-  test("Your devices: one line stands above Set up sync, the head's", async ({ page }) => {
+  test("Your devices: one line stands above Set up sync, the sheet's", async ({ page }) => {
     await page.goto("/settings?section=devices&demo");
     const h = page.locator("#sync-h");
     await expect(h).toBeVisible();
     expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
-    const head = page.locator(".settings-panel .k-pagehead");
-    expect(await head.evaluate((el) => getComputedStyle(el).borderBottomWidth)).not.toBe("0px");
+    const line = (of: string) =>
+      page.locator(of).evaluate((el) => getComputedStyle(el).borderBottomWidth);
+    expect(await line(".k-psheet")).not.toBe("0px");
+    expect(await line(".settings-panel .k-pagehead")).toBe("0px");
   });
 });
 
@@ -1262,9 +1265,14 @@ test.describe("a phone on its side, 915 x 412", () => {
     await turn(page, true);
     await expect(field).toHaveValue("bru");
     await expect(field).toBeFocused();
-    const column = (await page.locator(".k-lesson-column").boundingBox())!;
-    expect(column.width).toBe(640);
-    expect(column.x).toBeCloseTo((915 - 640) / 2, 0);
+    // The sheet goes to both edges, and what stands on it keeps the column: 640 px with 16 at a side.
+    const column = await page.locator(".practice-card .ex-a").evaluate((el) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      const { left, right } = el.getBoundingClientRect();
+      return [left + parseFloat(paddingLeft), right - parseFloat(paddingRight)];
+    });
+    expect(column[1]! - column[0]!).toBeCloseTo(608, 0);
+    expect(column[0]).toBeCloseTo((915 - 608) / 2, 0);
     await expect(page.locator(".sidebar")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
   });

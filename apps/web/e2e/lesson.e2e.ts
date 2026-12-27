@@ -358,26 +358,31 @@ async function threeKinds(page: Page): Promise<void> {
   await takesTaps(page, page.locator(".practice-card .ex-choice").first());
 }
 
-for (const { width, height, touch } of [
-  { width: 412, height: 915, touch: true },
-  { width: 360, height: 780, touch: true },
-  { width: 320, height: 640, touch: true },
-  { width: 1440, height: 900, touch: false },
-  { width: 1280, height: 800, touch: false },
-  { width: 1024, height: 768, touch: false },
-  { width: 1440, height: 540, touch: false },
+// `top` is where the task stands. On a computer that is over the sheet's line, which follows the
+// window's height.
+for (const { width, height, touch, top } of [
+  { width: 412, height: 915, touch: true, top: 228 },
+  { width: 360, height: 780, touch: true, top: 228 },
+  // A low phone needs a part of that room for the result.
+  { width: 320, height: 640, touch: true, top: 188 },
+  { width: 320, height: 568, touch: true, top: 164 },
+  { width: 1440, height: 900, touch: false, top: 311 },
+  { width: 1280, height: 800, touch: false, top: 237 },
+  { width: 1024, height: 768, touch: false, top: 213 },
+  { width: 1440, height: 540, touch: false, top: 113 },
 ]) {
   test.describe(`a lesson at ${width} x ${height}`, () => {
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
 
-    test("each task 228 px from the top, and nothing runs off", async ({ page }) => {
+    test("each task at the same height, and nothing runs off", async ({ page }) => {
       await movement(page, false);
       await threeKinds(page);
       const card = page.locator(".practice-card");
       const ask = page.locator(".ex-ask");
       for (const said of ["1 of 3", "2 of 3", "3 of 3"]) {
         await expect(place(page)).toHaveAttribute("aria-valuetext", said);
-        expect((await ask.boundingBox())!.y).toBeCloseTo(228, 0);
+        const { y } = (await ask.boundingBox())!;
+        expect(y).toBeCloseTo(top, 0);
         const over = await page.locator(".k-lesson-scroll").evaluate((el) => ({
           x: el.scrollWidth - el.clientWidth,
           top: el.scrollTop,
@@ -438,7 +443,11 @@ for (const { width, height, large } of [
     test("56 px or more, 10 px between, and none is cut", async ({ page }) => {
       await movement(page, false);
       await threeKinds(page);
-      await page.locator(".ex-prompt").evaluate((el, long) => (el.textContent = long), LONG);
+      await page.locator(".ex-prompt").evaluate((el, long) => {
+        el.textContent = long;
+        // As the card marks a sentence of this length (lessonParts.test.tsx).
+        el.setAttribute("data-long", "true");
+      }, LONG);
       if (large) await doubleText(page);
       const choices = await page.locator(".ex-choice").all();
       const boxes = await Promise.all(choices.map(async (c) => (await c.boundingBox())!));
@@ -517,10 +526,20 @@ for (const { width, height, touch } of [
     test("a second press as the panel arrives does not go on", async ({ page }) => {
       await movement(page, true);
       await threeKinds(page);
+      // Pressed by the page itself, so a slow computer does not press after the panel's rest.
+      await page.evaluate(() => {
+        const watch = new MutationObserver(() => {
+          const go = document.querySelector(".ex-continue");
+          if (!go) return;
+          watch.disconnect();
+          go.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+          go.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+          document.body.dataset["pressed"] = "";
+        });
+        watch.observe(document.body, { subtree: true, childList: true });
+      });
       await page.locator(".ex-choice", { hasText: "canal" }).click();
-      const go = page.locator(".ex-continue");
-      await go.dispatchEvent("pointerdown");
-      await go.dispatchEvent("click");
+      await expect(page.locator("body[data-pressed]")).toBeAttached();
       await expect(place(page)).toHaveAttribute("aria-valuetext", "1 of 3");
       await goOn(page);
       await expect(place(page)).toHaveAttribute("aria-valuetext", "2 of 3");
@@ -581,6 +600,32 @@ test.describe("the lesson of every kind at 412 x 915", () => {
       await goOn(page);
     }
   });
+});
+
+test("three pairs on a small computer: the number beside its word, a meaning in the middle of its box", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await movement(page, false);
+  await dutchVoice(page);
+  await page.goto("/lesson?demo&day=kinds");
+  for (const [task, answer] of kindsSteps(page)) {
+    await expect(page.locator(".practice-card .ex-ask")).toHaveText(task);
+    await page.waitForTimeout(350);
+    if (task === "Match the pairs") break;
+    await answer();
+    if (task !== "A new word") await goOn(page);
+  }
+  const off = (name: string) =>
+    page.getByRole("button", { name }).evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el.lastChild!);
+      const inside = text.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return Math.abs(inside.y + inside.height / 2 - (box.y + box.height / 2));
+    });
+  expect(await off("het huis")).toBeLessThan(3);
+  expect(await off("house")).toBeLessThan(3);
 });
 
 /** The lesson with one exercise of each kind (`?day=kinds`): each task and how to answer it. */
@@ -1447,7 +1492,7 @@ for (const [width, height] of [
 test.describe("the movement of an answer (412)", () => {
   test.use({ viewport: { width: 412, height: 915 } });
 
-  test("right: the ring and five sparks play once, and Enter goes on at once", async ({ page }) => {
+  test("right: the ring and five sparks play once", async ({ page }) => {
     await movement(page, true);
     await threeKinds(page);
     await finishAll(page);
@@ -1474,6 +1519,8 @@ test.describe("the movement of an answer (412)", () => {
     await threeKinds(page);
     await page.locator(".ex-choice", { hasText: "canal" }).click();
     await expect(page.locator(".ex-sparks i")).toHaveCount(5);
+    // The result takes no key in its first 400 ms.
+    await page.waitForTimeout(420);
     await page.keyboard.press("Enter");
     await expect(place(page)).toHaveAttribute("aria-valuetext", "2 of 3");
     await expect(page.locator(".ex-sparks, .ex-choice--right")).toHaveCount(0);

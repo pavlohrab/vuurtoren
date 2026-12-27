@@ -86,3 +86,26 @@
   display: inline-flex;
   pointer-events: none;
 }
+
+/* ---------- What opens over the page on a computer ---------- */
+/* Every menu, list and popover is a sheet in the tower's brown line, as the day's list on Today is.
+   This is the one rule for it: `:root` stands three times to outweigh the look's own edges
+   (look050.css), which stay for a phone. In dark --surface-2 is almost the sheet's own color, so
+   the shades are mixed into the sheet. */
+@media (min-width: 700px) and (min-height: 560px), (min-width: 700px) and (pointer: fine) {
+  :root:root:root :is(.k-popover, .k-select-content) {
+    --surface-2: color-mix(in srgb, var(--ink) 8%, var(--sheet));
+    border: 2px solid var(--tower);
+    background: var(--sheet);
+    box-shadow: none;
+  }
+  :root:root:root .k-select-item[data-highlighted],
+  :root:root:root .k-menu-item:focus-visible {
+    background: var(--surface-2);
+  }
+}
+@media (min-width: 700px) and (hover: hover) and (pointer: fine) {
+  :root:root:root .k-menu-item:hover {
+    background: var(--surface-2);
+  }
+}

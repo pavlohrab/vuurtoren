@@ -1,14 +1,16 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { examBank, examSets } from "@app/content";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { EXAM_PARTS, examBank, examSets } from "@app/content";
 import { shortDay } from "../../format.js";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import { currentDevice } from "../../platform/index.js";
+import { layout } from "../../shell/testLayout.js";
 import { systemBack } from "../../shell/backStack.js";
 import type { AppServices } from "../../services/types.js";
+import { firstQuestion, nextExam } from "./examSets.js";
 
 function setup(path: string, patch: Partial<AppServices> = {}) {
   const base = createMockServices({ latencyMs: 0 });
@@ -41,6 +43,18 @@ describe("the part used last", () => {
 });
 
 describe("Exam overview", () => {
+  it.each(["phone", "computer"] as const)(
+    "stands on a sheet only on a computer: %s",
+    async (kind) => {
+      layout(kind);
+      setup("/exam");
+      const title = await screen.findByRole("heading", { level: 1, name: "Exam" });
+      expect(title.closest(".k-psheet") !== null).toBe(kind === "computer");
+      expect(title).toHaveFocus();
+      vi.unstubAllGlobals();
+    },
+  );
+
   it("lists the five parts with official durations, the check date and official links", async () => {
     setup("/exam");
     const parts = (
@@ -56,7 +70,9 @@ describe("Exam overview", () => {
     expect(parts[0]).toHaveTextContent("65 minutes, about 25 questions");
     expect(parts[4]).toHaveTextContent("Kennis van de Nederlandse Maatschappij");
     expect(parts[4]).toHaveTextContent("45 minutes, about 40 questions");
-    expect(await screen.findAllByText("Not started")).toHaveLength(5);
+    await waitFor(() => {
+      for (const part of parts) expect(part).toHaveTextContent("Not started");
+    });
     const about = screen.getByText("About the exam").closest("details")!;
     expect(about.open).toBe(false);
     expect(screen.getByText(/Last checked 18 November 2026/)).toBeInTheDocument();
@@ -121,6 +137,9 @@ describe("a part", () => {
     [...document.querySelectorAll(".exam .k-btn--primary")].map((e) => e.textContent);
 
   it("the filled button is the first set not done, and the first set when all are done", async () => {
+    // On a computer the mock exams come then (below).
+    layout("phone");
+    onTestFinished(() => void vi.unstubAllGlobals());
     for (const [sets, next] of [
       [[], 1],
       [["set:1"], 2],
@@ -135,6 +154,25 @@ describe("a part", () => {
       expect(filled()).toEqual([`Practice set ${next}`]);
     }
   });
+
+  it.each(["phone", "computer"] as const)(
+    "a mock exam left halfway says Started, %s",
+    async (kind) => {
+      layout(kind);
+      onTestFinished(() => void vi.unstubAllGlobals());
+      const services = createMockServices({ latencyMs: 0 });
+      const open = (path: string) =>
+        render(
+          <App services={services} history={createMemoryHistory({ initialEntries: [path] })} />,
+        );
+      open("/exam/knm?mode=exam&set=%221%22");
+      await userEvent.click((await screen.findAllByRole("radio"))[0]!);
+      cleanup();
+      open("/exam/knm");
+      expect(await screen.findByText("Started")).toBeVisible();
+      expect(screen.getAllByText("Not started")).toHaveLength(examSets("knm").length - 1);
+    },
+  );
 
   it("says on each set and on the list how it went", async () => {
     const services = createMockServices({ latencyMs: 0 });
@@ -238,7 +276,7 @@ describe("Multiple-choice sessions", () => {
     );
     expect(screen.getByRole("status")).toHaveTextContent("Right.");
     expect(screen.getByRole("status")).toHaveTextContent(q.explain);
-    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
     expect(
       await screen.findByRole("heading", { level: 1, name: /Likely pass|Not there yet/ }),
     ).toBeInTheDocument();
@@ -263,7 +301,7 @@ describe("Multiple-choice sessions", () => {
     const wrong = q.options.find((_, i) => i !== q.answer)!;
     await user.click(screen.getByRole("radio", { name: new RegExp(escape(wrong)) }));
     expect(screen.queryByText("Not quite.")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /Hand in \(1\/25\)/ }));
+    await user.click(screen.getByRole("button", { name: /Hand in \(1 of 25\)/ }));
     const ask = await screen.findByRole("alertdialog", { name: "Hand in your answers?" });
     expect(ask).toHaveTextContent("24 questions have no answer yet.");
     await user.click(within(ask).getByRole("button", { name: "Hand in" }));
@@ -439,21 +477,31 @@ describe("Writing and speaking", () => {
       expect(box).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("Spreken: answer against the clock, then the model answer (no recording in tests)", async () => {
-    const { user } = setup("/exam/spreken?mode=practice&set=1");
-    const p = bank.spreken.prompts[0]!;
-    expect(await screen.findByRole("heading", { name: p.question })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Start answering/ }));
-    expect(screen.getByRole("timer")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /I'm done/ }));
-    expect(await screen.findByText(p.model)).toBeInTheDocument();
-    expect(screen.getByText("No recording for this answer.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    for (let i = 2; i < bank.spreken.prompts.filter((x) => x.set === 1).length; i++)
+  // On a phone the check starts with the score, and on a computer with what to do.
+  it.each([
+    ["phone", /Not there yet/],
+    ["computer", "Check your answers"],
+  ] as const)(
+    "Spreken: answer against the clock, then the model answer (%s)",
+    async (kind, top) => {
+      layout(kind);
+      const { user } = setup("/exam/spreken?mode=practice&set=1");
+      const p = bank.spreken.prompts[0]!;
+      expect(await screen.findByRole("heading", { name: p.question })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /Start answering/ }));
+      expect(screen.getByRole("timer")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /I'm done/ }));
+      expect(await screen.findByText(p.model)).toBeInTheDocument();
+      expect(screen.getByText("No recording for this answer.")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "See results" }));
-    expect(screen.getByRole("heading", { name: /Not there yet/ })).toHaveFocus();
-  });
+      for (let i = 2; i < bank.spreken.prompts.filter((x) => x.set === 1).length; i++)
+        await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("button", { name: "See results" }));
+      expect(screen.getByRole("heading", { name: top })).toHaveFocus();
+      expect(screen.getByRole("heading", { name: /Not there yet/ })).toBeVisible();
+      vi.unstubAllGlobals();
+    },
+  );
 
   it("Spreken: a refused microphone says where to allow it and the answer goes on", async () => {
     const getUserMedia = vi.fn(() =>
@@ -484,3 +532,155 @@ describe("Writing and speaking", () => {
 function escape(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+describe("on a computer", () => {
+  beforeEach(() => layout("computer"));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const at = async (path: string, services: AppServices) => {
+    render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
+    return userEvent.setup();
+  };
+  const sheet = () => document.querySelector<HTMLElement>(".k-psheet")!;
+
+  it("the sheet offers the next set with its first question, to practice or as a mock exam", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await done(services, "set:1", "practice");
+    await at("/exam", services);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Lezen, set 2" }),
+    ).toBeInTheDocument();
+    expect(sheet()).toHaveTextContent("Not started");
+    expect(sheet()).toHaveTextContent("Wanneer kun je bellen voor een afspraak?");
+    expect(sheet().querySelector("mark")).toHaveTextContent(/^afspraak$/);
+    expect(within(sheet()).getByRole("link", { name: "Practice" })).toHaveAttribute(
+      "href",
+      "/exam/lezen?mode=practice&set=%222%22",
+    );
+    expect(within(sheet()).getByRole("link", { name: "Mock exam" })).toHaveAttribute(
+      "href",
+      "/exam/lezen?mode=exam&set=%222%22",
+    );
+  });
+
+  it("the sheet goes on with a mock exam that was left", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const user = await at("/exam/knm?mode=exam&set=%221%22", services);
+    await user.click((await screen.findAllByRole("radio"))[0]!);
+    cleanup();
+    await at("/exam", services);
+    const go = await screen.findByRole("link", { name: "Continue the mock exam" });
+    expect(go).toHaveAttribute("href", "/exam/knm?mode=exam&set=%221%22");
+    expect(go).toHaveClass("k-btn--primary");
+    expect(sheet()).toHaveTextContent("Started");
+  });
+
+  it("once every set was practiced, the mock exam that was not taken comes next", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    for (const n of examSets("lezen")) await done(services, `set:${n}`, "practice");
+    await done(services, "set:1", "exam");
+    await at("/exam/lezen", services);
+    const go = await screen.findByRole("link", { name: "Take the mock exam of set 2" });
+    expect(go).toHaveAttribute("href", "/exam/lezen?mode=exam&set=%222%22");
+    expect(sheet()).toContainElement(go);
+    expect(within(sheet()).getAllByRole("link", { name: /set/ })).toHaveLength(1);
+    cleanup();
+    for (const part of EXAM_PARTS)
+      for (const n of examSets(part))
+        await services.recordExamAttempt({
+          ...{ part, mode: "practice", setId: `set:${n}` },
+          ...{ correct: 1, total: 25, passMark: 18, durationMs: 1000 },
+        });
+    await done(services, "set:1", "practice");
+    await at("/exam", services);
+    await screen.findByRole("heading", { level: 2, name: "Lezen, set 2" });
+    expect(within(sheet()).getByRole("link", { name: "Mock exam" })).toHaveClass("k-btn--primary");
+    expect(within(sheet()).getByRole("link", { name: "Practice" })).toHaveClass("k-btn--secondary");
+  });
+
+  it("results that can't be read are said on the sheet, which still offers a set", async () => {
+    await at("/exam", {
+      ...createMockServices({ latencyMs: 0 }),
+      examAttempts: () => Promise.reject(new Error("disk full")),
+    });
+    await screen.findByRole("button", { name: "Try again" }, { timeout: 5000 });
+    expect(sheet()).toHaveTextContent("disk full");
+    expect(within(sheet()).getByRole("link", { name: "Practice" })).toBeInTheDocument();
+    expect(screen.queryByText("Not started")).toBeNull();
+  });
+
+  it("a part has its button on the sheet, and says where the results come", async () => {
+    await at("/exam/spreken", createMockServices({ latencyMs: 0 }));
+    const go = await screen.findByRole("link", { name: "Practice set 1" });
+    expect(sheet()).toContainElement(go);
+    expect(sheet()).toHaveTextContent("The pass mark is not published.");
+    expect(
+      await screen.findByText("Your results show here after your first set."),
+    ).toBeInTheDocument();
+  });
+
+  it("offline the note stands with the button that waits", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await at("/exam/lezen", createMockServices({ latencyMs: 0 }));
+      const part = await screen.findByRole("region", { name: "A new practice text" });
+      expect(within(part).getByRole("status")).toHaveTextContent(/needs a connection/);
+      expect(sheet()).not.toHaveTextContent(/needs a connection/);
+    } finally {
+      online.mockRestore();
+    }
+  });
+
+  it("without a Dutch voice Luisteren is not offered next, and its page says why", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await services.recordExamAttempt({
+      part: "luisteren",
+      mode: "practice",
+      setId: "set:1",
+      correct: 1,
+      total: 24,
+      passMark: 18,
+      durationMs: 1000,
+    });
+    await at("/exam", services);
+    expect(await screen.findByRole("heading", { level: 2, name: "Lezen, set 1" })).toBeVisible();
+    cleanup();
+    await at("/exam/luisteren", services);
+    expect(await screen.findByRole("note")).toHaveTextContent(/Listening needs a Dutch voice/);
+    expect(sheet()).toContainElement(screen.getByRole("note"));
+    expect(sheet()).toHaveTextContent("You can play each fragment twice.");
+  });
+});
+
+describe("the next exam", () => {
+  const did = (part: string, setId: string) => ({ part, setId, mode: "practice" }) as never;
+
+  it("is of the part done last, and of the first part with a set left when that one is done", () => {
+    expect(nextExam([])).toEqual({ part: "lezen", set: 1, started: false });
+    expect(nextExam([did("lezen", "set:1"), did("knm", "theme:wonen")])).toMatchObject({
+      part: "knm",
+      set: 1,
+    });
+    const spreken = examSets("spreken").map((n) => did("spreken", `set:${n}`));
+    expect(nextExam(spreken)).toMatchObject({ part: "lezen", set: 1 });
+  });
+
+  it("starts again with the part done last when every set is done", () => {
+    const all = EXAM_PARTS.flatMap((p) => examSets(p).map((n) => did(p, `set:${n}`)));
+    expect(nextExam(all)).toMatchObject({ part: "knm", set: 1 });
+  });
+
+  it("is a set without a mock exam once every set was practiced", () => {
+    const all = EXAM_PARTS.flatMap((p) => examSets(p).map((n) => did(p, `set:${n}`)));
+    const mock = (p: string, n: number) =>
+      ({ part: p, setId: `set:${n}`, mode: "exam", correct: 1, total: 2 }) as never;
+    expect(nextExam([...all, mock("knm", 1)])).toMatchObject({ part: "knm", set: 2 });
+    const knm = examSets("knm").map((n) => mock("knm", n));
+    expect(nextExam([...all, ...knm])).toMatchObject({ part: "lezen", set: 1 });
+  });
+
+  it("every set has a first question", () => {
+    for (const p of EXAM_PARTS)
+      for (const n of examSets(p)) expect(firstQuestion(p, n).text, `${p} ${n}`).not.toBe("");
+  });
+});

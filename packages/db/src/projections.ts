@@ -1013,7 +1013,7 @@ export async function applyOne(
 
 /** Raw per-word facts gathered from the projection tables. */
 export interface WordFacts {
-  anki?: AnkiWordEntry;
+  anki?: AnkiWordEntry & Pick<WordInfo, "sentenceHighlight">;
   override?: WordState;
   lookups: number;
   /** When the word was last tapped (ms), 0 if never or before this was recorded. */
@@ -1110,6 +1110,7 @@ export function composeWord(
   if (anki?.article) info.article = anki.article;
   if (anki?.sentence) info.sentence = anki.sentence;
   if (anki?.sentenceTranslation) info.sentenceTranslation = anki.sentenceTranslation;
+  if (anki?.sentenceHighlight) info.sentenceHighlight = anki.sentenceHighlight;
   if (note) info.addedNoteId = note.noteId;
   const noteIds = [...(anki?.noteIds ?? [])];
   for (const id of [note?.noteId, f.prioritizedNoteId]) {

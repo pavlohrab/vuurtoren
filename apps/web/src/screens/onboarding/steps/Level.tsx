@@ -132,6 +132,7 @@ export function Level({
         <LevelResult estimate={draft.estimate} />
         <NotSaved error={save.error} />
         <Button
+          data-enter=""
           variant="primary"
           size="lg"
           className="k-btn--block ob-go"
@@ -173,7 +174,8 @@ export function Level({
           disabled={save.isPending}
           onClick={() => {
             writeLocal(START_LEVEL_KEY, null);
-            set({ check: "words" });
+            // The words say the level now, on the map too.
+            set({ check: "words", level: undefined });
           }}
         >
           Check my level with 20 words

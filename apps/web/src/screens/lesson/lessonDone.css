@@ -29,6 +29,7 @@
   line-height: 1.45;
 }
 .ld-nums {
+  container: ld-nums / inline-size;
   display: grid;
   grid-template-columns: 1fr 1fr;
   margin: 22px 0;
@@ -41,6 +42,17 @@
 .ld-nums > div + div {
   padding-left: 16px;
   border-left: 1px solid var(--line-strong);
+}
+/* Large text on a phone: a number does not fit in half the width. */
+@container ld-nums (width < 15em) or (width < 15rem) {
+  .ld-nums > div {
+    grid-column: 1 / -1;
+  }
+  .ld-nums > div + div {
+    padding-left: 0;
+    border-top: 1px solid var(--line-strong);
+    border-left: 0;
+  }
 }
 .ld-nums b {
   height: 1em;
@@ -91,7 +103,7 @@
   }
 }
 /* "Enter" beside a button's name, as in the lesson. */
-.ld .k-btn .ex-key {
+:is(.ld, .review-end) .k-btn .ex-key {
   background: transparent;
   color: inherit;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -141,4 +153,324 @@
 .ld .ld-topic,
 .ld .ld-acts > .k-btn {
   overflow-wrap: anywhere;
+}
+/* An end has three parts: what was done, the buttons, and the rest. A phone puts them under each
+   other with nothing around them. */
+.ld-top,
+.ld-under,
+.ld-words,
+.ld-ways {
+  display: contents;
+}
+
+/* ---------- On a phone ---------- */
+/* What was done and the buttons stand on the sheet, and the rest under its line. The title and the
+   button keep the places that they have without it. */
+[data-frame="phone"] .ld--sheet {
+  padding-top: 0;
+}
+.ld--sheet > .k-psheet-phone {
+  --psheet-top: 52px;
+  margin-top: -28px;
+  /* The column is in the middle of a phone on its side. */
+  border-image-outset: 0 100vw;
+}
+.ld--sheet > .k-psheet-phone .ld-acts {
+  margin-bottom: 0;
+}
+.ld--sheet > .k-psheet-phone .done-ring-fill b {
+  background: var(--sheet);
+}
+/* The sheet's line is right over the first row. */
+.ld--sheet > .k-psheet-phone + .ld-under > .k-list:first-child {
+  margin-top: -12px;
+  border-top: 0;
+}
+/* While the answers are being saved: about as high as the end that comes. */
+.k-psheet-phone.ld-ending {
+  box-sizing: border-box;
+  min-height: 362px;
+  margin-bottom: 0;
+}
+/* In a lesson's own frame (LessonFrame's `end`) the frame's head is the sheet's top. */
+.k-lesson[data-end] {
+  .cs-end {
+    max-width: none;
+  }
+  .k-psheet-phone {
+    margin-top: 0;
+    margin-inline: 0;
+    padding-inline: var(--lesson-start) var(--lesson-end);
+    border-image: none;
+  }
+  .cs-end > .k-psheet-phone {
+    padding-top: 48px;
+  }
+}
+/* On the sheet of an error or an empty page the buttons end it. */
+.k-psheet-phone-on > .ld-acts {
+  margin-block: 0;
+}
+/* A button there is as wide as its words. */
+.k-psheet-phone-on > .ld-acts.ld-acts > .k-btn {
+  flex: 0 1 auto;
+}
+.k-psheet-phone-on > .error-text {
+  margin-top: 0;
+}
+.k-psheet-phone-on > .error-text + .ld-acts {
+  margin-top: 22px;
+}
+
+/* ---------- On a computer ---------- */
+/* An end keeps the lesson's sheet and its line: what was done on the sheet, the one button at the
+   right where Continue was, and the words and the ways on under the line. Review's end stands in
+   the lesson's frame and has the same parts. */
+:is(.shell, .cs-over)[data-frame="computer"] {
+  .page.practice:has(.ld),
+  .page.exam[data-end] {
+    container: ends / inline-size;
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0 0 48px;
+  }
+  .practice-done:has(.ld) {
+    display: block;
+    max-width: none;
+  }
+  .k-lesson[data-parts] .k-lesson-body:has(.review-end, .cs-end) {
+    flex: 1 0 auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ld,
+  .review-end {
+    /* The same column and the same line as in the lesson (@app/ui exercise/parts.css). */
+    --end-side: max(48px, (100% - 1200px) / 2);
+    --end-under: 330px;
+    display: grid;
+    grid-template-columns: var(--end-side) minmax(0, 1fr) fit-content(480px) var(--end-side);
+    grid-template-rows: minmax(calc(100dvh - var(--end-under)), auto) auto;
+    gap: 0;
+    justify-items: stretch;
+    max-width: none;
+    padding: 0;
+  }
+  .review-end {
+    /* The line with × stands over it, on the same sheet. */
+    --end-under: calc(330px + var(--lesson-head-h));
+  }
+  :is(.ld, .review-end)::before {
+    content: "";
+    grid-area: 1 / 1 / 2 / -1;
+    border-bottom: 2px solid var(--tower);
+    background: var(--sheet);
+  }
+  .ld-top {
+    grid-area: 1 / 2;
+    align-self: end;
+    display: block;
+    min-width: 0;
+    padding: 40px 56px 56px 0;
+  }
+  .ld .page-title,
+  .review-end-title {
+    font: 800 3.75rem/1 var(--font-title);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .ld .ld-count,
+  .ld .ld-topic,
+  .review-end-lede {
+    margin-top: 14px;
+    font-size: 1.125rem;
+    line-height: 1.45;
+  }
+  .ld .ld-nums {
+    max-width: 480px;
+    margin: 32px 0 24px;
+  }
+  .ld-nums b {
+    font-size: 2.75rem;
+  }
+  .ld .ld-acts,
+  .review-end .review-end-actions > .k-btn {
+    grid-area: 1 / 3;
+    align-self: end;
+    margin: 0 0 56px;
+  }
+  .ld .ld-acts {
+    justify-content: flex-end;
+    gap: 12px;
+  }
+  .ld-acts > :is(.k-btn, .ld-place),
+  .review-end .review-end-actions > .k-btn {
+    flex: 0 1 auto;
+    min-width: 220px;
+    max-width: 100%;
+    min-height: 48px;
+  }
+
+  /* A topic's two buttons stay beside each other with the key on the filled one. */
+  .ld .ld-acts.ld-acts-topic > .k-btn {
+    min-width: 160px;
+  }
+
+  /* The ring of a lesson by choice. Its middle is the sheet's. */
+  .ld .done-head {
+    gap: 28px;
+  }
+  .ld .done-ring {
+    width: 128px;
+    height: 128px;
+  }
+  .ld .done-ring-fill b {
+    width: 100px;
+    height: 100px;
+    background: var(--sheet);
+    font: 800 1.75rem/1 var(--font-title);
+  }
+  .ld .done-head-text {
+    gap: 8px;
+  }
+  .ld .done-title {
+    margin: 0;
+  }
+  .ld :is(.done-sub, .done-book) {
+    font-size: 1.125rem;
+  }
+  .ld .ld-top > p:not([class]) {
+    font-size: 1.0625rem;
+  }
+  .ld .ld-top > .ld-small {
+    margin-top: 16px;
+  }
+
+  /* Under the line: the words at the left and the ways on at the right. */
+  .ld-under,
+  .review-end .review-end-more {
+    grid-area: 2 / 2 / 3 / 4;
+    padding-top: 28px;
+  }
+  .ld-under {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    align-items: start;
+    gap: 28px 56px;
+  }
+  :is(.ld-words, .ld-ways):not(:empty) {
+    display: block;
+    min-width: 0;
+  }
+  .ld .done-list {
+    margin: 0;
+  }
+  .ld .done-list + .done-list {
+    margin-top: 28px;
+  }
+  .ld .done-list ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+    column-gap: 24px;
+  }
+  .ld .done-word {
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+  .ld .practice-next-due {
+    margin-bottom: 24px;
+  }
+  .review-end .review-end-actions {
+    display: contents;
+  }
+  .review-end .review-end-more {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: 8px;
+    padding-bottom: 40px;
+  }
+  .review-end .review-end-more > .review-end-hint {
+    margin-bottom: 12px;
+  }
+}
+/* Forced colors take the ring's two parts away: it keeps them in the system's colors. */
+@media (forced-colors: active) {
+  .shell[data-frame="computer"] .ld .done-ring-fill {
+    forced-color-adjust: none;
+    background: conic-gradient(Highlight 0 var(--share), GrayText var(--share) 100%);
+  }
+  .shell[data-frame="computer"] .ld .done-ring-fill b {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+/* A low window: the line stands higher, so the numbers and the button are in view. */
+@media (max-height: 660px) {
+  :is(.shell, .cs-over)[data-frame="computer"] {
+    .ld,
+    .review-end {
+      --end-under: 200px;
+    }
+    .review-end {
+      --end-under: calc(200px + var(--lesson-head-h));
+    }
+    .ld-top {
+      padding-block: 24px 32px;
+    }
+    .ld .ld-acts,
+    .review-end .review-end-actions > .k-btn {
+      margin-bottom: 32px;
+    }
+    .ld .page-title,
+    .review-end-title {
+      font-size: 3rem;
+    }
+    .ld .ld-nums {
+      margin: 20px 0 16px;
+    }
+  }
+}
+/* No room for the buttons beside a title: they go under what was done. With larger text the title
+   needs more of the window. */
+@container (max-width: 959px) or (max-width: 36rem) {
+  :is(.shell, .cs-over)[data-frame="computer"] {
+    .ld,
+    .review-end {
+      grid-template-rows: minmax(calc(100dvh - var(--end-under) - 104px), auto) auto auto;
+    }
+    :is(.ld, .review-end)::before {
+      grid-row: 1 / 3;
+    }
+    .ld-top {
+      grid-column: 2 / 4;
+      padding: 32px 0 24px;
+    }
+    .ld .ld-acts,
+    .review-end .review-end-actions > .k-btn {
+      grid-area: 2 / 2 / 3 / 4;
+      margin-bottom: 40px;
+    }
+    .ld .ld-acts {
+      justify-content: flex-start;
+    }
+    .review-end .review-end-actions > .k-btn {
+      justify-self: start;
+    }
+    .ld-under,
+    .review-end .review-end-more {
+      grid-row: 3;
+    }
+  }
+}
+/* On the sheet, whose body is a grid, a button is as wide as its words. */
+.practice > .k-psheet ~ .k-btn {
+  justify-self: start;
+}
+.practice > .k-psheet ~ .ld-acts > .k-btn {
+  flex: 0 1 auto;
 }

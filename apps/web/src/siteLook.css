@@ -59,6 +59,10 @@
   border-radius: 0;
   border-width: 1.5px;
 }
+/* The gray is too close to the open page's own background. */
+.sidebar .nav-link.active .beta-tag {
+  color: color-mix(in srgb, var(--ink-muted) 80%, var(--ink));
+}
 :root .k-chip {
   border-width: 1.5px;
 }

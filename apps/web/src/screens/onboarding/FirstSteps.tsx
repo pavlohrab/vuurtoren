@@ -6,7 +6,7 @@
 import type { Exercise } from "@app/core";
 import { starterBand } from "@app/anki";
 import { Button, ExerciseCard, type ExerciseFeedback } from "@app/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PlacementBand } from "../../services/profileTypes.js";
 import { buzz, moving, play as playSound, useFeel, useSoundUnlock } from "../../practice/feel.js";
 
@@ -75,6 +75,13 @@ export function TryPractice({
     const t = window.setTimeout(() => done.current(), RESULT_MS);
     return () => window.clearTimeout(t);
   }, [finished]);
+  // On a computer the button that goes on is under what the answer says: in a low window, or one
+  // that is zoomed in, the page goes down to it.
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (feedback && box.current?.closest('[data-frame="computer"]'))
+      box.current.querySelector(".ex-continue")?.scrollIntoView({ block: "nearest" });
+  }, [feedback]);
   // Practice's own sounds and movement (Settings → Cards and new words → Sound and movement), so this is a
   // real taste of it.
   const feel = useFeel();
@@ -90,6 +97,7 @@ export function TryPractice({
     );
   return (
     <div
+      ref={box}
       className={`ob-practice${moving(feel) ? " practice-move" : ""}${at === 0 ? " practice-first" : ""}`}
     >
       <ExerciseCard

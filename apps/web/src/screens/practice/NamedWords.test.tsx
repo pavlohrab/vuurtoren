@@ -1,11 +1,15 @@
 /** "Practice these words", and what the address starts. */
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
 import { demo, renderApp } from "../today/testKit.js";
 
+// The slips as a phone has them. PracticeSheet.test.tsx has the sheet of a computer.
+beforeEach(() => layout("phone"));
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   localStorage.clear();
   sessionStorage.clear();

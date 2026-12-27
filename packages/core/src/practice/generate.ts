@@ -2,6 +2,9 @@
  * Exercise generators. Each returns an Exercise or null when the word lacks the data the
  * kind needs. Pure: all randomness comes from the injected rng.
  */
+import { isMeaningKey } from "../meaning.js";
+import { NOT_ASKED, isAFew, rightArticles, withArticle } from "./articles.js";
+import { askedEnglish, askedPlural } from "./askedEnglish.js";
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
 import { countsInWrite, triesAgain } from "./inBlank.js";
@@ -30,12 +33,14 @@ function base(
   rest: Omit<Exercise, "id" | "kind" | "skill" | "key">,
 ): Exercise {
   const id = `${kind}:${word.key}:${Math.floor(rng() * 36 ** 6).toString(36)}`;
-  const named = word.pos === "NOUN" && word.article ? { named: withArticle(word) } : {};
-  return { id, kind, skill: SKILL_OF[kind], key: word.key, ...named, ...rest };
+  const named = withArticle(word);
+  return {
+    ...{ id, kind, skill: SKILL_OF[kind], key: word.key },
+    ...(named === word.lemma ? {} : { named }),
+    ...rest,
+  };
 }
 
-const withArticle = (w: WordData) =>
-  w.pos === "NOUN" && w.article ? `${w.article} ${w.lemma}` : w.lemma;
 const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const lowerFirst = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
 
@@ -89,7 +94,7 @@ function pairOf(choices: readonly { w: WordData; out: string }[]): Pick<Exercise
 }
 
 /**
- * meaning-choice: "de hond" -> four English glosses (answer = first gloss), with the first
+ * meaning-choice: "de hond" -> four English glosses (answer = `askedEnglish`), with the first
  * sentence from Anki or a text that the word was met in.
  */
 const meaningChoice: Generator = (word, pool, rng) => meaningOf(word, pool, rng, false);
@@ -103,7 +108,7 @@ function meaningOf(
   rng: Rng,
   anySort: boolean,
 ): Exercise | null {
-  const gloss = word.glosses[0];
+  const gloss = askedEnglish(word);
   if (!gloss) return null;
   const wrong = wrongChoices(word, pool, 3, rng, "gloss", anySort);
   if (wrong.length < MIN_DISTRACTORS) return null;
@@ -118,7 +123,7 @@ function meaningOf(
 
 /** word-choice: English gloss -> four Dutch lemmas. */
 const wordChoice: Generator = (word, pool, rng) => {
-  const gloss = word.glosses[0];
+  const gloss = askedEnglish(word);
   if (!gloss) return null;
   const wrong = wrongChoices(word, pool, 3, rng, "lemma");
   if (wrong.length < MIN_DISTRACTORS) return null;
@@ -212,7 +217,8 @@ const clozeTyped: Generator = (word, _pool, rng) => {
   const s = clozeSentence(word);
   if (!s) return null;
   const prompt = clozePrompt(s);
-  if (word.glosses[0]) prompt.hint = word.glosses[0];
+  const english = askedEnglish(word);
+  if (english) prompt.hint = english;
   const answer = targetSurface(s);
   const others =
     answer.toLowerCase() === word.lemma.toLowerCase()
@@ -223,24 +229,29 @@ const clozeTyped: Generator = (word, _pool, rng) => {
     prompt,
     answer,
     ...(others.length
-      ? { accept: others.map((x) => x.word.replace(/^(de|het)\s+(?=\S)/i, "")) }
+      ? { accept: others.map((x) => x.word.replace(/^(de|het|een)\s+(?=\S)/i, "")) }
       : {}),
   });
 };
 
 /**
  * write: the English meaning → type the Dutch word; a noun with its article. Another word that the
- * English is right for counts too, because nothing here says which one is meant.
+ * English is right for counts too, because nothing here says which one is meant. Which articles
+ * count, and with which note, is in `articles.ts`.
  */
 const write: Generator = (word, _pool, rng) => {
-  const gloss = word.glosses[0];
+  const gloss = askedEnglish(word);
   if (!gloss) return null;
-  const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x));
+  const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x)).map((x) => x.word);
+  const plural = askedPlural(word);
+  if (plural) others.push(word.pos === "NOUN" ? `de ${plural}` : plural);
+  const articles = rightArticles(word);
   return base("write", word, rng, {
     instruction: "Write it in Dutch",
     prompt: { text: gloss },
     answer: withArticle(word),
-    ...(others.length ? { accept: others.map((x) => x.word) } : {}),
+    ...(articles ? { articles } : {}),
+    ...(others.length ? { accept: others } : {}),
   });
 };
 
@@ -314,43 +325,26 @@ function genderExplanation(word: WordData): string {
   return `${article} ${lemma}: the gender has to be learned with the word. ${plural}`;
 }
 
-/**
- * Nouns "de or het?" is not asked for. blog, figuur, tablet, omslag, soort, commentaar, icoon (the
- * sign on a screen), weblog (as blog), schilderij, eigendom, personage and label take both
- * articles: nl.wiktionary gives blog m/n, figuur and tablet m/f/n, omslag m/n, schilderij n/f,
- * eigendom and label m/n and personage f/n. They were not checked in the Woordenlijst, whose service
- * gave no gender. The others have a plural only.
- */
-export const NOT_ASKED: ReadonlySet<string> = new Set([
-  "blog",
-  "figuur",
-  "tablet",
-  "omslag",
-  "icoon",
-  "weblog",
-  "soort",
-  "commentaar",
-  "schilderij",
-  "eigendom",
-  "personage",
-  "label",
-  "data",
-  "financiën",
-  "hersenen",
-  "inkomsten",
-  "kleren",
-  "manschappen",
-  "middeleeuwen",
-  "strijdkrachten",
+/** Nouns with one article for each of two meanings: the question says which meaning it asks. */
+const TWO_GENDERS: ReadonlySet<string> = new Set([
+  "blik",
+  "cv",
+  "golf",
+  "jacht",
+  "koper",
+  "port",
+  "stof",
 ]);
 
 /** gender: de or het? */
 const gender: Generator = (word, _pool, rng) => {
   if (word.pos !== "NOUN" || !word.article) return null;
-  if (NOT_ASKED.has(word.lemma.toLowerCase())) return null;
+  if (NOT_ASKED.has(word.lemma.toLowerCase()) || isAFew(word)) return null;
+  const says = isMeaningKey(word.key) || TWO_GENDERS.has(word.lemma.toLowerCase());
+  const hint = says ? word.glosses[0] : undefined;
   return base("gender", word, rng, {
     instruction: "de or het?",
-    prompt: { text: word.lemma },
+    prompt: { text: word.lemma, ...(hint ? { hint } : {}) },
     choices: ["de", "het"],
     answer: word.article,
     explanation: genderExplanation(word),
@@ -540,7 +534,7 @@ const scramble: Generator = (word, _pool, rng) => {
   if (order.join(" ") === pieces.join(" ")) order = [...pieces.slice(1), pieces[0]!];
   const prompt: Exercise["prompt"] = { text: s.translation ?? "" };
   if (s.translation) prompt.translation = s.translation;
-  else if (word.glosses[0]) prompt.hint = word.glosses[0];
+  else if (word.glosses[0]) prompt.hint = askedEnglish(word)!;
   return base("scramble", word, rng, {
     instruction: "Put the words in order",
     prompt,
@@ -559,7 +553,7 @@ const dictation: Generator = (word, _pool, rng) => {
   const speak = s ? s.text.trim() : word.lemma;
   if (!speak) return null;
   const prompt: Exercise["prompt"] = { text: "", speak };
-  if (!s && word.glosses[0]) prompt.hint = word.glosses[0];
+  if (!s && word.glosses[0]) prompt.hint = askedEnglish(word)!;
   return base("dictation", word, rng, {
     instruction: "Write what you hear",
     prompt,

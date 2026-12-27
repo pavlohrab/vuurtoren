@@ -124,6 +124,7 @@ describe("a word's second meaning", () => {
     translation: "We are sitting on the sofa.",
     mark: [16, 20],
     second: {
+      article: "de",
       gloss: "bank",
       sense: "a bank (financial institution)",
       sentence: "Ik haal geld bij de bank.",

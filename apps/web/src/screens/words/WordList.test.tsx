@@ -579,7 +579,7 @@ describe("the list of Words", () => {
     const { user } = setup(PAGE, patch);
     await user.click(await rowOf(/^gracht .*New$/));
     await press(user, /^I know it$/);
-    expect(await screen.findByText("Could not mark the word as known")).toBeVisible();
+    expect(await screen.findByText("Could not mark the word as known: gracht")).toBeVisible();
     expect(await rowOf(/^gracht .*New$/)).toBeVisible();
   });
 
@@ -594,7 +594,7 @@ describe("the list of Words", () => {
     await press(user, /^Undo$/);
     expect(await rowOf(/^gracht .*New$/)).toBeVisible();
     await act(async () => fail());
-    expect(await screen.findByText("Could not undo")).toBeVisible();
+    expect(await screen.findByText("Could not undo: gracht")).toBeVisible();
     expect(await rowOf(/^gracht .*Known$/)).toBeVisible();
   });
 

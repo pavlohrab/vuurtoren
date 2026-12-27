@@ -1,10 +1,12 @@
 /** Words on a computer: the columns, the card beside the list, and the keys. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { splitMeaningKey } from "@app/core";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
 
 // The page's code is loaded with the first visit: that is no part of what the tests wait for.
@@ -66,35 +68,27 @@ const list = (name = "All words") => screen.findByRole("list", { name });
 const rowOf = (l: HTMLElement, i: number) => within(l).getAllByRole("listitem")[i]!;
 const opener = (l: HTMLElement, i: number) => within(rowOf(l, i)).getByRole("button");
 const keyOf = (l: HTMLElement, i: number) => rowOf(l, i).dataset["key"]!;
+const lemmaOf = (l: HTMLElement, i: number) => splitMeaningKey(keyOf(l, i)).lemma;
 const chosen = () => document.querySelector<HTMLElement>(".wl-row[data-on]")?.dataset["key"];
 const card = () => document.querySelector<HTMLElement>(".wp-card")!;
 const button = (what: string) =>
   card().querySelector<HTMLButtonElement>(`button[data-act="${what}"]:not(:disabled)`);
+const isOpen = () => within(card()).queryByRole("region") !== null;
+/** A press on a row opens its card. */
+const openCard = async (l: HTMLElement, i = 0) => {
+  fireEvent.click(opener(l, i));
+  await within(card()).findByRole("region");
+};
 const has = (what: string) => waitFor(() => expect(button(what)).not.toBeNull());
 
 describe("the columns", () => {
-  it("three, two and one column by the page's width", async () => {
+  it("the card lies over the list where the page has the room, else it is a sheet", async () => {
     setup();
     const words = await list();
+    await openCard(words);
     const grid = document.querySelector(".wp-grid")!;
-    expect(grid).toHaveAttribute("data-cols", "3");
-    const views = screen.getByRole("group", { name: "Your words" });
-    expect(within(views).getByRole("button", { name: /^All/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByRole("heading", { name: "Levels" })).toBeVisible();
-    expect(screen.getByRole("link", { name: /^Check your level/ })).toBeVisible();
-    expect(await screen.findByRole("button", { name: "Next word" })).toBeVisible();
-
-    resize(1099);
     expect(grid).toHaveAttribute("data-cols", "2");
-    expect(screen.getByRole("button", { name: /^Levels/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-    expect(screen.getByRole("button", { name: "Next word" })).toBeVisible();
-
+    expect(await screen.findByRole("button", { name: "Next word" })).toBeVisible();
     resize(759);
     expect(grid).toHaveAttribute("data-cols", "1");
     expect(screen.queryByRole("button", { name: "Next word" })).toBeNull();
@@ -102,10 +96,118 @@ describe("the columns", () => {
     expect(words.isConnected).toBe(true);
   });
 
+  it("the goal, Review and Sort stand in the head, and nothing of it twice", async () => {
+    setup();
+    await list();
+    const head = document.querySelector<HTMLElement>(".k-psheet")!;
+    const goal = await within(head).findByRole("link", { name: /^Words for .+ of 1,600/ });
+    expect(goal).toHaveAttribute("href", "/words/map");
+    expect(await within(head).findByRole("link", { name: /^Review .*card/ })).toBeVisible();
+    expect(
+      await within(head).findByRole("link", { name: /^Sort new words .+to sort$/ }),
+    ).toBeVisible();
+    for (const name of [/^Words for/, /^Review /, /^Sort new words/])
+      expect(screen.getAllByRole("link", { name })).toHaveLength(1);
+  });
+
+  it("a word without a card has the English, article and sentence of the starter list", async () => {
+    const list = await loadStarterWords();
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const had = new Set((await services.words({ limit: 100_000 })).map((w) => w.key));
+    const w = list.findLast(
+      (w) => w.article === "het" && w.sentence && w.translation && !had.has(w.word),
+    )!;
+    const inspect = services.inspectWord.bind(services);
+    setup(`${PAGE}&word=${w.word}`, {
+      inspectWord: async (key) => {
+        const entry = { ...(await inspect(key)), glosses: ["of the dictionary"], sentence: "" };
+        delete entry.article;
+        return entry;
+      },
+    });
+    const region = await waitFor(() => within(card()).getByRole("region"), { timeout: 5000 });
+    await waitFor(() => expect(region).toHaveTextContent(w.translation!), { timeout: 5000 });
+    expect(region).toHaveTextContent(w.gloss);
+    expect(region).toHaveTextContent(`het ${w.word}`);
+  });
+
+  it("the head has nothing of either before the profile is read", async () => {
+    setup(PAGE, { reviewOverview: () => new Promise(() => {}) });
+    expect(await screen.findByRole("heading", { level: 1, name: "Words" })).toBeVisible();
+    const head = document.querySelector<HTMLElement>(".k-psheet")!;
+    expect(head).not.toHaveTextContent(/Anki|Review|Sort new words|Words for|saved word/);
+    expect(document.querySelector(".wh")).not.toBeNull();
+  });
+
+  it("a service that fails leaves the rest of the head and the page", async () => {
+    const fail = async (): Promise<never> => {
+      throw new Error("no");
+    };
+    setup(PAGE, {
+      wordsGoal: fail,
+      savedWaiting: fail,
+      reviewOverview: async () => ({ native: true, due: 2, fresh: 0 }),
+    });
+    const head = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(".k-psheet");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(await within(head).findByRole("link", { name: /^Review 2 cards/ })).toBeVisible();
+    expect(within(head).getByRole("link", { name: /^Sort new words/ })).toBeVisible();
+    expect(await list()).toBeVisible();
+    expect(screen.getByRole("button", { name: "Levels" })).toBeVisible();
+  });
+
+  it("with words in Anki the head has the line about it, and no goal, Review or Sort", async () => {
+    setup(PAGE, createMockServices({ latencyMs: 0 }));
+    await list();
+    const head = document.querySelector<HTMLElement>(".k-psheet")!;
+    expect(head).toHaveTextContent("You study your cards in Anki.");
+    expect(within(head).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Due/ })).toBeNull();
+  });
+
+  it("Levels opens the levels with Check your level, and a level closes it and filters", async () => {
+    const { user, history } = setup();
+    await list();
+    await user.click(screen.getByRole("button", { name: "Levels" }));
+    const pop = await screen.findByRole("dialog", { name: "Levels" });
+    expect(within(pop).getByRole("link", { name: /^Check your level/ })).toBeVisible();
+    expect(within(pop).getByRole("button", { name: "Other words" })).toBeVisible();
+    await user.click((await within(pop).findAllByRole("button", { name: /^A1 / }))[0]!);
+    await waitFor(() => expect(history.location.search).toMatch(/level=/));
+    expect(screen.queryByRole("dialog", { name: "Levels" })).toBeNull();
+    // What is shown, and the way back to all.
+    expect(await screen.findByText(/^[\d,]+ words?, A1 1 to 500$/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show all words" }));
+    await waitFor(() => expect(history.location.search).not.toMatch(/level=/));
+  });
+
+  it("From texts has every text, also one without new words", async () => {
+    const { user, services, history } = setup();
+    await list();
+    const texts = await services.listTexts();
+    await user.click(await screen.findByRole("button", { name: "From texts" }));
+    const pop = await screen.findByRole("dialog", { name: "From texts" });
+    expect(within(pop).getAllByRole("button")).toHaveLength(texts.length);
+    await user.click(within(pop).getAllByRole("button")[0]!);
+    await waitFor(() => expect(history.location.search).toMatch(/source=text/));
+  });
+
+  it("a row has its word in the middle of its sentence", async () => {
+    setup();
+    await list();
+    await waitFor(() => expect(document.querySelector(".wl-sent mark")).not.toBeNull());
+    const halves = document.querySelector(".wl-sent")!.children;
+    expect(halves).toHaveLength(2);
+    expect(halves[1]!.firstElementChild!.tagName).toBe("MARK");
+  });
+
   it("the views say how many words they hold, Ignored too", async () => {
     const { user } = setup();
     const words = await list();
-    const views = screen.getByRole("group", { name: "Your words" });
+    const views = screen.getByRole("group", { name: "Show" });
     const all = rowOf(words, 0).getAttribute("aria-setsize")!;
     await waitFor(() =>
       expect(within(views).getByRole("button", { name: /^All/ })).toHaveTextContent(`All ${all}`),
@@ -118,44 +220,224 @@ describe("the columns", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Known" })).toBeVisible();
   });
 
-  it("a choice in one list clears the others, and the first word is chosen", async () => {
+  it("a level and a text narrow the view that is on, and the first word is chosen", async () => {
     const { user, history } = setup(`${PAGE}&state=learning`);
     const l = await list("Learning");
+    const all = Number(rowOf(l, 0).getAttribute("aria-setsize"));
     await user.click(opener(l, 1));
     await waitFor(() => expect(String(history.location.search)).toContain("word="));
-    const band = (await screen.findAllByRole("button", { name: /^A1 / }))[0]!;
-    await user.click(band);
+    await user.click(screen.getByRole("button", { name: "Levels" }));
+    await user.click((await screen.findAllByRole("button", { name: /^A1 / }))[0]!);
     await waitFor(() => expect(String(history.location.search)).toMatch(/level=/));
-    expect(String(history.location.search)).not.toMatch(/state=|word=/);
-    const next = await list();
+    expect(String(history.location.search)).toContain("state=learning");
+    expect(String(history.location.search)).not.toContain("word=");
+    const next = await list("Learning");
     await waitFor(() => expect(chosen()).toBe(keyOf(next, 0)));
+    expect(Number(rowOf(next, 0).getAttribute("aria-setsize"))).toBeLessThan(all);
+    expect(screen.getByText(/^[\d,]+ words?, A1 1 to 500, Learning$/)).toBeVisible();
+    // A text comes on top of both.
+    await user.click(screen.getByRole("button", { name: "From texts" }));
+    const pop = await screen.findByRole("dialog", { name: "From texts" });
+    await user.click(within(pop).getAllByRole("button")[0]!);
+    await waitFor(() => expect(String(history.location.search)).toMatch(/source=text/));
+    expect(String(history.location.search)).toMatch(/state=learning/);
+    expect(String(history.location.search)).toMatch(/level=/);
   });
 
-  it("Columns has Recall and Decks, and the menu keeps the rest", async () => {
+  it("one button takes the view, the level and the text away", async () => {
+    const { user, history } = setup(`${PAGE}&state=learning&level=1`);
+    await list("Learning");
+    await user.click(await screen.findByRole("button", { name: "Show all words" }));
+    await list();
+    expect(String(history.location.search)).not.toMatch(/state=|level=|source=/);
+  });
+
+  it("a view starts from all its words, so its number is right", async () => {
+    const { user, history } = setup(`${PAGE}&level=1`);
+    await list();
+    await user.click(screen.getByRole("button", { name: /^Learning/ }));
+    await list("Learning");
+    expect(String(history.location.search)).not.toMatch(/level=/);
+  });
+
+  it("says no number before the words are read, and none when they can't be", async () => {
+    const real = createMockServices({ latencyMs: 0, native: true });
+    let go = () => {};
+    const wait = new Promise<void>((done) => (go = done));
+    setup(`${PAGE}&level=1`, {
+      words: async (o) => {
+        await wait;
+        return real.words(o);
+      },
+    });
+    const bar = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(".wb-line");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    await screen.findByRole("status", { name: "Loading your words" });
+    expect(bar).toHaveTextContent(/^$/);
+    act(() => go());
+    expect(await within(bar).findByText(/^[\d,]+ words, A1 1 to 500$/)).toBeVisible();
+  });
+
+  it("says no number over an error", async () => {
+    setup(`${PAGE}&level=1`, {
+      words: async () => {
+        throw new Error("no");
+      },
+    });
+    expect(
+      await screen.findByText("Your words could not be loaded.", {}, { timeout: 9000 }),
+    ).toBeVisible();
+    expect(document.querySelector(".wb-line")).toHaveTextContent(/^$/);
+  }, 15_000);
+
+  it("Show all words gives its focus to the view All", async () => {
+    const { user } = setup(`${PAGE}&level=1`);
+    await list();
+    act(() => screen.getByRole("button", { name: "Show all words" }).focus());
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Show all words" })).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveFocus();
+  });
+
+  it("a screen reader gets the sentence of the row after its name", async () => {
+    setup();
+    const l = await list();
+    await waitFor(() => expect(document.querySelector(".wl-sent mark")).not.toBeNull());
+    const row = document.querySelector(".wl-sent mark")!.closest<HTMLElement>(".wl-row")!;
+    const sentence = row.querySelector(".wl-sent")!;
+    const open = within(row).getByRole("button");
+    expect(sentence.id).not.toBe("");
+    expect(open).toHaveAttribute("aria-describedby", sentence.id);
+    // jsdom drops the space at the end of the first half.
+    const said = new RegExp(
+      sentence.textContent
+        .split(/\s+/)
+        .map((w) => w.replace(/[^\p{L}\p{N}]/gu, "\\$&"))
+        .join("\\s*"),
+    );
+    expect(open).toHaveAccessibleDescription(said);
+    expect(open).not.toHaveAccessibleName(said);
+    expect(l).toContainElement(open);
+  });
+
+  it("the menu has Recall and Decks, and not what the row has", async () => {
     const { user } = setup();
     await list();
-    await user.click(screen.getByRole("button", { name: "Columns" }));
+    expect(screen.queryByRole("button", { name: "Columns" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Menu of the word list" }));
     const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Select all" })).toBeVisible();
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Recall" })).toBeVisible();
+    expect(within(menu).queryByRole("menuitemradio")).toBeNull();
     await user.click(within(menu).getByRole("menuitemcheckbox", { name: "Decks" }));
     expect(document.querySelector(".wl-decks")).not.toBeNull();
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Menu of the word list" }));
-    const rest = await screen.findByRole("menu");
-    expect(within(rest).getByRole("menuitem", { name: "Select all" })).toBeVisible();
-    expect(within(rest).queryByRole("menuitemcheckbox", { name: "Recall" })).toBeNull();
   });
 });
 
-describe("the card beside the list", () => {
-  it("has the first word, its place and the two ways on", async () => {
-    const { user, history } = setup();
+describe("the card over the right side", () => {
+  it("is not there until a row is pressed, and the first row is the chosen one", async () => {
+    const { history } = setup();
     const l = await list();
     expect(chosen()).toBe(keyOf(l, 0));
+    expect(card()).toBeEmptyDOMElement();
+    await openCard(l, 2);
+    expect(chosen()).toBe(keyOf(l, 2));
+    await waitFor(() =>
+      expect(decodeURIComponent(String(history.location.search))).toContain(`word=${keyOf(l, 2)}`),
+    );
+  });
+
+  it("the cross closes it, the focus goes to its row, and the address has no word", async () => {
+    const { user, history } = setup();
+    const l = await list();
+    await openCard(l, 1);
+    await user.click(screen.getByRole("button", { name: "Next word" }));
+    await waitFor(() => expect(history.location.search).toContain("word="));
+    await user.click(screen.getByRole("button", { name: "Close the card" }));
+    expect(isOpen()).toBe(false);
+    expect(opener(l, 2)).toHaveFocus();
+    expect(chosen()).toBe(keyOf(l, 2));
+    await waitFor(() => expect(history.location.search).not.toContain("word="));
+    // It does not come back when the pause of the address is over.
+    await act(() => new Promise<void>((done) => setTimeout(done, 300)));
+    expect(isOpen()).toBe(false);
+    expect(history.location.search).not.toContain("word=");
+  });
+
+  it("A and I on the chosen row open its card first, and do nothing else", async () => {
+    for (const key of ["a", "i"]) {
+      const { user, services } = setup(`${PAGE}&state=decide`);
+      const add = vi.spyOn(services, "addToAnki");
+      const know = vi.spyOn(services, "markKnown");
+      const l = await list("Met while reading");
+      const first = keyOf(l, 0);
+      act(() => opener(l, 0).focus());
+      await user.keyboard(key);
+      await within(card()).findByRole("region");
+      await has(key === "a" ? "add" : "know");
+      expect(chosen()).toBe(first);
+      expect(opener(l, 0)).toHaveFocus();
+      expect(add).not.toHaveBeenCalled();
+      expect(know).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it("the row of a word in the address comes into sight", async () => {
+    const all = await createMockServices({ latencyMs: 0, native: true }).words({ limit: 400 });
+    // jsdom lays nothing out: the page is 800 px high, and this row stands far under it.
+    const far = all.at(-1)!.key;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const row = this instanceof HTMLElement && this.dataset["key"] === far;
+      const page = document.getElementById("content");
+      const top = page?.contains(this) && this !== page ? (row ? 5000 : 0) - page.scrollTop : 0;
+      return DOMRect.fromRect({ y: top, width: 400, height: row ? 60 : 800 });
+    });
+    setup(`${PAGE}&word=${encodeURIComponent(far)}`);
+    await list();
+    await waitFor(() => {
+      const top = 5000 - document.getElementById("content")!.scrollTop;
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThanOrEqual(740);
+    });
+  });
+
+  it("a word of the address that is not in the list has its card, and J goes to the list", async () => {
+    const { user } = setup(`${PAGE}&state=known&word=vertrekken`);
+    const l = await list("Known");
+    expect(await within(card()).findByRole("heading", { name: /vertrekken/ })).toBeVisible();
+    expect(chosen()).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Next word" }));
+    expect(chosen()).toBe(keyOf(l, 0));
+    await user.keyboard("{Escape}");
+    expect(opener(l, 0)).toHaveFocus();
+  });
+
+  it("stays open over a border of the width and back", async () => {
+    const { history } = setup();
+    const l = await list();
+    await openCard(l, 1);
+    await waitFor(() => expect(history.location.search).toContain("word="));
+    resize(700);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    resize(1128);
     expect(await within(card()).findByRole("region")).toBeVisible();
+    expect(chosen()).toBe(keyOf(l, 1));
+  });
+
+  it("has the word, its place and the two ways on", async () => {
+    const { user, history } = setup();
+    const l = await list();
+    await openCard(l);
     const n = rowOf(l, 0).getAttribute("aria-setsize");
     expect(card()).toHaveTextContent(`All words, 1 of ${n}`);
-    expect(history.location.search).not.toContain("word=");
     await user.click(screen.getByRole("button", { name: "Next word" }));
     expect(chosen()).toBe(keyOf(l, 1));
     expect(card()).toHaveTextContent(`All words, 2 of ${n}`);
@@ -173,11 +455,13 @@ describe("the card beside the list", () => {
     setup(`${PAGE}&word=${key}`);
     await list();
     expect(chosen()).toBe(key);
+    expect(await within(card()).findByRole("region")).toBeVisible();
   });
 
   it("the chosen word stays when its row is not drawn", async () => {
     setup();
     const l = await list();
+    await openCard(l);
     const key = keyOf(l, 0);
     const content = document.getElementById("content")!;
     content.scrollTop = 40_000;
@@ -196,6 +480,7 @@ describe("the card beside the list", () => {
       },
     });
     const l = await list();
+    fireEvent.click(opener(l, 0));
     const again = await within(card()).findByRole(
       "button",
       { name: "Try again" },
@@ -209,6 +494,21 @@ describe("the card beside the list", () => {
 });
 
 describe("the keys", () => {
+  it("J and K move the chosen row without a card too, and Enter opens it", async () => {
+    const { user } = setup();
+    const l = await list();
+    act(() => opener(l, 0).focus());
+    await user.keyboard("jj");
+    expect(opener(l, 2)).toHaveFocus();
+    expect(isOpen()).toBe(false);
+    await user.keyboard("{Enter}");
+    expect(await within(card()).findByRole("region")).toBeVisible();
+    expect(opener(l, 2)).toHaveFocus();
+    await user.keyboard("j");
+    expect(chosen()).toBe(keyOf(l, 3));
+    expect(isOpen()).toBe(true);
+  });
+
   it("J and K move, and the list follows", async () => {
     const { user } = setup();
     const l = await list();
@@ -226,6 +526,7 @@ describe("the keys", () => {
   it("J and K work in the card too, and the focus stays in it", async () => {
     const { user } = setup(`${PAGE}&state=learning`);
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     const tab = within(card()).getByRole("tab", { name: "Word" });
     act(() => tab.focus());
@@ -235,9 +536,10 @@ describe("the keys", () => {
     expect(card().contains(document.activeElement)).toBe(true);
   });
 
-  it("Tab goes from the chosen row to the card, and Escape back to the row", async () => {
+  it("Tab goes from the chosen row to the card, and Escape closes it and goes back", async () => {
     const { user } = setup();
     const l = await list();
+    await openCard(l);
     await screen.findByRole("button", { name: "Next word" });
     act(() => opener(l, 0).focus());
     await user.keyboard("j");
@@ -245,6 +547,7 @@ describe("the keys", () => {
     expect(card().contains(document.activeElement)).toBe(true);
     await user.keyboard("j{Escape}");
     expect(opener(l, 2)).toHaveFocus();
+    expect(isOpen()).toBe(false);
     await user.tab({ shift: true });
     expect(within(rowOf(l, 2)).getByRole("checkbox")).toHaveFocus();
     await user.tab({ shift: true });
@@ -256,10 +559,11 @@ describe("the keys", () => {
     const known = vi.spyOn(services, "markKnown");
     const add = vi.spyOn(services, "addToAnki");
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     const first = keyOf(l, 0);
     await user.type(screen.getByRole("searchbox"), "jai{Backspace}{Backspace}{Backspace}");
-    act(() => screen.getByRole("button", { name: "Columns" }).focus());
+    act(() => screen.getByRole("button", { name: "Levels" }).focus());
     await user.keyboard("jai{ArrowDown}");
     await user.click(screen.getByRole("button", { name: "Menu of the word list" }));
     await user.keyboard("ji/{Escape}");
@@ -286,6 +590,7 @@ describe("the keys", () => {
     const { user, services } = setup(`${PAGE}&state=learning`);
     const add = vi.spyOn(services, "addToAnki");
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     expect(button("add")).toBeNull();
     act(() => opener(l, 0).focus());
@@ -303,6 +608,7 @@ describe("after an answer", () => {
     const undo = vi.spyOn(services, "undoKnown" as never);
     const l = await list("Met while reading");
     const [first, second] = [keyOf(l, 0), keyOf(l, 1)];
+    await openCard(l);
     await has("know");
     const word = keyOf(l, 1).split("~")[0]!;
     expect(card()).toHaveTextContent(`Then ${word} opens.`);
@@ -320,6 +626,7 @@ describe("after an answer", () => {
     const { user, history } = setup(DECIDE);
     const l = await list("Met while reading");
     const second = keyOf(l, 1);
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("i");
@@ -341,6 +648,7 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const [first, second] = [keyOf(l, 0), keyOf(l, 1)];
+    await openCard(l);
     await has("add");
     act(() => opener(l, 0).focus());
     await user.keyboard("aai");
@@ -355,6 +663,7 @@ describe("after an answer", () => {
     const { user } = setup(DECIDE);
     const l = await list("Met while reading");
     const third = keyOf(l, 2);
+    await openCard(l);
     await has("add");
     await user.click(button("add")!);
     await waitFor(() => expect(card().querySelector("h2")).toHaveFocus());
@@ -368,6 +677,7 @@ describe("after an answer", () => {
     for (const at of [0, 1]) await user.click(within(rowOf(l, at)).getByRole("checkbox"));
     const bar = document.querySelector(".k-selectbar")!;
     expect(bar).toHaveTextContent("2 words to add");
+    await openCard(l);
     await has("add");
     await user.click(button("add")!);
     await waitFor(() => expect(bar).toHaveTextContent("1 word to add"));
@@ -383,12 +693,14 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const third = keyOf(l, 2);
+    const first = lemmaOf(l, 0);
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("ijj");
     expect(chosen()).toBe(third);
     act(() => save());
-    await screen.findByText("Marked as known");
+    await screen.findByText(`Marked as known: ${first}`);
     expect(chosen()).toBe(third);
   });
 
@@ -400,16 +712,33 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const first = keyOf(l, 0);
+    const word = lemmaOf(l, 0);
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("i");
-    expect(await screen.findByText("Could not mark the word as known")).toBeInTheDocument();
+    expect(
+      await screen.findByText(`Could not mark the word as known: ${word}`),
+    ).toBeInTheDocument();
     expect(chosen()).toBe(first);
     await has("know");
   });
 });
 
 describe("choosing several", () => {
+  it("Escape closes the card first, and then the choice", async () => {
+    const { user } = setup();
+    const l = await list();
+    await user.click(within(rowOf(l, 1)).getByRole("checkbox"));
+    await openCard(l);
+    act(() => opener(l, 0).focus());
+    await user.keyboard("{Escape}");
+    expect(isOpen()).toBe(false);
+    expect(screen.getByRole("region", { name: "Selection" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  });
+
   it("I know them stands beside Add, with one Undo for all", async () => {
     const { user, services } = setup(`${PAGE}&state=decide`);
     vi.spyOn(services, "markKnown").mockResolvedValue({ undo: { cards: [] } });
@@ -430,7 +759,7 @@ describe("choosing several", () => {
   it("I know them shows in the rows and the counts", async () => {
     const { user } = setup(`${PAGE}&state=learning`);
     const l = await list("Learning");
-    const views = screen.getByRole("group", { name: "Your words" });
+    const views = screen.getByRole("group", { name: "Show" });
     const learning = () => within(views).getByRole("button", { name: /^Learning/ }).textContent;
     await waitFor(() => expect(learning()).toMatch(/\d$/));
     const before = Number(learning()!.replace(/\D/g, ""));
@@ -464,6 +793,7 @@ describe("choosing several", () => {
   it("after the last word of a view the focus is on the empty list's button", async () => {
     const { user } = setup(`${PAGE}&state=learning&q=duren`);
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("i");
@@ -485,6 +815,7 @@ describe("choosing several", () => {
     const { services } = setup(`${PAGE}&state=learning`);
     const mark = vi.spyOn(services, "markKnown");
     const l = await list("Learning");
+    await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     fireEvent.keyDown(opener(l, 0), { key: "i", repeat: true });
@@ -497,8 +828,9 @@ describe("choosing several", () => {
   it("a view clears the text that was chosen", async () => {
     const { user, history } = setup(PAGE);
     await list();
-    const head = await screen.findByRole("heading", { name: "From texts" });
-    await user.click(within(head.closest("section")!).getAllByRole("button")[0]!);
+    await user.click(await screen.findByRole("button", { name: "From texts" }));
+    const pop = await screen.findByRole("dialog", { name: "From texts" });
+    await user.click(within(pop).getAllByRole("button")[0]!);
     await waitFor(() => expect(history.location.search).toMatch(/source=/));
     await user.click(screen.getByRole("button", { name: /^Known \d/ }));
     await waitFor(() => expect(history.location.search).toMatch(/state=known/));

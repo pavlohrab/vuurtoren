@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { readLocal, writeLocal } from "./storage/local.js";
 
 export type ThemeChoice = "system" | "light" | "dark";
@@ -37,14 +37,18 @@ function tellStatusBar(theme: ThemeChoice): void {
 /**
  * The browser's bar (and an installed web app's) takes its colour from index.html's two
  * theme-color tags, one per phone theme. With the app's own theme both get that theme's colour;
- * "As the phone" gives each its own back.
+ * "As the phone" gives each its own back. Over a page's sheet it is the sheet's colour.
  */
 function tellBrowserBar(theme: ThemeChoice): void {
   const tags = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
-  const own = (m: HTMLMetaElement) => (m.dataset["own"] ??= m.content);
-  const colour = (dark: boolean) =>
-    tags.find((m) => (m.getAttribute("media") ?? "").includes("dark") === dark)?.dataset["own"];
-  tags.forEach(own);
+  const own = (m: HTMLMetaElement) => {
+    const page = (m.dataset["own"] ??= m.content);
+    return sheets > 0 && covered === null ? (m.dataset["sheet"] ?? page) : page;
+  };
+  const colour = (dark: boolean) => {
+    const tag = tags.find((m) => (m.getAttribute("media") ?? "").includes("dark") === dark);
+    return tag && own(tag);
+  };
   for (const m of tags) {
     m.content = theme === "system" ? own(m) : (colour(theme === "dark") ?? own(m));
   }
@@ -53,6 +57,8 @@ function tellBrowserBar(theme: ThemeChoice): void {
 let current: ThemeChoice = readTheme();
 /** The tone of a page that has its own (`coverBars`). */
 let covered: boolean | null = null;
+/** How many sheets lie under the bars now: a page's, and a lesson's over it (`useSheetBars`). */
+let sheets = 0;
 
 function tellBars(): void {
   const tone = covered === null ? current : covered ? "dark" : "light";
@@ -68,6 +74,23 @@ export function coverBars(dark: boolean | null): void {
   if (dark === covered) return;
   covered = dark;
   tellBars();
+}
+
+/**
+ * While `on`, a sheet reaches the top of the phone and the browser's bar has the sheet's color.
+ * A lesson lies over a page that can have its own sheet, so each says it for itself.
+ */
+export function useSheetBars(on: boolean): void {
+  // Before the paint, so the bar and the sheet come in one frame.
+  useLayoutEffect(() => {
+    if (!on) return;
+    sheets += 1;
+    tellBars();
+    return () => {
+      sheets -= 1;
+      tellBars();
+    };
+  }, [on]);
 }
 
 /** Apply a theme to <html>; "system" removes the override so prefers-color-scheme decides. */

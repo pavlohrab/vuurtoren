@@ -196,6 +196,14 @@ describe("withoutArticle", () => {
     expect(withoutArticle("the")).toBe("the");
     expect(withoutArticle("garden")).toBe("garden");
   });
+
+  it.each(["a few (een paar)", "a lot, bunch", "a little", "the same", "the one", "the past"])(
+    "keeps it where it is part of the meaning: %s",
+    (gloss) => {
+      expect(withoutArticle(gloss)).toBe(gloss);
+      expect(oneMeaning(gloss)).toBe(gloss.replace(/[ ,]*[(,].*/, ""));
+    },
+  );
 });
 
 /** Real alignments from the language server (nl→en, 24 Nov 2026). */
