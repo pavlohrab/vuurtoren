@@ -18,14 +18,17 @@ const base = {
   now: DAY0 + 100 * DAY,
   startDay: DAY0,
   daysCounted: 70,
-  words: { unstarted: 200, startedLeft: 300, started: 500, stepDays: 20 },
+  words: [
+    { left: 300, last8Weeks: 280 },
+    { left: 100, last8Weeks: 200 },
+  ],
   grammar: { left: 6, mastered: 12 },
   reading: { left: 1500, last8Weeks: 3000 },
 };
 
 describe("goalTimes", () => {
   it("each goal at the learner's own pace, the level as its slowest", () => {
-    // words 200 / 5 a day + 20 = 60 days, grammar 6 / 0.12 = 50, reading 1,500 / 53.6 = 28
+    // words 300 / 5 a day = 60 days, the slowest part, grammar 6 / 0.12 = 50, reading 1,500 / 53.6 = 28
     expect(goalTimes(base)).toEqual({
       words: [1, 3],
       grammar: [1, 4],
@@ -36,7 +39,7 @@ describe("goalTimes", () => {
 
   it("the level has the latest start and the latest end of its goals", () => {
     // words 100 days, grammar 90, reading 3,000 / 53.6 = 56
-    const words = { unstarted: 0, startedLeft: 40, started: 0, stepDays: 100 };
+    const words = [{ left: 100, last8Weeks: 56 }];
     const grammar = { left: 9, mastered: 10 };
     const reading = { left: 3000, last8Weeks: 3000 };
     expect(goalTimes({ ...base, words, grammar, reading })).toEqual({
@@ -45,15 +48,15 @@ describe("goalTimes", () => {
       reading: [1, 3],
       level: [2, 6],
     });
-    const long = { ...words, stepDays: 200 };
+    const long = [{ left: 200, last8Weeks: 56 }];
     expect(goalTimes({ ...base, words: long, grammar, reading })!.level).toEqual([5, 10]);
   });
 
   it("a goal whose range ends after 48 months has no time, and then the level has none", () => {
-    const at = (stepDays: number, left: number, toRead: number) =>
+    const at = (words: number, left: number, toRead: number) =>
       goalTimes({
         ...base,
-        words: { unstarted: 0, startedLeft: 40, started: 0, stepDays },
+        words: [{ left: words, last8Weeks: 56 }],
         grammar: { left, mastered: 100 },
         reading: { left: toRead, last8Weeks: 56 },
       });
@@ -85,18 +88,15 @@ describe("goalTimes", () => {
       reading: null,
       level: null,
     });
-    const words = (o: Partial<WordsPace>) => goalTimes({ ...base, words: { ...base.words, ...o } });
-    expect(words({ started: 0 })).toMatchObject({ words: null, level: null });
-    expect(words({ stepDays: null })).toMatchObject({ words: null, level: null });
-  });
-
-  it("every word started: only the words' own steps are left", () => {
-    const words = { unstarted: 0, startedLeft: 40, started: 0, stepDays: 40 };
-    expect(goalTimes({ ...base, words })!.words).toEqual(monthRange(40));
+    const words = (...parts: WordsPace[]) => goalTimes({ ...base, words: parts });
+    const none = { left: 40, last8Weeks: 0 };
+    expect(words(none)).toMatchObject({ words: null, level: null });
+    expect(words({ left: 40, last8Weeks: 40 }, none)).toMatchObject({ words: null, level: null });
+    expect(words({ left: 40, last8Weeks: 40 }, { left: 0, last8Weeks: 0 })!.words).toEqual([1, 3]);
   });
 
   it("a goal that is done takes no time, without history too", () => {
-    const words = { unstarted: 0, startedLeft: 0, started: 0, stepDays: null };
+    const words = [{ left: 0, last8Weeks: 0 }];
     const grammar = { left: 0, mastered: 0 };
     const reading = { left: 0, last8Weeks: 0 };
     expect(goalTimes({ ...base, words, grammar })).toEqual({
@@ -193,9 +193,9 @@ describe("wordsPace", () => {
     steps: WordSteps[],
     marks: { key: string; at: number }[] = [],
     recent = DAY0,
-  ) => wordsPace({ goal: wordsGoal(stop, rows, SIZES), rows, steps, marks, since: DAY0, recent });
+  ) => wordsPace({ goal: wordsGoal(stop, rows, SIZES), rows, steps, marks, recent });
 
-  it("tells the words to start from the ones on their way, over all parts", () => {
+  it("each part goes by the words that got to its rung, of any level of the list", () => {
     // A2 asks 8 of 10 at Understand and 8 of the A1 words at Build.
     const rows = [
       ...[1, 2, 3].map((n) => row(`w${n}`, n, 1)),
@@ -211,76 +211,41 @@ describe("wordsPace", () => {
       step("w1001", 10, 16),
       step("w1002", 20),
     ];
-    expect(pace("A2", rows, steps)).toEqual({
-      // A2: 8 - 1 - 1, A1: 8 - 1 - 3.
-      unstarted: 6 + 4,
-      startedLeft: 1 + 3,
-      started: 6,
-      // Understand took 4, Build 30: the goal is there when the slowest part is.
-      stepDays: 30,
-    });
+    expect(pace("A2", rows, steps)).toEqual([
+      { left: 7, last8Weeks: 5 },
+      { left: 7, last8Weeks: 1 },
+    ]);
   });
 
-  it("more words on their way than the goal still asks: none is left to start", () => {
-    const rows = Array.from({ length: 10 }, (_, i) => row(`w${i + 1}`, i + 1, i < 5 ? 1 : 0));
-    const steps = rows.map((r, i) => step(r.key, i, i < 5 ? i + 3 : null));
-    expect(pace("A1", rows, steps)).toEqual({
-      unstarted: 0,
-      startedLeft: 3,
-      started: 10,
-      stepDays: 3,
-    });
+  it("words that wait for a sentence do not make the time shorter", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => row(`w${i + 1}`, i + 1, i === 0 ? 2 : 1));
+    const steps = rows.map((r, i) => step(r.key, 0, 4, i === 0 ? 40 : null));
+    expect(pace("A2", rows, steps)[1]).toEqual({ left: 7, last8Weeks: 1 });
   });
 
-  it("a part without a word that got there has no steps, a part that is full asks none", () => {
-    const a1 = Array.from({ length: 8 }, (_, i) => row(`w${i + 1}`, i + 1, 1));
-    const steps = a1.map((r) => step(r.key, 0, 5));
-    expect(pace("A2", a1, steps)!.stepDays).toBeNull();
-    const built = a1.map((r) => ({ ...r, credit: 2 as const }));
-    expect(pace("A2", built, steps)).toMatchObject({ unstarted: 8, stepDays: 5 });
+  it("only what was reached of late counts, also of a word begun long ago", () => {
+    const rows = [row("w1", 1, 1), row("w2", 2, 1), row("w3", 3, 1)];
+    const steps = [step("w1", -200, -190), step("w2", -200, 10), step("w3", 5, 9)];
+    expect(pace("A1", rows, steps)).toEqual([{ left: 5, last8Weeks: 2 }]);
+    expect(pace("A1", rows, steps, [], DAY0 + 10 * DAY)).toEqual([{ left: 5, last8Weeks: 1 }]);
   });
 
-  it("the steps are the median, and a higher rung counts for a lower one", () => {
-    const rows = [row("w1", 1, 1), row("w2", 2, 1), row("w3", 3, 2)];
-    const steps = [step("w1", 0, 2), step("w2", 0, 50), step("w3", 0, null, 7)];
-    expect(pace("A1", rows, steps)!.stepDays).toBe(7);
-    expect(pace("A1", rows, [...steps, step("w4", 0, 9)])!.stepDays).toBe(8);
+  it("a higher rung counts for a lower one", () => {
+    const rows = [row("w1", 1, 2)];
+    expect(pace("A1", rows, [step("w1", 0, null, 7)])).toEqual([{ left: 7, last8Weeks: 1 }]);
   });
 
-  it("words from before the start tell nothing about the pace, and are started", () => {
-    const rows = [row("w1", 1), row("w2", 2, 1)];
-    const steps = [step("w1", -20), step("w2", -100, 1)];
-    expect(pace("A1", rows, steps)).toEqual({
-      unstarted: 6,
-      startedLeft: 1,
-      started: 0,
-      stepDays: null,
-    });
-  });
-
-  it("the pace is that of the list's words that were new", () => {
+  it("no word outside the list, and none marked before its first answer", () => {
     const rows = [row("w1", 1, 1), row("fiets", null, 1), row("w2", 2, 1)];
     const steps = [step("w1", 0, 3), step("fiets", 0, 5), step("w2", 9, 12)];
     // "I know it" on day 8, and the check on day 9.
     const marks = [{ key: "w2", at: DAY0 + 8 * DAY }];
-    expect(pace("A1", rows, steps, marks)).toMatchObject({ started: 1, stepDays: 4 });
-  });
-
-  it("no word started of late: the words to repeat fill the days, and there is no pace", () => {
-    const rows = [row("w1", 1, 1), row("w2", 2, 1), row("fiets", null, 1)];
-    const steps = [step("w1", 0, 3), step("w2", 9, 12), step("fiets", 20, 23)];
-    const started = (recent: number) => pace("A1", rows, steps, [], DAY0 + recent * DAY).started;
-    expect([9, 10].map(started)).toEqual([2, 0]);
-  });
-
-  it("a known word that was never practiced still has to start for Build", () => {
-    const rows = Array.from({ length: 10 }, (_, i) => row(`w${i + 1}`, i + 1, 1));
-    expect(pace("A2", rows, [])).toMatchObject({ unstarted: 16, startedLeft: 0 });
+    expect(pace("A1", rows, steps, marks)).toEqual([{ left: 6, last8Weeks: 1 }]);
   });
 
   it("the meanings of a word are that word once", () => {
-    const rows = [row("w1", 1), row("w1~two", 1, 1)];
-    const steps = [step("w1", 0), step("w1~two", 4, 10)];
-    expect(pace("A1", rows, steps)).toMatchObject({ unstarted: 7, started: 1, stepDays: 10 });
+    const rows = [row("w1", 1, 1), row("w1~two", 1, 1)];
+    const steps = [step("w1", 0, 9), step("w1~two", 4, 10)];
+    expect(pace("A1", rows, steps)).toEqual([{ left: 7, last8Weeks: 1 }]);
   });
 });

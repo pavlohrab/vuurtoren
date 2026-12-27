@@ -82,7 +82,7 @@ export async function routeTimes(o: {
   ).length;
   return goalTimes({
     ...study,
-    words: words && rungs && wordsPace({ goal: words, rows: rungs, steps, marks, since, recent }),
+    words: words && rungs && wordsPace({ goal: words, rows: rungs, steps, marks, recent }),
     grammar: { left: grammar.need - grammar.have, mastered },
     reading: {
       left: reading.need - reading.have,
