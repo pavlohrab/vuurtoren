@@ -12,6 +12,7 @@ import {
   cards,
   closeAll,
   stateSet,
+  sync,
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
@@ -183,6 +184,92 @@ describe("only the flashcard sets a word's date (300)", () => {
     }
     expect(await kit.services.creditRung("huis")).toBe(2);
     expect([await cardsOf(kit), await reviewsOf(kit)]).toEqual(before);
+  });
+
+  /** The same words with cards that are due. */
+  const due = () =>
+    cards(
+      WORDS.map((key, i) => ({ key, id: 10 + i, due: DAY0 - DAY, lastReview: DAY0 - 2 * DAY })),
+    );
+  const dueSetup = (o: Kit = {}) => setup({ events: [...usedApp(), ...KNOWN, due()], ...o });
+  const reply = (kit: TodayKit, ex: Exercise, hintsUsed: number) =>
+    kit.services.answerExercise(ex, {
+      exerciseId: ex.id,
+      answer: ex.answer,
+      hintsUsed,
+      ms: 900,
+    });
+
+  it.each([true, false])("a card that is due keeps its date (right: %s)", async (correct) => {
+    const kit = await dueSetup();
+    const before = [await cardsOf(kit), await reviewsOf(kit)];
+    for (const e of await lessonOf(kit, 3)) await answer(kit, e, correct);
+    expect([await cardsOf(kit), await reviewsOf(kit)]).toEqual(before);
+  });
+
+  it("an answer after a hint changes no card", async () => {
+    const kit = await dueSetup();
+    const before = [await cardsOf(kit), await reviewsOf(kit)];
+    const [ex] = await lessonOf(kit, 1);
+    await reply(kit, ex!, 1);
+    expect(await kit.repo.practiceAnswers("nl", "huis")).toHaveLength(1);
+    expect([await cardsOf(kit), await reviewsOf(kit)]).toEqual(before);
+  });
+
+  /** Two sentences for each word, so there is another example. */
+  const twoSentences = {
+    degraded: () => false,
+    forms: async () => ({}),
+    similar: async () => ({}),
+    sentences: async (_: string, lemmas: string[]) =>
+      Object.fromEntries(
+        lemmas.map((l) => [
+          l,
+          ["Wij zien", "Wij niet zien"].map((start) => ({
+            text: `${start} ${l}.`,
+            translation: `We see ${l}.`,
+            target: [start.length + 1, start.length + 1 + l.length],
+            source: "tatoeba",
+          })),
+        ]),
+      ),
+  } as never;
+
+  it("another example changes no card", async () => {
+    // Only a sentence with a blank has another example, so huis has passed Build and is at Write.
+    const built = (at: number) => answered("huis", at, { skill: "form", kind: "scramble" });
+    const events = [...usedApp(), ...KNOWN, due(), built(DAY0 - 3 * DAY), built(DAY0 - 2 * DAY)];
+    const kit = await setup({ events, practice: { data: twoSentences } });
+    const before = [await cardsOf(kit), await reviewsOf(kit)];
+    // Without a voice, or Write is a dictation, which has no blank either.
+    const asked = { places: placesOf(1), words: WORDS, plan };
+    const [ex] = await kit.practice.sentenceLesson(asked, { noVoice: true });
+    await answer(kit, ex!);
+    const more = await kit.practice.anotherExample(ex!);
+    expect(more).toMatchObject({ key: "huis" });
+    for (const of of ["cardId", "startsCard"]) expect(more).not.toHaveProperty(of);
+    await answer(kit, more!, false);
+    expect([await cardsOf(kit), await reviewsOf(kit)]).toEqual(before);
+  });
+
+  it("the same place answered on two devices changes no card on either", async () => {
+    const a = await dueSetup({ deviceId: "a" });
+    const b = await todaySetup({ starter: [], deviceId: "b", practice: {} });
+    await sync(a, b);
+    const before = [await cardsOf(a), await reviewsOf(a)];
+    for (const [kit, correct] of [
+      [a, true],
+      [b, false],
+    ] as const) {
+      const [ex] = await lessonOf(kit, 1);
+      expect(ex).toMatchObject({ key: "huis", planRefs: ["s:0"] });
+      await answer(kit, ex!, correct);
+    }
+    await sync(a, b);
+    for (const kit of [a, b]) {
+      expect(await kit.repo.practiceAnswers("nl", "huis")).toHaveLength(2);
+      expect([await cardsOf(kit), await reviewsOf(kit)]).toEqual(before);
+    }
   });
 
   it("an answer that 0.5.2 kept for a due card still grades it", async () => {
