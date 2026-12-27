@@ -190,6 +190,25 @@ describe("first start on this computer", () => {
     expect(boot.notice).toBeUndefined();
   });
 
+  it("sends four reads of the data at the same time", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "vuurtoren-desk-")), "vuurtoren.sqlite");
+    const db = nodeDb(file);
+    const { exec } = db;
+    let under = 0;
+    let most = 0;
+    db.exec = async (sql, params) => {
+      most = Math.max(most, ++under);
+      await new Promise((done) => setTimeout(done, 1));
+      under -= 1;
+      return exec(sql, params);
+    };
+    const boot = await bootDesktopLocal(bridgeWith(db), undefined);
+    if (boot.kind !== "app") throw new Error(boot.kind);
+    const texts = ["a", "b", "c", "d", "e", "f"];
+    await Promise.all(texts.map((id) => boot.services.annotations?.(id)));
+    expect(most).toBe(4);
+  });
+
   it("stops at the lock of another computer and opens on request", async () => {
     const file = join(mkdtempSync(join(tmpdir(), "vuurtoren-desk-")), "vuurtoren.sqlite");
     const db = nodeDb(file);

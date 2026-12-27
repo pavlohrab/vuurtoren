@@ -72,6 +72,8 @@ export async function bootDesktopLocal(
         probe,
         timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
         kept: keptSaves,
+        // On a phone each question takes about 7 ms to cross to the app, and SQLite far less.
+        readsAtOnce: 4,
       }),
       "repo",
     );

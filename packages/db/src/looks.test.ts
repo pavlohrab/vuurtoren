@@ -202,3 +202,80 @@ describe("the kept answers", () => {
     });
   });
 });
+
+/** A database whose answers come when the test says so. */
+function slow() {
+  const sent: { sql: string; answer: (n: number) => void; fail: (e: Error) => void }[] = [];
+  const looks = createLooks({
+    exec: (sql) =>
+      new Promise((done, fail) => sent.push({ sql, answer: (n) => done([{ n }]), fail })),
+    transaction: (fn) => fn(),
+    close: () => Promise.resolve(),
+  });
+  const ask = (sql: string) => looks.reading(() => looks.driver.exec(sql));
+  return { ...looks, sent, ask };
+}
+
+describe("reads that are under way together", () => {
+  it("keep their answers when another read ends first", async () => {
+    const { oneLook, reading, driver, sent, ask } = slow();
+    await oneLook(async () => {
+      let go!: () => void;
+      const long = reading(async () => {
+        await new Promise<void>((done) => (go = done));
+        return driver.exec("SELECT n FROM long");
+      });
+      const short = ask("SELECT n FROM short");
+      sent[0]!.answer(1);
+      await short;
+      go();
+      await Promise.resolve();
+      sent[1]!.answer(2);
+      expect(await long).toEqual([{ n: 2 }]);
+      expect(await ask("SELECT n FROM long")).toEqual([{ n: 2 }]);
+      expect(sent).toHaveLength(2);
+    });
+  });
+
+  it("do not keep an answer that was asked before a write", async () => {
+    const { oneLook, driver, sent, ask } = slow();
+    await oneLook(async () => {
+      const old = ask("SELECT n FROM t");
+      const written = driver.exec("INSERT INTO t VALUES (1)");
+      sent[1]!.answer(0);
+      await written;
+      sent[0]!.answer(1);
+      expect(await old).toEqual([{ n: 1 }]);
+      const now = ask("SELECT n FROM t");
+      expect(sent).toHaveLength(3);
+      sent[2]!.answer(2);
+      expect(await now).toEqual([{ n: 2 }]);
+    });
+  });
+
+  it.each(["in a look", "without a look"])("send one question once, %s", async (where) => {
+    const { oneLook, sent, ask } = slow();
+    const twice = async () => {
+      const both = Promise.all([ask("SELECT n FROM t"), ask("SELECT n FROM t")]);
+      expect(sent).toHaveLength(1);
+      sent[0]!.answer(1);
+      const [one, two] = await both;
+      one[0]!["n"] = 5;
+      expect(two).toEqual([{ n: 1 }]);
+    };
+    await (where === "in a look" ? oneLook(twice) : twice());
+  });
+
+  it("send a question again after it failed", async () => {
+    const { oneLook, sent, ask } = slow();
+    await oneLook(async () => {
+      const both = Promise.allSettled([ask("SELECT n FROM t"), ask("SELECT n FROM t")]);
+      sent[0]!.fail(new Error("no"));
+      expect((await both).map((r) => r.status)).toEqual(["rejected", "rejected"]);
+      const again = ask("SELECT n FROM t");
+      expect(sent).toHaveLength(2);
+      sent[1]!.answer(1);
+      expect(await again).toEqual([{ n: 1 }]);
+    });
+  });
+});
