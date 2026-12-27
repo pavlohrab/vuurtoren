@@ -3,7 +3,7 @@ import fs from "fs";
 import { icon as appIcon, cov } from "./app/screens.mjs";
 import { desk, still } from "./app/screens2.mjs";
 import { lighthouseG } from "./app/art.mjs";
-import { ICONS } from "./app/icon.mjs";
+import { LOGO_BOX, NIGHT, PAPER, logoShapes } from "../../scripts/icons/art.mjs";
 import { TODAY, DAY, STORY, NEWS, STARTS, NEWS_URL } from "./facts.mjs";
 // Icons the app mock does not use are drawn here, on the same 24 px grid and 1.5 px line (Lucide).
 const MORE = {
@@ -43,7 +43,10 @@ export const arrow = (t) => t.replace(/\S+$/, (w) => `<span class="v-nw">${w}${g
 export const link = (t, href) => `<a class="v-link" href="${href}">${arrow(t)}</a>`;
 export const btn = (t, href, k = "") =>
   `<a class="v-btn${k ? " v-btn--" + k : ""}" href="${href}">${t}</a>`;
-export const mark = `<span class="v-ico" aria-hidden="true">${ICONS.tab(34).replace("<svg", '<svg class="d"')}${ICONS.tabn(34).replace("<svg", '<svg class="n"')}</span>`;
+// The app's own drawing, for light (d) and for dark (n).
+const lighthouse = (colors, cls) =>
+  `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="${LOGO_BOX}" aria-hidden="true">${logoShapes.map(({ d, part }) => `<path d="${d}" fill="${colors[part]}"/>`).join("")}</svg>`;
+export const mark = `<span class="v-ico" aria-hidden="true">${lighthouse(PAPER, "d")}${lighthouse(NIGHT, "n")}</span>`;
 
 const PROD = `<a href="#desktop"><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a><a href="#phone"><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a><a href="#r-h"><b>Vuurtoren Sync<span class="v-tag">Planned</span></b><span>Sign in and your devices sync.</span></a>`;
 const REST = `<a href="#how">How it works</a><a href="#docs">Docs</a><a href="#about">About</a>`;
