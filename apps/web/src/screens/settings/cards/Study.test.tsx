@@ -254,7 +254,7 @@ describe("Mix flashcards and exercises", () => {
     const box = await mix();
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription(
-      "After about 20 flashcards you do a few exercises, and then the next flashcards.",
+      "You do a few exercises after about every 20 flashcards.",
     );
     const size = document.querySelector('[data-setting="lessonSize"]')!;
     expect(size.nextElementSibling).toBe(box.closest("[data-setting]"));

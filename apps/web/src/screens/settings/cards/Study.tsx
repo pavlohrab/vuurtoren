@@ -106,7 +106,7 @@ function MixRounds() {
       <SwitchRow
         id="mix-rounds"
         label="Mix flashcards and exercises"
-        line="After about 20 flashcards you do a few exercises, and then the next flashcards."
+        line="You do a few exercises after about every 20 flashcards."
         checked={form?.mixRounds ?? false}
         onChange={(mixRounds) => void set({ mixRounds })}
       />

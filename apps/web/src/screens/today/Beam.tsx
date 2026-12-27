@@ -15,15 +15,19 @@ const KIND_GAP = 7;
 /** The least of the beam that one segment takes. */
 const LEAST = 1 / 24;
 
-/** How long each segment is, and the room before it. One, while nothing is known of the day. */
-function segmentsOf(parts: Parts): { size: number; gap: number }[] {
+/**
+ * How long each segment is, the room before it, and how much of it is done. One empty segment while
+ * nothing is known of the day.
+ */
+function segmentsOf(parts: Parts): { size: number; gap: number; fill: number }[] {
   const pieces = piecesOf(parts);
-  if (pieces.length === 0) return [{ size: 1, gap: 0 }];
+  if (pieces.length === 0) return [{ size: 1, gap: 0, fill: 0 }];
   const least = sum(pieces.map((p) => p.seconds)) * LEAST;
   const kind = (i: number) => (pieces[i]!.parts.length > 1 ? "round" : pieces[i]!.parts[0]!.kind);
   return pieces.map((p, i) => ({
     size: Math.max(least, p.seconds),
     gap: i === 0 ? 0 : kind(i) === kind(i - 1) ? GAP : KIND_GAP,
+    fill: p.done < p.total ? p.done / p.total : 1,
   }));
 }
 
@@ -69,11 +73,13 @@ export function Beam({
 }) {
   const segments = segmentsOf(parts);
   const done = segmentsDone(parts);
-  const fills = segments.map((_, i) => Math.max(0, Math.min(1, done - i)));
-  const share = sum(segments.map((p, i) => p.size * fills[i]!)) / sum(segments.map((p) => p.size));
-  // The cone starts at the lantern (26 px before the track) and ends where the fill ends, so it
+  // The light reaches as far as the first open segment. A later one can have work too, after the
+  // setting that mixes flashcards and exercises was switched in the middle of a day.
+  const lead = segments.map((_, i) => Math.max(0, Math.min(1, done - i)));
+  const share = sum(segments.map((p, i) => p.size * lead[i]!)) / sum(segments.map((p) => p.size));
+  // The cone starts at the lantern (26 px before the track) and ends where that fill ends, so it
   // counts the gaps it has passed.
-  const passed = sum(segments.map((p, i) => (fills[i]! > 0 ? p.gap : 0)));
+  const passed = sum(segments.map((p, i) => (lead[i]! > 0 ? p.gap : 0)));
   const gaps = sum(segments.map((p) => p.gap));
   const half = 4 + 4 * share;
   const level = coneLevel(weather);
@@ -90,11 +96,11 @@ export function Beam({
           }}
         />
       ) : null}
-      <Lighthouse weather={weather} lit={lit || done > 0} />
+      <Lighthouse weather={weather} lit={lit || segments.some((p) => p.fill > 0)} />
       <span className="td-beam-track">
-        {segments.map(({ size, gap }, i) => (
+        {segments.map(({ size, gap, fill }, i) => (
           <span className="td-beam-seg" key={i} style={{ flexGrow: size, marginLeft: gap }}>
-            <i className="td-beam-fill" style={{ "--f": String(fills[i]) } as CSSProperties} />
+            <i className="td-beam-fill" style={{ "--f": String(fill) } as CSSProperties} />
           </span>
         ))}
       </span>

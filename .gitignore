@@ -82,3 +82,6 @@ measurements/translations/agreement/*/pavlo.local.json
 
 # the look gate (scripts/look-gate.mjs): base stills, the report and the differing shots
 .look/
+
+# vitest reports
+.vitest/
