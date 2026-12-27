@@ -522,9 +522,11 @@ export async function todaySetup(o: Kit = {}) {
     lang: async () => "nl",
     profile: async () => profile,
     starterWords: async () => starter,
-    dictionaryHere: gloss
-      ? dictionary.dictionaryHere
-      : async (lemmas) => ({ found: await pack(lemmas), pack: true }),
+    dictionaryHere:
+      o.practice?.dictionaryHere ??
+      (gloss
+        ? dictionary.dictionaryHere
+        : async (lemmas) => ({ found: await pack(lemmas), pack: true })),
     ...(gloss
       ? { searchDictionary: (l: string[]) => dictionary.dictionaryOnDevice(l, { orServer: true }) }
       : {}),
@@ -618,6 +620,7 @@ export async function todaySetup(o: Kit = {}) {
     services,
     practice,
     today,
+    wordCards,
     clock,
     storage,
     counts,
@@ -678,6 +681,43 @@ export async function wordsLesson(kit: TodayKit, opts?: TodayOptions): Promise<T
 /** The next lesson of the day, or while a flashcard is open a lesson of the list's words. */
 export const startAny = async (kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> =>
   (await kit.services.startToday(opts)) ?? wordsLesson(kit, opts);
+
+/** The keys of the flashcards that Continue opens now, each answered on Review in its order. */
+export async function playCards(kit: TodayKit, right = () => true): Promise<string[]> {
+  const { open } = (await kit.today.reviewPlan({ part: true })) ?? { open: [] };
+  const asked: string[] = [];
+  for (const r of open) {
+    const card = await cardOf(kit, r);
+    if (!card) continue;
+    await kit.services.answerReview(card.id, right() ? 3 : 1, 2000);
+    asked.push(card.key);
+  }
+  return asked;
+}
+/** The word of a flashcard's ref and its card, also one that its first answer writes. */
+export async function cardOf(
+  kit: TodayKit,
+  r: ItemRef,
+): Promise<{ key: string; id: number } | null> {
+  const p = parseRef(r);
+  if (p.type === "c") {
+    const [card] = await kit.repo.nativeCardFacts("nl", [p.cardId]);
+    return { key: card?.key ?? "", id: p.cardId };
+  }
+  if (!("key" in p)) return null;
+  const id = (await kit.wordCards.ensure([p.key])).made.get(p.key);
+  return id === undefined ? null : { key: p.key, id };
+}
+/** A speed of 30 seconds a flashcard, measured two days before: as many as exercises. */
+export const slowCards = (): AppEvent[] => [
+  cards([{ key: "traag", id: 9999, due: DAY0 + 90 * DAY, lastReview: DAY0 - 30 * DAY }]),
+  {
+    ...(reviewed(9999, DAY0 - 2 * DAY) as Extract<AppEvent, { type: "CardReviewed" }>),
+    durationMs: 30_000,
+    schedule: scheduleDue(DAY0 + 90 * DAY, DAY0 - 2 * DAY),
+    previous: scheduleDue(DAY0 + 90 * DAY, DAY0 - 30 * DAY),
+  },
+];
 
 /** Does one ref of the plan: a word through its lesson, a card or a new word on Review. */
 export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Promise<void> {

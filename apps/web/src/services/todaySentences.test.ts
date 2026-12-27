@@ -109,6 +109,32 @@ describe("the words of the day's sentences", () => {
     expect(await wordsOf(kit)).toEqual(["zee", "anker"]);
   });
 
+  it("the goal's words come before all others, also before today's", async () => {
+    const kit = await setup([
+      // At A2 the goal asks Build of the words of A1.
+      words(["doel", "doelvandaag"], 1),
+      words(["vandaag", "ander"], 3, 3),
+      ...ready(1, 1, 20),
+      ...ready(2, 0, 20),
+      ...ready(3, 0, 2),
+      ...ready(4, 1, 1),
+    ]);
+    expect(await wordsOf(kit, plan("A2"))).toEqual(["doelvandaag", "doel", "vandaag", "ander"]);
+  });
+
+  it("a goal word still waits for its two days and its flashcard of today, and one forgotten today has none", async () => {
+    const kit = await setup([
+      words(["eendag", "wacht", "vergeten"], 1),
+      words(["ander"], 3, 4),
+      review(1, 0),
+      ...ready(2, 1, -1),
+      ...ready(3),
+      review(3, 0, 1),
+      ...ready(4),
+    ]);
+    expect(await wordsOf(kit, plan("A2"))).toEqual(["ander"]);
+  });
+
   it("a due word that waits has none, on the list or not", async () => {
     const kit = await setup([words(["wacht", "ander"]), ...ready(1, 1, -1), ...ready(2)]);
     expect(await wordsOf(kit)).toEqual(["ander"]);

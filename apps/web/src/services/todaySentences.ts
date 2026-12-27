@@ -8,9 +8,9 @@ import type { VuurtorenRepository } from "@app/db";
 import { checkWaits, dueWordsLeft, lastAnswers, spareWords } from "./todayInput.js";
 
 /**
- * Every word that can have a sentence now, the best first: those remembered today, then those that
- * are not due. Within each the goal's words come first, then a word with one right day at its next
- * step, then the earliest due.
+ * Every word that can have a sentence now, the best first: the words the goal asks a step further
+ * (179), then those remembered today, then the others. Within each a word with one right day at its
+ * next step comes first, then the earliest due.
  */
 export async function sentenceWords(o: {
   repo: VuurtorenRepository;
@@ -46,8 +46,8 @@ export async function sentenceWords(o: {
   return found
     .sort(
       (a, b) =>
-        Number(b.today) - Number(a.today) ||
         Number(b.early) - Number(a.early) ||
+        Number(b.today) - Number(a.today) ||
         Number(b.begun) - Number(a.begun) ||
         dueOf(a.key) - dueOf(b.key) ||
         (a.key < b.key ? -1 : 1),
