@@ -320,6 +320,8 @@ function Lesson() {
     const view = await read();
     clearTimeout(late);
     show(view);
+    // A repair of this lesson is written down, also when Today is not opened next (306).
+    void services.weather().catch(() => {});
     if (!view?.counting) return;
     await services.todayCounted().catch(() => {});
     show(await read());
