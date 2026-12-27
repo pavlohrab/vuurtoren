@@ -1,6 +1,6 @@
 /**
  * The rows of the card, the same on every kind of day: the beam, the title, the line, the button
- * and the day's count. They never change place, so nothing moves under the thumb after a lesson.
+ * and the day's count. They never change place, so nothing moves under the thumb after the flashcards or a lesson.
  */
 import { ChevronDown } from "lucide-react";
 import {
@@ -107,7 +107,7 @@ function CountRow({ view }: { view: TodayView }) {
   );
 }
 
-/** The card as it stood last, for the words that change after a lesson. */
+/** The card as it stood last, for the words that change after flashcards or a lesson. */
 let stood: Words | null = null;
 /** An answer that is still being saved can bring the lesson this long after the card, ms. */
 const LATE_MS = 2000;

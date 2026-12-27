@@ -1,5 +1,5 @@
 /**
- * The light after a lesson (the mock's motion rows R5 to R7, R18 to R20): it reaches the part
+ * The light after flashcards or a lesson (the mock's motion rows R5 to R7, R18 to R20): it reaches the part
  * of the day that was done, the lines of the card change when it lands, and the last one turns it once.
  * The page is in its last state from the start, and all of this lies over it, so that nothing
  * under a finger moves and a tap can end it at any moment.
@@ -110,7 +110,7 @@ export const landOf = (play: Play, flicker: number, moves: boolean): number =>
 
 const share = (done: number, i: number) => Math.max(0, Math.min(1, done - i));
 
-/** The lines of the card that change after a lesson. */
+/** The lines of the card that change after flashcards or a lesson. */
 const LINES = [".td-title", ".td-line", ".td-note"];
 const COUNT = ".td-count > span";
 
@@ -159,7 +159,7 @@ const READ_LAG = 150;
 const SPARKS = [[-21, -10, 0], [-6, -22, 30], [12, -17, 15], [22, -4, 45], [14, 12, 25]] as const; // prettier-ignore
 
 /**
- * Plays it on the card. `flicker` is the stage of the weather that the lesson was done in, `lamp`
+ * Plays it on the card. `flicker` is the stage of the weather that the repair was made in, `lamp`
  * says that the lamp comes on again with it, and `onEnd` comes when a tap ends it.
  */
 export function playBeam(

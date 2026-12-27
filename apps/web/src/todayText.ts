@@ -138,7 +138,7 @@ export const LIT_AGAIN = "The lighthouse is lit again.";
 
 /** Says once why the lighthouse has weathered. */
 export const WEATHER_NOTE =
-  "While you were away, the lighthouse weathered. Each lesson you finish repairs a part of it.";
+  "While you were away, the lighthouse weathered. Your flashcards and lessons repair it, one part at a time.";
 
 /** The rows of the opened list: the parts of the day, or its rounds. */
 export function stepLines({ parts }: TodayView): { name: string; line: string; done: boolean }[] {
