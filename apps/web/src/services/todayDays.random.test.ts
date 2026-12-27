@@ -35,8 +35,6 @@ function random(seed: number) {
 
 const env = (name: string, otherwise: number) => Number(process.env[name] ?? otherwise);
 const DAYS = 16;
-/** So few that some lists are smaller than a lesson: a word that is not due can still have a sentence. */
-const SAVED = 7;
 
 const read = async ({ services }: TodayKit) => ({
   history: await services.todayHistory(),
@@ -49,6 +47,8 @@ it.each(Array.from({ length: env("SEEDS", 6) }, (_, i) => env("FROM", 1) + i))(
   "history %i",
   async (seed) => {
     const pick = random(seed);
+    // With the few, some lists are smaller than a lesson: a word that is not due can have a sentence.
+    const [savedWords, cardsDue] = seed % 2 ? [12, 4] : [7, 2];
     const device = (deviceId: string, events = false) =>
       todaySetup({
         deviceId,
@@ -56,8 +56,8 @@ it.each(Array.from({ length: env("SEEDS", 6) }, (_, i) => env("FROM", 1) + i))(
         events: events
           ? [
               ...usedApp(),
-              dueCards(2),
-              saved(Array.from({ length: SAVED }, (_, i) => `s${i}`)),
+              dueCards(cardsDue),
+              saved(Array.from({ length: savedWords }, (_, i) => `s${i}`)),
               ...textOf("t1", 6000),
               ...textOf("t2", 900),
               ...textOf("t3", 9000),
@@ -95,7 +95,7 @@ it.each(Array.from({ length: env("SEEDS", 6) }, (_, i) => env("FROM", 1) + i))(
           await kit.repo.append({
             type: "WordStateSet",
             lang: "nl",
-            key: `s${pick(SAVED)}`,
+            key: `s${pick(savedWords)}`,
             state: "known",
           });
         } else if (what === 9) await sync(a, b);
@@ -118,7 +118,8 @@ it.each(Array.from({ length: env("SEEDS", 6) }, (_, i) => env("FROM", 1) + i))(
       expect(await read(kit)).toEqual(live);
     }
     expect(counted.length).toBeGreaterThan(0);
-    expect(small).toBeGreaterThan(0);
+    // 12 saved words and 4 due cards give no list that small.
+    if (savedWords === 7) expect(small).toBeGreaterThan(0);
   },
   60_000,
 );

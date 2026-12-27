@@ -425,21 +425,23 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
       before: number,
       days: number,
     ): Promise<{ cards: number; ms: number }[]> {
-      const rows = await driver.exec(
-        `SELECT r.at, r.card_id, r.duration_ms AS ms FROM ${OWN_REVIEWS}
+      const rows = (await packedRows(
+        driver,
+        "r.at, r.card_id, r.duration_ms",
+        "r.at DESC",
+        `FROM ${OWN_REVIEWS}
           WHERE r.lang = ?1 AND r.at < ?2 AND r.source = 'vuurtoren'
             AND r.at >= (SELECT min(day) FROM (SELECT day FROM study_day
-                          WHERE lang = ?1 AND day < ?2 AND reviews > 0 ORDER BY day DESC LIMIT ?3))
-          ORDER BY r.at DESC`,
+                          WHERE lang = ?1 AND day < ?2 AND reviews > 0 ORDER BY day DESC LIMIT ?3))`,
         [lang, before, days],
-      );
+      )) as [number, number, number | null][];
       const byDay = new Map<number, { cards: Set<number>; ms: number }>();
-      for (const r of rows) {
-        const day = studyDayStart(Number(r["at"]));
+      for (const [at, card, ms] of rows) {
+        const day = studyDayStart(at);
         let d = byDay.get(day);
         if (!d) byDay.set(day, (d = { cards: new Set(), ms: 0 }));
-        d.cards.add(Number(r["card_id"]));
-        d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, whole(Number(r["ms"]))));
+        d.cards.add(card);
+        d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, whole(Number(ms))));
       }
       return [...byDay.values()].slice(0, days).map((d) => ({ cards: d.cards.size, ms: d.ms }));
     },
@@ -448,19 +450,16 @@ export function studyQueries(driver: SqlDriver, isNative: (lang: string) => Prom
       lang: string,
       keys: readonly string[],
     ): Promise<Map<string, { rung: Rung; rightDays: number; lastDay: number }[]>> {
-      const rows = await driver.exec(
-        `SELECT key, rung, right_days, last_day FROM word_rung
-          WHERE lang = ? AND key IN (SELECT value FROM json_each(?)) ORDER BY key, rung`,
+      const rows = (await packedRows(
+        driver,
+        "key, rung, right_days, last_day",
+        "key, rung",
+        "FROM word_rung WHERE lang = ? AND key IN (SELECT value FROM json_each(?))",
         [lang, JSON.stringify(keys)],
-      );
+      )) as [string, Rung, number, number][];
       const words = new Map<string, { rung: Rung; rightDays: number; lastDay: number }[]>();
-      for (const r of rows) {
-        const key = String(r["key"]);
-        const of = {
-          rung: Number(r["rung"]) as Rung,
-          rightDays: Number(r["right_days"]),
-          lastDay: Number(r["last_day"]),
-        };
+      for (const [key, rung, rightDays, lastDay] of rows) {
+        const of = { rung, rightDays, lastDay };
         const list = words.get(key);
         if (list) list.push(of);
         else words.set(key, [of]);

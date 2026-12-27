@@ -552,10 +552,12 @@ describe("the day's plan over many days", () => {
           expect(after).toHaveLength(181);
           expect(after[0]!.spread).toBeGreaterThan(0);
           // The earliest due go first, so then every word that came due in the break was asked.
+          // The 21 days are measured, not decided.
           const clear = after.findIndex((p) => p.oldest === null || p.oldest >= back);
           expect(clear).toBeGreaterThan(0);
           expect(clear).toBeLessThanOrEqual(21);
-          // A pile may stay (301), and no word in it waits longer than 15 days.
+          // A pile may stay (301), and no word in it waits longer than 15 days. The 15 days are
+          // measured, not decided.
           const waits = after.slice(clear).map((p) => (p.oldest === null ? 0 : p.d - p.oldest));
           expect(Math.max(...waits)).toBeLessThanOrEqual(15);
           const few = after.filter((p) => p.fresh < Math.min(NEW_WORDS_MIN, p.unused));
