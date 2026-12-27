@@ -17,6 +17,7 @@ import {
   todaySetup,
   usedApp,
   stateSet,
+  topicAnswered,
 } from "./todayTestKit.js";
 
 afterEach(async () => {
@@ -99,6 +100,38 @@ describe("the weather after a day back", () => {
     expect(await weather(kit)).toEqual([16, 2, false]);
     await kit.repo.appendAll(answersTo(5, 15));
     expect(await weather(kit)).toEqual([16, 1, false]);
+  });
+
+  it.each([
+    [false, [3, 2, 1]],
+    [true, [2, 1, 0]],
+  ])("a list of 0.5.3: each finished part is a layer (rounds: %s)", async (mixRounds, stages) => {
+    const dayEnd = nextStudyDayStart(DAY0);
+    const grammar = Array.from({ length: 6 }, (_, i) => ref.grammar(NEGATION, i));
+    const plan: DayPlan = {
+      ...{ day: DAY0, dayEnd, stop: "A1", minutes: 20, pace: 30, cardPace: 9, lessonSize: 10 },
+      steps: [
+        { kind: "words", items: items(40) },
+        { kind: "grammar", topic: NEGATION, items: grammar },
+      ],
+      ...{ spread: 0, grammarSaved: 0 },
+    };
+    const kit = await setup({
+      now: DAY0 + 12 * HOUR,
+      settings: { mixRounds },
+      events: [
+        ...lastThere(17),
+        ...begun(40),
+        { type: "TodayPlanned", lang: "nl", day: DAY0, dayEnd, plan },
+        ...answersTo(20),
+      ],
+    });
+    // Half of the flashcards are a whole part only in rounds.
+    expect((await weather(kit))![1]).toBe(stages[0]);
+    await kit.repo.appendAll(answersTo(20, 20));
+    expect((await weather(kit))![1]).toBe(stages[1]);
+    await kit.repo.append(topicAnswered(NEGATION, DAY0 + 11 * HOUR, grammar));
+    expect((await weather(kit))![1]).toBe(stages[2]);
   });
 
   it("a lesson that needs no answer any more is no finished lesson", async () => {
