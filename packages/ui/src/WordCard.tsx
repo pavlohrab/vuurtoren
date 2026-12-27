@@ -159,6 +159,8 @@ export function WordCard(p: WordCardProps) {
   const rise = useRef<{ tabs: number; peek: number } | null>(null);
   /** It rests at the peek, with its sentence cut for that. */
   const fits = useRef(false);
+  /** The peek that the sentence was last cut for while the sheet moved. */
+  const cutFor = useRef<number | null>(null);
   /** At the peek the sentence shows whole lines, and its English only when all of it fits. */
   const fit = () => {
     const [card, pane] = [root.current, panes()[0]];
@@ -187,7 +189,9 @@ export function WordCard(p: WordCardProps) {
     const [card, pane, end] = [root.current, panes()[0], foot.current];
     if (!card || !pane || !end) return;
     card.style.removeProperty("--wc-first");
-    if (card.scrollHeight <= card.clientHeight + 1) return;
+    const fits = card.scrollHeight <= card.clientHeight + 1;
+    // The peek that a rule made taller may have just room for the foot, and none for the meaning.
+    if (fits && !underSentence(card)) return;
     const bottom = (el: Element, from: Element) =>
       el.getBoundingClientRect().bottom - from.getBoundingClientRect().top;
     const details = end.querySelector("button.k-card-details");
@@ -199,6 +203,7 @@ export function WordCard(p: WordCardProps) {
     const top = meaning.getBoundingClientRect().top - pane.getBoundingClientRect().top;
     const first = top + (parseFloat(getComputedStyle(meaning).lineHeight) || 0);
     const want = Math.max(bottom(word, pane), first, Math.min(bottom(meaning, pane), most));
+    if (fits && want <= pane.clientHeight) return;
     card.style.setProperty("--wc-first", `${Math.ceil(want)}px`);
   };
   /** Resting at the peek with more than fits over the foot: an edge says that the text goes on. */
@@ -216,14 +221,7 @@ export function WordCard(p: WordCardProps) {
   // The peek is as much taller as what stands under the sentence. While the next word loads it
   // stays as it was.
   const grow = useEffectEvent(() => {
-    const card = root.current;
-    const paper = card?.closest<HTMLElement>(".k-sheet");
-    if (!card || !paper || !entry) return;
-    const by = underSentence(card);
-    const peek = by ? `min(calc(var(--card-peek) + ${by}px), 78dvh)` : "var(--card-peek)";
-    if (paper.style.getPropertyValue("--sheet-peek") === peek) return;
-    paper.style.setProperty("--sheet-peek", peek);
-    markCut();
+    if (sheet && entry && root.current) sheet.setUnder(underSentence(root.current));
   });
   useLayoutEffect(() => grow());
 
@@ -259,10 +257,15 @@ export function WordCard(p: WordCardProps) {
         }
         if (!rise.current) {
           still(false);
-          rise.current = { tabs: view.current?.offsetTop ?? 0, peek: at.peek };
+          rise.current = { tabs: view.current?.offsetTop ?? 0, peek: at.rest };
           // Up from the peek it is as it was there.
-          if (!fits.current) fitted();
+          if (!fits.current || cutFor.current !== at.rest) fitted();
           fits.current = false;
+          cutFor.current = at.rest;
+        } else if (cutFor.current !== at.rest) {
+          // On its way the peek got another height.
+          rise.current.peek = cutFor.current = at.rest;
+          fitted();
         }
         const { tabs: over } = rise.current;
         const up = at.peek > 0 ? 1 - clamp01(at.y / at.peek) : 1;

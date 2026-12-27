@@ -250,6 +250,35 @@ describe("the sheet", () => {
       "min(calc(var(--card-peek) + 100px), 78dvh)",
     );
   });
+  it("moves to the height of the next word, with its content as at the peek", async () => {
+    // As the CSS of the peek has it: 100 px more for what stands under the sentence.
+    Object.defineProperty(proto, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.hasAttribute("data-wc-after")) return 100;
+        if (!this.classList.contains("k-sheet")) return 0;
+        if (this.dataset["size"] !== "peek" || this.hasAttribute("data-moving")) return FULL;
+        return this.style.getPropertyValue("--sheet-peek").includes("100px") ? PEEK + 100 : PEEK;
+      },
+    });
+    const y = () => Number(/-?[\d.]+/.exec(card().style.transform)?.[0]);
+    const { user, rerender } = await atPeek();
+    const more = { peek: <div data-wc-after /> };
+    rerender(<Page more={more} />);
+    expect(card()).toHaveAttribute("data-moving");
+    expect(y()).toBe(FULL - PEEK);
+    expect(springs.at(-1)).toMatchObject({ to: FULL - PEEK - 100 });
+    await settle();
+    expect(card()).not.toHaveAttribute("data-moving");
+    rerender(<Page />);
+    await user.click(button("huis"));
+    expect(springs.at(-1)).toMatchObject({ from: FULL - PEEK - 100, to: FULL - PEEK });
+    act(() => springs.at(-1)!.opts.onUpdate(FULL - PEEK - 50));
+    // The tabs do not show, and the foot stands at the bottom of the screen.
+    expect(document.querySelector(".k-wc")).not.toHaveAttribute("data-up");
+    expect(document.querySelector<HTMLElement>(".k-wc-tabs")!.style.opacity).toBe("0");
+    expect(foot().style.transform).toBe(`translateY(-${FULL - PEEK - 50}px)`);
+  });
   it("Word details opens the card all the way", async () => {
     const { user } = await atPeek();
     await user.click(button("Word details"));
@@ -909,6 +938,33 @@ describe("the sentence at the peek", () => {
     lay(room);
     await atPeek();
     expect(short()).toEqual(want);
+  });
+
+  it.each([
+    ["is cut by the foot: it goes first, and the foot under it", 100, true, "120px"],
+    ["shows: nothing changes", 130, true, ""],
+    ["is cut without a rule under the sentence: as it was", 100, false, ""],
+  ])("with large letters the meaning %s", async (_, room, ruled, want) => {
+    const box = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.matches(".card-meaning") ? box(60, 120) : box(0, this.matches("h2") ? 50 : 0);
+    });
+    // The card is as tall as its content: only the pane is too small.
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("k-wc-pane") ? room : 400;
+    });
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(400);
+    const peek = (
+      <>
+        <p className="card-meaning">to get up</p>
+        {ruled ? <div data-wc-after ref={(el) => void (el && tall(el, 100))} /> : null}
+      </>
+    );
+    await atPeek({ more: { peek } });
+    const el = document.querySelector<HTMLElement>(".k-wc")!;
+    expect(el.style.getPropertyValue("--wc-first")).toBe(want);
   });
 
   // The pane at full is 340 px taller: 400 below the screen, less 60 of tabs.

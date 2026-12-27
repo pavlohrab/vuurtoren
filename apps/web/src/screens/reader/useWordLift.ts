@@ -23,8 +23,8 @@ export function useWordLift({
   useEffect(() => {
     liftRestRef.current = 0;
   }, [book, liftRestRef]);
-  // While a word's sheet is open, lift the text so the word stays above its peek. Pulling the card up or down leaves the text where it is.
-  // Scroll lifts too: scrolling would move the place.
+  // While a word's sheet is open, lift the text so the word stays above its peek. Pulling
+  // the card up or down leaves the text where it is. Scroll lifts too: scrolling would move the place.
   useEffect(() => {
     if (!flow || selected === null || !inspectorOpen) {
       liftRestRef.current = 0;
