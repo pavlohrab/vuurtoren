@@ -377,7 +377,7 @@ Lucide, 1.5 stroke: 16 in buttons and rows, 14 in quiet links and chips, 20 in e
 
 ## Components
 
-In `@app/ui`, on Radix primitives (`@radix-ui/*`) and `cmdk`, restyled with the tokens: `Button` (primary / secondary / ghost), `Input`, `Textarea`, `Select`, `Slider` (the translations dial), `Tabs`, `Dialog`, `Popover`, `Tooltip`, `ToastProvider` (quiet, bottom-left), `CommandPalette` (⌘K), `Chip`, `Spinner`, `Skeleton`, `EmptyState`.
+In `@app/ui`, on Radix primitives (`@radix-ui/*`) and `cmdk`, restyled with the tokens: `Button` (primary / secondary / ghost), `Input`, `Textarea`, `Select`, `Slider` (the translations dial), `Tabs`, `Dialog`, `Popover`, `Tooltip`, `ToastProvider` (quiet, bottom-left), `CommandPalette` (⌘K), `Chip`, `Spinner`, `Skeleton`, `TextWait` (the quiet place of one text that is still read, as large as the text), `EmptyState`.
 
 Domain components, also in `@app/ui`:
 

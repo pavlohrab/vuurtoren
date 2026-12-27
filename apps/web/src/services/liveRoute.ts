@@ -17,7 +17,7 @@ import {
 } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { practicableTopics } from "./grammarLevels.js";
-import { routeTimes } from "./routeTimes.js";
+import { routeTimes, studyForTimes } from "./routeTimes.js";
 import { startStop } from "./startStop.js";
 import { levelSizes } from "./todayGoal.js";
 import { stopListUsedUp } from "./todayInput.js";
@@ -36,7 +36,7 @@ export function createLiveRoute(
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
 
-  async function look(): Promise<RouteView> {
+  async function look(withTimes = false): Promise<RouteView> {
     // First: it waits until the tables have the whole log.
     const ready = (await deps.ready?.()) ?? true;
     const [lang, profile] = await Promise.all([deps.lang(), deps.profile()]);
@@ -85,15 +85,19 @@ export function createLiveRoute(
     const listUsedUp =
       place !== "B2" &&
       (here ? await stopListUsedUp(repo, lang, place, studyDayStart(clock())) : goals[place].done);
-    const times = await routeTimes({
-      repo,
-      lang,
-      now: clock(),
-      goals: goals[place],
-      rungs,
-      scores,
-      texts,
-    });
+    const study = await studyForTimes(repo, lang, clock(), goals[place]);
+    const times =
+      withTimes &&
+      study &&
+      (await routeTimes({
+        repo,
+        lang,
+        study,
+        goals: goals[place],
+        rungs,
+        scores,
+        texts,
+      }));
     return {
       state: routeState({ start, moves, goals, reached }),
       current: goals[place],
@@ -103,8 +107,9 @@ export function createLiveRoute(
           ? place
           : null,
       listUsedUp,
+      timed: study !== null,
       // A level that was reached stays so, and there is no time to it when a goal drops.
-      times: times && reached[place] !== undefined ? { ...times, level: null } : times,
+      times: times ? { ...times, ...(reached[place] !== undefined ? { level: null } : {}) } : null,
     };
   }
 
@@ -117,11 +122,11 @@ export function createLiveRoute(
   }
 
   return {
-    route: () => inTurn(look),
+    route: ({ times } = {}) => inTurn(() => look(times)),
     sheetDue: async (stop) => {
       // The sync of the app's start can bring that another device showed it.
       await deps.synced?.(studyDayStart(clock()));
-      return (await inTurn(look)).sheet === stop;
+      return (await inTurn(() => look())).sheet === stop;
     },
     sheetSeen: (stop) =>
       inTurn(async () => {

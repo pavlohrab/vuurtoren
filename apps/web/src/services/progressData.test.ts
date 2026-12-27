@@ -20,6 +20,7 @@ import {
   cards,
   closeAll,
   joinWords,
+  reviewed,
   starterList,
   todaySetup,
 } from "./todayTestKit.js";
@@ -392,6 +393,70 @@ describe("wordSkills", () => {
       { type: "WordStateSet", lang: "nl", key: "w1", state: "ignored" },
     ]);
     expect(await wordSkills()).toMatchObject({ understand: 0, week: { understand: 0 } });
+  });
+
+  /** Remembered on its flashcard, on these days. */
+  const remembered = (cardId: number, ...days: number[]) =>
+    days.map((d) => reviewed(cardId, d + HOUR));
+  const planned = (day: number, cardPace?: number): AppEvent =>
+    ({
+      type: "TodayPlanned",
+      lang: "nl",
+      day,
+      dayEnd: day + DAY,
+      plan: {
+        lang: "nl",
+        day,
+        dayEnd: day + DAY,
+        minutes: 20,
+        pace: 30,
+        ...(cardPace ? { cardPace } : {}),
+        grammarShare: 0,
+        spread: 0,
+        away: 0,
+        first: false,
+        stop: "A1",
+        goalRung: 1,
+        steps: [{ kind: "words", items: [] }],
+      },
+    }) as unknown as AppEvent;
+
+  it("a word remembered on a second day this week is new, with cards only", async () => {
+    const { wordSkills } = await setup([
+      cards([
+        { key: "w1", id: 7000 },
+        { key: "w2", id: 7001 },
+        { key: "w3", id: 7002 },
+      ]),
+      ...remembered(7000, SUN1, MON2),
+      ...remembered(7001, MON1, SUN1),
+      ...remembered(7002, MON2),
+    ]);
+    expect(await wordSkills()).toMatchObject({
+      understand: 2,
+      week: { understand: 1, build: 0, write: 0 },
+    });
+  });
+
+  it("the week does not fall by the update, and later such a word is counted once", async () => {
+    // By its card in the week before, and by exercises this week: 0.5.2 counted it now.
+    const events = [
+      cards([
+        { key: "w1", id: 7000 },
+        { key: "w2", id: 7001 },
+      ]),
+      ...remembered(7000, MON1, MON1 + DAY),
+      ...remembered(7001, MON1, MON1 + DAY),
+      ...understood("w1", SUN1, MON2),
+      ...built("w2", SUN1, MON2),
+    ];
+    const week = async (more: AppEvent[]) =>
+      (await (await setup([...events, ...more])).wordSkills())!.week;
+    const asBefore = { understand: 2, build: 1, write: 0 };
+    expect(await week([])).toEqual(asBefore);
+    expect(await week([planned(SUN1), planned(TUE2, 9)])).toEqual(asBefore);
+    // The new day was there before this week: these words were counted when their cards got there.
+    expect(await week([planned(SUN1, 9)])).toEqual({ understand: 0, build: 1, write: 0 });
   });
 
   it("a merged word is one word, in the counts and in the week", async () => {
