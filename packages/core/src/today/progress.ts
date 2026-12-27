@@ -1,5 +1,7 @@
+import { type LessonHolds, partHolds } from "./holds.js";
+import { CARD_PACE_START } from "./minutes.js";
 import { parseRef } from "./refs.js";
-import type { DayPlan, DoneFacts, ItemRef, StepKind } from "./types.js";
+import type { DayPlan, DoneFacts, ItemRef, StepKind, StopLevel } from "./types.js";
 
 /** When an item is done, read against the facts of the plan's window. */
 export function isDone(r: ItemRef, facts: DoneFacts): boolean {
@@ -10,6 +12,7 @@ export function isDone(r: ItemRef, facts: DoneFacts): boolean {
     case "c":
       return facts.cards.has(p.cardId);
     case "g":
+    case "s":
       return facts.planRefs.has(r);
     case "n":
       return facts.keys.has(p.key) || facts.marked.has(p.key);
@@ -85,9 +88,71 @@ export function lessonSlots(plan: DayPlan, size: number, not: NotInLessons = {})
   return turns.flatMap((i) => [...words.slice(i, i + 1), ...grammar.slice(i, i + 1)]);
 }
 
+/** A part of the day: all its flashcards, or one lesson of sentences and grammar. */
+export interface PartSlot {
+  step: "cards" | "lesson";
+  refs: ItemRef[];
+}
+
+/**
+ * The parts of the day in their order: the flashcards, then up to `size` sentences with a grammar
+ * lesson after them, as often as the list has them. A list of 0.5.2 has its words as flashcards.
+ * Cards that only Review can ask are flashcards like the others.
+ */
+export function partSlots(plan: DayPlan, size: number, not: NotInLessons = {}): PartSlot[] {
+  const steps = eachOnce(plan);
+  const of = (kind: StepKind) => steps.filter((s) => s.kind === kind).map((s) => s.items);
+  const asked = (items: readonly (ItemRef | null)[]) =>
+    items.flatMap((r) => (r === null || not.out?.has(r) ? [] : [r]));
+  const sentences = of("sentences").flat();
+  const grammar = of("grammar");
+  const lessons = Math.max(Math.ceil(sentences.length / size), grammar.length);
+  const parts: PartSlot[] = [
+    { step: "cards", refs: asked(of("words").flat()) },
+    // Cut before anything is left out, so that no item moves to another lesson.
+    ...Array.from({ length: lessons }, (_, i): PartSlot => ({
+      step: "lesson",
+      refs: asked([...sentences.slice(i * size, (i + 1) * size), ...(grammar[i] ?? [])]),
+    })),
+  ];
+  return parts.filter((p) => p.refs.length > 0);
+}
+
+export interface DayPart {
+  kind: PartSlot["step"];
+  total: number;
+  done: number;
+  /** About how long the whole part takes, and what is left of it. */
+  seconds: number;
+  secondsLeft: number;
+  holds: LessonHolds;
+}
+
+/** The parts of the day as Today shows them. `from` tells whether the new words are of the stop. */
+export function dayParts(
+  plan: DayPlan,
+  facts: DoneFacts,
+  size: number,
+  not: NotInLessons = {},
+  from?: { stop: StopLevel; levelWords: ReadonlySet<string> },
+): DayPart[] {
+  return partSlots(plan, size, not).map(({ step, refs }) => {
+    const done = refs.filter((r) => isDone(r, facts)).length;
+    const pace = step === "cards" ? (plan.cardPace ?? CARD_PACE_START) : plan.pace;
+    return {
+      kind: step,
+      total: refs.length,
+      done,
+      seconds: refs.length * pace,
+      secondsLeft: (refs.length - done) * pace,
+      holds: partHolds(refs, from),
+    };
+  });
+}
+
 /** The place in the plan of a lesson's step. A day can have more than one step of a kind. */
-export const stepOfLesson = (plan: DayPlan, { step, refs }: LessonSlot): number =>
-  plan.steps.findIndex((s) => s.kind === step && s.items.includes(refs[0]!));
+export const stepOfLesson = (plan: DayPlan, { refs }: Pick<LessonSlot, "refs">): number =>
+  plan.steps.findIndex((s) => s.items.includes(refs[0]!));
 
 /** The minutes answers took, each counted as at most a minute. */
 export function measuredMinutes(ms: readonly number[]): number {
@@ -118,11 +183,13 @@ export interface PlanProgress {
   steps: StepProgress[];
 }
 
+/** `slots` are what `lessons` and `lessonsLeft` count: the lessons of 0.5.2, or the day's parts. */
 export function planProgress(
   plan: DayPlan,
   facts: DoneFacts,
   size: number,
   not: NotInLessons = {},
+  slots: readonly (LessonSlot | PartSlot)[] = lessonSlots(plan, size, not),
 ): PlanProgress {
   const steps = eachOnce(plan).map((s) => {
     const items = s.items.flatMap((r) => (r === null || not.out?.has(r) ? [] : [r]));
@@ -135,7 +202,6 @@ export function planProgress(
   });
   const total = steps.reduce((a, s) => a + s.total, 0);
   const done = steps.reduce((a, s) => a + s.done, 0);
-  const slots = lessonSlots(plan, size, not);
   return {
     total,
     done,
@@ -148,7 +214,7 @@ export function planProgress(
 }
 
 export interface NextLesson {
-  step: StepKind;
+  step: StepKind | PartSlot["step"];
   /** The slot's undone refs. */
   refs: ItemRef[];
   /** 1-based, in lesson order. */
@@ -158,14 +224,14 @@ export interface NextLesson {
   planned: number;
 }
 
-/** The lessons with an undone item, in lesson order; none when the day is done. */
+/** The lessons with an undone item, in lesson order; none when the day is done. `slots` as above. */
 export function openLessons(
   plan: DayPlan,
   facts: DoneFacts,
   size: number,
   not: NotInLessons = {},
+  slots: readonly (LessonSlot | PartSlot)[] = lessonSlots(plan, size, not),
 ): NextLesson[] {
-  const slots = lessonSlots(plan, size, not);
   return slots.flatMap((slot, i) => {
     const refs = slot.refs.filter((r) => !isDone(r, facts));
     if (refs.length === 0) return [];
