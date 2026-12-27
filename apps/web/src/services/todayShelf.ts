@@ -6,14 +6,12 @@ import type { DailyCard } from "./news.js";
 import { routePlace } from "./routePlace.js";
 import type { ShelfEntry, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
-/** A text is offered when this share of its words is known. */
-const KNOWN_FROM = 0.9;
-const NEWS_AT_MOST = 2;
+/** At A1 the story is offered when this share of its words is known. */
+const A1_STORY_FROM = 0.9;
 
 export function createTodayShelf(deps: TodayDataDeps): Pick<TodayDataServices, "todayShelf"> {
-  async function entry(kind: ShelfEntry["kind"], card: DailyCard): Promise<ShelfEntry | null> {
+  async function entry(kind: ShelfEntry["kind"], card: DailyCard): Promise<ShelfEntry> {
     const known = await deps.coverageOf(card.date, card.slug);
-    if (known < KNOWN_FROM) return null;
     const { date, slug, title, level, words, sources, opened } = card;
     const minutes = minutesFor(words, readingWpm());
     const { coverArtwork } = card;
@@ -27,13 +25,13 @@ export function createTodayShelf(deps: TodayDataDeps): Pick<TodayDataServices, "
     // The newest stored day. Nothing with Daily off or another language than Dutch.
     const [day] = await deps.services().newsShelf({ later: true });
     if (!day) return [];
-    const shelf: ShelfEntry[] = [];
-    const story = pickStory(day.stories, stop);
-    const first = story && (await entry("story", story));
-    if (first) shelf.push(first);
-    if (stop === "A1") return shelf;
-    const news = await Promise.all(day.news.map((card) => entry("news", card)));
-    return [...shelf, ...news.filter((e) => e !== null).slice(0, NEWS_AT_MOST)];
+    const card = pickStory(day.stories, stop);
+    const story = card && (await entry("story", card));
+    if (stop === "A1") return story && story.known >= A1_STORY_FROM ? [story] : [];
+    const news = await Promise.all(day.news.map((item) => entry("news", item)));
+    // The news the learner knows most of first; equal ones keep the day's order.
+    news.sort((a, b) => b.known - a.known);
+    return story ? [story, ...news] : news;
   }
 
   return { todayShelf };

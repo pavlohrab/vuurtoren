@@ -26,6 +26,7 @@ describe("the order of the page", () => {
       "LessonPlate",
       "ContinueReading",
       "Coast",
+      "DailyPart",
       "Optional",
     ]);
   });
@@ -39,6 +40,7 @@ describe("the order of the page", () => {
       "ContinueReading",
       "MoveWords",
       "Coast",
+      "DailyPart",
       "Optional",
     ]);
   });

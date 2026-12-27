@@ -1,7 +1,8 @@
 # Your day
 
 **Today** is the page Vuurtoren opens on. It has your next lesson and the text you are reading.
-Under **Optional** you find more to read or practice.
+Under **Today's story and news** you find the story and the news of the day. Under **Optional** you
+find more to practice.
 
 ## The lessons of the day
 

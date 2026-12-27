@@ -18,6 +18,7 @@ import { CoastLink } from "../route/CoastLink.js";
 import { GoalsDoneSheet } from "../route/GoalsDoneSheet.js";
 import { Coast } from "./Coast.js";
 import { ContinueReading } from "./ContinueReading.js";
+import { DailyPart } from "./DailyPart.js";
 import { DoneCard } from "./DoneCard.js";
 import { LessonPlate } from "./LessonPlate.js";
 import { MoveWords } from "./MoveWords.js";
@@ -43,7 +44,8 @@ import { WeatherNote } from "./WeatherNote.js";
 import "./today.css";
 
 type CardName = "LessonPlate" | "DoneCard" | "NothingToday" | "SetupCard";
-type SectionName = "TodayNotes" | CardName | "ContinueReading" | "MoveWords" | "Coast" | "Optional";
+type SectionName =
+  "TodayNotes" | CardName | "ContinueReading" | "MoveWords" | "Coast" | "DailyPart" | "Optional";
 
 function cardOf(view: TodayView | null): CardName {
   if (!view) return "SetupCard";
@@ -57,11 +59,11 @@ export function sectionsOf(
   view: TodayView | null,
   anki: boolean,
 ): SectionName[] {
-  if (anki) return ["TodayNotes", "ContinueReading", "MoveWords", "Coast", "Optional"];
+  if (anki) return ["TodayNotes", "ContinueReading", "MoveWords", "Coast", "DailyPart", "Optional"];
   const card = cardOf(view);
   const work: SectionName[] =
     first === "reading" ? ["ContinueReading", card] : [card, "ContinueReading"];
-  return ["TodayNotes", ...work, "Coast", "Optional"];
+  return ["TodayNotes", ...work, "Coast", "DailyPart", "Optional"];
 }
 
 export function Today() {
@@ -155,6 +157,7 @@ export function Today() {
     ),
     MoveWords: () => <MoveWords />,
     Coast: () => <Coast />,
+    DailyPart: () => <DailyPart />,
     Optional: () => <Optional view={view} known={!today.loading} desk={desk} />,
   };
   const lateNotes = <LateNotes late={late} />;
