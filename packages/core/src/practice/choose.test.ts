@@ -264,6 +264,10 @@ describe("rungs, card grades and rotation", () => {
   it("a known word counts Understand as passed, so Write opens after 2 days at Build", () => {
     const one = [right("kat", "scramble", D1)];
     const two = [...one, right("kat", "listen-build", D2)];
+    // Remembered on two days on its flashcard: the same Understand (300, 303).
+    const remembered = { marked: false, cardKnown: false, remembered: true };
+    expect(creditRung([], "kat", D0, remembered)).toBe(1);
+    expect(creditRung(two, "kat", D0, remembered)).toBe(2);
     expect(openRung([], "kat", D0, 1)).toBe(2);
     expect(openRung(one, "kat", D0, 1)).toBe(2);
     expect(passedRung(two, "kat", 1)).toBe(2);

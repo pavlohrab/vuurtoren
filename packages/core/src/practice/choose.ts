@@ -95,8 +95,8 @@ export const RUNG_OF_KIND = Object.fromEntries(
 
 /**
  * The highest rung with right answers on 2 study days, whatever the rungs below. Half credit and
- * grammar topic answers do not count. With floor 1 (a word marked known or with a known card), the
- * rung is at least Understand.
+ * grammar topic answers do not count. With floor 1 (a word marked known, with a known card or
+ * remembered on two days on its flashcards), the rung is at least Understand.
  */
 export function passedRung(answers: readonly EloAnswer[], key: string, floor: 0 | 1 = 0): Rung {
   const right = answers.filter((a) => a.key === key && !a.fromTopic && a.result === 1);
@@ -171,18 +171,20 @@ export function openRung(
 
 /**
  * The rung a word counts at, everywhere it is counted: the passed one (at least Understand for
- * a word marked known or with a known card), or the one reached before the start day.
+ * a word marked known, with a known card or remembered on `OPEN_DAYS` days on its flashcards), or
+ * the one reached before the start day.
  */
 export function creditRung(
   answers: readonly EloAnswer[],
   key: string,
   startDay: number | null,
-  floor: { marked: boolean; cardKnown: boolean },
+  floor: { marked: boolean; cardKnown: boolean; remembered?: boolean },
 ): Rung {
   return creditOf({
-    passed: passedRung(answers, key),
+    passed: passedRung(answers, key, floor.remembered ? 1 : 0),
     before: rungBeforeStart(answers, key, startDay),
-    ...floor,
+    marked: floor.marked,
+    cardKnown: floor.cardKnown,
   });
 }
 

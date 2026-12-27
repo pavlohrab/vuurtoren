@@ -93,7 +93,10 @@ export interface LessonInput {
   scheduled?: readonly Item[] | undefined;
   /** Words marked "I know it" that get their one Understand check. */
   knownChecks?: ReadonlySet<string> | undefined;
-  /** Words asked at Build before they passed Understand (S13: new words from below the stop). */
+  /**
+   * Words asked at Build without right answers at Understand: new words from below the stop (S13)
+   * and words remembered on two days on their flashcards.
+   */
   startAtBuild?: ReadonlySet<string> | undefined;
   /** The kinds a word cannot be asked in now: no voice on the device, or the app skipped one. */
   cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;

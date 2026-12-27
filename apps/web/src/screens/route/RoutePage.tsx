@@ -15,7 +15,7 @@ import { useFeel } from "../../practice/feel.js";
 import { retryToHeading } from "../../shell/focusHeading.js";
 import { atOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
 import { UpLink } from "../../shell/UpLink.js";
-import { useRoute } from "../today/useRoute.js";
+import { useRouteTimes } from "../today/useRoute.js";
 import { GoalsDoneSheet } from "./GoalsDoneSheet.js";
 import { useLighting } from "./goalsDone.js";
 import { PhoneStops } from "./PhoneStops.js";
@@ -26,7 +26,7 @@ import "./route.css";
 
 export function RoutePage() {
   const desk = useContext(ComputerFrameContext);
-  const q = useRoute();
+  const q = useRouteTimes();
   const movement = useFeel().movement;
   const route = q.data;
   const { lighting, waits } = useLighting(route, useMotion(movement));

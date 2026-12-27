@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { STOPS, type StopStatus } from "@app/core";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RouteView } from "../../services/types.js";
+import type { RouteServices, RouteView } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "../today/testKit.js";
 
@@ -167,6 +167,19 @@ describe("the times", () => {
         "At your pace so far, you reach the A2 goals in about 2 to 4 months. This is an estimate.",
       ),
     ).toBeVisible();
+  });
+
+  it("only this page asks for them, not Today", async () => {
+    const v = await view({ times });
+    const route = vi.fn<RouteServices["route"]>(async () => v);
+    open(v, { route });
+    await rows();
+    expect(route.mock.calls).toEqual([[{ times: true }]]);
+    cleanup();
+    route.mockClear();
+    renderApp("/", { ...demo({ day: "normal" }), route });
+    await waitFor(() => expect(route).toHaveBeenCalled());
+    for (const [o] of route.mock.calls) expect(o?.times).toBeUndefined();
   });
 
   it("no times before 8 weeks", async () => {

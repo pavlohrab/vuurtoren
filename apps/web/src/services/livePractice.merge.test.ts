@@ -318,7 +318,7 @@ it("the stages follow a merge and an answer that a sync brings", async () => {
     answered("fiets", DAY0 - 3 * DAY),
     answered("fietsen", DAY0 - 2 * DAY),
   ]);
-  const words = async () => (await phone.services.practiceLadder()).at.reduce((a, b) => a + b, 0);
+  const words = async () => (await phone.services.wordRungs()).filter((r) => r.credit === 3).length;
   // With the word of `usedApp`.
   expect(await words()).toBe(3);
   await joinWords(laptop.repo, "fiets", "fietsen");
