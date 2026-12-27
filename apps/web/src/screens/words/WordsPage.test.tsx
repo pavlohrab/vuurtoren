@@ -52,19 +52,15 @@ const phone = () =>
   }));
 
 describe("Words, the page", () => {
-  it("has the goal, Review and Sort in their order", async () => {
+  it("has the goal, the tiles and Sort in their order", async () => {
     phone();
     setup(PAGE, {
       wordsGoal: async () => goal,
       reviewOverview: overview(22, 10),
-      wordsToDecide: (async () => new Array(30).fill({})) as AppServices["wordsToDecide"],
       savedWaiting: async () => ({ waiting: 32, aDay: 7 }),
     });
-    expect(await row(/Words for A2 1,202 of 1,600 30 met while reading/)).toBeVisible();
-    expect(await row(/^Review 22 cards and 10 new words$/)).toHaveAttribute(
-      "href",
-      "/review?from=words",
-    );
+    expect(await row(/^Words for A2 1,202 of 1,600$/)).toBeVisible();
+    expect(await row(/^Review 32 /)).toHaveAttribute("href", "/review?from=words");
     expect(await row(/^Sort new words [\d,]+ new words? to sort$/)).toBeVisible();
     expect(
       await screen.findByText(
@@ -94,12 +90,12 @@ describe("Words, the page", () => {
     expect(await row(new RegExp(`^Sort new words ${said}$`))).toBeVisible();
   });
 
-  it("one card, one new word, one saved word", async () => {
+  it("one card and one word of Review, one saved word", async () => {
     setup(PAGE, {
       reviewOverview: overview(1, 1),
       savedWaiting: async () => ({ waiting: 1, aDay: 7 }),
     });
-    expect(await row(/^Review 1 card and 1 new word$/)).toBeVisible();
+    expect(await row(/^Review 2 /)).toBeVisible();
     expect(
       await screen.findByText(
         "1 saved word waits for a lesson. Your lessons take 7 a day. The words of your level come first, then the newest ones.",
@@ -107,7 +103,7 @@ describe("Words, the page", () => {
     ).toBeVisible();
   });
 
-  it("rows with nothing keep their places, and the met line is left out", async () => {
+  it("Review and Sort with nothing keep their places", async () => {
     setup(PAGE, {
       reviewOverview: overview(0, 0),
       wordsGoal: async () => goal,
@@ -116,9 +112,8 @@ describe("Words, the page", () => {
       words: (async (o: { keys?: string[] } = {}) =>
         (o.keys ?? ["huis"]).map((key) => ({ key, state: "known" }))) as AppServices["words"],
     });
-    expect(await row(/^Review No cards are due now\.$/)).toBeVisible();
+    expect(await row(/^Review 0$/)).toBeVisible();
     expect(await row(/^Sort new words All new words are sorted\.$/)).toBeVisible();
-    expect(screen.queryByText(/met while reading/)).toBeNull();
     expect(screen.queryByText(/wait for a lesson|waits for a lesson/)).toBeNull();
   });
 
@@ -137,7 +132,8 @@ describe("Words, the page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Words" })).toBeVisible();
     expect(screen.queryByText(/Anki|Review|Sort new words|Words for|saved word/)).toBeNull();
     // Their places are there from the start.
-    expect(document.querySelectorAll(".wp-rows li")).toHaveLength(2);
+    expect(document.querySelectorAll(".wp-rows li")).toHaveLength(1);
+    expect(document.querySelector(".wt")).toBeEmptyDOMElement();
   });
 
   it("a service that fails leaves the rest of the page", async () => {
@@ -146,7 +142,7 @@ describe("Words, the page", () => {
       throw new Error("no");
     };
     setup(PAGE, { wordsGoal: fail, savedWaiting: fail, reviewOverview: overview(2, 0) });
-    expect(await row(/^Review 2 cards$/)).toBeVisible();
+    expect(await row(/^Review 2 /)).toBeVisible();
     expect(await row(/^Sort new words$/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "Levels" })).toBeVisible();
   });
@@ -246,6 +242,6 @@ describe("Words, the page", () => {
     setup(PAGE, {
       reviewOverview: async () => ({ native: true, due: 2, fresh: 0, waiting: 3 }),
     });
-    expect(await row(/^Review 5 cards$/)).toBeVisible();
+    expect(await row(/^Review 5 /)).toBeVisible();
   });
 });

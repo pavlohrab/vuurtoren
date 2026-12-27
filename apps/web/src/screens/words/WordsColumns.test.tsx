@@ -102,7 +102,7 @@ describe("the columns", () => {
     const head = document.querySelector<HTMLElement>(".k-psheet")!;
     const goal = await within(head).findByRole("link", { name: /^Words for .+ of 1,600/ });
     expect(goal).toHaveAttribute("href", "/words/map");
-    expect(await within(head).findByRole("link", { name: /^Review .*card/ })).toBeVisible();
+    expect(await within(head).findByRole("link", { name: /^Review \d+ / })).toBeVisible();
     expect(
       await within(head).findByRole("link", { name: /^Sort new words .+to sort$/ }),
     ).toBeVisible();
@@ -153,18 +153,19 @@ describe("the columns", () => {
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(await within(head).findByRole("link", { name: /^Review 2 cards/ })).toBeVisible();
+    expect(await within(head).findByRole("link", { name: /^Review 2 / })).toBeVisible();
     expect(within(head).getByRole("link", { name: /^Sort new words/ })).toBeVisible();
     expect(await list()).toBeVisible();
     expect(screen.getByRole("button", { name: "Levels" })).toBeVisible();
   });
 
-  it("with words in Anki the head has the line about it, and no goal, Review or Sort", async () => {
+  it("with words in Anki the head has the line about it and the words you met, and no goal, Review or Sort", async () => {
     setup(PAGE, createMockServices({ latencyMs: 0 }));
     await list();
     const head = document.querySelector<HTMLElement>(".k-psheet")!;
     expect(head).toHaveTextContent("You study your cards in Anki.");
-    expect(within(head).queryByRole("link")).toBeNull();
+    await within(head).findByRole("link", { name: /^Words you met while reading/ });
+    expect(within(head).getAllByRole("link")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /^Due/ })).toBeNull();
   });
 

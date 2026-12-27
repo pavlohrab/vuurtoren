@@ -227,38 +227,35 @@ export function byDue(a: DueEntry, b: DueEntry): number {
 }
 
 /**
- * At most n new words. The looked-up ones come first, then saved words of the level, which count
- * for the level. Of the n places 3 in 10 are for the level and the rest for the other saved words,
- * and a looked-up word takes a place of its side. A place one side cannot fill goes to the other,
- * then to a tapped word.
+ * At most n new words. The looked-up ones take the first places, whatever list they are from. Then
+ * come saved words of the level, which count for the level. Of the places that are left 3 in 10 are
+ * for the level and the rest for the other saved words. A place one side cannot fill goes to the
+ * other, then to a tapped word.
  */
 function newWords(input: DayPlanInput, looked: ReadonlySet<string>, n: number): ItemRef[] {
   const plain = (keys: readonly string[]) => keys.filter((k) => !looked.has(k)).map(ref.newWord);
-  const lookedIn = (...lists: (readonly string[])[]) => {
-    const all = new Set(lists.flat());
-    return [...looked].filter((k) => all.has(k)).map(ref.newWord);
-  };
-  const early = input.cardPace === undefined ? input.early.map((e) => e.ref) : [];
-  const places = newWordPlaces(n);
-  const lookedLevel = lookedIn(input.savedLevel, input.level);
-  const lookedSaved = lookedIn(input.saved, input.tapped);
-  const savedLevel = plain(input.savedLevel);
-  const levelRest = [...plain(input.level), ...early];
+  const listed = new Set(
+    [input.savedLevel, input.level, input.saved, input.tapped].flatMap((list) => list),
+  );
+  const taken = [...looked]
+    .filter((k) => listed.has(k))
+    .slice(0, n)
+    .map(ref.newWord);
+  const free = n - taken.length;
 
-  const ofLevel = lookedLevel.length + savedLevel.length + levelRest.length;
-  const mine = lookedSaved.slice(0, Math.max(places.saved, n - ofLevel));
-  const own = lookedLevel.slice(0, n - mine.length);
-  const first = savedLevel.slice(0, n - mine.length - own.length);
-  const left = n - mine.length - own.length - first.length;
+  const early = input.cardPace === undefined ? input.early.map((e) => e.ref) : [];
+  const places = newWordPlaces(free);
+  const first = plain(input.savedLevel).slice(0, free);
+  const left = free - first.length;
+  const levelRest = [...plain(input.level), ...early];
   const saved = plain(input.saved);
-  const forLevel = Math.max(0, places.level - own.length - first.length);
+  const forLevel = Math.max(0, places.level - first.length);
   const fromLevel = Math.min(levelRest.length, Math.max(forLevel, left - saved.length));
   const fromSaved = Math.min(saved.length, left - fromLevel);
   const tapped = plain(input.tapped).slice(0, left - fromLevel - fromSaved);
 
-  const taken = new Set([...mine, ...own]);
   return [
-    ...[...looked].map(ref.newWord).filter((r) => taken.has(r)),
+    ...taken,
     ...first,
     ...saved.slice(0, fromSaved),
     ...levelRest.slice(0, fromLevel),

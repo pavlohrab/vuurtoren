@@ -883,13 +883,14 @@ It's at the same step as building, because both make you produce the sentence. W
 
 #### 5.7.7 Where a lesson starts
 
-Today starts the next lesson of the day (5.7.9). Practice has the lessons you choose (`PracticeGroups.tsx`), and `slips` in `todaySlips.ts` finds the words of the first three:
+Today starts the next lesson of the day (5.7.9). Practice has the lessons you choose (`PracticeGroups.tsx`), and `slips` in `todaySlips.ts` finds the words of the first two:
 
-- **More new words**, the next 10 new words after the day's list;
+- **Words you know**, up to 10 words you remembered, the ones answered longest ago first (`knownKeys`). The word's card was answered Hard or better on two study days and is not being learned again now. An answer that came in with a card and has no date of its own counts as a day. With your words in Anki they are the words in the Known state. Words of the day's list and words whose check waits are left out. The lesson (`startKnownWords`) names no card, so no date changes, and a right answer counts for the skill;
 - **Your mistakes this week**, the words you missed since Monday and have not answered right since;
-- **Words you met while reading**, the words you looked up in one text and never practiced;
 - up to three grammar topics that are not mastered yet, each of which opens that topic's practice;
 - one kind of exercise, or **Match the pairs** (`lessonOfKinds`, 5.7.8).
+
+Two more are tiles of Words (`WordTiles.tsx`), beside **Review**: **Learn new words**, the next 10 new words after the day's list (`more`), and **Words you met while reading**, the words you looked up in one text and never practiced (`met`).
 
 A text in which you looked up a word ends with those words and "Practice these N words". Without lookups it offers the text's new words from your level.
 
@@ -924,7 +925,7 @@ What is due and does not fit waits. After 3 or more study days without activity 
 **More words after the list.** Once the list is done, Today offers one thing at a time (`useMoreToday.ts`):
 
 1. Words that are due and did not fit in the minutes, 10 at a time, the earliest due first (`moreDue` and `startMoreDue` in `todayMore.ts`, `dueWordsLeft` in `todayInput.ts`). Each word is there once, and words answered today are left out. A word this device can't ask gives its place to the next.
-2. The next 10 new words (`more` of `slips`, `startMoreWords`), saved words of your stop first and then the other saved words, once a day: not when a new word outside the list got its card today already (`usedToday`, read from the answers, so every device agrees). **More new words** on Practice has no such limit.
+2. The next 10 new words (`more` of `slips`, `startMoreWords`), saved words of your stop first and then the other saved words, once a day: not when a new word outside the list got its card today already (`usedToday`, read from the answers, so every device agrees). **Learn new words** in Words has no such limit.
 3. The line about tomorrow.
 
 The list itself does not change by these lessons.

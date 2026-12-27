@@ -21,8 +21,22 @@ export function usePlace(
   });
   useLayoutEffect(() => {
     if (!there) return;
-    const now = none ? 0 : (ref.current?.getBoundingClientRect().height ?? 0);
-    if (none || now > 0) writeLocal(key, String(now));
+    let here = true;
+    const read = () => (none ? 0 : (ref.current?.getBoundingClientRect().height ?? 0));
+    const keep = (now: number) => {
+      if (none || now > 0) writeLocal(key, String(now));
+    };
+    // Reading the height lays the part out, which is what asks for its fonts.
+    const now = read();
+    // A height from before the fonts came is another one, so it is read again.
+    if (document.fonts?.status === "loading")
+      void document.fonts.ready.then(() => {
+        if (here) keep(read());
+      });
+    else keep(now);
+    return () => {
+      here = false;
+    };
   }, [key, there, none]);
   return [ref, height];
 }

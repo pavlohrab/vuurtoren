@@ -608,7 +608,10 @@ describe("Practice session", () => {
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await onPanel(user, "Another example");
     // The last question: the extra one comes, the lesson doesn't end.
-    expect(await screen.findByText(/Een andere zin met/)).toBeInTheDocument();
+    // Each word of the question has its own element.
+    await waitFor(() =>
+      expect(document.querySelector(".ex-prompt")).toHaveTextContent(/^Een andere zin met/),
+    );
     expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });

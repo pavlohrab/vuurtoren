@@ -149,7 +149,7 @@ function registerVuurtorenTools(server: McpServer, h: ToolHandlers): void {
     "suggest_words_for_anki",
     {
       description:
-        "Suggest words for the learner's Anki deck. Does NOT add cards: the words wait in Vuurtoren (Words → Suggested by Claude) until the learner adds or dismisses them. Skips words already known or in Anki.",
+        "Suggest words for the learner's Anki deck. Does NOT add cards: the words wait in Vuurtoren (Words → Suggested by AI) until the learner adds or dismisses them. Skips words already known or in Anki.",
       inputSchema: {
         words: z
           .array(

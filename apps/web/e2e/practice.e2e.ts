@@ -30,7 +30,7 @@ for (const size of SIZES) {
   });
 }
 
-test("the words you tapped leave Practice once they are practiced", async ({ page }) => {
+test("the words you tapped leave Words once they are practiced", async ({ page }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(15_000);
   await fakeNlp(page);
@@ -49,31 +49,28 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   }
   const menu = (name: string) => page.getByRole("link", { name, exact: true }).first();
   await page.goto("/");
-  await menu("Practice").click();
-  // Without mistakes they are on the sheet of the page, and else in Words.
-  const slip = page
-    .locator(".pr-next, .k-slip-cell")
-    .filter({ hasText: /^Words you met while reading/ });
-  const number = slip.locator(".pr-count, .k-slip-n");
+  await menu("Words").click();
+  const slip = page.locator(".wt .k-slip-cell").filter({ hasText: /^Words you met while reading/ });
+  const number = slip.locator(".k-slip-n");
   await expect(number).toHaveText(/^\d+$/);
   const all = Number(await number.textContent());
   expect(all).toBeGreaterThan(1);
-  /** Every number the slip has as a button from now on. */
+  /** Every number the tile has as a link from now on. */
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as { seen?: string[] }).seen = seen;
     const look = () => {
-      for (const box of document.querySelectorAll(".pr-next, .k-slip-cell")) {
-        const b = box.querySelector("button");
+      for (const box of document.querySelectorAll(".wt .k-slip-cell")) {
+        const b = box.querySelector("a");
         if (!b || !box.textContent.startsWith("Words you met")) continue;
-        const n = box.querySelector(".pr-count, .k-slip-n")?.textContent ?? "";
-        if (b.getAttribute("aria-disabled") !== "true" && seen.at(-1) !== n) seen.push(n);
+        const n = box.querySelector(".k-slip-n")?.textContent ?? "";
+        if (seen.at(-1) !== n) seen.push(n);
       }
     };
     new MutationObserver(look).observe(document, { subtree: true, childList: true });
   });
   const seen = () => page.evaluate(() => (window as { seen?: string[] }).seen!.splice(0));
-  await slip.getByRole("button").click();
+  await slip.getByRole("link").click();
 
   const close = page.getByRole("button", { name: "Close the lesson" });
   const goOn = page.locator(".k-lesson").getByRole("button", { name: /^(Continue|Finish|Got it)/ });
@@ -121,14 +118,14 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   // One word is practiced: the slip has the others, and never said the old number.
   await expect(number).toHaveText(String(all - 1));
   expect(await seen()).toEqual([String(all - 1)]);
-  await menu("Words").click();
-  await expect(slip).toHaveCount(0);
   await menu("Practice").click();
+  await expect(slip).toHaveCount(0);
+  await menu("Words").click();
   await expect(number).toHaveText(String(all - 1));
   expect(await seen()).toEqual([String(all - 1)]);
 
   // To the end of the lesson: no tapped word is left.
-  await slip.getByRole("button").click();
+  await slip.getByRole("link").click();
   await expect(close).toBeVisible();
   await seen();
   const over = page.locator(".practice-done");
@@ -138,15 +135,14 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
     await page.waitForTimeout(400);
   }
   await expect(over).toBeVisible();
-  await over.getByRole("button", { name: /^(Practice again|Back to|Done)/ }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Exercises" })).toBeVisible();
-  await expect(page.locator(".pr-wait, .pg-group .k-skeleton, [data-held]")).toHaveCount(0);
+  await over.getByRole("link", { name: "Back to Words" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Words" })).toBeVisible();
+  await expect(page.locator("[data-held]")).toHaveCount(0);
   await expect(slip).toHaveCount(0);
   expect(await seen()).toEqual([]);
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: /^Your mistakes this week|^More new/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Review \d/ })).toBeVisible();
+  await expect(page.locator("[data-held]")).toHaveCount(0);
   await expect(slip).toHaveCount(0);
 });
 
@@ -156,10 +152,10 @@ for (const [width, height, voice, day] of [
   [1440, 900, false, "normal"],
   [412, 915, true, "normal"],
   [1280, 800, true, "normal"],
-  // One group of words, the new ones, which a computer has on its sheet.
+  // One group of words, the ones you know, which a computer has on its sheet.
   [1440, 900, false, "onlynew"],
 ] as const)
-  test(`the groups stay in their places as the numbers come (${width}${voice ? ", a Dutch voice comes late" : ""}${day === "normal" ? "" : ", only new words"})`, async ({
+  test(`the groups stay in their places as the numbers come (${width}${voice ? ", a Dutch voice comes late" : ""}${day === "normal" ? "" : ", one group of words"})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -192,9 +188,9 @@ for (const [width, height, voice, day] of [
     for (let visit = 0; visit < 2; visit++) {
       await page.goto(`/practice?demo&day=${day}`);
       if (day === "normal")
-        await expect(page.getByRole("button", { name: /^Words you met/ })).toBeVisible();
+        await expect(page.getByRole("button", { name: /^Words you know/ })).toBeVisible();
       else {
-        await expect(page.getByRole("heading", { name: /^More new words/ })).toBeVisible();
+        await expect(page.getByRole("heading", { name: /^Words you know/ })).toBeVisible();
         await expect(page.getByRole("link", { name: "All your words" })).toBeVisible();
       }
       await expect(

@@ -40,6 +40,8 @@ describe("the contract of Today's data", () => {
       met: null,
       mistakes: null,
       more: { ...slips.more, usedToday: false },
+      // Only Practice asks for it.
+      known: null,
       // No topic was counted yet, so none has sentences to practice.
       topics: [],
     });

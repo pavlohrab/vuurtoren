@@ -64,7 +64,7 @@ import {
 import { WORDS_NOW, itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { SCHEMA_VERSION, migrate } from "./schema.js";
 import { type Turns, createTurns } from "./turns.js";
-import { canApply, eventVersion } from "./types.js";
+import { LESSON_LOOKUP, canApply, eventVersion } from "./types.js";
 import type {
   Annotation,
   ReadRange,
@@ -206,9 +206,11 @@ export interface VuurtorenRepository
   lookedUpKeys(lang: string, textId: string): Promise<string[]>;
   /**
    * The words looked up in each text on any device, once per word and text with the last time (ms),
-   * oldest first.
+   * oldest first. Without those of lessons.
    */
   lookups(lang: string): Promise<{ key: string; textId: string; at: number }[]>;
+  /** The words looked up in lessons on any device, by the name they have now, with the last time. */
+  lessonLookups(lang: string): Promise<Map<string, number>>;
   /** When (ms) and from which sources the current Anki snapshot of `lang` was imported. */
   lastSnapshot(lang: string): Promise<{ at: number; sources: string[] } | null>;
   /** Number of events in the log. */
@@ -625,6 +627,16 @@ export async function createRepository(
     return rows.length > 0;
   }
 
+  /** Whether the words of `lang` are in Vuurtoren. */
+  async function isNative(lang: string): Promise<boolean> {
+    const [row] = await driver.exec("SELECT profile FROM language_profiles WHERE lang = ?", [lang]);
+    // No profile yet: Vuurtoren's own cards, like profileMode, unless Anki was used before
+    // profiles existed (synced or written to; that learner stays connected).
+    return row
+      ? profileMode(json<LanguageProfile>(row["profile"])) === "native"
+      : !(await usedAnki(lang));
+  }
+
   /**
    * Every fact of `keys` (all words when absent). `statesOnly`: only what state and pKnown come
    * from (the learner model), without the notes' text; the words carry no gloss or decks.
@@ -644,16 +656,7 @@ export async function createRepository(
       if (!f) facts.set(key, (f = { lookups: 0 }));
       return f;
     };
-    const profileRow = (
-      await driver.exec("SELECT profile FROM language_profiles WHERE lang = ?", [lang])
-    )[0];
-    // No profile yet: Vuurtoren's own cards, like profileMode, unless Anki was used before
-    // profiles existed (synced or written to; that learner stays connected).
-    const native =
-      own ||
-      (profileRow
-        ? profileMode(json<LanguageProfile>(profileRow["profile"])) === "native"
-        : !(await usedAnki(lang)));
+    const native = own || (await isNative(lang));
     if (native) {
       // Native mode: Vuurtoren's own cards are the record; Anki snapshots and notes added to Anki
       // from connected days are left aside.
@@ -1528,7 +1531,7 @@ export async function createRepository(
         }),
       ),
 
-    ...serialised(studyQueries(driver), read),
+    ...serialised(studyQueries(driver, isNative), read),
 
     ...serialised(courseQueries(driver), read),
 
@@ -2201,14 +2204,35 @@ export async function createRepository(
                   json_extract(payload, '$.textId') AS text_id, MAX(hlc) AS last
              FROM events
             WHERE type = 'WordLookedUp' AND json_extract(payload, '$.lang') = ?
+              AND json_extract(payload, '$.textId') IS NOT ?
             GROUP BY 1, 2 ORDER BY last`,
-          [lang],
+          [lang, LESSON_LOOKUP],
         );
         return rows.map((r) => ({
           key: String(r["key"]),
           textId: String(r["text_id"]),
           at: parseHlc(String(r["last"])).ms,
         }));
+      }),
+
+    lessonLookups: (lang) =>
+      read(async () => {
+        const words = await wordsNow(driver, lang);
+        const rows = await driver.exec(
+          `SELECT json_extract(payload, '$.key') AS key, MAX(hlc) AS last
+             FROM events
+            WHERE type = 'WordLookedUp' AND json_extract(payload, '$.lang') = ?
+              AND json_extract(payload, '$.textId') = ?
+            GROUP BY 1 ORDER BY last`,
+          [lang, LESSON_LOOKUP],
+        );
+        // Oldest first, so of the names of one word the last time stays.
+        return new Map(
+          rows.map((r) => {
+            const key = String(r["key"]);
+            return [words.get(key) ?? key, parseHlc(String(r["last"])).ms];
+          }),
+        );
       }),
 
     lastSnapshot: (lang) =>

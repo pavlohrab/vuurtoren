@@ -103,7 +103,7 @@ const homeAlias = alias("/home", "/");
 /** Library: the day's story and news, Stories for you, Your texts. */
 const libraryRoute = screen("/library", () => import("./screens/Library.js"), "Library");
 /**
- * /lesson?from=today|library: the day's lesson. After the day's list: &due=1 (more words that are
+ * /lesson?from=today|library|words: the day's lesson. After the day's list: &due=1 (more words that are
  * due) &more=1 (more new words). &next=1 (from the command menu or Enter): a day with no lesson
  * goes on to Practice.
  */
@@ -180,12 +180,13 @@ const wordMapRoute = searchScreen(
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
  * &rung=2 (ask these words at Build; 1 Understand, 3 Write)
- * &from=text:<id>|today|library (where the lesson began: its end leads back there)
+ * &all=1 (all of these words, also more than a lesson has)
+ * &from=text:<id>|today|library|words (where the lesson began: its end leads back there)
  */
 const practiceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/practice",
-  validateSearch: fromSearch("words", "rung", "start"),
+  validateSearch: fromSearch("words", "rung", "start", "all"),
   component: lazyRouteComponent(() => import("./screens/Practice.js"), "Practice"),
 });
 /** /talk?words=a,b&topic=… (seeded from Practice, Words, a unit or a text) */

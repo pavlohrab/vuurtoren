@@ -1310,7 +1310,7 @@ function PlateAndSlips() {
             meter={55}
             onOpen={() => setOpened("Adjective endings (the -e rule)")}
           />
-          <Slip title="More new words" big="+10" words={[LONG]} busy onOpen={() => {}} />
+          <Slip title="Learn new words" big="10" words={[LONG]} busy onOpen={() => {}} />
           <Slip
             title="Words you met while reading, as a link"
             big="7"

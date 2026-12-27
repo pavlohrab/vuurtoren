@@ -32,6 +32,17 @@ starts with the most common ones of your level. If you said **Not now** to them 
 open **Settings → Cards and new words** and press **Add the most common words** under **Common
 words**.
 
+## Review, new words and words you met
+
+At the top of **Words** you can start one of these:
+
+- **Review** shows the cards that are due.
+- **Learn new words** gives you the next new words, up to 10 at a time.
+- **Words you met while reading** is a lesson with the words you tapped in a text and have not
+  practiced yet.
+
+If you keep your words in Anki, only **Words you met while reading** is there.
+
 ## All your words
 
 **Words** has the list of all your words. You can search it and show only the words you met while

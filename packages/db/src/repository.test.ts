@@ -1099,6 +1099,28 @@ describe("file database", () => {
       { key: "beta", textId: "t1", at: 5000 },
     ]);
   });
+
+  it("words looked up in a lesson are apart from those of the texts, once each", async () => {
+    const clock = { t: 1000, frozen: true };
+    const { repo } = await newRepo(undefined, undefined, clock);
+    const look = (at: number, key: string, textId: string, lang = "nl") => {
+      clock.t = at;
+      return repo.append({ type: "WordLookedUp", lang, key, textId });
+    };
+    expect(await repo.lessonLookups("nl")).toEqual(new Map());
+    await look(1000, "beta", "lesson");
+    await look(2000, "alfa", "t1");
+    await look(3000, "alfa", "lesson");
+    await look(4000, "delta", "lesson", "uk");
+    await look(5000, "beta", "lesson");
+    expect(await repo.lookups("nl")).toEqual([{ key: "alfa", textId: "t1", at: 2000 }]);
+    expect(await repo.lessonLookups("nl")).toEqual(
+      new Map([
+        ["alfa", 3000],
+        ["beta", 5000],
+      ]),
+    );
+  });
 });
 
 describe("batched reads and head", () => {

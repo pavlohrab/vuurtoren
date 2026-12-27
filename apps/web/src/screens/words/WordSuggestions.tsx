@@ -1,5 +1,5 @@
 /**
- * "Suggested by Claude": words that Claude Code queued over MCP (suggest_words_for_anki). Nothing
+ * "Suggested by AI": words that Claude Code queued over MCP (suggest_words_for_anki). Nothing
  * is added until Add is pressed here, and Dismiss drops a word.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -52,7 +52,7 @@ export function WordSuggestions() {
           onClick={() => setOpen((o) => !o)}
         >
           <ChevronRight size={16} aria-hidden />
-          Suggested by Claude{" "}
+          Suggested by AI{" "}
           <span className="lv-meta">
             {list.length} {list.length === 1 ? "word" : "words"} to add
           </span>

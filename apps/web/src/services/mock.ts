@@ -510,6 +510,8 @@ export function createMockServices(
     day?: MockDay;
     /** This many learning words more, for the length of a long list. */
     moreWords?: number;
+    /** Words that an AI suggested over MCP. The demo has none. */
+    suggestions?: SuggestedWord[];
   } = {},
 ): AppServices {
   const latency = options.latencyMs ?? 40;
@@ -537,30 +539,7 @@ export function createMockServices(
     Object.assign(e, back.before);
     return true;
   };
-  // Demo: two words Claude suggested over MCP (Words → Suggested by Claude).
-  const suggestions = new Map<string, SuggestedWord>(
-    [
-      {
-        key: "reis",
-        word: "de reis",
-        gloss: "journey",
-        sentence: "De reis naar Utrecht duurt een uur.",
-      },
-      { key: "wind", word: "de wind", gloss: "wind", note: "from the weather story" },
-    ]
-      // The ?demo app has "reis" as a card already, so it suggests a word that is new.
-      .map((s) =>
-        full && s.key === "reis"
-          ? {
-              key: "gracht",
-              word: "de gracht",
-              gloss: "canal",
-              sentence: "Een mooie stad met veel grachten.",
-            }
-          : s,
-      )
-      .map((s, i) => [s.key, { ...s, lang: "nl", by: "claude-code", id: String(i) }]),
-  );
+  const suggestions = new Map((options.suggestions ?? []).map((s) => [s.key, s]));
   const bySurface = new Map<string, string>();
   for (const [surface, key, pos, gloss, state, pKnown, planLabel, article] of SPECS) {
     const demo = DEMO_ANKI[key];

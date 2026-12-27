@@ -110,11 +110,8 @@ it("writes a name with its capital", async () => {
   expect(keys).not.toContain("amsterdam");
 });
 
-it("suggests words that are not learned yet", async () => {
-  const s = demo("normal");
-  const words = new Map((await s.words({ limit: 100_000 })).map((w) => [w.key, w.state]));
-  for (const w of await s.suggestedWords())
-    expect(["unknown", undefined]).toContain(words.get(w.key));
+it("has no suggested words", async () => {
+  expect(await demo("normal").suggestedWords()).toEqual([]);
 });
 
 it("keeps a heading out of the sentence under it", async () => {

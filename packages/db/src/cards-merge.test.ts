@@ -572,6 +572,37 @@ describe("notes of one word become one", () => {
     });
   });
 
+  it("an answer with a hint under the word that went is no remembered day of the one that stayed", async () => {
+    const { repo } = await single(
+      { ...STARTER, answers: 0 },
+      { ...ANKI, key: "rijwiel", answers: 0 },
+    );
+    await repo.append({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: "rijwiel",
+      skill: "recall",
+      kind: "scramble",
+      grade: "hard",
+      correct: true,
+      ms: 900,
+      at: T0,
+    });
+    await repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: 200,
+      rating: 3,
+      at: T0,
+      durationMs: 1000,
+      schedule: replayReviews(history(200, 1, 0), CTX)!,
+      via: "practice",
+    });
+    await repo.append(await merge(repo, 5, [20]));
+    for (const keys of [undefined, ["fiets"]])
+      expect((await repo.remembered("nl", keys)).get("fiets")!.rightDays).toBe(0);
+  });
+
   it("after Learn it again, Undo of the next answer leaves the card new", async () => {
     const { repo } = await single(STARTER, ANKI);
     await answer(repo, 50, T0);
@@ -1714,7 +1745,8 @@ describe("a merge and the tables Today reads", () => {
   }
 
   it("two words right on a day each are one word right on two days", async () => {
-    const d = await single(STARTER, NEAR);
+    // Without answers on their cards, which count for Understand too.
+    const d = await single({ ...STARTER, answers: 0 }, { ...NEAR, answers: 0 });
     await d.repo.append(right("fiets", 2));
     await d.repo.append(right("fietsen", 1));
     expect(await d.repo.passedRungs("nl")).toEqual(new Map());
@@ -1729,6 +1761,44 @@ describe("a merge and the tables Today reads", () => {
     await d.repo.append({ ...right("fietsen", 0), kind: "meaning-choice" } as AppEvent);
     await d.repo.append({ ...right("fiets", 3), kind: "meaning-choice" } as AppEvent);
     await checked(d);
+  });
+
+  it("flashcards remembered on a day each are one word remembered on two days", async () => {
+    const d = await single({ ...STARTER, answers: 0 }, { ...NEAR, answers: 0 });
+    const ago = (days: number) => T0 - days * DAY;
+    await answer(d.repo, 50, ago(3));
+    const second = await answer(d.repo, 200, ago(2));
+    const days = async () =>
+      [...(await d.repo.remembered("nl"))].map(([key, r]) => [key, r.rightDays]).sort();
+    expect(await days()).toEqual([
+      ["fiets", 1],
+      ["fietsen", 1],
+    ]);
+    for (const key of ["fiets", "fietsen"])
+      await d.repo.append({ type: "WordLookedUp", lang: "nl", key, textId: "lesson" });
+    const last = (await d.repo.lessonLookups("nl")).get("fietsen")!;
+    await d.repo.append(await merge(d.repo, 5, [20]));
+    const check = async () => {
+      expect(await d.repo.remembered("nl")).toEqual(
+        new Map([
+          [
+            "fiets",
+            { rightDays: 2, reachedAt: ago(2), firstAt: ago(3), lastAt: ago(2), again: null },
+          ],
+        ]),
+      );
+      expect(await d.repo.passedRungs("nl")).toEqual(new Map([["fiets", 1]]));
+      expect(await d.repo.wordSteps("nl")).toEqual([
+        { key: "fiets", firstAt: ago(3), reachedAt: [ago(2), null, null] },
+      ]);
+      expect(await d.repo.lessonLookups("nl")).toEqual(new Map([["fiets", last]]));
+    };
+    await check();
+    await d.repo.rebuild();
+    await check();
+    // An answer to the card that went, from a device that shows it.
+    await d.repo.append({ ...second.event, at: ago(1) } as AppEvent);
+    expect(await days()).toEqual([["fiets", 3]]);
   });
 
   it("in one import with the answers, the merge first or last", async () => {

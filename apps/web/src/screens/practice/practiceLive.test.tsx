@@ -8,7 +8,7 @@ import { createNodeDriver } from "@app/db/node";
 import { App } from "../../App.js";
 import { createLiveServices } from "../../services/live.js";
 import { tapped } from "../../services/todayEvents.js";
-import { HOUR, storyText, usedApp } from "../../services/todayTestKit.js";
+import { DAY, HOUR, cards, stateSet, storyText, usedApp } from "../../services/todayTestKit.js";
 
 let repo: VuurtorenRepository;
 beforeEach(() => vi.stubGlobal("fetch", () => Promise.reject(new Error("offline"))));
@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 const pause = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
 
-/** A device that is in use, with two words met in a text. */
+/** A device that is in use, with two words met in a text and one that is known. */
 async function used() {
   repo = await createRepository(await createNodeDriver(), { deviceId: "one" });
   await repo.append({
@@ -31,6 +31,12 @@ async function used() {
     ...usedApp(),
     ...storyText("t1", "Hier is een gracht. Daar is een brug."),
     ...tapped("t1", ["gracht", "brug"], Date.now() - HOUR),
+    cards([
+      { key: "straat", id: 700, due: Date.now() + 60 * DAY, lastReview: Date.now() - 9 * DAY },
+    ]),
+    // A card that comes in with its schedule counts as marked "I know it", which would wait for its
+    // check.
+    stateSet("straat", "learning"),
   ]);
 }
 

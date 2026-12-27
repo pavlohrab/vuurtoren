@@ -6,7 +6,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useContext, useEffect, useRef, useState } from "react";
 import { type Exercise, UNGRADED } from "@app/core";
-import { Button, ComputerFrameContext, PageSheet, PhoneSheet, shortcutBlocked } from "@app/ui";
+import {
+  Button,
+  ComputerFrameContext,
+  PageSheet,
+  PhoneSheet,
+  shortcutBlocked,
+  useToast,
+} from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
@@ -117,6 +124,7 @@ function Lesson({ which }: { which: Which }) {
   const inspector = useWordInspector("reading");
   const computer = useContext(ComputerFrameContext);
   const leave = useLeaveLesson();
+  const toast = useToast();
   const saved = useLessonSaved();
   useSoundUnlock();
   const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
@@ -223,7 +231,11 @@ function Lesson({ which }: { which: Which }) {
             search: { due: "1", ...(from ? { from } : {}), next: "1" },
             replace: true,
           });
-        else if (byChoice)
+        else if (which === "more" && from === "words") {
+          // Learn new words of Words found none: back there, with the sentence.
+          toast(NEW_TEXTS.nothingHere);
+          leave();
+        } else if (byChoice)
           void navigate({ to: "/practice", search: { start: "1" }, replace: true });
         else void navigate({ to: "/", replace: true });
       },
@@ -234,7 +246,7 @@ function Lesson({ which }: { which: Which }) {
     return () => {
       here = false;
     };
-  }, [services, client, navigate, run, which, focusKey, byChoice, from]);
+  }, [services, client, navigate, run, which, focusKey, byChoice, from, leave, toast]);
 
   /** Makes the lesson, again or the next one. */
   const make = () => {

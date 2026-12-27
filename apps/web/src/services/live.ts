@@ -722,6 +722,7 @@ export function createLiveServices(
   services.startPractice = waits(services.startPractice);
   services.startTopicPractice = waits(services.startTopicPractice);
   services.startMoreWords = waits(services.startMoreWords);
+  services.startKnownWords = waits(services.startKnownWords);
   services.startMoreDue = waits(services.startMoreDue);
   services.startToday = waits(services.startToday);
   services.unitPractice = waits(services.unitPractice);

@@ -1,0 +1,127 @@
+/** Review, Learn new words and Words you met while reading: the tiles at the top of Words. */
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { splitMeaningKey } from "@app/core";
+import { Slip } from "@app/ui";
+import { useServices } from "../../services/context.js";
+import type { Slips } from "../../services/todayTypes.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
+import { readLocal, writeLocal } from "../../storage/local.js";
+import { learnNewWords } from "../learnNewWords.js";
+import { usePlace } from "../practice/usePlace.js";
+import { usePracticeSlips } from "../practice/usePracticeSlips.js";
+
+/** The tiles that `slips` gives. */
+type Kind = "more" | "met";
+const NAMES = { more: "Learn new words", met: "Words you met while reading" };
+const isThere = (slips: Slips) => (["more", "met"] as const).filter((id) => slips[id]);
+
+/** Which of them the last visit had. They keep their room while they are read. */
+function useKept(name: string, usual: Kind[], now: Kind[] | undefined): Kind[] {
+  const key = `vuurtoren.words.tiles.${name}`;
+  const [kept] = useState(() => {
+    const was = readLocal(key);
+    return was === null ? usual : (["more", "met"] as const).filter((id) => was.includes(id));
+  });
+  const text = now?.join();
+  useEffect(() => {
+    if (text !== undefined) writeLocal(key, text);
+  }, [key, text]);
+  return now ?? kept;
+}
+
+/** With words in Anki there is no Review here and there are no new words. */
+export function WordTiles({
+  anki,
+  wide,
+  read,
+}: {
+  anki: boolean;
+  wide: boolean;
+  /** The profile is read. Before it there is only the room. */
+  read: boolean;
+}) {
+  const { slips, fresh, error, retry } = usePracticeSlips(read, "words");
+  const review = useReview(read && !anki);
+  const mode = anki ? "anki" : "own";
+  const there = useKept(mode, anki ? [] : ["more", "met"], slips && isThere(slips));
+  const shown = error ? [] : there;
+  const none = anki && !shown.length;
+  const [ref, height] = usePlace(
+    `words.tiles.${mode}.${wide ? "computer" : "phone"}`,
+    anki ? 0 : wide ? 128 : window.innerWidth < 400 ? 264 : 226,
+    read && !!slips && !error && (anki || review.settled),
+    none,
+  );
+  if (!read) return height > 0 ? <div className="wt" style={{ height }} aria-hidden /> : null;
+  if (none && !error) return null;
+  const links = (id: Kind, { keys }: { keys: string[] }) =>
+    id === "more" ? (
+      <Link {...learnNewWords("words")} />
+    ) : (
+      <Link
+        to="/practice"
+        search={{ words: keys.join(","), start: "1", all: "1", from: "words" }}
+      />
+    );
+  return (
+    <div className="wt">
+      <div className="k-slips" ref={ref} style={slips || error ? undefined : { minHeight: height }}>
+        {anki ? null : (
+          <Slip
+            title="Review"
+            {...(review.count === undefined ? {} : { big: num.format(review.count) })}
+            words={review.words}
+            link={<Link to="/review" search={{ from: "words" }} />}
+          />
+        )}
+        {shown.map((id) => {
+          const slip = slips?.[id];
+          return (
+            <Slip
+              key={id}
+              title={NAMES[id]}
+              {...(slip ? { big: num.format(slip.keys.length), words: slip.words } : {})}
+              {...(slip && id === "met" ? { line: slips.met!.title } : {})}
+              {...(slip && fresh === "now"
+                ? { link: links(id, slip) }
+                : { held: fresh === "old" ? ("hidden" as const) : ("shown" as const) })}
+            />
+          );
+        })}
+      </div>
+      {error ? (
+        <ErrorNotice error={error} title="The words could not be loaded." onRetry={retry} />
+      ) : null}
+    </div>
+  );
+}
+
+const num = new Intl.NumberFormat("en");
+const SHOWN = 3;
+
+/** The cards that Review has now, and its first words. */
+function useReview(enabled: boolean) {
+  const services = useServices();
+  const now = useQuery({
+    queryKey: ["review", "overview"],
+    queryFn: () => services.reviewOverview(),
+    enabled,
+  });
+  const first = useQuery({
+    queryKey: ["review", "first"],
+    queryFn: () => services.dueWords({ limit: SHOWN }),
+    enabled,
+  });
+  const count = now.data && now.data.due + (now.data.waiting ?? 0) + now.data.fresh;
+  return {
+    count,
+    words: count
+      ? (first.data ?? []).map(({ key, article }) =>
+          [article, splitMeaningKey(key).lemma].filter(Boolean).join(" "),
+        )
+      : [],
+    settled: !now.isPending && !first.isPending,
+  };
+}

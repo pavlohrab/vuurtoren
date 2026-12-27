@@ -17,6 +17,7 @@ const slipOf = (...words: string[]) => ({ keys: words.map((w) => `${w}~noun`), w
 const MISTAKES = slipOf("de afspraak", "verhuizen", "het gesprek");
 const MET = { ...slipOf("vers", "halen"), textId: "t1", title: "In de winkel" };
 const MORE = { ...slipOf("de buurman", "meenemen"), usedToday: false };
+const KNOWN = slipOf("de keuken", "vertellen");
 const some = (o: Partial<Slips>) => async (): Promise<Slips> => ({
   mistakes: null,
   met: null,
@@ -56,7 +57,7 @@ describe("the sheet of Practice", () => {
   it("has your mistakes with their words, and one button that starts them", async () => {
     const start = vi.fn(async () => []);
     const { user } = open({
-      slips: some({ mistakes: MISTAKES, met: MET, more: MORE }),
+      slips: some({ mistakes: MISTAKES, known: KNOWN, met: MET, more: MORE }),
       startPractice: start,
     });
     expect(await nextName(/^Your mistakes this week\s*3$/)).toBeVisible();
@@ -65,23 +66,26 @@ describe("the sheet of Practice", () => {
     // They are not named a second time under it.
     const words = within(screen.getByRole("region", { name: "Words" }));
     expect(words.queryByText(/mistakes/)).toBeNull();
-    expect(words.getByRole("button", { name: /^Words you met while reading/ })).toBeVisible();
+    expect(words.getByRole("button", { name: /^Words you know/ })).toBeVisible();
+    // These are on Words.
+    expect(
+      screen.queryByText(/^(Words you met while reading|More new words|Learn new words)$/),
+    ).toBeNull();
     await user.click(on.getByRole("button", { name: "Practice these words" }));
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(expect.objectContaining({ keys: MISTAKES.keys })),
     );
   });
 
-  it("without mistakes it has the words you met, and then the new words", async () => {
-    open({ slips: some({ met: MET, more: MORE }) });
-    expect(await nextName(/^Words you met while reading\s*2$/)).toBeVisible();
-    expect(within(await sheet()).getByText("In de winkel")).toBeVisible();
-    cleanup();
-    const more = vi.fn(async () => []);
-    const { user } = open({ slips: some({ more: MORE }), startMoreWords: more });
-    expect(await nextName(/^More new words\s*2$/)).toBeVisible();
+  it("without mistakes it has the words you know, which starts their lesson", async () => {
+    const start = vi.fn(async () => []);
+    const { user } = open({
+      slips: some({ known: KNOWN, met: MET, more: MORE }),
+      startKnownWords: start,
+    });
+    expect(await nextName(/^Words you know\s*2$/)).toBeVisible();
     await user.click(within(await sheet()).getByRole("button", { name: "Practice these words" }));
-    await waitFor(() => expect(more).toHaveBeenCalled());
+    await waitFor(() => expect(start).toHaveBeenCalled());
   });
 
   it("with no words at all it has only its title", async () => {
@@ -159,7 +163,7 @@ describe("the sheet of Practice", () => {
     open({}, "/practice", false);
     await nextName(/./);
     expect(within(await sheet()).queryByRole("link")).toBeNull();
-    expect(screen.queryByText("More new words")).toBeNull();
+    expect(screen.queryByText(/^(More|Learn) new words/)).toBeNull();
   });
 
   it("names the way to Today while the day is still read", async () => {
@@ -270,6 +274,16 @@ describe("under the sheet of Practice", () => {
     const all = words.getByRole("link", { name: "All your words" });
     expect(all).toHaveClass("k-rowlink");
     expect(all).toHaveAttribute("href", "/words");
+  });
+
+  it("Back tomorrow stays when no words can be chosen", async () => {
+    open({
+      slips: some({ met: MET, more: MORE }),
+      lessonSources: async () => ({ weak: null, tomorrow: ["halen"] }),
+    });
+    const words = within(await screen.findByRole("region", { name: "Words" }));
+    expect(await words.findByText("Back tomorrow")).toBeVisible();
+    expect(await words.findByRole("link", { name: "All your words" })).toHaveClass("k-rowlink");
   });
 
   it("says mistakes for the weak topic, as the sheet does", async () => {

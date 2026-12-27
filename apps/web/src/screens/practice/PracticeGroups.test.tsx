@@ -42,13 +42,13 @@ afterEach(async () => {
   await closeAll();
 });
 
-function open(more: Partial<AppServices> = {}) {
+function open(more: Partial<AppServices> = {}, path = "/practice") {
   const services = {
     ...createMockServices({ latencyMs: 0, native: true, day: "normal" }),
     lessonSources: async () => ({ weak: null, tomorrow: [] }),
     ...more,
   } as AppServices;
-  const history = createMemoryHistory({ initialEntries: ["/practice"] });
+  const history = createMemoryHistory({ initialEntries: [path] });
   render(<App services={services} history={history} />);
   return { services, history, user: userEvent.setup() };
 }
@@ -124,7 +124,17 @@ describe("Practice, what stays", () => {
 });
 
 const MET = /^Words you met while reading/;
-const SLIP = { met: MET, mistakes: /^Your mistakes this week/, more: /^More new words/ };
+const SLIP = {
+  met: MET,
+  mistakes: /^Your mistakes this week/,
+  more: /^Learn new words/,
+  known: /^Words you know/,
+};
+/** The words you met and the new words are tiles of Words, the others of Practice. */
+const PLACE = new Map([
+  [SLIP.met, "/words"],
+  [SLIP.more, "/words"],
+]);
 
 /** A learner with tapped words, over the real services. */
 async function practiceOn(
@@ -152,7 +162,7 @@ async function practiceOn(
   return over(kit);
 }
 
-/** The app over `kit`, on Practice, with every lesson that was started there. */
+/** The app over `kit`, on Words, with every lesson that was started there or on Practice. */
 function over(kit: TodayKit) {
   const lessons: Exercise[][] = [];
   const kept = async (made: Promise<Exercise[]>) => {
@@ -167,22 +177,22 @@ function over(kit: TodayKit) {
     startMoreWords: (o: Parameters<AppServices["startMoreWords"]>[0]) =>
       kept(kit.services.startMoreWords(o)),
   } as Partial<AppServices>;
-  let app = open({ lessonSources: kit.services.lessonSources, ...real });
+  let app = open({ lessonSources: kit.services.lessonSources, ...real }, "/words");
   const graded = (lesson: Exercise[]) => lesson.filter((e) => !UNGRADED.has(e.kind));
   return {
     kit,
     lessons,
     graded,
     user: () => app.user,
-    again() {
+    again(path = "/practice") {
       cleanup();
       clearLesson();
-      app = open(real);
+      app = open(real, path);
     },
     /** Presses a slip or a row, and gives the lesson it started. */
     async start(name: RegExp) {
       const had = lessons.length;
-      await app.user.click(await screen.findByRole("button", { name }, { timeout: 5000 }));
+      await app.user.click(await slip(name));
       await waitFor(() => expect(lessons.length).toBe(had + 1), { timeout: 5000 });
       return lessons[had]!;
     },
@@ -192,7 +202,9 @@ function over(kit: TodayKit) {
   };
 }
 
-const slip = (name: RegExp) => screen.findByRole("button", { name }, { timeout: 5000 });
+/** A tile of Words is a link, and one of Practice a button. */
+const slip = (name: RegExp) =>
+  screen.findByRole(PLACE.has(name) ? "link" : "button", { name }, { timeout: 5000 });
 const numberOn = (el: HTMLElement) => Number(el.querySelector(".k-slip-n")!.textContent);
 
 describe("Practice, over the real services", () => {
@@ -203,18 +215,22 @@ describe("Practice, over the real services", () => {
     await app.finish(lesson, ["brug"]);
     app.again();
     expect((await slip(SLIP.mistakes)).textContent).toMatch(/1.*brug/);
-    expect(screen.queryByText("Words you met while reading")).toBeNull();
-    app.again();
-    await slip(SLIP.mistakes);
-    expect(screen.queryByText("Words you met while reading")).toBeNull();
+    for (let visit = 0; visit < 2; visit++) {
+      app.again("/words");
+      await waitFor(() => expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(1), {
+        timeout: 5000,
+      });
+      expect(screen.queryByText("Words you met while reading")).toBeNull();
+    }
   });
 
   it("the words you saved are in the day's lessons, not in the slip", async () => {
-    await practiceOn({
+    const app = await practiceOn({
       tapped: ["gracht", "brug", "fiets", "markt"],
       saved: ["gracht", "brug"],
     });
     expect(numberOn(await slip(MET))).toBe(2);
+    app.again();
     expect(
       await screen.findByRole("link", { name: /to practice today.*Open Today/ }),
     ).toBeVisible();
@@ -229,8 +245,9 @@ describe("Practice, over the real services", () => {
     }
     app.again();
     expect(await screen.findByRole("link", { name: /3 of 3 done.*Open Today/ })).toBeVisible();
-    await slip(MET);
     expect(document.querySelectorAll(".practice .k-btn--primary")).toHaveLength(0);
+    app.again("/words");
+    await slip(MET);
   });
 
   it("a word that this device cannot ask is in no slip", async () => {
@@ -239,10 +256,11 @@ describe("Practice, over the real services", () => {
     expect(met.textContent).toContain("gracht");
     expect(numberOn(met)).toBe(1);
     await app.finish(await app.start(MET));
-    app.again();
-    await screen.findByRole("link", { name: /Open Today/ });
-    await slip(/^de or het\?/);
-    await waitFor(() => expect(screen.queryByText("Words you met while reading")).toBeNull());
+    app.again("/words");
+    await screen.findByRole("link", { name: /^Review/ }, { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByText("Words you met while reading")).toBeNull(), {
+      timeout: 5000,
+    });
   });
 
   it("a tapped word whose meaning you saved is in no slip, and no ~ shows", async () => {
@@ -265,12 +283,13 @@ describe("Practice, over the real services", () => {
       await app.finish(lesson, ["brug", "fiets"]);
       app.again();
     }
+    app.again();
     const day = (await app.kit.services.today!())!;
     const row = await screen.findByRole("link", { name: /Open Today/ });
     expect(row.textContent).toContain(String(day.progress.total));
   });
 
-  it("announced is asked: more new words", async () => {
+  it("announced is asked: Learn new words", async () => {
     const app = await practiceOn({ kit: { starter: starterList(1, 60) } });
     const said = numberOn(await slip(SLIP.more));
     expect(app.graded(await app.start(SLIP.more))).toHaveLength(said);
@@ -292,7 +311,7 @@ describe("Practice, slips and rows", () => {
   it("a slip whose lesson is empty says so and starts nothing", async () => {
     const slips = vi.fn(day().slips);
     const { user } = open({ slips, startPractice: async () => [] });
-    await user.click(await slip(MET));
+    await user.click(await slip(SLIP.mistakes));
     expect(await screen.findByText(NEW_TEXTS.nothingHere)).toBeVisible();
     expect(screen.getByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
     await waitFor(() => expect(slips.mock.calls.length).toBeGreaterThan(1));
@@ -330,14 +349,14 @@ describe("Practice, slips and rows", () => {
     const row = await slip(/^de or het\?/);
     await user.dblClick(row);
     await waitFor(() => expect(start).toHaveBeenCalled());
-    await user.click(await slip(MET));
+    await user.click(await slip(SLIP.mistakes));
     expect(start).toHaveBeenCalledTimes(1);
   });
 
   it("Enter starts nothing here", async () => {
     const start = vi.fn(async () => []);
     const { user } = open({ startPractice: start });
-    await slip(MET);
+    await slip(SLIP.mistakes);
     await user.keyboard("{Enter}");
     await new Promise((done) => setTimeout(done, 50));
     expect(start).not.toHaveBeenCalled();
@@ -348,7 +367,7 @@ describe("Practice, slips and rows", () => {
     await screen.findByRole("heading", { level: 1, name: "Practice" });
     await slip(/^de or het\?/);
     expect(screen.queryByText("Open Today")).toBeNull();
-    expect(screen.queryByText("More new words")).toBeNull();
+    expect(screen.queryByText(/^(More|Learn) new words/)).toBeNull();
     expect(document.body.textContent).not.toContain("Your lessons for today are on Today");
   });
 });
@@ -452,13 +471,13 @@ describe("Practice, the rest of the page", () => {
       for (const el of document.querySelectorAll<HTMLElement>(".pg-day, .practice-lessons")) {
         if (!el.closest('[style*="hidden"]')) seen.push(el.textContent ?? "");
       }
-      if (document.body.textContent?.includes("More new words")) seen.push("More new words");
+      if (document.body.textContent?.match(/(More|Learn) new words/)) seen.push("new words");
     };
     const watch = new MutationObserver(look);
     watch.observe(document.body, { subtree: true, childList: true, characterData: true });
     renderApp("/practice", demo({ mode: "connected" }));
     look();
-    await screen.findByRole("button", { name: /Words you met while reading/ });
+    await screen.findByRole("button", { name: SLIP.mistakes });
     watch.disconnect();
     expect(seen).toEqual([]);
   });
@@ -532,7 +551,7 @@ describe("Practice, when something is not there", () => {
     expect(screen.getByRole("button", { name: /Put the words in order/ })).toBeVisible();
     away = false;
     await user.click(within(words).getByRole("button", { name: "Try again" }));
-    expect(await slip(MET)).toBeVisible();
+    expect(await slip(SLIP.mistakes)).toBeVisible();
     expect(within(words).queryByRole("alert")).toBeNull();
   });
 
