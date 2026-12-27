@@ -47,7 +47,7 @@ const BEFORE_MS = 150;
  */
 export function useWeather(
   on: boolean,
-  landing?: (now: Weather | null) => number | null,
+  landing?: (now: Weather | null, before: Weather | null) => number | null,
 ): { weather: Weather | null; now: Weather | null; before: Weather | null; letGo: () => void } {
   const services = useServices();
   const qc = useQueryClient();
@@ -57,7 +57,7 @@ export function useWeather(
   useEffect(() => {
     if (on) LAST.set(qc, now);
   }, [on, qc, now]);
-  const [wait] = useState(() => landing?.(now) ?? BEFORE_MS);
+  const [wait] = useState(() => landing?.(now, before) ?? BEFORE_MS);
   const letGo = useCallback(() => setBefore(null), []);
   useEffect(() => {
     const timer = setTimeout(letGo, wait);

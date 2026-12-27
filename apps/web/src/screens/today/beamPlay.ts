@@ -7,7 +7,7 @@
 import { MOTION } from "@app/ui";
 import type { TodayView } from "../../services/types.js";
 import { piecesOf } from "../../todayText.js";
-import { lastFinished } from "../lessonToday.js";
+import { lastAnswered, lastFinished } from "../lessonToday.js";
 import { beamChange, segmentOf, segmentsDone } from "./Beam.js";
 
 const SHOWN = "vuurtoren.beam";
@@ -49,20 +49,24 @@ export interface Play {
 /**
  * What there is to play: the flashcards or a lesson of the day that ended in this tab, on the day
  * that was shown before it. It has to be in a segment that came since: another device can do some
- * too.
+ * too. Flashcards that were stopped before their end play up to where the beam is, and only when a
+ * layer went since (`repaired`).
  */
-export function playOf(view: TodayView | null): Play | null {
+export function playOf(view: TodayView | null, repaired: boolean): Play | null {
   const lesson = lastFinished();
+  const at = lesson ? lesson.at : lastAnswered();
   const to = view && partsDone(view);
-  if (!lesson || !view || to === null) return null;
-  const { at } = lesson;
-  const segment = segmentOf(view.parts, lesson.index);
+  if (at === null || !view || to === null) return null;
   const { day, dayEnd } = view.plan;
   const shown = readShown();
   if (shown?.day !== day || at < day || at >= dayEnd) return null;
-  if (segment <= Math.floor(shown.done) || segment > Math.floor(to)) return null;
   const change = beamChange(shown.done, to, piecesOf(view.parts).length);
-  return change === "none" ? null : { from: shown.done, to, last: change === "lit" };
+  if (lesson) {
+    const segment = segmentOf(view.parts, lesson.index);
+    if (segment <= Math.floor(shown.done) || segment > Math.floor(to)) return null;
+    if (change === "none") return null;
+  } else if (!repaired || to <= shown.done) return null;
+  return { from: shown.done, to, last: change === "lit" };
 }
 
 /** The points of the flicker, [ms, light], for each stage of the weather; the first is steady. */

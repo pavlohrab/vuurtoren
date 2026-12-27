@@ -48,3 +48,10 @@ export function flickerOf(weather: Weather | null): Stage {
 /** The light of the beam's cone at that stage. */
 const CONE = [1, 0.9, 0.75, 0.6] as const;
 export const coneLevel = (weather: Weather | null): number => CONE[flickerOf(weather)];
+
+/** Whether a layer went, or the lamp came on, since the lighthouse stood as `before`. */
+export const isRepaired = (before: Weather | null, now: Weather | null): boolean =>
+  !!before &&
+  !!now &&
+  before.days === now.days &&
+  (now.stage < before.stage || (now.lit && !before.lit));

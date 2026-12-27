@@ -32,7 +32,7 @@ import {
 } from "./beamPlay.js";
 import { DayList } from "./DayList.js";
 import { useWeather } from "./useWeather.js";
-import { coneLevel, flickerOf } from "./weathering.js";
+import { coneLevel, flickerOf, isRepaired } from "./weathering.js";
 
 /** A line of the card whose words are not known yet: a bar in its place. */
 export function Bar({ width }: { width: string }) {
@@ -118,8 +118,8 @@ function useBeamPlay(view: TodayView | null) {
   /** The card has shown its count on this visit: a change of it now is a sync's. */
   const counted = useRef(false);
   const moves = moving(useFeel());
-  const weather = useWeather(view !== null, (now) => {
-    const play = playOf(view);
+  const weather = useWeather(view !== null, (now, before) => {
+    const play = playOf(view, isRepaired(before, now));
     return play && landOf(play, flickerOf(now), moves);
   });
   useLayoutEffect(() => {
@@ -127,7 +127,7 @@ function useBeamPlay(view: TodayView | null) {
     if (!view || done === null || !card.current) return;
     const old = stood;
     stood = wordsOf(card.current, view);
-    const play = playOf(view);
+    const play = playOf(view, isRepaired(weather.before, weather.now));
     writeShown({ day: view.plan.day, done });
     if (!play) {
       if (counted.current && old && moves) rollCount(card.current, old, view);

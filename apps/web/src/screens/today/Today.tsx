@@ -143,8 +143,8 @@ export function Today() {
   };
   // One lesson or text before the lamp comes on, as this page knew it last.
   const lastLayer = weather?.stage === 0 && !weather.lit;
-  // After a lesson the beam lights in the weather as it is now.
-  const lights = playOf(view) !== null;
+  // After a lesson or flashcards the beam lights in the weather as it is now.
+  const lights = playOf(view, true) !== null;
   const parts: Record<SectionName, () => ReactNode> = {
     TodayNotes: () => <TodayNotes late={late} note={note} desk={desk} stands={stands} />,
     LessonPlate: () =>

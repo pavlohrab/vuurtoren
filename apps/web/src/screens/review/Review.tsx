@@ -64,6 +64,7 @@ import { useSheetBars } from "../../theme.js";
 import { useGoUp } from "../../shell/UpLink.js";
 import { todayQuery } from "../../todayQuery.js";
 import { answersSaved } from "../answerSaves.js";
+import { cardsAnswered } from "../lessonToday.js";
 import { CardsEnd, cardsDone } from "./CardsEnd.js";
 import { EmptyReview, ReviewEnd, UndoNotice, reviewHome } from "./ReviewEnd.js";
 import "./review.css";
@@ -468,6 +469,7 @@ export function Review() {
     (rating: CardRating, thrown = false) => {
       if (!card || undoing.current || answeredKey.current === cardKey) return;
       answeredKey.current = cardKey;
+      if (ofToday) cardsAnswered();
       const at = Date.now();
       const ms = at - shownAt.current;
       const { cardId } = card;
@@ -528,7 +530,7 @@ export function Review() {
         }
       });
     },
-    [card, cardKey, ahead, services, save, bring, setGiven, more, qc, toast],
+    [card, cardKey, ahead, services, save, bring, setGiven, more, ofToday, qc, toast],
   );
 
   // Beyond this session (after a reload, on another day): the latest answer stored.
