@@ -419,11 +419,25 @@
 .ex-said {
   display: inline-grid;
   align-content: center;
-  /* `hidden` would take its text off the line of the sentence. */
+  /* As a field cuts it. `hidden` would take its text off the line of the sentence. */
   overflow: clip;
   letter-spacing: normal;
   word-spacing: normal;
   white-space: pre;
+}
+/* The word in a blank is higher than its box, which would cut its frame: the box has it. */
+.ex-said.ex-blank-field .k-tok:is([data-wc-word], :focus-visible) {
+  outline: none;
+}
+:root .ex-said.ex-blank-field:has([data-wc-word]) {
+  outline: 1.5px solid var(--accent);
+}
+:root .ex-said.ex-blank-field:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+/* On a phone it has 6 px around it that are not drawn. */
+:root .k-lesson:not([data-parts]) .ex-said.ex-blank-field {
+  outline-offset: -7px;
 }
 .ex-said.ex-input--tall {
   display: block;
