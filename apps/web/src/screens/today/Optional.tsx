@@ -60,9 +60,13 @@ export function Optional({
   if (slips.isPending || last.isPending) return null;
   // A finished day has the button on its card, and a day back starts with few new words.
   const over = view !== null && !view.counting && !view.next;
+  // New words come after the day's flashcards and after due words that did not fit (244).
+  const notYet =
+    view !== null &&
+    (view.plan.spread > 0 || view.parts.some((p) => p.kind === "cards" && p.done < p.total));
   const chips = slipsOf(
     desk && slips.data ? { ...slips.data, met: null } : slips.data,
-    over || (view !== null && awayLine(view) !== null),
+    over || notYet || (view !== null && awayLine(view) !== null),
     anki,
   );
   const row = desk ? null : last.data;
