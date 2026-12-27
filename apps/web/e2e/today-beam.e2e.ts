@@ -1,7 +1,7 @@
 /** The beam after a lesson: it plays once, nothing under a finger moves, and a tap ends it. */
+import { start } from "./dayWalk.js";
 import { type Page, expect, test } from "@playwright/test";
 
-const start = (page: Page) => page.getByRole("link", { name: "Start lesson" });
 const back = (page: Page) => page.getByRole("link", { name: /^(Stop here|Back to Today)/ });
 
 /** Counts what plays on the beam, and where the button of the card stands meanwhile. */
@@ -80,7 +80,7 @@ for (const viewport of [
   });
 }
 
-test("Start lesson can be pressed while it plays", async ({ page }) => {
+test("Continue can be pressed while it plays", async ({ page }) => {
   await page.goto("/?demo&day=walk");
   await lesson(page);
   await back(page).click();
@@ -91,7 +91,7 @@ test("Start lesson can be pressed while it plays", async ({ page }) => {
 /** A real press where the button is, without Playwright's wait until it takes one. */
 for (const touch of [false, true])
   for (const [name, day] of [
-    ["Start lesson", "walk"],
+    ["Continue", "walk"],
     ["Learn 10 more new words", "walkend"],
   ] as const)
     test.describe(`a ${touch ? "touch" : "mouse"} press on ${name}`, () => {
@@ -227,7 +227,7 @@ test.describe("the postcard", () => {
     await open(page, "mondayplain");
     await page.getByRole("button", { name: "Close the postcard" }).click();
     await start(page).click();
-    await expect(page).toHaveURL(/\/lesson/);
+    await expect(page).toHaveURL(/\/review/);
   });
 
   test("a tap halfway through the closing counts on what is under the finger", async ({ page }) => {
@@ -240,7 +240,7 @@ test.describe("the postcard", () => {
     // Playwright's own click waits until the button stands still.
     const box = (await start(page).boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 60 });
-    await expect(page).toHaveURL(/\/lesson/);
+    await expect(page).toHaveURL(/\/review/);
   });
 
   for (const [name, size] of [

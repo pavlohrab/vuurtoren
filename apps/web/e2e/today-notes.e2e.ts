@@ -1,4 +1,5 @@
 /** Today's loading state and the lines above its card, in a real browser. */
+import { start } from "./dayWalk.js";
 import { type Page, expect, test } from "@playwright/test";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
@@ -30,7 +31,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await watchCard(page);
     await page.goto("/?demo&day=normal");
-    await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible({ timeout: 20_000 });
+    await expect(start(page)).toBeVisible({ timeout: 20_000 });
     const seen = await page.evaluate(
       () => (window as unknown as { cardSeen: Record<string, number[]> }).cardSeen,
     );

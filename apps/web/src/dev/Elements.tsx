@@ -538,7 +538,7 @@ function Buttons() {
         </div>
       ))}
       <Button variant="primary" size="lg" className="k-btn--block">
-        Start lesson
+        Continue
       </Button>
       <div style={line}>
         <Button variant="ghost" icon aria-label="Edit">
@@ -1281,11 +1281,11 @@ function PlateAndSlips() {
   return (
     <>
       <Part name="Plate">
-        <Plate label="Your lesson">
-          <h3 style={{ font: "800 28px/1.05 var(--font-title)", margin: 0 }}>Today's lesson</h3>
+        <Plate label="Today">
+          <h3 style={{ font: "800 28px/1.05 var(--font-title)", margin: 0 }}>Flashcards</h3>
           <p style={{ color: "var(--ink-muted)", margin: "6px 0 16px" }}>10 cards that are due</p>
           <Button variant="primary" size="lg">
-            Start lesson
+            Continue
           </Button>
         </Plate>
       </Part>

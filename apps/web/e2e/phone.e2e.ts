@@ -4,6 +4,7 @@
  * status bar and the tab bar above the gesture handle. `PHONE_SHOTS=<dir>` also saves a
  * screenshot of each screen there.
  */
+import { start } from "./dayWalk.js";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { finishOnboarding, openFirstStory, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
@@ -1077,7 +1078,7 @@ test.describe("a new word in a lesson at 412px", () => {
     }
     // The three words are in the day's lesson.
     await page.goto("/");
-    await page.getByRole("link", { name: "Start lesson" }).click();
+    await start(page).click();
     const know = page.getByRole("button", { name: "I know it" });
     const got = page.getByRole("button", { name: /^Got it/ });
     const undo = page.getByRole("button", { name: "Undo" });

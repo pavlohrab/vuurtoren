@@ -1,11 +1,11 @@
 /** The lighthouse on Today after days away: it keeps its place, and its mist keeps still when asked. */
+import { start } from "./dayWalk.js";
 import { type Page, expect, test } from "@playwright/test";
 
 const SIZES = [
   { width: 412, height: 915 },
   { width: 1440, height: 900 },
 ];
-const start = (page: Page) => page.getByRole("link", { name: "Start lesson" });
 const ok = (page: Page) => page.getByRole("button", { name: "OK" });
 const running = (page: Page) =>
   page.evaluate(
@@ -61,7 +61,7 @@ for (const viewport of SIZES) {
       }
     });
 
-    test("the note closes with OK, and the focus and the lesson are there", async ({ page }) => {
+    test("the note closes with OK, and the focus and the flashcards are there", async ({ page }) => {
       await page.goto("/?demo&day=back");
       const note = page.getByRole("dialog", { name: /^While you were away/ });
       await expect(note).toBeVisible();
@@ -70,7 +70,7 @@ for (const viewport of SIZES) {
       await ok(page).click();
       await expect(note).toHaveCount(0);
       await start(page).click();
-      await expect(page).toHaveURL(/\/lesson/);
+      await expect(page).toHaveURL(/\/review/);
     });
   });
 }

@@ -1,4 +1,5 @@
 /** A phone's status bar and the browser's bar have the color of what lies under them. */
+import { start } from "./dayWalk.js";
 import { type Page, expect, test } from "@playwright/test";
 import { fakeNlp } from "./fakeNlp.js";
 
@@ -50,7 +51,7 @@ test("a page that comes back scrolled does not have the sheet's color for a fram
 }) => {
   const frames = await watchFrames(page);
   await page.goto("/?demo&day=normal");
-  await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
+  await expect(start(page)).toBeVisible();
   const content = page.locator("#content");
   await content.evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await expect(bar(page)).toHaveAttribute("content", PAGE);
