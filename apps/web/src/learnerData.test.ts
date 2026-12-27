@@ -139,7 +139,7 @@ describe("a read that began before the write", () => {
   });
 });
 
-it("an answer starts no read of what is only shown, and a tap makes nothing else old", async () => {
+it("an answer starts no read of what is only shown, and a tap makes only the offers and the count old", async () => {
   const qc = new QueryClient();
   const queryFn = vi.fn(async () => 1);
   const stop = new QueryObserver(qc, { queryKey: ["texts"], queryFn }).subscribe(() => {});
@@ -148,8 +148,12 @@ it("an answer starts no read of what is only shown, and a tap makes nothing else
     { recordLookup: async () => {}, answerExercise: async () => ({}) } as unknown as AppServices,
     qc,
   );
+  const count = ["practice", "overview", 10];
+  qc.setQueryData(count, {});
   await services.recordLookup("t1", "brug");
   expect(qc.getQueryState(["texts"])!.isInvalidated).toBe(false);
+  // A tapped word can be a new one to practice.
+  expect(qc.getQueryState(count)!.isInvalidated).toBe(true);
   await services.answerExercise({} as never, {} as never);
   expect(qc.getQueryState(["texts"])!.isInvalidated).toBe(true);
   expect(queryFn).toHaveBeenCalledTimes(1);

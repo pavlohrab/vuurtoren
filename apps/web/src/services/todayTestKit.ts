@@ -49,6 +49,7 @@ import { createLiveRoute } from "./liveRoute.js";
 import { createLiveWords } from "./liveWords.js";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
 import { createTodayServices } from "./todayServices.js";
+import { watchWrites } from "./studyWrites.js";
 import type { AppServices, Settings } from "./types.js";
 
 export const MIN = 60_000;
@@ -335,10 +336,12 @@ export async function todaySetup(o: Kit = {}) {
   let t = DAY0 - 30 * DAY;
   const clock = { now: () => t, set: (to: number) => void (t = to) };
   const base = await createNodeDriver();
-  const repo = await createRepository(o.driver ? o.driver(base) : base, {
-    deviceId: o.deviceId ?? "d",
-    now: () => t,
-  });
+  const repo = watchWrites(
+    await createRepository(o.driver ? o.driver(base) : base, {
+      deviceId: o.deviceId ?? "d",
+      now: () => t,
+    }),
+  );
   open.push(repo);
   let profile: LanguageProfile = { ...defaultProfile("nl", [], "native"), ...o.profile };
   let settings: Settings = { ...DEFAULT_SETTINGS, ...o.settings };

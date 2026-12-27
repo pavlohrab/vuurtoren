@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { Slips } from "../../services/todayTypes.js";
+import { studyChanged } from "../../services/studyWrites.js";
 import type { AppServices } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
 import { clearLesson } from "../practiceReturn.js";
@@ -124,6 +125,8 @@ describe("the sheet of Practice", () => {
     await nextName(/mistakes/);
     await user.click(screen.getByRole("link", { name: "Exam" }));
     await screen.findByRole("heading", { level: 1, name: "Exam" });
+    // Something was written meanwhile.
+    studyChanged();
     history.back();
     await nextName(/mistakes/);
     await waitFor(() => expect(reads).toBe(2));

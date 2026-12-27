@@ -1,0 +1,111 @@
+/** What is written through the repository is counted, whoever writes it. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type VuurtorenRepository, contentHash } from "@app/db";
+import { nextStudyDayStart } from "@app/core";
+import { onPlanWritten, watchServer, watchWrites, writesSoFar } from "./studyWrites.js";
+import {
+  AT_9,
+  HOUR,
+  closeAll,
+  dueCards,
+  dueItems,
+  storyText,
+  sync,
+  tappedFour,
+  todaySetup,
+} from "./todayTestKit.js";
+import { tapped } from "./todayEvents.js";
+
+afterEach(closeAll);
+
+/** How many writes were counted during `work`. */
+async function counted(work: () => Promise<unknown>): Promise<number> {
+  const before = writesSoFar();
+  await work().catch(() => undefined);
+  return writesSoFar() - before;
+}
+
+describe("a write is counted", () => {
+  it("an answer, a tap and a new plan, over the real services", async () => {
+    const kit = await todaySetup({ events: tappedFour(), starter: [] });
+    const plans = vi.fn();
+    const off = onPlanWritten(plans);
+    expect(await counted(() => kit.services.today())).toBeGreaterThan(0);
+    expect(plans).toHaveBeenCalledTimes(1);
+    expect(await counted(() => kit.repo.appendAll(tapped("t1", ["brug"], AT_9)))).toBeGreaterThan(
+      0,
+    );
+    expect(plans).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it("the analysis of a text that ends in the background", async () => {
+    const kit = await todaySetup({ events: storyText("t1", "Hier is brug."), starter: [] });
+    const text = (await kit.repo.getText("t1"))!;
+    const analysis = {
+      textId: "t1",
+      contentHash: contentHash(text.content),
+      tokens: text.tokens ?? [],
+      analyzerVersion: "9",
+    };
+    expect(await counted(() => kit.repo.saveTextAnalysis(analysis))).toBeGreaterThan(0);
+  });
+
+  it("a sync that brought something, and not one that brought nothing", async () => {
+    const a = await todaySetup({ events: tappedFour(), deviceId: "a" });
+    const b = await todaySetup({ deviceId: "b" });
+    expect(await counted(() => sync(a, b))).toBeGreaterThan(0);
+    expect(await counted(() => a.repo.importEvents([]))).toBe(0);
+  });
+
+  it("one that failed, as a part of it can be saved", async () => {
+    const append = async () => {
+      throw new Error("full");
+    };
+    const repo = watchWrites({ append } as unknown as VuurtorenRepository);
+    expect(await counted(() => repo.append({} as never))).toBeGreaterThan(0);
+  });
+
+  it("and reads are not", async () => {
+    const kit = await todaySetup({ events: tappedFour(), starter: [] });
+    await kit.services.today();
+    await kit.services.slips("practice", { noVoice: true });
+    expect(await counted(() => kit.services.slips("practice", { noVoice: true }))).toBe(0);
+    expect(await counted(() => kit.services.practiceOverview())).toBe(0);
+  });
+});
+
+it("the server for practice that goes away or comes back is counted once each", async () => {
+  let away = false;
+  const data = watchServer({
+    forms: async () => ({}),
+    similar: async () => ({}),
+    sentences: async () => ({}),
+    degraded: () => away,
+  });
+  const ask = () => data.forms("nl", []);
+  expect(await counted(ask)).toBe(0);
+  away = true;
+  expect(await counted(ask)).toBe(1);
+  expect(await counted(ask)).toBe(0);
+  away = false;
+  expect(await counted(ask)).toBe(1);
+});
+
+it("what becomes due by the clock later in the study day is in the numbers from its start", async () => {
+  const kit = await todaySetup({
+    events: [...tappedFour(), dueCards(3, 100, AT_9 + 3 * HOUR), ...dueItems(4, AT_9 + 5 * HOUR)],
+    starter: [],
+  });
+  await kit.services.today();
+  const numbers = async () => ({
+    slips: await kit.services.slips("practice", { noVoice: true }),
+    overview: await kit.services.practiceOverview(),
+  });
+  const now = await numbers();
+  for (let at = AT_9 + HOUR; at < nextStudyDayStart(AT_9); at += 3 * HOUR) {
+    kit.clock.set(at);
+    kit.dropCaches();
+    expect(await numbers()).toEqual(now);
+  }
+});

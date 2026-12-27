@@ -148,6 +148,7 @@ import type { PracticeData } from "@app/nlp-client";
 import { firstNewCard } from "./firstNewCard.js";
 import { fetchTexts } from "./textBatch.js";
 import { AICheckError, NO_DAY_LIST, ServerUnreachableError } from "./errors.js";
+import { studyChanged } from "./studyWrites.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type {
   CountedOverview,
@@ -2212,7 +2213,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // Asked with what a later look may not find: the server's English or sentences.
     if (focus)
       for (const w of words)
-        if (asked.has(w.key) && !byKey.get(w.key)?.gloss) keptWords.set(w.key, w);
+        if (asked.has(w.key) && !byKey.get(w.key)?.gloss) {
+          if (!keptWords.has(w.key)) studyChanged();
+          keptWords.set(w.key, w);
+        }
     const padded = () => padWordChoices(exercises, words, lang);
     return limit.wait(padded, exercises);
   }

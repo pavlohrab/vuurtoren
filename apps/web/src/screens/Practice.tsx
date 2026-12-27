@@ -446,10 +446,11 @@ function StartView({
   // flag so "Practise again" from the summary shows this view instead of starting by itself.
   const canStart = !!o && (hasDue(o, effective) || o.newAvailable > 0);
   const ready = voice !== undefined && !settings.isPending && (canStart || !!focus);
-  // Read since the page came, also in part: an older answer does not say that nothing is left.
+  // Read since the page came, also in part, or still good: an old answer does not say that nothing
+  // is left.
   const counted =
     (overview.isError && !overview.isFetching) ||
-    (!!o && !overview.isPlaceholderData && overview.isFetchedAfterMount);
+    (!!o && !overview.isPlaceholderData && (overview.isFetchedAfterMount || !overview.isStale));
   const nothing =
     voice !== undefined && !focus && (effective.length === 0 || (counted && !canStart));
   const autoStarted = useRef(false);

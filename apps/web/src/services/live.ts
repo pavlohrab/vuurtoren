@@ -27,6 +27,7 @@ import { browserSqlite } from "../native/openSqlite.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
+import { watchServer, watchWrites } from "./studyWrites.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
 import { firstLevelOf, storyStart } from "./startStop.js";
 import { createLiveRoute } from "./liveRoute.js";
@@ -94,9 +95,10 @@ const SCREEN_READ_MOST_MS = 15_000;
 const SERVER_ASKS_MS = 5_000;
 
 export function createLiveServices(
-  repo: VuurtorenRepository,
+  given: VuurtorenRepository,
   options: LiveServicesOptions = {},
 ): AppServices {
+  const repo = watchWrites(given);
   const platform = options.platform ?? browserPlatform();
   const asked = createAsked(platform.storage, repo.deviceId, () => repo.press());
   // Resolved at call time: the learner cache needs the language from the settings.
@@ -295,7 +297,7 @@ export function createLiveServices(
   });
 
   // One cached practice-data source for practice and courses.
-  const practiceData = createPracticeData(nlp);
+  const practiceData = watchServer(createPracticeData(nlp));
 
   const {
     buildWordData,
