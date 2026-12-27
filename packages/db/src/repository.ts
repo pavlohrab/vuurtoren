@@ -150,6 +150,11 @@ export interface RepositoryOptions {
   /** Clock in ms since epoch; injectable for tests. */
   now?: () => number;
   /**
+   * How many reads may be under way together (turns.ts). More than one is for a driver where the
+   * way to the database takes longer than the question.
+   */
+  readsAtOnce?: number;
+  /**
    * The device's time zone now. The study days in the tables start at 4:00 in it, so a database
    * whose days were counted in another zone, also in part (a trip with the app open), is rebuilt
    * once at the next start. Without it the days stay as they are: a tool that opens the app's file
@@ -443,8 +448,8 @@ function ankiEntry(r: Row): AnkiWordEntry {
 /**
  * Open (migrating if needed) a repository on `database`.
  *
- * All public calls are serialised internally, because a driver is a single connection and
- * transactions must not interleave.
+ * All public calls are put in order internally, because a driver is a single connection: a write
+ * runs alone, as transactions must not interleave, and reads run together at most `readsAtOnce`.
  *
  * @example
  * const repo = await createRepository(await createNodeDriver(":memory:"));
@@ -469,9 +474,9 @@ export async function createRepository(
     }
   };
 
-  // One call at a time (turns.ts). With a probe it also knows which call was queued last, so a call
+  // Each call at its turn (turns.ts). With a probe it also knows which call was queued last, so a call
   // that waits can say what it waited behind.
-  const turns = createTurns();
+  const turns = createTurns(opts.readsAtOnce);
   let lastQueued: string | undefined;
   let pending = 0;
   let open = 0;

@@ -12,7 +12,7 @@ export interface Looks {
   driver: SqlDriver;
   /** Reads within `work` are of one look. */
   oneLook<T>(work: () => Promise<T>): Promise<T>;
-  /** Run a call that only reads. The calls run one at a time (turns.ts). */
+  /** Run a call that only reads. No write may run beside it (turns.ts). */
   reading<T>(call: () => Promise<T>): Promise<T>;
 }
 
@@ -30,16 +30,22 @@ const MOST_KEPT = 200;
 const copied = (rows: Rows): Rows => rows.map((row) => ({ ...row }));
 
 export function createLooks(driver: SqlDriver, clock = () => performance.now()): Looks {
-  let kept: Map<string, Rows> | null = null;
+  /** The questions of the open look with their answers, from the moment that they are asked. */
+  let kept: Map<string, Promise<Rows>> | null = null;
+  /** Without a look: the questions under way, for who asks the same meanwhile. */
+  const underWay = new Map<string, Promise<Rows>>();
   /** When the newest look began, or its answers were last dropped for their age. */
   let since = 0;
   let open = 0;
-  let readsOnly = false;
+  /** Calls under way that only read. */
+  let reading = 0;
 
-  function drop(sql: string): void {
-    const table = PLAN_WRITE.exec(sql)?.[1];
-    if (!table) return kept?.clear();
-    for (const question of kept?.keys() ?? []) if (question.includes(table)) kept!.delete(question);
+  /** For a write. An answer that is still under way was asked before it, and goes too. */
+  function drop(sql?: string): void {
+    const table = sql && PLAN_WRITE.exec(sql)?.[1];
+    for (const answers of [underWay, kept])
+      for (const question of answers?.keys() ?? [])
+        if (!table || question.includes(table)) answers!.delete(question);
   }
 
   async function exec(sql: string, params: readonly SqlValue[] = []): Promise<Rows> {
@@ -51,17 +57,27 @@ export function createLooks(driver: SqlDriver, clock = () => performance.now()):
       kept = new Map();
       since = clock();
     }
-    const from = kept;
-    if (!readsOnly || !from || params.some((p) => typeof p === "object" && p !== null))
+    const from = kept ?? underWay;
+    if (reading === 0 || params.some((p) => typeof p === "object" && p !== null))
       return driver.exec(sql, params);
     const values = params.map((p) => [typeof p, String(p)]);
     const question = `${sql}\n${JSON.stringify(values)}`;
     const known = from.get(question);
-    if (known) return copied(known);
-    const rows = await driver.exec(sql, params);
+    if (known) return copied(await known);
+    const asked = driver.exec(sql, params);
     if (from.size >= MOST_KEPT) from.clear();
-    from.set(question, rows);
-    return copied(rows);
+    from.set(question, asked);
+    const forget = () => {
+      if (from.get(question) === asked) from.delete(question);
+    };
+    try {
+      const rows = copied(await asked);
+      if (from === underWay) forget();
+      return rows;
+    } catch (e) {
+      forget();
+      throw e;
+    }
   }
 
   const { execMany, replay } = driver;
@@ -71,13 +87,13 @@ export function createLooks(driver: SqlDriver, clock = () => performance.now()):
       exec,
       ...(execMany && {
         execMany: (list) => {
-          kept?.clear();
+          drop();
           return execMany.call(driver, list);
         },
       }),
       ...(replay && {
         replay: (counted) => {
-          kept?.clear();
+          drop();
           return replay.call(driver, counted);
         },
       }),
@@ -94,11 +110,11 @@ export function createLooks(driver: SqlDriver, clock = () => performance.now()):
       }
     },
     async reading(call) {
-      readsOnly = true;
+      reading += 1;
       try {
         return await call();
       } finally {
-        readsOnly = false;
+        reading -= 1;
       }
     },
   };
