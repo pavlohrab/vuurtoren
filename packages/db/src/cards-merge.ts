@@ -1017,9 +1017,11 @@ async function joinImported(
     ]);
     const kinds = new Map(stay.map((r) => [r.id, r.kind]));
     for (const r of fresh) r.kind = kinds.get(r.id)!;
-    for (const r of own)
-      if (!IMPORTED.has(r.source) || kinds.get(r.id) !== r.kind)
-        changed.push({ id: r.id, cardId, kind: kinds.get(r.id)! });
+    for (const r of own) {
+      // The second of two answers of one second is not in `stay`, and keeps its kind.
+      const kind = kinds.get(r.id) ?? r.kind;
+      if (!IMPORTED.has(r.source) || kind !== r.kind) changed.push({ id: r.id, cardId, kind });
+    }
   }
   if (!written.length) return [];
   await insertMany(
