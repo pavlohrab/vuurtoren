@@ -1997,6 +1997,7 @@ export function createMockServices(
         if (e.state === "learning") out[e.key] = now + ((i % 5) + (full ? 1 : 0)) * 86_400_000;
         else if (e.state === "known") out[e.key] = now + (20 + (i % 30)) * 86_400_000;
       });
+      if (full) for (const { key } of todayWords()) delete out[key];
       return out;
     },
   };

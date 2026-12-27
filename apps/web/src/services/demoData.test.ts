@@ -93,13 +93,24 @@ describe.each(DAYS)("the demo's data, day %s", (day) => {
     expect(skills?.total).toBe(2435);
     const goal = await s.wordsGoal();
     expect(goal?.parts[0]).toMatchObject({ level: "A2", have: 652 });
-    const due = day === "normal" || day === "monday" ? 22 : null;
+    const due = day === "normal" || day === "monday" ? 49 : null;
     if (due === null) return;
-    expect((await s.reviewOverview()).due).toBe(due);
-    expect(await s.dueWords()).toHaveLength(due);
+    const today = await s.reviewOverview();
+    expect(today).toMatchObject({ due, fresh: 10 });
+    // Words → Due holds the cards of the day, due and new, as the app's own does.
+    const folder = await s.dueWords();
+    expect(folder).toHaveLength(due + 10);
+    expect((await s.reviewQueue()).cards).toHaveLength(due + 10);
+    // A card that is due is a word being learned; a new one is not learned yet.
+    const states = new Map(words.map((w) => [w.key, w.state]));
+    const learning = folder.filter((w) => states.get(w.key) === "learning");
+    expect(learning).toHaveLength(due);
+    expect(folder.filter((w) => states.get(w.key) === "known")).toEqual([]);
     const next = await s.nextReviews();
     const now = Date.now();
     expect(Object.values(next).filter((at) => at <= now)).toHaveLength(0);
+    // A word asked today has no later date on its card.
+    expect(folder.filter((w) => w.key in next).map((w) => w.key)).toEqual([]);
   });
 });
 
