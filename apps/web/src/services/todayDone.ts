@@ -52,7 +52,7 @@ const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items)
  * The items a day needs before it counts (180). The places for sentences are not among them: only
  * the device that opened the lesson knows which of them had no sentence.
  */
-export const neededItems = (plan: DayPlan): ItemRef[] =>
+const neededItems = (plan: DayPlan): ItemRef[] =>
   [...new Set(itemsOf(plan))].filter((r) => parseRef(r).type !== "s");
 
 /** How many answers a list asks before its day counts: at least 1, and 0 for an empty list. */
