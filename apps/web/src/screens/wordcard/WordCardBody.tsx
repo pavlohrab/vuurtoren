@@ -83,6 +83,7 @@ export interface WordCardBodyProps {
   marks?: readonly (readonly [number, number])[] | undefined;
   /** The chosen topic's rule, under the sentence. */
   rule?: ReactNode;
+  oneVerbSaid?: boolean | undefined;
   /** Grammar of this word, where the page has the text's analysis. */
   grammar?: ReactNode;
   /** The Sentence tab. */
@@ -173,6 +174,7 @@ export function WordCardBody(p: WordCardBodyProps) {
               form={p.form}
               marks={p.marks}
               rule={p.rule}
+              oneVerbSaid={p.oneVerbSaid}
               onOpenSentence={() => p.onTab("sentence")}
             />
           ) : null

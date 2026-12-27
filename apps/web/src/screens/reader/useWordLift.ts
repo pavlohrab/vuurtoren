@@ -31,6 +31,8 @@ export function useWordLift({
       return;
     }
     let frame = 0;
+    // A card with a rule under its sentence has a taller peek, once its word is here.
+    let taller: ResizeObserver | null = null;
     const run = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -39,13 +41,15 @@ export function useWordLift({
         );
         const px = liftAboveSheet(word, document.querySelector(".book, .scroll-flow"));
         if (px !== null) setLift(Math.max(px, liftRestRef.current));
+        // The sheet of a first tap is on the page by now.
+        const sheet = document.querySelector('.k-sheet[data-state="open"]');
+        if (sheet && !taller && typeof ResizeObserver === "function") {
+          taller = new ResizeObserver(run);
+          taller.observe(sheet);
+        }
       });
     };
     run();
-    // A card with a rule under its sentence has a taller peek, once its word is here.
-    const sheet = document.querySelector('.k-sheet[data-state="open"]');
-    const taller = sheet && typeof ResizeObserver === "function" ? new ResizeObserver(run) : null;
-    if (sheet) taller?.observe(sheet);
     // A phone that is turned has another peek, and its lines break in other places first.
     let later = 0;
     const turned = () => {

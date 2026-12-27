@@ -163,6 +163,7 @@ export function ReaderCard({
       }}
       form={formInfo}
       marks={marks}
+      oneVerbSaid={rule?.topic.id === "separable-verbs"}
       rule={
         rule && entry && as === "sheet" ? (
           <RuleRow

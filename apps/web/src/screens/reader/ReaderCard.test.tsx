@@ -480,5 +480,6 @@ describe("the rule of the chosen topic on the card", () => {
     expect(lines.at(-1)!.textContent).toContain("Inversion");
     expect(rule()).toBeNull();
     expect(marked()).toEqual(["staat", "op"]);
+    expect(times(document.querySelector(".k-wc")!.textContent!, "is one verb")).toBe(1);
   });
 });

@@ -154,6 +154,8 @@ function Page({
 }
 
 const card = () => screen.getByRole("dialog", { hidden: true });
+const tall = (el: Element, px: number) =>
+  Object.defineProperty(el, "offsetHeight", { configurable: true, value: px });
 const button = (name: string | RegExp) => screen.getByRole("button", { name, hidden: true });
 const tabOf = (name: string) => screen.getByRole("tab", { name, hidden: true });
 const chosen = () =>
@@ -239,6 +241,14 @@ describe("the sheet", () => {
     expect(inert(button("huis"))).toBe(false);
     expect(card().style.getPropertyValue("--sheet-peek")).toBe("var(--card-peek)");
     expect(card().style.getPropertyValue("--sheet-full")).toBe("calc(100dvh - 44px)");
+  });
+  it("is as much taller at the peek as what stands under the sentence", async () => {
+    await atPeek({
+      more: { peek: <div data-wc-after ref={(el) => void (el && tall(el, 100))} />, atPeek: true },
+    });
+    expect(card().style.getPropertyValue("--sheet-peek")).toBe(
+      "min(calc(var(--card-peek) + 100px), 78dvh)",
+    );
   });
   it("Word details opens the card all the way", async () => {
     const { user } = await atPeek();
