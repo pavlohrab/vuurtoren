@@ -363,6 +363,8 @@ interface LessonRules {
   skip?: ReadonlySet<string>;
   /** Of all the looks after the first together: what the server did not say by then is left out. */
   later?: TimeLimit;
+  /** Gets the time limit of the first look. */
+  limits?: TimeLimit[];
 }
 /** The words that a lesson by choice names. */
 interface NamedWords {
@@ -1973,7 +1975,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     opts: PracticeOptions,
     lang: string,
     now: number,
-    { plan, named: byName, skip = NO_WORDS, later, ahead }: LessonRules = {},
+    { plan, named: byName, skip = NO_WORDS, later, ahead, limits }: LessonRules = {},
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
@@ -2082,6 +2084,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const texts = await analysedTexts();
     const look = later ?? serverLimit(FIRST_LOOK_MS);
     ahead?.limits.push(look);
+    limits?.push(look);
     // After named words the others come later, within a time limit (moreChoices).
     const isAlong = (key: string) => focus !== null && others.has(key);
     const { words } = await buildWordData(
@@ -2521,7 +2524,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
       places,
       words,
       plan,
-    }: { places: readonly ItemRef[]; words: readonly string[]; plan: DayPlan },
+      onAway,
+    }: {
+      places: readonly ItemRef[];
+      words: readonly string[];
+      plan: DayPlan;
+      /** The server did not answer, so a word without a sentence may still have one. */
+      onAway?: () => void;
+    },
     { off, noVoice, ...opts }: TodayOptions = {},
   ): Promise<Exercise[]> {
     const size = places.length;
@@ -2538,17 +2548,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(noVoice ? { noVoice } : {}),
     };
     let later: TimeLimit | undefined;
+    const limits: TimeLimit[] = [];
     // As with due words: when the first ones do not fill the places, the next ones come in too.
     for (let left = [...new Set(words)], pool = Math.max(30, size * 4); ; pool *= 2) {
       const keys = left.slice(0, pool);
       const items = keys.map((key): PlanItem => ({ key, skill: "form", inSentence: true }));
       const made = await startLesson({ ...opts, keys, size }, lang, clock(), {
         plan: { ...rules, items },
+        limits,
         ...(later ? { later } : {}),
       });
       const lesson = made.filter(isGraded);
       if (lesson.length >= size || left.length <= pool) {
         rememberHandedOut(lesson);
+        if (deps.data.degraded() || limits.some((l) => l.over())) onAway?.();
         return lesson.map((e, i) => ({ ...e, planRefs: [places[i]!] }));
       }
       later ??= serverLimit(CHOICES_MS);

@@ -18,6 +18,7 @@ import {
   starterList,
   todaySetup,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -187,7 +188,7 @@ describe("a saved word first answered by choice in the plan (S9)", () => {
     const byChoice = (await kit.services.startPractice({ keys: ["huis"], skills: ["gender"] }))
       .filter(ofHuis)
       .slice(0, 1);
-    const listed = (await kit.services.startToday())!.exercises.filter(ofHuis);
+    const listed = (await startAny(kit))!.exercises.filter(ofHuis);
     // The list asks such a word once (onceWithCard). The other skill comes from a lesson by choice.
     expect(listed).toHaveLength(1);
     const mine = [...listed, ...byChoice];
@@ -223,7 +224,7 @@ describe("the numbers on Practice with 60 starter words", () => {
     const kit = await todaySetup({ starter: starterList(1, 60), events: usedApp() });
     const doThePlan = async () => {
       for (let i = 0; i < 20; i++) {
-        const exercises = (await kit.services.startToday())?.exercises ?? [];
+        const exercises = (await startAny(kit))?.exercises ?? [];
         const open = exercises.filter((e) => !UNGRADED.has(e.kind));
         if (open.length === 0) return;
         for (const e of open) await answer(kit, e);

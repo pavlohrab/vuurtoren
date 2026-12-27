@@ -7,6 +7,7 @@ import { grammarSets } from "./grammar.js";
 import {
   daySize,
   daySplit,
+  FIRST_DAY_CARD_PACE,
   FIRST_DAY_NEW_WORDS,
   grammarShare,
   type Minutes,
@@ -31,6 +32,8 @@ export interface DueEntry {
   due: number;
   /** The chance that the learner still knows it now, 0 to 1. Only a day back reads it. */
   recall?: number;
+  /** The last list had it and nothing could ask it. It goes behind the others. */
+  passed?: true;
 }
 
 export interface DayPlanInput {
@@ -92,7 +95,8 @@ export function buildDayPlan(input: DayPlanInput): DayPlan {
       ref.newWord,
     );
     const items = [...words, ...input.cards.map((c) => c.ref)].slice(0, FIRST_DAY_NEW_WORDS);
-    return { ...head, steps: step("words", items), spread: 0, grammarSaved: 0 };
+    const steps = step("words", items);
+    return { ...head, cardPace: FIRST_DAY_CARD_PACE, steps, spread: 0, grammarSaved: 0 };
   }
 
   const size = daySize(minutes, pace);
@@ -173,7 +177,12 @@ function wordsOf(
   // The answer to a check is its word's answer of the day, so what is due of it waits.
   const pile = due
     .filter((e) => !checked.includes(e.key))
-    .sort((a, b) => Number(looked.has(b.key)) - Number(looked.has(a.key)) || byDue(a, b));
+    .sort(
+      (a, b) =>
+        Number(looked.has(b.key)) - Number(looked.has(a.key)) ||
+        Number(a.passed ?? false) - Number(b.passed ?? false) ||
+        byDue(a, b),
+    );
   const range = newWordRange(input.minutes, room);
   const few = Math.max(NEW_WORDS_MIN, range.few);
   const top = pile.length === 0 ? free : Math.max(few, range.most);

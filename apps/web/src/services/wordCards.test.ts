@@ -1,5 +1,5 @@
 /** Words of the day's list without a card: Review shows them, and the first answer writes the card. */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type DayPlan, type ItemRef, knownSchedule, ref } from "@app/core";
 import type { AppEvent } from "@app/db";
 import {
@@ -548,6 +548,20 @@ describe("English", () => {
     expect((await kit.services.reviewQueue()).cards).toEqual([]);
     expect(waits).toEqual([10_000]);
   });
+});
+
+it("Today only asks which words can have a card: it reads no ids, and Review has them after it", async () => {
+  const kit = await setup(NEW);
+  const ids = vi.spyOn(kit.repo, "nativeMerged");
+  expect(await kit.wordCards.make(["gracht", "brug"], { look: true })).toMatchObject({
+    without: [],
+    later: [],
+  });
+  expect(ids).not.toHaveBeenCalled();
+  expect([...(await kit.wordCards.make(["gracht", "brug"])).made.keys()]).toEqual([
+    "gracht",
+    "brug",
+  ]);
 });
 
 describe("words that wait for the server", () => {

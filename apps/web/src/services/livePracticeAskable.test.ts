@@ -34,6 +34,7 @@ import {
   usedApp,
   waited,
   withoutEnglish,
+  startAny,
 } from "./todayTestKit.js";
 import { tapped } from "./todayEvents.js";
 
@@ -492,13 +493,15 @@ describe("a word that was heard today", () => {
     });
     const { plan } = (await kit.services.today())!;
     const refs = plan.steps.flatMap((s) => s.items);
-    const first = graded((await kit.services.startToday())!.exercises);
+    const first = graded(await kit.practice.lessonFromRefs(refs, plan));
     expect(first).toHaveLength(3);
     expect(await kit.practice.askableRefs(refs)).toEqual(new Set(refs));
     await answer(kit, first[0]!);
-    const next = await kit.services.startToday();
-    expect(keysOf(next!.exercises)).toEqual(new Set(first.slice(1).map((e) => e.key)));
-    expect((await kit.services.today())!.progress).toMatchObject({ finished: false, left: 2 });
+    const rest = refs.filter((r) => r !== ref.item(first[0]!.key, "recall"));
+    const next = await kit.practice.lessonFromRefs(rest, plan);
+    expect(keysOf(next)).toEqual(new Set(first.slice(1).map((e) => e.key)));
+    // The day has the answer. It waits for none of the others: without English they are no flashcards.
+    expect((await kit.services.today())!.progress).toMatchObject({ total: 1, done: 1, left: 0 });
   });
 
   it("is not asked by ear again once the voice is gone", async () => {
@@ -635,7 +638,7 @@ describe("words that cannot be asked do not hold up the ones after them", () => 
     const refs = plan.steps.flatMap((s) => s.items);
     expect(refs).toHaveLength(4);
     expect(await kit.practice.askableRefs(refs)).toEqual(new Set());
-    expect(await kit.services.startToday()).toBeNull();
+    expect(await startAny(kit)).toBeNull();
     expect((await kit.services.today())!.progress).toMatchObject({ finished: true, left: 0 });
   });
 });

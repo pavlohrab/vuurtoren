@@ -10,6 +10,7 @@ import {
   DAY0,
   closeAll,
   dueCards,
+  slowCards,
   todaySetup,
   usedApp,
 } from "../../services/todayTestKit.js";
@@ -32,7 +33,7 @@ async function review(n: number) {
   const kit = await todaySetup({
     starter: [],
     settings: { minutesPerDay: 5 },
-    events: [...usedApp(), dueCards(n)],
+    events: [...usedApp(), ...slowCards(), dueCards(n)],
   });
   await kit.services.today();
   const real = kit.services as unknown as AppServices;
@@ -111,7 +112,7 @@ async function stored({ kit }: Run) {
   const events = (await kit.repo.events()).map((e) => ({ id: e.id, ...e.event }));
   const undone = new Set(events.flatMap((e) => (e.type === "CardReviewUndone" ? e.reviewId : [])));
   return events.flatMap((e) =>
-    e.type === "CardReviewed" && !undone.has(e.id)
+    e.type === "CardReviewed" && e.at >= DAY0 && !undone.has(e.id)
       ? [{ word: word(e.cardId), rating: e.rating, ms: e.durationMs, at: e.at }]
       : [],
   );
@@ -131,7 +132,7 @@ describe("Review on the real services", () => {
     expect(run.answered).toHaveLength(30);
     expect(new Set(run.answered).size).toBe(30);
     const stored = (await run.kit.repo.events()).flatMap((e) =>
-      e.event.type === "CardReviewed" ? [e.event] : [],
+      e.event.type === "CardReviewed" && e.event.at >= DAY0 ? [e.event] : [],
     );
     expect(stored.map((e) => e.cardId)).toEqual(run.answered);
     for (const e of stored) {

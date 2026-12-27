@@ -12,6 +12,7 @@ import {
   sync,
   todaySetup,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 
 // markKnown schedules the card by the device's clock.
@@ -21,7 +22,7 @@ afterEach(async () => {
   await closeAll();
 });
 
-const refs = async (kit: TodayKit) => (await kit.services.startToday())!.lesson.refs;
+const refs = async (kit: TodayKit) => (await startAny(kit))!.lesson.refs;
 const done = async (kit: TodayKit) => (await kit.services.today())!.progress.done;
 const keyOf = (r: ItemRef) => (parseRef(r) as { key: string }).key;
 /** The mark as the word card makes it; its Undo. */

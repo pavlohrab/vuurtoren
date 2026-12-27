@@ -24,6 +24,7 @@ import {
   dueItems,
   starterList,
   todaySetup as setup,
+  cardOf,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -103,7 +104,17 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
   const kinds: ExerciseKind[] = [];
   let lessons = 0;
   let n = day;
-  for (let next = await kit.services.startToday(); next; next = await kit.services.startToday()) {
+  for (;;) {
+    // The flashcards of the part, then the lesson that opens after them (300).
+    const open = (await kit.today.reviewPlan({ part: true }))?.open ?? [];
+    for (const r of open) {
+      asked.push(r);
+      step();
+      await kit.services.answerReview((await cardOf(kit, r))!.id, n++ % 6 ? 3 : 1, ANSWER_MS);
+    }
+    const next = await kit.services.startToday();
+    if (!next && open.length > 0) continue;
+    if (!next) break;
     expect(++lessons).toBeLessThan(20);
     for (const e of next.exercises.filter((x: Exercise) => !UNGRADED.has(x.kind))) {
       const does = [...answerRefs(e), ...(e.cardId === undefined ? [] : [ref.card(e.cardId)])];
@@ -119,13 +130,6 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
       await answer(kit, back, true, ANSWER_MS);
     }
   }
-  for (let q = await kit.services.reviewQueue(); q.cards.length;) {
-    const id = q.cards[0]!.cardId;
-    asked.push(ref.card(id));
-    step();
-    await kit.services.answerReview(id, n++ % 6 ? 3 : 1, ANSWER_MS);
-    q = await kit.services.reviewQueue();
-  }
   const { progress } = (await kit.services.today())!;
   expect({ day, left: progress.left, finished: progress.finished }).toEqual({
     day,
@@ -133,8 +137,7 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
     finished: true,
   });
   // Every item of the plan was asked, and none twice.
-  // No lesson asks the places for sentences yet (Task 4 of 0.5.3): then this is `refs` again.
-  expect([...asked].sort()).toEqual(refs.filter((r) => !r.startsWith("s:")).sort());
+  expect([...asked].sort()).toEqual([...refs].sort());
   const cards = plan.steps.find((s) => s.kind === "words")?.items.length ?? 0;
   const seconds = cards * plan.cardPace! + (refs.length - cards) * plan.pace;
   return { total: refs.length, seconds, most: plan.minutes * 60 + plan.pace / 2, kinds, lessons };

@@ -15,6 +15,7 @@ import {
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
   type DayPlanInput,
+  type ItemRef,
   type DueEntry,
   FIRST_DAY_NEW_WORDS,
   FUNCTION_WORDS,
@@ -38,6 +39,7 @@ import {
   paceOf,
   paramsDecay,
   recallAt,
+  parseRef,
   ref,
   retrievability,
   studyDayStart,
@@ -196,6 +198,8 @@ export async function dayPlanInput(
       : {}),
   });
 
+  const passed = passedOver(lastPlan[0], cardById, lastAnswers(items, started));
+
   // A check holds back what is due of its word. When the last list had it and it still waits, maybe
   // since nothing here can ask it, what is due goes first and the check waits for a day.
   const dueKeys = new Set([...cards, ...dueItems].map((e) => e.key));
@@ -302,7 +306,7 @@ export async function dayPlanInput(
     lessonSize: lessonSizeOf(o.settings),
     cardKeys,
     cards,
-    items: dueItems,
+    items: dueItems.map((e) => (passed.has(e.ref) ? { ...e, passed: true as const } : e)),
     knownChecks: checksNow,
     savedLevel: words.savedLevel,
     saved: words.saved,
@@ -341,6 +345,27 @@ export function lastAnswers(
   // The mark's own schedule of a card is not later than the mark.
   for (const c of started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
   return answered;
+}
+
+/**
+ * The practiced words that the last list had and that no flashcard could ask: they have no answer
+ * since, while a due word after them has one, or the list's last word. They would hold their places
+ * every day.
+ */
+function passedOver(
+  last: DayPlan | undefined,
+  cardById: ReadonlyMap<number, NativeCardFacts>,
+  answered: ReadonlyMap<string, number>,
+): Set<ItemRef> {
+  const items = last?.steps.find((s) => s.kind === "words")?.items ?? [];
+  const did = (r: ItemRef) => {
+    const p = parseRef(r);
+    const key = p.type === "c" ? cardById.get(p.cardId)?.key : "key" in p ? p.key : null;
+    return (answered.get(key ?? "") ?? 0) >= last!.day;
+  };
+  // Review asks new words between the due ones, so of those only the last one tells.
+  const end = items.findLastIndex((r, i) => (/^[cx]:/.test(r) || i === items.length - 1) && did(r));
+  return new Set(items.slice(0, Math.max(0, end)).filter((r) => r.startsWith("x:") && !did(r)));
 }
 
 /** Words answered in the day already, here or in Anki; a plan holds what is still to do. */
@@ -668,19 +693,30 @@ async function ableWords(o: AbleRead): Promise<{ due: Set<string>; spare: number
   return { due: new Set(due), spare: spare.length };
 }
 
+/** A word that can have a sentence, with what its place among the others goes by. */
+export interface SentenceWord {
+  key: string;
+  /** The goal asks it a step further (179). */
+  early: boolean;
+  /** It was remembered today. */
+  today: boolean;
+  /** Its next step had one right day already. */
+  begun: boolean;
+}
+
 /**
- * The ready words that can have a sentence without being due. The last sentence of each was right
- * and more than two days ago, and it has not passed Write. A word that the goal asks a step further
- * (179) is `early`, and its last sentence may have been wrong. One remembered today only has to be
- * without a sentence today.
+ * The ready words that can have a sentence without being due, in no order. The last sentence of each
+ * was right and more than two days ago, and it has not passed Write. A word that the goal asks a step
+ * further (179) is `early`, and its last sentence may have been wrong. One remembered today only has
+ * to be without a sentence today.
  */
-async function spareWords(
+export async function spareWords(
   o: AbleRead & {
     remembered: ReadonlyMap<string, Remembered>;
     /** To count them: stop looking when there are this many, and do not say which are `early`. */
     enough?: number;
   },
-): Promise<{ key: string; early: boolean }[]> {
+): Promise<SentenceWord[]> {
   /** The words with a card that is not on hold, with the level of its starter deck. */
   const decks = new Map<string, StopLevel | null>();
   for (const c of o.started) {
@@ -720,7 +756,8 @@ async function spareWords(
       const last = asked.get(key);
       const wasRight = last === undefined || last < nextStudyDayStart(rightOn);
       const today = o.remembered.get(key)!.lastAt >= o.day;
-      const word = { key, rung, ready: today || (rung < 3 && wasRight) };
+      const begun = days.some((r) => r.rung === rung + 1 && r.rightDays > 0);
+      const word = { key, rung, today, begun, ready: today || (rung < 3 && wasRight) };
       words.push(word);
       if (word.ready) ready++;
     }
@@ -737,9 +774,9 @@ async function spareWords(
   const goal = new Set(
     asks.filter((key) => further(key, Math.max(1, before?.get(key) ?? 0) as Rung)),
   );
-  return words.flatMap(({ key, ready }) => {
+  return words.flatMap(({ key, today, begun, ready }) => {
     const early = goal.has(key);
-    return early || ready ? [{ key, early }] : [];
+    return early || ready ? [{ key, early, today, begun }] : [];
   });
 }
 

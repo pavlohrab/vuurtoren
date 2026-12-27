@@ -34,6 +34,8 @@ export function paceOf(days: readonly { ms: number; items: number }[]): number {
 
 /** Seconds a flashcard until a study day has measured them. */
 export const CARD_PACE_START = 9;
+/** Seconds a flashcard on the first day, whose words are all new: each is looked at longer, and again. */
+export const FIRST_DAY_CARD_PACE = 24;
 
 /**
  * Seconds per flashcard, repeats included. `days` are study days with cards answered in Review,
