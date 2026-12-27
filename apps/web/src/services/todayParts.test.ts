@@ -492,3 +492,64 @@ it("without a maker of sentences the places leave the day", async () => {
   expect(await kit.services.startToday()).toBeNull();
   expect((await look(kit)).progress).toMatchObject({ total: 0, finished: true });
 });
+
+describe("the answers that a day needs (180)", () => {
+  const DAY_OF = { words: cRefs(3), sentences: 5 };
+  const joined = async (a: TodayKit) => {
+    const b = await todaySetup({
+      ...{ deviceId: "b", starter: [], topicSentences: TOPICS, events: [] },
+      storage: memoryStorage(),
+    });
+    await sync(a, b);
+    return b;
+  };
+
+  it("places for sentences do not raise them, on any device", async () => {
+    // Every word was forgotten, so this device finds no word for a place when it is asked.
+    const a = await withPlan(planOf(DAY_OF), due(3));
+    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 0, size: 3 });
+    await review(a, 2, 1);
+    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 2, size: 3 });
+    await review(a, 1, 1);
+    const b = await joined(a);
+    for (const kit of [a, b])
+      expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 3 });
+  });
+
+  it("the day counts with its flashcards, also while sentences are open", async () => {
+    const a = await withPlan(planOf(DAY_OF), [...due(3), ...spare(4)]);
+    await review(a);
+    const b = await joined(a);
+    for (const kit of [a, b]) {
+      expect((await look(kit)).progress.finished).toBe(false);
+      expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 3 });
+      kit.clock.set(DAY0 + DAY + 9 * HOUR);
+      expect((await kit.services.todayHistory()).marks[DAY0]).toBe("counted");
+    }
+  });
+
+  it("a day that is over says the same when no look of its own day saw it", async () => {
+    const a = await withPlan(planOf(DAY_OF), due(3));
+    await review(a, 3, 1);
+    const b = await joined(a);
+    b.clock.set(DAY0 + DAY + 9 * HOUR);
+    expect((await b.services.todayHistory()).marks[DAY0]).toBe("counted");
+  });
+
+  it("an answer to a sentence is an answer, and a list of only sentences needs one", async () => {
+    const a = await withPlan(planOf({ sentences: 5 }), spare(4));
+    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 0, size: 1 });
+    await answer(a, (await a.services.startToday())!.exercises[0]!);
+    expect(await a.services.todayCounts()).toEqual({ counts: true, answers: 1, size: 1 });
+    a.clock.set(DAY0 + DAY + 9 * HOUR);
+    expect((await a.services.todayHistory()).marks[DAY0]).toBe("counted");
+  });
+
+  it("other answers do not stand for a short list", async () => {
+    const a = await withPlan(planOf(DAY_OF), [
+      ...due(3),
+      ...Array.from({ length: 4 }, (_, i) => topicAnswered("negation", AT_9 - i)),
+    ]);
+    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 4, size: 3 });
+  });
+});

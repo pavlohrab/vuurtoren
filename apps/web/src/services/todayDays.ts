@@ -7,7 +7,6 @@ import {
   type TextRead,
   dayCounts,
   daysInRow,
-  planProgress,
   runDisplay,
   seenParts,
   studyDayHere,
@@ -15,7 +14,7 @@ import {
 } from "@app/core";
 import type { ReadRange, SeenRange, TextSeen, VuurtorenRepository } from "@app/db";
 import { loadShelf, storySlugOf } from "./stories.js";
-import { doneAtEnd } from "./todayDone.js";
+import { doneAtEnd, enoughDone } from "./todayDone.js";
 import { lessonSizeOf, lessonSizeOn } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
@@ -233,7 +232,7 @@ export function createTodayDays(
           (day < start
             ? answers > 0 || pages > 0 || r !== undefined
             : dayCounts({ ...facts, plan: null }) ||
-              (answers > 0 && day === today && !!list?.finished));
+              (answers > 0 && day === today && !!list?.enough));
         return { day, facts, counts };
       });
 
@@ -265,14 +264,14 @@ export function createTodayDays(
       plans.map((p) => p.plan),
     );
     for (const [i, { plan, d }] of plans.entries())
-      d.counts ||= dayCounts({ ...d.facts, plan: planProgress(plan, done[i]!, 1) });
+      d.counts ||= d.facts.answers > 0 && enoughDone(plan, done[i]!);
 
     deps.list.noteDone(
       lang,
       unwritten.flatMap((d) => (d.counts ? [planDays.get(d.day) ?? d.day] : [])),
     );
     const need = all.find((d) => d.day === today)!.facts.size;
-    const size = list && list.total > 0 && list.total < need ? list.total : need;
+    const size = list && list.needs > 0 && list.needs < need ? list.needs : need;
     return { days: all, size, settings };
   }
 
