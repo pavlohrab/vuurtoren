@@ -275,7 +275,7 @@ describe("nothing plays", () => {
   });
 
   it.each([
-    ["more words", "/lesson?more=1&from=today"],
+    ["more words", "/review?more=new&from=today"],
     ["Practice", "/practice?words=huis&start=1"],
     ["a grammar topic", "/grammar/de-het/practice"],
   ])(
@@ -294,9 +294,10 @@ describe("nothing plays", () => {
       await waitFor(
         async () => {
           const go = screen.queryByRole("button", { name: /^(Continue|Finish)/ });
-          if (go) fireEvent.click(go);
-          else fireEvent.keyDown(document.body, { key: "1" });
-          expect(document.querySelector(".ld")).not.toBeNull();
+          const show = screen.queryByRole("button", { name: /^Show answer/ });
+          if (go ?? show) fireEvent.click((go ?? show)!);
+          else fireEvent.keyDown(document.body, { key: url.startsWith("/review") ? "3" : "1" });
+          expect(document.querySelector(".ld, .review-end")).not.toBeNull();
         },
         { timeout: 20_000, interval: 60 },
       );

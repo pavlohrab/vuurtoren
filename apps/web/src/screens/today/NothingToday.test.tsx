@@ -121,8 +121,8 @@ describe("a day with nothing to do", () => {
       today: async (...args) => grammarOnly(await services.today(...args)),
     });
     await userEvent.click(await screen.findByRole("button", { name: /most common A1 words/ }));
-    // The day has its list, so their lesson is that of more words.
-    await waitFor(() => expect(app.history.location.href).toMatch(/^\/lesson\?.*more=/));
+    // The day has its list, so they are its new words, as flashcards.
+    await waitFor(() => expect(app.history.location.href).toBe("/review?more=new&from=today"));
   });
 
   it("a day with words in its list does not ask", async () => {
@@ -233,21 +233,23 @@ describe("Enter on Today", () => {
     app.history.subscribe(() => urls.push(app.history.location.href));
     return urls;
   };
-  const exercise = () => screen.findByRole("region", { name: "Exercise" });
+  const flashcard = () => screen.findByRole("button", { name: /^Show answer/ });
 
   it("on a finished day: the due words that Today offers", async () => {
     const app = await opened(demo({ day: "done" }));
     const urls = visited(app);
     await enter();
-    expect(await exercise()).toBeVisible();
-    expect(urls).toHaveLength(1);
-    expect(urls[0]).toMatch(/^\/lesson\?.*due=/);
+    expect(await flashcard()).toBeVisible();
+    expect(urls.at(-1)).toBe("/review?more=due&from=today");
+    // Back opens Today, not the address in between.
+    act(() => app.history.back());
+    await waitFor(() => expect(app.history.location.href).toBe("/"));
   });
 
   it("a day that was not read and is finished: on to the due words", async () => {
     const app = renderApp("/lesson?from=today&next=1", demo({ day: "done" }));
-    expect(await exercise()).toBeVisible();
-    expect(app.history.location.href).toMatch(/^\/lesson\?.*due=/);
+    expect(await flashcard()).toBeVisible();
+    expect(app.history.location.href).toBe("/review?more=due&from=today");
   });
 
   it("finished with no due words left: Practice, and no new words by itself", async () => {
