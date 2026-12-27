@@ -347,6 +347,17 @@ describe("remembered: the days a word's flashcard was remembered on", () => {
     type: "LanguageProfileSet",
     profile: defaultProfile("nl", [], mode),
   });
+  /** An exercise answered right with a hint: half a right answer. */
+  const hinted = (key: string, at: number) =>
+    answered({ key, kind: "scramble", correct: true, grade: "hard", at });
+  /** Cards made new, or given back their schedule (`changes` without `again`). */
+  const changed = (cardId: number, at: number | null, again?: true): AppEvent => ({
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason: "undo",
+    ...(again ? { again } : {}),
+    changes: [{ cardId, schedule: at === null ? null : schedule(at) }],
+  });
   /** Cards 1 to 3 of the words `card1` to `card3`. */
   async function withCards() {
     const d = await device();
@@ -379,6 +390,75 @@ describe("remembered: the days a word's flashcard was remembered on", () => {
       rightDays: 3,
       again: D1 + 3 * DAY,
     });
+  });
+
+  it("a miss in a lesson of 0.5.2 (Hard from practice) is no remembered day", async () => {
+    const { repo } = await withCards();
+    for (const at of [D1, D2]) await repo.append(says(1, at, 2, "practice"));
+    expect((await repo.remembered("nl")).get("card1")).toEqual({
+      rightDays: 0,
+      reachedAt: null,
+      firstAt: D1,
+      lastAt: D2,
+      again: null,
+    });
+    expect(await repo.passedRungs("nl")).toEqual(new Map());
+  });
+
+  it("a lesson's miss takes the day, so Good on the flashcard later that day adds none", async () => {
+    const { repo } = await withCards();
+    await repo.append(says(1, D1, 2, "practice"));
+    await repo.append(says(1, D1 + HOUR));
+    for (const keys of [undefined, ["card1"]])
+      expect((await repo.remembered("nl", keys)).get("card1")!.rightDays).toBe(0);
+  });
+
+  it("Hard counts on a flashcard, and not in a reader's blank: that is a hint", async () => {
+    const { repo } = await withCards();
+    await repo.append(says(1, D1, 2));
+    await repo.append(says(2, D1, 2, "cloze"));
+    await repo.append(says(3, D1, 3, "cloze"));
+    for (const keys of [undefined, ["card1", "card2", "card3"]]) {
+      const days = await repo.remembered("nl", keys);
+      expect(["card1", "card2", "card3"].map((k) => days.get(k)!.rightDays)).toEqual([1, 0, 1]);
+    }
+  });
+
+  it("a right answer with a hint in a lesson of 0.5.2 (Good) is no remembered day", async () => {
+    const { repo } = await withCards();
+    for (const at of [D1, D2]) {
+      await repo.append(hinted("card1", at));
+      await repo.append(says(1, at + 5, 3, "practice"));
+    }
+    await repo.append(exercise("card1", D3, "scramble"));
+    await repo.append(says(1, D3 + 5, 3, "practice"));
+    for (const keys of [undefined, ["card1"]])
+      expect((await repo.remembered("nl", keys)).get("card1")!.rightDays).toBe(1);
+    expect(await repo.passedRungs("nl", ["card1"])).toEqual(new Map());
+  });
+
+  it("Learn it again starts the count of days anew", async () => {
+    const { repo, at } = await withCards();
+    for (const t of [D1, D2]) await repo.append(says(1, t));
+    await at(D3, changed(1, null, true));
+    for (const keys of [undefined, ["card1"]])
+      expect(await repo.remembered("nl", keys)).toEqual(new Map());
+    expect(await repo.passedRungs("nl")).toEqual(new Map());
+    await repo.append(says(1, D3 + HOUR));
+    expect((await repo.remembered("nl")).get("card1")).toMatchObject({
+      rightDays: 1,
+      firstAt: D3 + HOUR,
+    });
+  });
+
+  it("Undo of Learn it again gives the days back", async () => {
+    const { repo, at } = await withCards();
+    for (const t of [D1, D2]) await repo.append(says(1, t));
+    const before = await repo.remembered("nl");
+    await at(D3, changed(1, null, true));
+    await at(D3 + HOUR, changed(1, D2));
+    expect(await repo.remembered("nl")).toEqual(before);
+    expect(await repo.passedRungs("nl")).toEqual(new Map([["card1", 1]]));
   });
 
   it("only the first answer of a day decides, and the last Again is kept", async () => {
@@ -1107,16 +1187,29 @@ describe("random histories of two devices", () => {
     for (const r of reviews) count(Number(r["at"]), { reviews: 1 });
     // As the plan says it: the first answer of a study day on the word's card.
     const cards = await driver.exec(
-      "SELECT card_id, at, rating FROM native_reviews WHERE rating > 0 ORDER BY at, id",
+      "SELECT card_id, at, rating, source FROM native_reviews WHERE rating > 0 ORDER BY at, id",
+    );
+    const helped = new Set(
+      answers.filter((a) => a.result === 0.5).map((a) => `${studyDayStart(a.at)} ${a.key}`),
     );
     const remembered = new Map<string, Remembered>();
     for (const id of [1, 2, 3]) {
       const list = cards
         .filter((r) => Number(r["card_id"]) === id)
-        .map((r) => ({ at: Number(r["at"]), rating: Number(r["rating"]) }));
+        .map((r) => ({
+          at: Number(r["at"]),
+          rating: Number(r["rating"]),
+          source: String(r["source"]),
+        }));
       if (list.length === 0) continue;
       const day = (i: number) => (list[i] ? studyDayStart(list[i].at) : null);
-      const right = list.filter((r, i) => day(i) !== day(i - 1) && r.rating > 1);
+      // Hard is a right answer only on the flashcard itself. In a lesson, neither is one with a hint.
+      const right = list.filter(
+        (r, i) =>
+          day(i) !== day(i - 1) &&
+          r.rating > (r.source === "vuurtoren" ? 1 : 2) &&
+          !(r.source === "practice" && helped.has(`${day(i)} card${id}`)),
+      );
       remembered.set(`card${id}`, {
         rightDays: right.length,
         reachedAt: right[1]?.at ?? null,
@@ -1211,10 +1304,17 @@ describe("random histories of two devices", () => {
         async () => {
           const cardId = pick([1, 2, 3]);
           const { id } = await d.at(t, {
-            ...reviewed(cardId, t, random() < 0.3 ? "practice" : undefined),
-            rating: random() < 0.3 ? 1 : 3,
+            ...reviewed(cardId, t, pick([undefined, undefined, "practice", "cloze"] as const)),
+            rating: pick([1, 2, 3]),
           } as AppEvent);
           givenReviews.push({ cardId, id });
+        },
+        // A lesson's answer with a hint, as 0.5.2 saved it.
+        async () => {
+          const cardId = pick([1, 2, 3]);
+          const key = `card${cardId}`;
+          await d.at(t, answered({ key, kind: "scramble", correct: true, grade: "hard", at: t }));
+          await d.at(t, reviewed(cardId, t, "practice"));
         },
         async () => {
           const r = givenReviews.length ? pick(givenReviews) : null;
