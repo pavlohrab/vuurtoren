@@ -21,6 +21,7 @@ import {
   memoryStorage,
   plansMade,
   refsOf,
+  scheduleDue,
   starterList,
   stateSet,
   todaySetup,
@@ -92,8 +93,9 @@ describe("Tomorrow's count", () => {
       events: [dueCards(35)],
       settings: { minutesPerDay: 5 },
     });
-    expect((await kit.services.tomorrowDue())!.items).toBe(10);
-    expect(await countOfTomorrow(kit)).toBe(10);
+    // 300 seconds of flashcards of 9 seconds.
+    expect((await kit.services.tomorrowDue())!.items).toBe(33);
+    expect(await countOfTomorrow(kit)).toBe(33);
   });
 
   it("follows the answers of the list", async () => {
@@ -108,7 +110,7 @@ describe("Tomorrow's count", () => {
   it("follows the answers of more due words", async () => {
     const kit = await setup({
       now: D1 + 5 * HOUR,
-      events: [dueCards(15)],
+      events: [dueCards(38)],
       settings: { minutesPerDay: 5 },
     });
     await doList(kit);
@@ -156,19 +158,28 @@ describe("Tomorrow's count", () => {
     expect([await count(false), await count(true)]).toEqual([5, 3]);
   });
 
-  it("leaves out an early word of a lower level, which is not due", async () => {
+  it("counts no place for a sentence, and no word that is not due", async () => {
+    // Remembered on two days and not due, so it can have a sentence.
+    const ready = [12, 10].map((ago, i): AppEvent => {
+      const at = D1 - ago * DAY;
+      const schedule = scheduleDue(D2 + 30 * DAY, at);
+      const previous = scheduleDue(D2 + 30 * DAY, D1 - 12 * DAY);
+      return {
+        type: "CardReviewed",
+        lang: "nl",
+        ...{ cardId: 400, rating: 3, at, durationMs: 3000, schedule },
+        ...(i > 0 ? { previous } : {}),
+      };
+    });
     const kit = await setup({
       now: D1 + 20 * HOUR,
-      profile: { starterFrom: 3 },
-      deps: { starterWords: async () => starterList(1, 1) },
-      events: [
-        cards([{ key: "w1", id: 400, due: D2 + 30 * DAY, lastReview: D1 - 10 * DAY }]),
-        dueCards(2),
-      ],
+      events: [cards([{ key: "w1", id: 400 }]), ...ready, dueCards(2)],
     });
     expect((await kit.services.tomorrowDue())!.items).toBe(2);
     kit.clock.set(D2 + 5 * HOUR);
-    expect(comeBack((await kit.services.today())!.plan)).toContain(ref.card(400));
+    const { plan } = (await kit.services.today())!;
+    expect(plan.steps.map((s) => s.kind)).toEqual(["words", "sentences"]);
+    expect(comeBack(plan)).toEqual([100, 101].map(ref.card));
   });
 
   it("waits for the English of a word that the server is asked about", async () => {
@@ -190,7 +201,7 @@ describe("Tomorrow's count", () => {
   const busy = (o: Kit) =>
     setup({
       now: D1 + 20 * HOUR,
-      events: [dueCards(35)],
+      events: [dueCards(90)],
       settings: { minutesPerDay: 10 },
       ...o,
     });
@@ -209,14 +220,15 @@ describe("Tomorrow's count", () => {
   it("leaves the places of the grammar out when every topic is counted", async () => {
     const counted = await busy({ topicCounts: topics });
     const said = (await counted.services.tomorrowDue())!.items;
-    expect(said).toBeLessThan(20);
+    expect(said).toBeLessThan(66);
     expect(await countOfTomorrow(counted)).toBe(said);
   });
 
   it("gives no places to grammar that was counted and has no sentences", async () => {
     const none = Object.fromEntries(Object.keys(topics).map((id) => [id, 0]));
     const kit = await busy({ topicCounts: none, serverCounts: {} });
-    expect((await kit.services.tomorrowDue())!.items).toBe(20);
+    // 600 seconds of flashcards of 9 seconds.
+    expect((await kit.services.tomorrowDue())!.items).toBe(66);
   });
 
   it.each([10, 20, 45] as const)(

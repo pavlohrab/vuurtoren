@@ -35,6 +35,8 @@ function random(seed: number) {
 
 const env = (name: string, otherwise: number) => Number(process.env[name] ?? otherwise);
 const DAYS = 16;
+/** So few that some lists are smaller than a lesson: a word that is not due can still have a sentence. */
+const SAVED = 7;
 
 const read = async ({ services }: TodayKit) => ({
   history: await services.todayHistory(),
@@ -54,8 +56,8 @@ it.each(Array.from({ length: env("SEEDS", 6) }, (_, i) => env("FROM", 1) + i))(
         events: events
           ? [
               ...usedApp(),
-              dueCards(4),
-              saved(Array.from({ length: 12 }, (_, i) => `s${i}`)),
+              dueCards(2),
+              saved(Array.from({ length: SAVED }, (_, i) => `s${i}`)),
               ...textOf("t1", 6000),
               ...textOf("t2", 900),
               ...textOf("t3", 9000),
@@ -93,7 +95,7 @@ it.each(Array.from({ length: env("SEEDS", 6) }, (_, i) => env("FROM", 1) + i))(
           await kit.repo.append({
             type: "WordStateSet",
             lang: "nl",
-            key: `s${pick(12)}`,
+            key: `s${pick(SAVED)}`,
             state: "known",
           });
         } else if (what === 9) await sync(a, b);

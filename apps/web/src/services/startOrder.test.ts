@@ -11,9 +11,10 @@ import { createLiveServices } from "./live.js";
 import {
   DAY,
   MIN,
-  answered,
+  cards,
   dueCards,
   dueItems,
+  scheduleDue,
   starterList,
   topicAnswered,
 } from "./todayTestKit.js";
@@ -30,6 +31,18 @@ const text = (id: string): AppEvent => ({
   content: CONTENT,
   source: { kind: "paste" },
 });
+
+const A1 = "Vuurtoren · Woorden 1–500";
+/** An answer to a card `ago` days back; `previous` says when the one before was. */
+function remembered(cardId: number, ago: number, previous?: number): AppEvent {
+  const schedule = (days: number) => scheduleDue(TODAY + 40 * DAY, TODAY - days * DAY);
+  return {
+    type: "CardReviewed",
+    lang: "nl",
+    ...{ cardId, rating: 3, at: TODAY - ago * DAY, durationMs: 3000, schedule: schedule(ago) },
+    ...(previous === undefined ? {} : { previous: schedule(previous) }),
+  };
+}
 
 const open: { close(): Promise<void> }[] = [];
 beforeEach(() => {
@@ -56,7 +69,7 @@ async function app(events: AppEvent[] = []) {
       return node.exec(sql, params);
     },
   };
-  // The learner is at A2, so words of A1 can come early.
+  // The learner is at A2, so the goal asks words of A1 a step further.
   const profile = { ...defaultProfile("nl", [], "native"), starterFrom: 3 };
   let now = TODAY - 30 * DAY;
   const repo = await createRepository(driver, { deviceId: "d", now: () => now });
@@ -75,8 +88,9 @@ async function app(events: AppEvent[] = []) {
     dueCards(5, 100, TODAY - DAY),
     ...dueItems(12, TODAY - DAY),
     topicAnswered("negation", TODAY - 3 * DAY),
-    // Words that can come early: far from due, and last answered long ago.
-    ...["huis", "man", "vrouw"].map((k) => answered(k, TODAY - 9 * DAY, { due: TODAY + 40 * DAY })),
+    // Words of A1 that the goal of A2 asks a step further: remembered on two days, and not due.
+    cards(["huis", "man", "vrouw"].map((key, i) => ({ key, id: 200 + i, deck: A1 }))),
+    ...[200, 201, 202].flatMap((id) => [remembered(id, 12), remembered(id, 9, 12)]),
     ...events,
   ]);
   now = TODAY + 6 * 60 * MIN;

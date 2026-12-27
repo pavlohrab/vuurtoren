@@ -456,7 +456,7 @@ describe("Your mistakes this week", () => {
       deviceId: "a",
       starter: [],
       settings: { minutesPerDay: 5 },
-      events: [...usedApp(), dueCards(20), ...dueItems(4, DAY0 - HOUR)],
+      events: [...usedApp(), dueCards(38), ...dueItems(4, DAY0 - HOUR)],
     });
     for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
     const missed: string[] = [];
