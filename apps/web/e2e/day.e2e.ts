@@ -248,8 +248,11 @@ test("a first day of 10 flashcards, and two days on: Stop here, a reload, the le
   expect(await cards(page)).toBeGreaterThanOrEqual(10);
   await atEnd(page, "Your flashcards are done");
   const before = await dates(page);
-  await page.getByRole("link", { name: "Stop here" }).click();
-  await expect(heading(page, "Today")).toBeVisible();
+  // The end takes no press in its first moments.
+  await until(
+    () => page.getByRole("link", { name: "Stop here" }).click({ timeout: 300 }),
+    () => expect(heading(page, "Today")).toBeVisible({ timeout: 300 }),
+  );
   await page.reload();
   await todays(page).click();
   await expect(page).toHaveURL(/\/lesson/);
