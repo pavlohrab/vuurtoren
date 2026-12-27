@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { type NativeCard, defaultProfile, meaningKey } from "@app/core";
 import { describe, expect, it } from "vitest";
-import { type NativeWordAddedEvent, addWordToMyWords } from "./native.js";
+import { type NativeWordAddedEvent, addWordToMyWords, firstCardOf } from "./native.js";
 import {
   type StarterWord,
   addStarterMeanings,
@@ -91,6 +93,34 @@ describe("starter words", () => {
     const c = recorder();
     await addStarterWords(c.record, { lang: "nl", words: WORDS, levels: [1], held: new Map() });
     expect(notesOf(c.events).map((n) => n.id)).toEqual(notesOf(a.events).map((n) => n.id));
+  });
+});
+
+describe("ids of the cards that people have", () => {
+  /** `word note card` of all 5270 cards of the list, made with the code and the list of v0.5.2. */
+  const OF_V052 = "345ca969b40cebb377c9d6ee8573bf3d84a49e385e4955636bc9c1a2fa8b071c";
+  const list = new URL("../../../content/starter/nl-5000.json", import.meta.url);
+  const { words } = JSON.parse(readFileSync(list, "utf8")) as { words: StarterWord[] };
+  const hashOf = (events: Ev[]) => {
+    const keyOf = new Map(notesOf(events).map((n) => [n.id, n.key]));
+    const lines = cardsOf(events).map((c) => `${keyOf.get(c.noteId)} ${c.noteId} ${c.id}`);
+    return createHash("sha256").update(lines.sort().join("\n")).digest("hex");
+  };
+
+  it("the levels and the first flashcards of their words have the ids of 0.5.2", async () => {
+    const { events, record } = recorder();
+    const levels = Array.from({ length: 10 }, (_, i) => i + 1);
+    await addStarterWords(record, { lang: "nl", words, levels, held: new Map() });
+    expect(hashOf(events)).toBe(OF_V052);
+    // Review makes the card of such a word from the starter's note.
+    const profile = defaultProfile("nl");
+    const first = notesOf(events).map((note) =>
+      firstCardOf(
+        { profile, context: { source: "reading" }, word: note.key!, key: note.key!, note },
+        0,
+      ),
+    );
+    expect(hashOf(first)).toBe(OF_V052);
   });
 });
 
