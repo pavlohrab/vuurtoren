@@ -179,11 +179,8 @@ export function createMockNative(
   let seq = 0;
   let tuning: TuningInfo = { tuned: false, at: null, reviewsUsed: 0, history: 6 };
   const isDue = (c: MockCard) => !c.schedule || c.schedule.due <= now();
-  /** Today's cards, or on a day whose list is done the words that are still due. */
-  const offered = () => {
-    const open = cards.filter((c) => isDue(c) && (!c.later || c.answered));
-    return open.length > 0 ? open : cards.filter((c) => isDue(c) && c.schedule);
-  };
+  /** The cards of today's list that are open, or missed. What waits after it has its own ways. */
+  const offered = () => cards.filter((c) => isDue(c) && (!c.later || c.answered));
   const view = (c: MockCard): ReviewCard => {
     const p = previewCard(c.schedule, now(), ctx);
     const intervals = {} as Record<CardRating, string>;
@@ -216,7 +213,7 @@ export function createMockNative(
     },
     async reviewQueue(extra) {
       await wait();
-      const today = extra ? cards.filter((c) => isDue(c) && (!c.later || c.answered)) : offered();
+      const today = offered();
       const more = extra
         ? cards
             .filter((c) => {

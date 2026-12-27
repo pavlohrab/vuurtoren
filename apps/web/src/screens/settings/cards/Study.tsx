@@ -6,7 +6,7 @@ import { useServices } from "../../../services/context.js";
 import { lessonSizeOf } from "../../../services/todayInput.js";
 import { useListCountsRead } from "../../words/useWordRows.js";
 import { MinutesPerDay } from "../MinutesPerDay.js";
-import { useOwnSaves } from "../ownSaves.js";
+import { SwitchRow, useOwnSaves } from "../ownSaves.js";
 import { SavedNote } from "../SavedNote.js";
 import { Segment } from "../Segment.js";
 
@@ -98,12 +98,30 @@ function LessonSize() {
   );
 }
 
+function MixRounds() {
+  const { form, pending, set, save } = useOwnSaves();
+  if (!form && !pending) return null;
+  return (
+    <div data-setting="mixRounds" style={form ? undefined : unread}>
+      <SwitchRow
+        id="mix-rounds"
+        label="Mix flashcards and exercises"
+        line="After about 20 flashcards you do a few exercises, and then the next flashcards."
+        checked={form?.mixRounds ?? false}
+        onChange={(mixRounds) => void set({ mixRounds })}
+      />
+      {failed(save)}
+    </div>
+  );
+}
+
 export function Study() {
   return (
     <>
       <MinutesPerDay />
       <DaysInARow />
       <LessonSize />
+      <MixRounds />
     </>
   );
 }

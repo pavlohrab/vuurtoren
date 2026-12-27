@@ -245,3 +245,37 @@ describe("what the two settings do, through the services", () => {
     expect((await services.todayCounts()).size).toBe(15);
   });
 });
+
+describe("Mix flashcards and exercises", () => {
+  const mix = () => screen.findByRole("switch", { name: "Mix flashcards and exercises" });
+
+  it("is off at first, stands under the lesson size, and saves its own field", async () => {
+    const { base, user } = page();
+    const box = await mix();
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      "After about 20 flashcards you do a few exercises, and then the next flashcards.",
+    );
+    const size = document.querySelector('[data-setting="lessonSize"]')!;
+    expect(size.nextElementSibling).toBe(box.closest("[data-setting]"));
+    await user.click(box);
+    await waitFor(async () => expect((await base.getSettings()).mixRounds).toBe(true));
+    expect(box).toBeChecked();
+    // The same day, now in rounds.
+    expect((await base.today())!.parts[0]).toMatchObject({ round: 1 });
+  });
+
+  it("a save that fails says so and puts it back", async () => {
+    const { user } = page({ saveSettings: fails });
+    const box = await mix();
+    await user.click(box);
+    expect(await screen.findByText(/The disk is full/)).toBeVisible();
+    await waitFor(() => expect(box).not.toBeChecked());
+  });
+
+  it("is not there with words in Anki, which have no list for the day", async () => {
+    page({ mode: "connected" });
+    await days();
+    expect(screen.queryByRole("switch", { name: "Mix flashcards and exercises" })).toBeNull();
+  });
+});

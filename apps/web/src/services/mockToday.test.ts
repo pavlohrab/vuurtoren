@@ -237,6 +237,8 @@ describe("the demo's day moves on", () => {
       next: { index: 2, of: 2, left: 13, done: 0 },
       parts: [59, 0],
     });
+    // The run ends with the list: the due words that wait have their own button.
+    expect((await s.reviewQueue()).cards).toEqual([]);
     await finish(s);
     const t = (await s.today())!;
     const done = demo({ day: "done" });

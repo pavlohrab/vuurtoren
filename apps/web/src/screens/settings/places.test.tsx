@@ -38,6 +38,7 @@ const HERE: readonly string[] = [
   "reviewWeek",
   "minutesPerDay",
   "lessonSize",
+  "mixRounds",
   "reverseCards",
   "autoplayWord",
   "autoplaySentence",
