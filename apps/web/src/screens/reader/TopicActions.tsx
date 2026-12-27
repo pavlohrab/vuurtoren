@@ -1,16 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import { Highlighter } from "lucide-react";
+import type { ReactNode } from "react";
 import { useReaderLeave } from "./readerReturn.js";
 
-/** Under a grammar note on the word card: the topic, and "Show in the text". */
+/**
+ * Under a grammar note on the word card: the topic, and "Show in the text". Also the name of a
+ * topic under "More about this word", with its level as `children`; the link there is named by the
+ * title alone, so it does not double "Open the topic" of the line above.
+ */
 export function TopicActions({
   id,
   title,
   onShow,
+  children,
 }: {
   id: string;
   title: string;
   onShow?: (() => void) | undefined;
+  children?: ReactNode;
 }) {
   const leave = useReaderLeave();
   return (
@@ -20,10 +27,11 @@ export function TopicActions({
         params={{ topic: id }}
         className="k-link"
         onClick={() => leave?.(id)}
-        aria-label={`Open the topic: ${title}`}
+        aria-label={children ? undefined : `Open the topic: ${title}`}
       >
         {title}
       </Link>
+      {children}
       {onShow ? (
         <button
           type="button"

@@ -1114,7 +1114,9 @@ describe("Reader grammar", () => {
     await userEvent.click(tok("bel"));
     const notes = await screen.findByRole("region", { name: "Grammar of this word" });
     expect(within(notes).getByText(/^bel → bellen: present with ik/)).toBeInTheDocument();
-    expect(within(notes).getByText(/^bel … op = opbellen: separable verb/)).toBeInTheDocument();
+    expect(notes).toHaveTextContent(
+      "bel … op is one verb, opbellen. In a main clause, op goes to the end.",
+    );
     expect(within(notes).getByText(/^Main clause: subject \(Ik\) first/)).toBeInTheDocument();
     expect(
       within(notes).getByRole("link", { name: "Open the topic: Separable verbs" }),

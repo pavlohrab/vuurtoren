@@ -44,6 +44,7 @@ export function ruleFor(
  * `lead` is the line of the topic `first`, where the word is in one of its hits, and it is not
  * among the others. Several topics can share a detector (The verb bracket has the hits of
  * Separable verbs too): a topic without a line of its own takes over the line of its detector.
+ * `over` is the other topic whose line that was, so the card can still name it.
  */
 export function wordGrammarLines(
   tokens: readonly AnalyzedToken[],
@@ -51,7 +52,7 @@ export function wordGrammarLines(
   hits: readonly GrammarHit[],
   article?: string,
   first?: string,
-): { lead: Line | null; lines: Line[]; order: Line | null } {
+): { lead: Line | null; lines: Line[]; order: Line | null; over?: GrammarTopic | undefined } {
   const { notes, order: clause } = explainWord(tokens, index, { hits, article });
   const toLine = (n: WordNote): Line => ({
     key: n.key,
@@ -75,6 +76,7 @@ export function wordGrammarLines(
     lead: { key: `rule.${rule.topic.id}`, text: own?.text ?? rule.note, topic: rule.topic },
     lines: shown.filter((l) => l !== own),
     order: order === own ? null : order,
+    over: own?.topic?.id === rule.topic.id ? undefined : own?.topic,
   };
 }
 
@@ -122,7 +124,7 @@ export function WordGrammar({
   first?: string | undefined;
   above?: boolean;
 }) {
-  const { lead, lines, order } = useMemo(
+  const { lead, lines, order, over } = useMemo(
     () => wordGrammarLines(tokens, index, hits, article, first),
     [tokens, index, hits, article, first],
   );
@@ -131,9 +133,9 @@ export function WordGrammar({
   const listed = lead && !above ? [lead, ...lines] : lines;
   const shown = listed.slice(0, VISIBLE);
   const more = listed.slice(VISIBLE);
-  const topics = whole
-    .map((l) => l.topic)
-    .filter((t, i, all): t is GrammarTopic => !!t && all.findIndex((x) => x?.id === t.id) === i);
+  const topics = [lead?.topic, over, ...whole.map((l) => l.topic)].filter(
+    (t, i, all): t is GrammarTopic => !!t && all.findIndex((x) => x?.id === t.id) === i,
+  );
   const inText = lead?.topic ? hitsForTopic(hits, lead.topic) : [];
   /** Show in the text would change something there. */
   const canShow = (topic: GrammarTopic) => {
@@ -173,7 +175,9 @@ export function WordGrammar({
             {topics.map((t) => (
               <div key={t.id}>
                 <dt>
-                  {t.title} <span className="word-grammar-level">{t.level}</span>
+                  <TopicActions id={t.id} title={t.title}>
+                    <span className="word-grammar-level">{t.level}</span>
+                  </TopicActions>
                 </dt>
                 <dd>{inline(t.summary)}</dd>
               </div>

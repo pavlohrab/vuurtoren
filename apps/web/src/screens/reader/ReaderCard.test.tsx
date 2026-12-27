@@ -509,6 +509,26 @@ describe("the rule of the chosen topic on the card", () => {
     expect(times(sheet()!.textContent!, "is one verb")).toBe(1);
   });
 
+  /** The names under "More about this word", each with where it leads and its summary. */
+  const about = () =>
+    [...document.querySelectorAll(".word-grammar-more dl > div")].map((d) => [
+      d.querySelector("dt a")?.getAttribute("href"),
+      d.querySelector("dd")!.textContent !== "",
+    ]);
+
+  it.each(["computer", "phone"])(
+    "on a %s the topic whose line was taken over stays under More about this word",
+    async (on) => {
+      if (on === "phone") fakePhoneSheet();
+      await open();
+      await chooseTopic(/^The verb bracket/);
+      await userEvent.click(flowWord("staat"));
+      await waitFor(() => expect(about().length).toBeGreaterThan(0), SLOW);
+      expect(about()).toContainEqual(["/grammar/verb-bracket", true]);
+      expect(about()).toContainEqual(["/grammar/separable-verbs", true]);
+    },
+  );
+
   it("a topic with the same words as the chosen one has no Show in the text", async () => {
     await open();
     await chooseTopic(/^Linking adverbs/);
