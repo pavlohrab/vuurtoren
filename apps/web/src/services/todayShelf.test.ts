@@ -87,18 +87,23 @@ describe("the Optional shelf", () => {
     expect(await slugs({ items, storyKnown: 0.96, movedTo: "B1" })).toEqual(["b1"]);
   });
 
-  it("a story at 96% known shows, one at 89% does not", async () => {
-    expect(
-      (await (await setup({ storyKnown: 0.96 })).services.todayShelf()).map((e) => [
+  it("at A1 a story at 96% known shows, one at 89% does not", async () => {
+    const at = async (storyKnown: number) =>
+      (await (await setup({ stop: "A1", storyKnown })).services.todayShelf()).map((e) => [
         e.kind,
         e.known,
-      ]),
-    ).toEqual([["story", 0.96]]);
-    expect(await (await setup({ storyKnown: 0.89 })).services.todayShelf()).toEqual([]);
+      ]);
+    expect(await at(0.96)).toEqual([["story", 0.96]]);
+    expect(await at(0.9)).toEqual([["story", 0.9]]);
+    expect(await at(0.89)).toEqual([]);
   });
 
-  it("a text at exactly 90% known shows", async () => {
-    expect(await slugs({ storyKnown: 0.9, newsKnown: 0.9 })).toEqual(["verhaal", "nieuws"]);
+  it("from A2 the story and the news come whatever their share, B1 too", async () => {
+    for (const stop of ["A2", "B1"] as const)
+      expect(await slugs({ stop, storyKnown: 0.5, newsKnown: 0.74 })).toEqual([
+        "verhaal",
+        "nieuws",
+      ]);
   });
 
   it("news shows from A2", async () => {
@@ -143,18 +148,24 @@ describe("the Optional shelf", () => {
     expect(story!.opened).toBe(true);
   });
 
-  it("the story of the learner's level comes first, then at most two news items", async () => {
+  it("the story comes first, then all the news by the share known", async () => {
     const items = [
       item("news", "n1"),
       item("news", "n2"),
       item("news", "n3"),
       item("news", "n4"),
+      item("news", "n5"),
       item("story", "a2"),
       item("story", "b1", "B1"),
     ];
-    const known = { n1: 0.5, n2: 0.95, n3: 0.91, n4: 0.99, a2: 0.95, b1: 0.95 };
-    expect(await slugs({ items, known, stop: "A2" })).toEqual(["a2", "n2", "n3"]);
-    expect(await slugs({ items, known, stop: "B1" })).toEqual(["b1", "n2", "n3"]);
+    const known = { n1: 0.5, n2: 0.95, n3: 0.91, n4: 0.99, n5: 0.91, a2: 0.6, b1: 0.6 };
+    const news = ["n4", "n2", "n3", "n5", "n1"];
+    expect(await slugs({ items, known, stop: "A2" })).toEqual(["a2", ...news]);
+    expect(await slugs({ items, known, stop: "B1" })).toEqual(["b1", ...news]);
+  });
+
+  it("a day without a story still has its news", async () => {
+    expect(await slugs({ items: [item("news", "n1")] })).toEqual(["n1"]);
   });
 
   it("Daily off fetches nothing", async () => {
@@ -163,16 +174,19 @@ describe("the Optional shelf", () => {
     expect(kit.fetched()).toBe(0);
   });
 
-  it("words learned the same day bring the text in, and its share goes on", async () => {
-    const known = { verhaal: 0.5, nieuws: 0.95 };
-    const { services } = await setup({ known });
+  it("words learned the same day move an item up, and its share goes on", async () => {
+    const items = [item("news", "n1"), item("news", "n2")];
+    const known = { n1: 0.5, n2: 0.7 };
+    const { services } = await setup({ items, known });
     const shares = async () => (await services.todayShelf()).map((e) => [e.slug, e.known]);
-    expect(await shares()).toEqual([["nieuws", 0.95]]);
-    known.verhaal = 0.92;
-    known.nieuws = 0.97;
     expect(await shares()).toEqual([
-      ["verhaal", 0.92],
-      ["nieuws", 0.97],
+      ["n2", 0.7],
+      ["n1", 0.5],
+    ]);
+    known.n1 = 0.92;
+    expect(await shares()).toEqual([
+      ["n1", 0.92],
+      ["n2", 0.7],
     ]);
   });
 });

@@ -17,7 +17,7 @@
 - [Vuurtoren docs](https://vuurtoren.app/docs/): How to install Vuurtoren and start reading Dutch.
 - [Quick start](https://vuurtoren.app/docs/quick-start): Open one of the stories that come with Vuurtoren and look up a word as you read.
 - [Install Vuurtoren](https://vuurtoren.app/docs/install): Vuurtoren is in beta. If something breaks, tell us through Send feedback in the sidebar on a computer or Settings → This app → Send feedback on a phone.
-- [Your day](https://vuurtoren.app/docs/your-day): Today is the page Vuurtoren opens on. It has your next lesson and the text you are reading. Under Optional you find more to read or practice.
+- [Your day](https://vuurtoren.app/docs/your-day): Today is the page Vuurtoren opens on. It has your next lesson and the text you are reading. Under Today's story and news you find the story and the news of the day. Under Optional you find more to practice.
 - [Reading](https://vuurtoren.app/docs/reading): Open a book in Library and tap a word to see what it means in that sentence. Vuurtoren marks a few words as you go so you have some to watch for.
 - [Your words](https://vuurtoren.app/docs/words): When you save a word, it gets a flashcard. The front shows the Dutch word, with a sentence if it has one. Turn the card over to see what it means.
 - [Practice](https://vuurtoren.app/docs/practice): In a lesson you use the Dutch words you're learning. You might fill a gap or put the words of a sentence in order. A lesson usually takes a few minutes.

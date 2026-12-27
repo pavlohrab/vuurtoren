@@ -14,7 +14,7 @@ import "./storiesShelf.css";
 
 /**
  * The earlier days of stories and news on Library (Dutch only), and of the newest day what Today
- * does not show, because too few of its words are known.
+ * does not show: the news and a story below 90% known at A1, and everything at B2.
  * Nothing while it loads, when there is none, or when Daily is switched off (then nothing is
  * fetched). On a computer its line keeps its room, so a note under it stays where it is.
  */
