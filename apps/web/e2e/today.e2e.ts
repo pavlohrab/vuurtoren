@@ -133,8 +133,7 @@ for (const size of SIZES) {
           await expect(
             reading.getByRole("link", { name: /^(Continue|Start reading)/ }),
           ).toBeVisible();
-          if (demo.includes("day=normal"))
-            await expect(start(page)).toBeVisible();
+          if (demo.includes("day=normal")) await expect(start(page)).toBeVisible();
           else await expect(page.locator(".td-plate")).toHaveCount(0);
         };
         // What the last answer was is known from the first visit on.

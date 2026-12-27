@@ -61,7 +61,9 @@ for (const viewport of SIZES) {
       }
     });
 
-    test("the note closes with OK, and the focus and the flashcards are there", async ({ page }) => {
+    test("the note closes with OK, and the focus and the flashcards are there", async ({
+      page,
+    }) => {
       await page.goto("/?demo&day=back");
       const note = page.getByRole("dialog", { name: /^While you were away/ });
       await expect(note).toBeVisible();

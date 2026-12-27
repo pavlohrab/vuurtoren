@@ -2,7 +2,7 @@
  * A person's day, from Today through the lessons to the end of the list: what each page says after
  * the last one, also after a reload, with the keyboard alone, without a network and with Anki.
  */
-import { type Locator, type Page, expect, test } from "@playwright/test";
+import { type Locator, expect, test } from "@playwright/test";
 import { answer, cards, go, leaveEnd, lessonEnd, start, title } from "./dayWalk.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { answerQuestions, passIntro } from "./onboarding.js";
@@ -72,7 +72,9 @@ for (const [width, height] of [
       await start(page).click();
       for (let n = 1; n <= 4; n++) {
         await answer(page, new Map());
-        await expect(lessonEnd(page)).toHaveText(n < 4 ? `Lesson ${n} of 4 is done` : "Done for today");
+        await expect(lessonEnd(page)).toHaveText(
+          n < 4 ? `Lesson ${n} of 4 is done` : "Done for today",
+        );
         await expect(lessonEnd(page)).toBeFocused();
         if (n < 4) await leaveEnd(page, /^Next lesson/);
       }
