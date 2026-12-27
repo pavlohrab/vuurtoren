@@ -446,7 +446,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
    * The open refs that can't be asked on this device now. This is the one place that says so, for
    * every number and for Start. Of the flashcards these are the words without a card and without
    * English. A place for a sentence is one when no word is left for it. That is known when the last
-   * flashcard is answered: each one before that can still make a word ready.
+   * flashcard is answered: each one before that can still make a word ready. From then on it is out of
+   * the day, unless a flashcard is open again.
    */
   async function cannotAsk(
     lang: string,
@@ -477,10 +478,19 @@ export function createLiveToday(deps: LiveTodayDeps) {
       }
       noteEnglish(later, soon);
     }
+    if (open.some((r) => isFlashcard(r) && !cannot.has(r))) {
+      // Its answer was taken back, or its English came: it can still make a word ready.
+      const back = open.filter((r) => isPlace(r) && noted.has(r));
+      for (const r of back) cannot.delete(r);
+      if (back.length > 0) noteNotAsked(plan.day, back, new Set(back));
+      return cannot;
+    }
     const places = open.filter((r) => isPlace(r) && !cannot.has(r));
-    const waits = open.some((r) => isFlashcard(r) && (englishAsked() || !cannot.has(r)));
-    if (places.length === 0 || waits) return cannot;
-    for (const r of places.slice((await wordsNow(lang, plan)).length)) cannot.add(r);
+    if (places.length === 0 || (englishAsked() && open.some(isFlashcard))) return cannot;
+    const cut = places.slice((await wordsNow(lang, plan)).length);
+    for (const r of cut) cannot.add(r);
+    // Written down: words that Review makes ready after the list open the day no more (244).
+    if (cut.length > 0) noteNotAsked(plan.day, cut, new Set());
     return cannot;
   }
 

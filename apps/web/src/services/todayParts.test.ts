@@ -244,6 +244,65 @@ describe("fewer words than places", () => {
   });
 });
 
+/** Answers the ten that "Practice 10 more words that are due" opens, all right. */
+async function moreDue(kit: TodayKit): Promise<number> {
+  const ids = await kit.services.moreDueCards();
+  for (const id of ids) {
+    kit.clock.set(kit.clock.now() + 1000);
+    await kit.services.answerReview(id, 3, 2000);
+  }
+  return ids.length;
+}
+/** Answers the exercises of the lesson that Continue opens now. */
+async function playLesson(kit: TodayKit): Promise<number> {
+  const { exercises } = (await kit.services.startToday())!;
+  for (const e of graded(exercises)) await answer(kit, e);
+  return graded(exercises).length;
+}
+
+describe("more due words after the list (244)", () => {
+  // 25 words are due: 10 are on the list and 15 wait.
+  const list = { words: cRefs(10), sentences: 6 };
+
+  it("a day whose places were cut stays finished, and the next due words are offered", async () => {
+    const kit = await withPlan(planOf(list), due(25));
+    await review(kit, 5, 1);
+    await review(kit);
+    await look(kit);
+    expect(await playLesson(kit)).toBe(5);
+    const finished = { total: 15, done: 15, finished: true };
+    expect((await look(kit)).progress).toMatchObject(finished);
+    expect((await kit.services.moreDue())!.left).toBe(15);
+    expect(await moreDue(kit)).toBe(10);
+    const v = await look(kit);
+    expect([v.progress, v.next]).toMatchObject([finished, null]);
+    expect((await kit.services.moreDue())!.left).toBe(5);
+    expect(await moreDue(kit)).toBe(5);
+    expect((await look(kit)).progress).toMatchObject(finished);
+    expect(await kit.services.moreDue()).toBeNull();
+  });
+
+  it("also when every word of the list was forgotten, and nobody looked at Today", async () => {
+    const kit = await withPlan(planOf(list), due(25));
+    await review(kit, Infinity, 1);
+    expect(await moreDue(kit)).toBe(10);
+    expect((await look(kit)).progress).toMatchObject({ total: 10, done: 10, finished: true });
+    expect((await kit.services.moreDue())!.left).toBe(5);
+  });
+
+  it("the places are open again when the last answer is taken back", async () => {
+    const kit = await withPlan(planOf({ words: cRefs(3), sentences: 3 }), due(3));
+    await review(kit, 2);
+    const { reviewId } = await kit.services.answerReview(102, 1, 2000);
+    expect((await look(kit)).progress.total).toBe(5);
+    await kit.services.undoReview(102, reviewId);
+    expect((await look(kit)).progress).toMatchObject({ total: 6, done: 2 });
+    await review(kit);
+    expect((await look(kit)).progress).toMatchObject({ total: 6, done: 3 });
+    expect(await playLesson(kit)).toBe(3);
+  });
+});
+
 const sentenceOf = (l: string) => ({
   text: `Wij zien ${l} niet.`,
   translation: `We do not see ${l}.`,
