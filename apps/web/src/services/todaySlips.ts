@@ -24,7 +24,14 @@ import { addDays } from "./todayDays.js";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { routePlace } from "./routePlace.js";
 import { longestAgo } from "./startedWords.js";
-import { checkWaits, lastAnswers, levelKeys, newWordOrder, orElse } from "./todayInput.js";
+import {
+  checkWaits,
+  dueWordsLeft,
+  lastAnswers,
+  levelKeys,
+  newWordOrder,
+  orElse,
+} from "./todayInput.js";
 import type {
   GrammarSlip,
   Slip,
@@ -393,15 +400,19 @@ export function createTodaySlips(
   }
 
   /**
-   * Words you know (301e). Not those of the day's list, which are asked there, and not a word marked
-   * "I know it" whose check still waits. With words in Anki they are the ones it says you know.
+   * Words you know (301e). Not those of the day's list, which are asked there, not a word marked
+   * "I know it" whose check still waits, and not a word that is due, which stays for Today's offer
+   * of more due words (244). With words in Anki they are the ones it says you know.
    */
   async function knownKeys(lang: string, w: Words, voice: Voice): Promise<string[]> {
-    const [items, marks, startDay] = await Promise.all([
+    const now = clock();
+    const [items, marks, startDay, due] = await Promise.all([
       repo.practiceDue(lang),
       repo.knownMarks(lang),
       repo.startDay(lang),
+      dueWordsLeft(repo, lang, { day: studyDayStart(now), dayEnd: nextStudyDayStart(now) }),
     ]);
+    const stays = new Set(due.map((e) => w.wordOf(e.key)));
     const answered = lastAnswers(items, w.cards);
     const waits = new Set(
       startDay === null
@@ -415,10 +426,11 @@ export function createTodaySlips(
       answers: w.answers,
       cards: w.here ? w.cards : null,
       marks,
-      now: clock(),
+      now,
     })
       .map((i) => i.key)
-      .filter((key) => !waits.has(key) && !w.planned.has(w.wordOf(key)));
+      .filter((key) => !waits.has(key) && !w.planned.has(w.wordOf(key)))
+      .filter((key) => !stays.has(w.wordOf(key)));
     const keys: string[] = [];
     for (let from = 0, look = KNOWN; from < order.length && keys.length < KNOWN; look *= 2) {
       const next = order.slice(from, from + look);
@@ -513,12 +525,14 @@ export function createTodaySlips(
     // Asked at the same time, as on a done day, both are of one look.
     slips: (place, { only, ...voice } = {}) =>
       deps.repo.oneLook(async () => {
-        if (only) return { ...EMPTY, more: await moreAlone(voice) };
+        if (only === "more") return { ...EMPTY, more: await moreAlone(voice) };
         const lang = await deps.lang();
         const words = await readWords(lang);
         const at = PLACES[place];
+        const met = await metSlip(lang, words, at, voice);
+        if (only) return { ...EMPTY, met, more: await moreSlip(lang, words, voice) };
         return {
-          met: await metSlip(lang, words, at, voice),
+          met,
           mistakes: await mistakesSlip(lang, words, at, voice),
           more: await moreSlip(lang, words, voice),
           known: place === "practice" ? await knownSlip(lang, words, voice) : null,

@@ -543,6 +543,26 @@ describe("Your mistakes this week", () => {
   });
 });
 
+describe("The two slips of Words", () => {
+  it("are those of Practice, and nothing is read for the others", async () => {
+    const kit = await todaySetup({ events: [...tappedFour(), ...starterList(40)] });
+    const all = await kit.services.slips("practice");
+    expect(all.met).not.toBeNull();
+    expect(all.more).not.toBeNull();
+    const marks = vi.spyOn(kit.repo, "knownMarks");
+    const scores = vi.spyOn(kit.repo, "topicScores");
+    expect(await kit.services.slips("practice", { only: "words" })).toEqual({
+      met: all.met,
+      mistakes: null,
+      more: all.more,
+      known: null,
+      topics: [],
+    });
+    expect(marks).not.toHaveBeenCalled();
+    expect(scores).not.toHaveBeenCalled();
+  });
+});
+
 describe("Words you know", () => {
   const D = 24 * HOUR;
   const known = async (kit: TodayKit) => (await kit.services.slips("practice")).known;
@@ -562,6 +582,37 @@ describe("Words you know", () => {
     kit.clock.set(at);
     await kit.services.answerReview(cardId, rating, 2000);
   };
+
+  /** Remembered words with a card that is due at `due`, answered before all of `kept`. */
+  const waiting = (n: number, due = DAY0 - D) =>
+    cards(
+      Array.from({ length: n }, (_, i) => ({
+        key: `due${i}`,
+        id: 800 + i,
+        due: due + i * MIN,
+        lastReview: DAY0 - 90 * D + i * HOUR,
+      })),
+    );
+
+  it("leave out the words that are due, so that Today offers as many after a lesson", async () => {
+    const kit = await todaySetup({ events: [waiting(150), kept(12), ...usedApp()] });
+    for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
+    const before = (await kit.services.moreDue())!.left;
+    expect(before).toBeGreaterThan(10);
+    const lesson = graded(await kit.services.startKnownWords());
+    expect(lesson.map((e) => e.key).filter((key) => key.startsWith("due"))).toEqual([]);
+    for (const e of lesson) await answer(kit, e);
+    expect((await kit.services.moreDue())!.left).toBe(before);
+  });
+
+  it.each<[string, number]>([
+    ["overdue", DAY0 - D],
+    ["due later today", DAY0 + 12 * HOUR],
+  ])("are not there when the only words are %s", async (_name, due) => {
+    const kit = await todaySetup({ events: [waiting(150, due), ...usedApp()] });
+    expect(await known(kit)).toBeNull();
+    expect(await kit.services.startKnownWords()).toEqual([]);
+  });
 
   it("are the ten answered longest ago, and the lesson asks those", async () => {
     const kit = await todaySetup({ events: [kept(12), ...usedApp()] });
