@@ -61,7 +61,14 @@ import {
 import { type GrammarLesson, createTodayGrammar } from "./todayGrammar.js";
 import { topicOrder } from "./topicOrder.js";
 import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
-import { type Practiced, answersOnDay, withoutGone, withoutStuck } from "./todayDone.js";
+import {
+  type Practiced,
+  answersNeeded,
+  answersOnDay,
+  enoughDone,
+  withoutGone,
+  withoutStuck,
+} from "./todayDone.js";
 import { sentenceWords } from "./todaySentences.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
@@ -658,13 +665,15 @@ export function createLiveToday(deps: LiveTodayDeps) {
     lang: string,
     plan: DayPlan,
     given: Pick<Given, "facts" | "listCards">,
-  ): Promise<{ done: DoneFacts; cannot: ReadonlySet<ItemRef> } & EnglishOf> {
+  ): Promise<
+    { done: DoneFacts; cannot: ReadonlySet<ItemRef>; stuck: ReadonlySet<ItemRef> } & EnglishOf
+  > {
     const { done, held } = await withGone(lang, plan, given);
     const of: EnglishOf = { missing: new Set(), asking: new Set() };
     const cannot = await cannotAsk(lang, plan, done, held, of);
-    if (cannot.size > 0 && english) return { done, cannot, ...of };
+    if (cannot.size > 0 && english) return { done, cannot, stuck: new Set(), ...of };
     const stuck = new Set([...notAskedOn(plan.day), ...cannot]);
-    return { done: withoutStuck(plan, done, stuck), cannot, ...of };
+    return { done: withoutStuck(plan, done, stuck), cannot, stuck, ...of };
   }
 
   async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {
@@ -729,6 +738,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
     plan: DayPlan;
     total: number;
     finished: boolean;
+    /** How many answers the day needs of it (`answersNeeded`), and whether it has them. */
+    needs: number;
+    enough: boolean;
     /** A flashcard of the list still needs an answer. */
     cardsOpen: boolean;
   } | null> {
@@ -739,14 +751,24 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const given = await givenFacts(lang, plan);
     const twice = onCard(plan, given);
     const all = [...new Set(itemsOf(plan))].filter((r) => !twice.has(r));
-    if (await cardsLeft(lang, plan, given))
-      return { plan, total: all.length, finished: false, cardsOpen: true };
-    const { done, cannot } = await finishedFacts(lang, plan, given);
+    const needed = all.filter((r) => !isPlace(r));
+    if (await cardsLeft(lang, plan, given)) {
+      const needs = answersNeeded(plan, needed);
+      return { plan, total: all.length, finished: false, needs, enough: false, cardsOpen: true };
+    }
+    const { done, cannot, stuck } = await finishedFacts(lang, plan, given);
     const open = all.filter((r) => !isDone(r, done));
+    // What is stuck here must not wait for places that still can be asked.
+    const withoutPlaces = plan.steps.filter((s) => s.kind !== "sentences");
     return {
       plan,
       total: all.filter((r) => !cannot.has(r)).length,
       finished: all.length > 0 && open.length === 0,
+      needs: answersNeeded(
+        plan,
+        needed.filter((r) => !cannot.has(r)),
+      ),
+      enough: enoughDone(plan, withoutStuck({ ...plan, steps: withoutPlaces }, done, stuck)),
       cardsOpen: open.some((r) => isFlashcard(r) && !cannot.has(r)),
     };
   }

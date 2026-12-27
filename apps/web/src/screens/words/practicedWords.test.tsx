@@ -230,8 +230,8 @@ describe("practiced words leave Words", () => {
     await run(page, { wrong: ["brug"] });
     fireEvent.click(await screen.findByRole("link", { name: "Back to Words" }));
     await screen.findByRole("heading", { level: 1, name: "Words" });
-    // The tiles are read.
-    await screen.findByRole("link", { name: /^Review \d/ }, { timeout: 5000 });
+    // The tiles are read. Without a flashcard there is no Review (0.5.3).
+    await screen.findByRole("link", { name: /^Learn new words \d/ }, { timeout: 5000 });
     await waitFor(() => expect(document.querySelector("[data-held]")).toBeNull());
     expect(metNow()).toBeNull();
     act(() => page.history.push("/practice"));

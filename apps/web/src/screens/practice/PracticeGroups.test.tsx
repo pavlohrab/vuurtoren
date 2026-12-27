@@ -11,6 +11,7 @@ import {
   type Kit,
   type TodayKit,
   answer,
+  answerRef,
   bare,
   closeAll,
   dueCards,
@@ -202,6 +203,15 @@ function over(kit: TodayKit) {
   };
 }
 
+/** Words shows its tiles, and has none: a person without a flashcard has no Review either (0.5.3). */
+const noTiles = () =>
+  waitFor(
+    () => {
+      expect(document.querySelector(".wt .k-slips")).not.toBeNull();
+      expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(0);
+    },
+    { timeout: 5000 },
+  );
 /** A tile of Words is a link, and one of Practice a button. */
 const slip = (name: RegExp) =>
   screen.findByRole(PLACE.has(name) ? "link" : "button", { name }, { timeout: 5000 });
@@ -217,10 +227,7 @@ describe("Practice, over the real services", () => {
     expect((await slip(SLIP.mistakes)).textContent).toMatch(/1.*brug/);
     for (let visit = 0; visit < 2; visit++) {
       app.again("/words");
-      await waitFor(() => expect(document.querySelectorAll(".wt .k-slip")).toHaveLength(1), {
-        timeout: 5000,
-      });
-      expect(screen.queryByText("Words you met while reading")).toBeNull();
+      await noTiles();
     }
   });
 
@@ -238,11 +245,10 @@ describe("Practice, over the real services", () => {
 
   it("a finished day is finished, with tapped words left", async () => {
     const app = await practiceOn({ tapped: ["gracht"], due: 3 });
-    for (let lesson = 0; lesson < 4; lesson++) {
-      const day = await app.kit.services.startToday();
-      if (!day?.exercises.length) break;
-      await app.finish(day.exercises);
-    }
+    // The words of the day are flashcards (300).
+    for (const r of (await app.kit.today.reviewPlan({ part: true }))!.open)
+      await answerRef(app.kit, r);
+    expect(await app.kit.services.startToday()).toBeNull();
     app.again();
     expect(await screen.findByRole("link", { name: /3 of 3 done.*Open Today/ })).toBeVisible();
     expect(document.querySelectorAll(".practice .k-btn--primary")).toHaveLength(0);
@@ -257,10 +263,7 @@ describe("Practice, over the real services", () => {
     expect(numberOn(met)).toBe(1);
     await app.finish(await app.start(MET));
     app.again("/words");
-    await screen.findByRole("link", { name: /^Review/ }, { timeout: 5000 });
-    await waitFor(() => expect(screen.queryByText("Words you met while reading")).toBeNull(), {
-      timeout: 5000,
-    });
+    await noTiles();
   });
 
   it("a tapped word whose meaning you saved is in no slip, and no ~ shows", async () => {
@@ -291,8 +294,14 @@ describe("Practice, over the real services", () => {
 
   it("announced is asked: Learn new words", async () => {
     const app = await practiceOn({ kit: { starter: starterList(1, 60) } });
-    const said = numberOn(await slip(SLIP.more));
-    expect(app.graded(await app.start(SLIP.more))).toHaveLength(said);
+    const tile = await slip(SLIP.more);
+    const said = numberOn(tile);
+    expect(said).toBeGreaterThan(0);
+    // As flashcards (244 with 300).
+    await app.user().click(tile);
+    await waitFor(() =>
+      expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", `0 of ${said}`),
+    );
   });
 
   it("a slip starts with no kind left on", async () => {

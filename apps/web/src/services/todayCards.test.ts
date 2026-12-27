@@ -58,6 +58,16 @@ it("gives the next ten new words, in the order of the day's list, and none that 
   expect(new Set(ids).size).toBe(10);
 });
 
+it("a run asks its own words alone, also while the day's list is open", async () => {
+  const kit = await setup();
+  const { plan } = (await kit.services.today())!;
+  expect(itemsOf(plan).length).toBeGreaterThan(3);
+  const ids = await kit.services.moreNewCards();
+  const q = await kit.services.reviewQueue({ kind: "new", count: ids.length, ids });
+  expect(q.cards.map((c) => c.cardId)).toEqual(ids);
+  expect([q.remaining, q.due, q.waits]).toEqual([10, 0, 0]);
+});
+
 it("words looked up in a lesson come first, the last one first, also without a card", async () => {
   const kit = await setup();
   await kit.services.today();

@@ -17,6 +17,7 @@ import { ComputerFrameContext, PageSheet, PhoneSheet, shortcutBlocked, useToast 
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
+import { ServerUnreachableError } from "../../services/errors.js";
 import type { Before } from "../../services/todayTypes.js";
 import type { TodayLesson, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
@@ -226,7 +227,16 @@ function Lesson() {
       const next = ahead.current?.next;
       if (next && "review" in next) return "cards";
       const day = await services.startToday(opts);
-      if (!day?.exercises.length) return null;
+      if (!day?.exercises.length) {
+        // Asked again, as the day may not have been there before.
+        const now = await client
+          .fetchQuery({ ...todayQuery(services, client), staleTime: 0, retry: false })
+          .catch(() => null);
+        if (now?.next && "review" in now.next) return "cards";
+        // Its sentences are open still, and only the server has them.
+        if (now?.next && !now.counting) throw new ServerUnreachableError();
+        return null;
+      }
       // Begun before a reload: what was looked up then is written down already.
       if (day.before.done > 0 && looked.lesson !== lookedIn(day)) {
         const keys = await services.lookedUpInLesson(day.lesson.refs).catch(() => []);

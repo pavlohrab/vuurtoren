@@ -6,7 +6,8 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Exercise, UNGRADED } from "@app/core";
+import type { AppEvent } from "@app/db";
+import { type DayPlan, type Exercise, UNGRADED, ref } from "@app/core";
 import { App } from "../../App.js";
 import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { practicableTopics } from "../../services/grammarLevels.js";
@@ -20,6 +21,9 @@ import {
   closeAll,
   todaySetup,
   usedApp,
+  AT_9,
+  scheduleDue,
+  cards as cardsOf,
 } from "../../services/todayTestKit.js";
 import type { AppServices, TodayLesson } from "../../services/types.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
@@ -710,5 +714,72 @@ describe("what is a flashcard is not asked in a lesson", () => {
     const { history } = demo({ moreDueCards: async () => [], moreNewCards: async () => [] }, at);
     await waitFor(() => expect(history.location.pathname).toBe(to));
     if (to === "/words") expect(await screen.findByText(NEW_TEXTS.nothingHere)).toBeVisible();
+  });
+});
+
+describe("only sentences are left, and there is no internet", () => {
+  const NEEDS = /^Practice needs the server/;
+  /** A day of three sentences, over the real services with a server that is away. */
+  const sentencesOnly = async (at: { away: boolean }) => {
+    const words = ["boot", "gracht", "brug"];
+    const sentence = (w: string) => ({
+      ...{ text: `Hier is ${w} nu.`, translation: `Here is ${w} now.`, source: "tatoeba" },
+      target: [8, 8 + w.length],
+    });
+    /** Remembered on two days, and not due. */
+    const remembered = (cardId: number) =>
+      [9, 5].map((ago) => {
+        const at = AT_9 - ago * DAY;
+        const schedule = scheduleDue(DAY0 + 5 * DAY, at);
+        const answer = { type: "CardReviewed", lang: "nl", cardId, rating: 3, at } as const;
+        return { ...answer, durationMs: 5000, schedule } as AppEvent;
+      });
+    const kit = await todaySetup({
+      ...{ starter: [], topicCounts: {}, topicSentences: {} },
+      events: [
+        ...usedApp(),
+        cardsOf(words.map((key, i) => ({ key, id: 500 + i }))),
+        ...words.flatMap((_, i) => remembered(500 + i)),
+      ],
+      practice: {
+        data: {
+          ...{ degraded: () => at.away, forms: async () => ({}), similar: async () => ({}) },
+          sentences: async (_: string, lemmas: string[]) =>
+            at.away ? {} : Object.fromEntries(lemmas.map((l) => [l, [sentence(l)]])),
+        } as never,
+      },
+    });
+    const items = [0, 1, 2].map(ref.sentence);
+    const plan = {
+      ...{ day: DAY0, dayEnd: DAY0 + DAY, stop: "A1", minutes: 20, pace: 30, lessonSize: 10 },
+      ...{ cardPace: 9, steps: [{ kind: "sentences", items }], spread: 0, grammarSaved: 0 },
+    } as DayPlan;
+    const { day: from, dayEnd } = plan;
+    await kit.repo.append({ type: "TodayPlanned", lang: "nl", day: from, dayEnd, plan });
+    return kit;
+  };
+
+  it("the lesson says so, with a way back, and opens once it is there", async () => {
+    const at = { away: true };
+    const kit = await sentencesOnly(at);
+    const app = open(kit, { at: "/lesson" });
+    expect(await screen.findByText(NEEDS)).toBeVisible();
+    expect(app.at()).toBe("/lesson");
+    expect(screen.getByRole("link", { name: /Today/ })).toBeVisible();
+    at.away = false;
+    kit.practice.invalidate();
+    await app.user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+  });
+
+  it("a day that turned out to have flashcards leads to them", async () => {
+    // The day took too long, so the lesson was asked without it.
+    const today = vi
+      .fn<AppServices["today"]>()
+      .mockRejectedValueOnce(new Error("slow"))
+      .mockResolvedValue(dayOf([cards(5), lessonOf(3)]));
+    const kit = await emptyDay();
+    const app = open(kit, { at: "/lesson", more: { today, startToday: async () => null } });
+    await waitFor(() => expect(app.history.location.href).toBe("/review?from=today"));
   });
 });

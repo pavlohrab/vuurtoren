@@ -34,6 +34,7 @@ export function CardsEnd({
   firstWords,
   did,
   waiting,
+  away,
   notice,
   onMoreCards,
 }: {
@@ -45,6 +46,8 @@ export function CardsEnd({
   did: boolean;
   /** Missed cards that come back later. */
   waiting: number;
+  /** Said when words of the list wait for the server. No other flashcard is left then. */
+  away: ReactNode;
   notice: ReactNode;
   /** More flashcards are next: Review reads them. */
   onMoreCards: () => void;
@@ -53,7 +56,7 @@ export function CardsEnd({
   const feel = useFeel();
   const computer = useContext(ComputerFrameContext);
   const end = useRef<HTMLElement>(null);
-  const next = day && openPart(day) >= 0 ? day : null;
+  const next = day && openPart(day) >= 0 && !(away && wayOn(day).to === "/review") ? day : null;
   const last = !!day?.progress.finished;
   const first = last ? firstWords : [];
   const at = day ? lastCards(day) : 0;
@@ -163,6 +166,7 @@ export function CardsEnd({
             </p>
           ) : null}
           {next ? <NextPart day={next} onClick={onNext} /> : null}
+          {away}
           {notice}
         </div>
         <div className="ld-acts">

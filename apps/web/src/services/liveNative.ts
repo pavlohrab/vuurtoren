@@ -1126,7 +1126,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const lang = await deps.lang();
       await reviseStarter(lang);
       await syncReverse(lang);
-      const plan = await planned(lang, { part: o?.today ?? false });
+      const list = await planned(lang, { part: o?.today ?? false });
+      // Named words are a run of their own: a tile that says 10 asks 10, also while the list is open.
+      const plan: Planned = extra?.ids
+        ? { ...list, order: [], unstarted: new Set(), onHold: [] }
+        : list;
       const at = now();
       const { day } = plan;
       const waits = plan.order.flatMap((l) => (isCard(l) ? [] : [l]));
