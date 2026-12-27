@@ -146,7 +146,7 @@ describe("a word of the list without a card", () => {
     expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "brug", "card1"]);
     // An answer that was still on its way changes nothing.
     expect(await kit.services.answerReview(cardId, 3, 1000)).toMatchObject({ elsewhere: true });
-    await kit.services.undoKnown(undo!);
+    await kit.services.undoKnown!(undo!);
     expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "gracht", "card1", "brug"]);
   });
 
