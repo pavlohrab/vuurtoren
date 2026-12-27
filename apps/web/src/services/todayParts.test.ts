@@ -355,6 +355,16 @@ describe("without internet", () => {
   });
 });
 
+/** No dictionary on the device, and a server that can't be reached until `at.away` is off. */
+const noInternet = (at = { away: true }) => ({
+  dictionaryHere: async () => ({ found: {}, pack: false }),
+  searchDictionary: async (lemmas: string[]) => {
+    if (at.away) throw new Error("no internet");
+    const entry = { pos: "adj", glosses: ["strange"], article: null };
+    return Object.fromEntries(lemmas.map((l) => [l, [entry]]));
+  },
+});
+
 describe("rounds (304)", () => {
   const plan = planOf({ words: cRefs(40), sentences: 2, grammar: { negation: 6 } });
   const setup = (o: Kit = {}) =>
@@ -445,6 +455,42 @@ describe("rounds (304)", () => {
     const first = await review(kit);
     expect((await look(kit)).next).toEqual({ review: 39 - first });
     expect((await kit.today.reviewPlan({ part: true }))!.open).toHaveLength(39 - first);
+  });
+
+  // Each look later than 10 seconds asks the server again.
+  it("nor do they when the server is asked again on the way to Review", async () => {
+    const words = [ref.newWord("raar"), ...cRefs(39)];
+    const events = [...due(39), ...spare(4)];
+    const kit = await withPlan(planOf({ words, grammar: { negation: 6, imperative: 6 } }), events, {
+      settings: { mixRounds: true },
+      wordCards: noInternet(),
+    });
+    const later = () => kit.clock.set(kit.clock.now() + 15_000);
+    const queue = () => kit.services.reviewQueue(undefined, undefined, { today: true });
+    /** Answers what Review shows. */
+    const answerAll = async () => {
+      const { cards } = await queue();
+      for (const c of cards) await kit.services.answerReview(c.cardId, 3, 2000);
+      return cards.length;
+    };
+    await look(kit);
+    later();
+    const first = await answerAll();
+    later();
+    const { exercises } = (await kit.services.startToday())!;
+    for (const e of graded(exercises)) await answer(kit, e);
+    for (let i = 0; i < 2; i++) {
+      later();
+      expect((await look(kit)).next).toEqual({ review: 39 - first });
+      later();
+      expect(await queue()).toMatchObject({ remaining: 39 - first, waits: 0 });
+    }
+    later();
+    expect(await answerAll()).toBe(39 - first);
+    // The last flashcards are done: now Review says that a word waits, and the lesson is next.
+    later();
+    expect(await queue()).toMatchObject({ cards: [], waits: 1 });
+    expect((await look(kit)).next).toMatchObject({ index: 4 });
   });
 
   it("a card on hold and one that nothing can ask don't keep a round open", async () => {

@@ -1163,7 +1163,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const settings = await deps.settings();
     const size = saidOf(plan)?.size ?? lessonSizeOf(settings);
     const lessons = grammar.lessonsOf(plan, given.answers);
-    const no = [...cannot].filter((r) => !asking.has(r));
+    // As on Today: once it waited for the English, the day goes on without these words.
+    const no = englishAsked() ? [...cannot].filter((r) => !asking.has(r)) : [...cannot];
     const not = leftOut(plan, lessons, new Set(no), given);
     const slots = partSlots(plan, size, not, { mixRounds: settings.mixRounds });
     const at = await partNow(lang, plan, slots, done);
@@ -1171,11 +1172,14 @@ export function createLiveToday(deps: LiveTodayDeps) {
       s.step === "cards" ? s.refs.filter((r) => !isDone(r, done) || asking.has(r)) : [],
     );
     const mine = cards[at] ?? [];
+    const more = cards.slice(at + 1).some((c) => c.length > 0);
+    // With rounds the words that wait can be of a later one, so they come after the last flashcard.
+    const alone = more || (settings.mixRounds && mine.length > 0);
     return {
       plan,
-      // Words that wait don't hold the part open. With rounds they can be of a later one.
-      open: mine.length > 0 && !settings.mixRounds ? [...new Set([...mine, ...missing])] : mine,
-      ...(cards.slice(at + 1).some((c) => c.length > 0) && { more: true as const }),
+      // Words that wait don't hold the part open. Review says how many there are.
+      open: alone ? mine : [...new Set([...mine, ...missing])],
+      ...(more && { more: true as const }),
     };
   }
 
