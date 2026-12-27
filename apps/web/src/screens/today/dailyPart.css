@@ -1,0 +1,102 @@
+/* Today's story and news: the story beside its cover, the news as rows under it. On a computer the
+   rows stand beside the cover too. */
+.dp {
+  container: dp / inline-size;
+  max-width: 704px;
+  margin-top: 32px;
+}
+.dp-story {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dp-story[aria-disabled="true"] {
+  cursor: progress;
+}
+.dp-cover {
+  align-self: start;
+}
+.dp-text {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dp-title {
+  font: 600 20px/1.25 var(--font-reading);
+  hyphens: auto;
+}
+.dp-meta {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.dp-meta > b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.dp-opened {
+  display: block;
+}
+.dp-story + .dp-list {
+  margin-top: 16px;
+}
+.dp .k-row-title {
+  font: 500 17px/1.35 var(--font-reading);
+}
+.dp-more {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+/* As high as a row with a title of two lines. */
+.dp-wait {
+  box-sizing: content-box;
+  height: 4em;
+}
+
+/* On a computer the cover is the story button's too, at the left of everything. */
+.dp[data-desk][data-story] .dp-body {
+  /* The cover is 128 by 160: a story alone keeps its room. */
+  min-height: 160px;
+  padding-left: 148px;
+}
+.dp[data-desk] .dp-story {
+  position: relative;
+  display: block;
+}
+.dp[data-desk] .dp-cover {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 20px);
+  width: 128px;
+}
+.dp[data-desk] .dp-story + .dp-list {
+  margin-top: 12px;
+}
+
+/* A narrow page or large text: the words need the whole width, so the cover stands above them, and
+   its own title, which the words say again, goes. */
+@container dp (max-width: 18em) {
+  .dp-body .dp-story {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dp-body .dp-cover {
+    width: 92px;
+  }
+  .dp-body .dp-cover .k-cover-title {
+    display: none;
+  }
+}

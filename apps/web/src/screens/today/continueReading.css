@@ -9,7 +9,7 @@
   grid-template-columns: 120px minmax(0, 1fr);
   gap: 16px;
 }
-:is(.cr-cover, .opt-cover) {
+:is(.cr-cover, .dp-cover) {
   position: relative;
   display: block;
   overflow: hidden;
@@ -17,31 +17,31 @@
 .cr-cover {
   align-self: start;
 }
-:is(.cr-cover, .opt-cover) > .k-cover {
+:is(.cr-cover, .dp-cover) > .k-cover {
   width: 100%;
   min-height: 0;
   aspect-ratio: 4 / 5;
   border-radius: 0;
 }
-/* Optional's covers (.opt-cover) are drawn the same. */
+/* The daily story's cover (.dp-cover) is drawn the same. */
 /* A picture or drawing has its title small in a dark band at the bottom (the mock's .cov--art). */
-:is(.cr-cover, .opt-cover) > .k-cover:is([data-image], .lib-illustrated-cover) {
+:is(.cr-cover, .dp-cover) > .k-cover:is([data-image], .lib-illustrated-cover) {
   justify-content: flex-end;
   gap: 0;
   padding: 0;
   background: #24201d;
 }
-:is(.cr-cover, .opt-cover) > .k-cover[data-image] .k-cover-img {
+:is(.cr-cover, .dp-cover) > .k-cover[data-image] .k-cover-img {
   height: 80%;
 }
-:is(.cr-cover, .opt-cover) > .k-cover[data-image]::after {
+:is(.cr-cover, .dp-cover) > .k-cover[data-image]::after {
   content: "";
   position: absolute;
   inset: 0 0 20%;
   z-index: -1;
   background: linear-gradient(0deg, #24201d, transparent 32%);
 }
-:is(.cr-cover, .opt-cover) > .k-cover:is([data-image], .lib-illustrated-cover) .k-cover-title {
+:is(.cr-cover, .dp-cover) > .k-cover:is([data-image], .lib-illustrated-cover) .k-cover-title {
   position: relative;
   margin: 0;
   /* 8 px at the right in the mock: where letters get whole pixels, "De verloren" needs 2 more. */
@@ -57,11 +57,11 @@
   /* Lines are filled as in the mock, not balanced. */
   text-wrap: wrap;
 }
-:is(.cr-cover, .opt-cover) > .lib-illustrated-cover .k-cover-rule,
-:is(.cr-cover, .opt-cover) > .k-cover[data-image] .k-cover-top {
+:is(.cr-cover, .dp-cover) > .lib-illustrated-cover .k-cover-rule,
+:is(.cr-cover, .dp-cover) > .k-cover[data-image] .k-cover-top {
   display: none;
 }
-:is(.cr-cover, .opt-cover).k-skeleton {
+:is(.cr-cover, .dp-cover).k-skeleton {
   aspect-ratio: 4 / 5;
 }
 .cr-line {
@@ -143,7 +143,7 @@
   .cr {
     grid-template-columns: minmax(0, 1fr);
   }
-  :is(.cr-cover, .opt-cover) {
+  :is(.cr-cover, .dp-cover) {
     width: 92px;
   }
   .cr-cover .k-cover-title {
