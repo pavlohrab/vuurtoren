@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog } from "./Overlay.js";
 import { Sheet, type SheetProps } from "./Sheet.js";
 import { mockMatchMedia } from "./test-fixtures.js";
+import type { SheetPlace } from "./useDragSheet.js";
 
 type SpringOpts = { velocity: number; onUpdate(v: number): void; onComplete(): void } & Record<
   string,
@@ -922,6 +923,92 @@ describe("the drag sheet", () => {
     fire(handle(), "pointerMove", -20);
     expect(captured).toHaveBeenLastCalledWith(sheet(), 1);
     delete (HTMLElement.prototype as { setPointerCapture?: unknown }).setPointerCapture;
+  });
+
+  describe("a peek that changes", () => {
+    /** The peek in px, as the CSS of `--sheet-peek` gives it. */
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.dataset["size"] === "peek" && !this.hasAttribute("data-moving")
+            ? parseFloat(this.style.getPropertyValue("--sheet-peek"))
+            : FULL;
+        },
+      });
+    });
+    const places: (SheetPlace | null)[] = [];
+    const onPlace = (at: SheetPlace | null) => void places.push(at);
+    const page = (px: number, p: Props = {}) => (
+      <Page start kind="drag" live="page" size="peek" onPlace={onPlace} {...p} peek={`${px}px`} />
+    );
+    beforeEach(() => void (places.length = 0));
+
+    it("on its way up it goes on to the new one, at the speed it had", async () => {
+      const { rerender } = render(page(PEEK));
+      const first = springs.at(-1)!;
+      expect(first.to).toBe(FULL - PEEK);
+      act(() => first.opts.onUpdate(700));
+      wait(16);
+      act(() => first.opts.onUpdate(684));
+      rerender(page(PEEK + 100));
+      expect(first.stop).toHaveBeenCalled();
+      expect(springs.at(-1)).toMatchObject({ from: 684, to: FULL - PEEK - 100 });
+      expect(springs.at(-1)!.opts.velocity).toBeCloseTo(-1000, 0);
+      await settle();
+      expect(sheet().style.transform).toBe("");
+    });
+    it.each([
+      ["grows", 100],
+      ["shrinks", -100],
+    ])(
+      "at rest it %s from where it stands, and its content stays as at the peek",
+      async (_, by) => {
+        const { rerender } = render(page(PEEK));
+        await settle();
+        expect(sheet()).not.toHaveAttribute("data-moving");
+        places.length = 0;
+        rerender(page(PEEK + by));
+        expect(yOf()).toBe(FULL - PEEK);
+        const run = springs.at(-1)!;
+        expect(run).toMatchObject({ from: FULL - PEEK, to: FULL - PEEK - by });
+        act(() => run.opts.onUpdate(FULL - PEEK - by / 2));
+        for (const at of places) expect(at!.peek).toBe(at!.y);
+        expect(places.at(-1)!.rest).toBe(FULL - PEEK - by);
+        expect(scrim().style.visibility).toBe("hidden");
+        await settle();
+        expect(sheet()).not.toHaveAttribute("data-moving");
+        expect(places.at(-1)).toBeNull();
+      },
+    );
+    it("a finger that catches it takes it up from there", async () => {
+      const { rerender } = render(page(PEEK));
+      await settle();
+      rerender(page(PEEK - 100));
+      const run = springs.at(-1)!;
+      act(() => run.opts.onUpdate(FULL - PEEK + 40));
+      pull(handle(), -40, 1, { up: false });
+      expect(yOf()).toBe(FULL - PEEK);
+      // The place it was caught at is still what counts as the peek.
+      expect(places.at(-1)!.peek).toBe(FULL - PEEK + 40);
+    });
+    it("at full nothing moves", async () => {
+      const { rerender } = render(page(PEEK, { size: "full" }));
+      await settle();
+      const runs = springs.length;
+      rerender(page(PEEK + 100, { size: "full" }));
+      expect(springs).toHaveLength(runs);
+      expect(sheet()).not.toHaveAttribute("data-moving");
+    });
+    it("with less motion it is there at once, and its content hears of it", async () => {
+      mockMatchMedia({ "(prefers-reduced-motion: reduce)": true });
+      const { rerender } = render(page(PEEK));
+      await settle();
+      places.length = 0;
+      rerender(page(PEEK + 100));
+      expect(sheet()).not.toHaveAttribute("data-moving");
+      expect(places).toEqual([null]);
+    });
   });
 
   describe("content that changes size while it moves", () => {
