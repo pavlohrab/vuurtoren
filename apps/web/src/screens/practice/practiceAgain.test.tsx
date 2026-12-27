@@ -1,6 +1,6 @@
 /** Practice opened again reads nothing when nothing was written, and never shows an old number. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextStudyDayStart } from "@app/core";
 import { type VuurtorenRepository, contentHash } from "@app/db";
@@ -223,6 +223,75 @@ describe("Practice opened again", () => {
   });
 });
 
+describe("Practice opened while a press before it is still on its way", () => {
+  /** Saves of the services that wait until they are let go, one by one. */
+  const held = () => {
+    const ends: (() => void)[] = [];
+    const base = createMockServices({ latencyMs: 0, native: true, day: "normal" });
+    const wait = () => new Promise<void>((done) => ends.push(done));
+    return {
+      ends,
+      services: {
+        ...base,
+        answerReview: async (...a: Parameters<typeof base.answerReview>) => {
+          await wait();
+          return base.answerReview(...a);
+        },
+        undoReview: async (...a: Parameters<typeof base.undoReview>) => {
+          await wait();
+          return base.undoReview(...a);
+        },
+      } as AppServices,
+    };
+  };
+  const press = (...keys: string[]) => {
+    for (const key of keys) fireEvent.keyDown(window, { key });
+  };
+  /** Practice from Review: no slip can be pressed until every save of `ends` is done. */
+  async function offUntil(
+    p: Awaited<ReturnType<typeof open>>,
+    ends: (() => void)[],
+    saves: number,
+  ) {
+    act(() => p.history.push("/practice"));
+    await screen.findByText("Words you met while reading");
+    for (let n = 0; n < saves; n++) {
+      await waitFor(() => expect(ends.length).toBeGreaterThan(n));
+      await settled();
+      expect(screen.queryByRole("button", { name: MET })).toBeNull();
+      ends[n]!();
+    }
+    await metSlip();
+  }
+  const cardShown = () =>
+    waitFor(() => expect(document.querySelector(".review-card")).not.toBeNull());
+
+  it("shows no slip to press before two answers of Review are saved, one after the other", async () => {
+    const { ends, services } = held();
+    const p = await open(services);
+    act(() => p.history.push("/review"));
+    await cardShown();
+    press(" ", "3", " ", "3");
+    await waitFor(() => expect(ends).toHaveLength(1));
+    await offUntil(p, ends, 2);
+  });
+
+  it("nor before an undo of Review is", async () => {
+    const { ends, services } = held();
+    const p = await open(services);
+    act(() => p.history.push("/review"));
+    await cardShown();
+    press(" ", "3");
+    await waitFor(() => expect(ends).toHaveLength(1));
+    ends[0]!();
+    await settled();
+    press("z");
+    await waitFor(() => expect(ends).toHaveLength(2));
+    ends.shift();
+    await offUntil(p, ends, 1);
+  });
+});
+
 describe("Practice opened again, by the clock", () => {
   const at = (ms: number) => vi.setSystemTime(ms);
   beforeEach(() => {
@@ -240,19 +309,6 @@ describe("Practice opened again, by the clock", () => {
     at(nextStudyDayStart(AT_9) - MIN);
     const p = await open();
     expect(await between(p, () => at(nextStudyDayStart(AT_9) + MIN))).toEqual(BOTH);
-  });
-
-  it("reads the count when the next word is due", async () => {
-    const mock = createMockServices({ latencyMs: 0, native: true, day: "normal" });
-    const p = await open({
-      practiceOverview: async (...o) => ({
-        ...(await mock.practiceOverview(...o)),
-        nextDueAt: AT_9 + 2 * MIN,
-      }),
-    });
-    expect(await between(p, () => at(AT_9 + MIN))).toEqual(NONE);
-    // The slips go by the study day (studyWrites.test.ts).
-    expect(await between(p, () => at(AT_9 + 3 * MIN))).toEqual({ slips: 0, overview: 1 });
   });
 });
 

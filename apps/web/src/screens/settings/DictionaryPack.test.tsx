@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentDevice } from "../../platform/index.js";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
-import { DictionaryPack } from "./DictionaryPack.js";
+import { writesSoFar } from "../../services/studyWrites.js";
+import { DictionaryPack, DictionaryPackKeeper } from "./DictionaryPack.js";
 
 vi.mock("../../platform/index.js", async (load) => {
   const real = await load<typeof import("../../platform/index.js")>();
@@ -22,6 +23,8 @@ function onPhone(
     installed?: boolean;
     downloading?: boolean;
     onlyProblems?: boolean;
+    /** The download without a screen. */
+    keeper?: boolean;
   } = {},
 ) {
   const install = vi.fn(opts.install ?? (() => Promise.resolve("server" as const)));
@@ -52,7 +55,11 @@ function onPhone(
   render(
     <ServicesProvider services={services}>
       <QueryClientProvider client={new QueryClient()}>
-        <DictionaryPack autoStart onlyProblems={opts.onlyProblems ?? false} />
+        {opts.keeper ? (
+          <DictionaryPackKeeper />
+        ) : (
+          <DictionaryPack autoStart onlyProblems={opts.onlyProblems ?? false} />
+        )}
       </QueryClientProvider>
     </ServicesProvider>,
   );
@@ -67,6 +74,22 @@ afterEach(() => {
 });
 
 describe("DictionaryPack", () => {
+  it.each([true, false])(
+    "a download that ends makes the numbers of Practice old, by itself: %s",
+    async (keeper) => {
+      let end!: () => void;
+      const before = writesSoFar();
+      const install = onPhone({
+        keeper,
+        install: () => new Promise((done) => (end = () => done("server"))),
+      });
+      await vi.waitFor(() => expect(install).toHaveBeenCalled());
+      expect(writesSoFar()).toBe(before);
+      end();
+      await vi.waitFor(() => expect(writesSoFar()).toBe(before + 1));
+    },
+  );
+
   it("on Wi-Fi: downloads by itself, with the connected server as the second source", async () => {
     const install = onPhone({ connection: "wifi" });
     await vi.waitFor(() => expect(install).toHaveBeenCalledWith(SERVER));

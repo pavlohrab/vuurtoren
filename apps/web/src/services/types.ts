@@ -375,7 +375,6 @@ export interface PracticeOverview {
   laterToday?: number;
   /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;
-  nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
   newAvailable: number;
   /** Words with a started card, which Review schedules. None in Anki mode. */

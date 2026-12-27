@@ -20,7 +20,8 @@ afterEach(async () => {
 });
 const pause = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
 
-it("a visit after which nothing was written reads nothing, and a write behind the page counts", async () => {
+/** A device that is in use, with two words met in a text. */
+async function used() {
   repo = await createRepository(await createNodeDriver(), { deviceId: "one" });
   await repo.append({
     type: "LanguageProfileSet",
@@ -31,7 +32,14 @@ it("a visit after which nothing was written reads nothing, and a write behind th
     ...storyText("t1", "Hier is een gracht. Daar is een brug."),
     ...tapped("t1", ["gracht", "brug"], Date.now() - HOUR),
   ]);
+}
+
+it("a visit after which nothing was written reads nothing, and a write behind the page counts", async () => {
+  await used();
   const live = createLiveServices(repo);
+  // The first start of a day makes its plan behind the page, and that is a write.
+  await live.autoSync?.("start");
+  await live.today?.();
   const slips = vi.fn(live.slips);
   const practiceOverview = vi.fn(live.practiceOverview);
   const history = createMemoryHistory({ initialEntries: ["/practice"] });
@@ -51,11 +59,33 @@ it("a visit after which nothing was written reads nothing, and a write behind th
   };
   await screen.findByText("Exercises", undefined, { timeout: 10_000 });
   await pause(3000);
-  // What the first visit left to do behind the page can still write.
-  await visit();
   expect(await visit()).toEqual([0, 0]);
   // Past the rule around the services of the page (learnerData.ts).
   await live.recordLookup("t1", "gracht");
   expect(await visit()).toEqual([1, 1]);
   expect(await visit()).toEqual([0, 0]);
 }, 60_000);
+
+it("a plan of the day that can't be saved is not made again and again, and the slips come", async () => {
+  await used();
+  const { append } = repo;
+  const plans = vi.fn();
+  const full: VuurtorenRepository = {
+    ...repo,
+    append: async (event, press) => {
+      if (event.type !== "TodayPlanned") return append(event, press);
+      plans();
+      // Without an end the test could not say what is wrong.
+      if (plans.mock.calls.length > 30) return append(event, press);
+      throw new Error("disk full");
+    },
+  };
+  const live = createLiveServices(full);
+  const slips = vi.fn(live.slips);
+  const history = createMemoryHistory({ initialEntries: ["/practice"] });
+  render(<App services={{ ...live, slips }} history={history} />);
+  await screen.findByRole("button", { name: "Practice these words" }, { timeout: 5000 });
+  await pause(1000);
+  expect(plans).toHaveBeenCalled();
+  expect(slips.mock.calls.length).toBeLessThan(5);
+}, 30_000);

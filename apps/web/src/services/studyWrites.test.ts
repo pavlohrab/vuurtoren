@@ -1,6 +1,7 @@
 /** What is written through the repository is counted, whoever writes it. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type VuurtorenRepository, contentHash } from "@app/db";
+import { type VuurtorenRepository, contentHash, createRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
 import { nextStudyDayStart } from "@app/core";
 import { onPlanWritten, watchServer, watchWrites, writesSoFar } from "./studyWrites.js";
 import {
@@ -66,6 +67,40 @@ describe("a write is counted", () => {
     expect(await counted(() => repo.append({} as never))).toBeGreaterThan(0);
   });
 
+  it("tells of a plan only when it was saved: one that is made again at once would never end", async () => {
+    let full = true;
+    const append = async () => {
+      if (full) throw new Error("full");
+    };
+    const repo = watchWrites({ append } as unknown as VuurtorenRepository);
+    const plans = vi.fn();
+    const off = onPlanWritten(plans);
+    await counted(() => repo.append({ type: "TodayPlanned" } as never));
+    expect(plans).not.toHaveBeenCalled();
+    full = false;
+    await repo.append({ type: "TodayPlanned" } as never);
+    expect(plans).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it("whichever method of the repository writes, but for those that change nothing here", async () => {
+    const { repo: real } = await todaySetup({ starter: [] });
+    const all = { ...real };
+    const counts = watchWrites(all);
+    const names = Object.keys(all) as (keyof VuurtorenRepository)[];
+    // By its source, so a new method that writes is in it without being named here.
+    const plain = await createRepository(await createNodeDriver());
+    const writing = names.filter((name) =>
+      /\bwrite\w*\(|"write"|\.transaction\(/.test(String(plain[name])),
+    );
+    await plain.close();
+    expect(writing).toEqual(expect.arrayContaining(["append", "saveTextBundle", "importEvents"]));
+    const missed = writing.filter((name) => counts[name] === all[name]);
+    expect(missed.sort()).toEqual(
+      ["analyzerSeen", "close", "compact", "exclusive", "putBlob", "setSyncState"].sort(),
+    );
+  });
+
   it("and reads are not", async () => {
     const kit = await todaySetup({ events: tappedFour(), starter: [] });
     await kit.services.today();
@@ -75,21 +110,41 @@ describe("a write is counted", () => {
   });
 });
 
-it("the server for practice that goes away or comes back is counted once each", async () => {
-  let away = false;
-  const data = watchServer({
-    forms: async () => ({}),
-    similar: async () => ({}),
-    sentences: async () => ({}),
-    degraded: () => away,
+describe("the server for practice", () => {
+  const server = () => {
+    let away = false;
+    const data = watchServer({
+      forms: async () => ({}),
+      similar: async () => ({}),
+      sentences: async () => ({}),
+      degraded: () => away,
+    });
+    return {
+      ask: () => data.forms("nl", [{ lemma: "brug", pos: "NOUN" }]),
+      askNothing: () => data.forms("nl", []),
+      goes: (to: boolean) => void (away = to),
+    };
+  };
+
+  it("that goes away or comes back is counted once each", async () => {
+    const { ask, goes } = server();
+    expect(await counted(ask)).toBe(0);
+    goes(true);
+    expect(await counted(ask)).toBe(1);
+    expect(await counted(ask)).toBe(0);
+    goes(false);
+    expect(await counted(ask)).toBe(1);
   });
-  const ask = () => data.forms("nl", []);
-  expect(await counted(ask)).toBe(0);
-  away = true;
-  expect(await counted(ask)).toBe(1);
-  expect(await counted(ask)).toBe(0);
-  away = false;
-  expect(await counted(ask)).toBe(1);
+
+  it("that was never there is not a change", async () => {
+    const { ask, askNothing, goes } = server();
+    // Nothing is asked of it, so it says nothing of the server.
+    expect(await counted(askNothing)).toBe(0);
+    goes(true);
+    expect(await counted(ask)).toBe(0);
+    goes(false);
+    expect(await counted(ask)).toBe(1);
+  });
 });
 
 it("what becomes due by the clock later in the study day is in the numbers from its start", async () => {

@@ -4,6 +4,7 @@
  * page can't forget it.
  */
 import type { Query, QueryClient } from "@tanstack/react-query";
+import { saving } from "./screens/answerSaves.js";
 import type { AppServices } from "./services/types.js";
 import { TODAY_KEYS } from "./todayQuery.js";
 
@@ -90,6 +91,17 @@ const KEEPERS: ReadonlySet<PropertyKey> = new Set<keyof AppServices>([
 /** A tap in a text is one word met: only the offers and Practice's count go by it. */
 const TAPS: ReadonlySet<PropertyKey> = new Set<Writer>(["recordLookup"]);
 
+/**
+ * A press on one word that reads before it writes. It is on its way from the press, so what starts a
+ * lesson waits for it. Review and the piles of Words have a line of their own that does the same
+ * (screens/saveLine.ts).
+ */
+const PRESSES: ReadonlySet<PropertyKey> = new Set<Writer>([
+  "markKnown",
+  "undoKnown",
+  "recordLookup",
+]);
+
 const reads = ({ queryKey: [first, second] }: Query): boolean =>
   READERS.has(first) || (first === "grammar" && GRAMMAR.has(second));
 
@@ -147,8 +159,10 @@ export function watchLearner(services: AppServices, qc: QueryClient): AppService
           return () => watched(save);
         };
       if (!WRITERS.has(name)) return value;
-      return (...args: unknown[]) =>
-        watched(() => (value as Call).apply(target, args), TAPS.has(name));
+      return (...args: unknown[]) => {
+        const write = watched(() => (value as Call).apply(target, args), TAPS.has(name));
+        return PRESSES.has(name) ? saving(write) : write;
+      };
     },
   });
 }

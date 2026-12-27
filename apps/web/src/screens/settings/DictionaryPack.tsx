@@ -15,9 +15,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, SettingRow } from "@app/ui";
 import { formatBytes } from "../../format.js";
-import { deviceDictionary, packPlace, usePackWanted } from "../../dictionary/device.js";
+import {
+  type DevicePack,
+  deviceDictionary,
+  packPlace,
+  usePackWanted,
+} from "../../dictionary/device.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
+import { studyChanged } from "../../services/studyWrites.js";
+import type { AppServices } from "../../services/types.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { SwitchRow } from "./ownSaves.js";
 import { useProgressFocus } from "./useProgressFocus.js";
@@ -40,6 +47,15 @@ function installError(e: unknown): string {
   return errorText(e);
 }
 
+/** Downloads the pack. What exercises can ask goes by it, so their numbers are old afterwards. */
+async function download(pack: DevicePack, services: AppServices): Promise<void> {
+  try {
+    await pack.install((await services.packSource?.()) ?? null);
+  } finally {
+    studyChanged();
+  }
+}
+
 /** On mobile data now, as far as the WebView can tell (unknown counts as Wi-Fi). */
 function onMobileData(): boolean {
   const c = (navigator as Navigator & { connection?: { type?: string } }).connection;
@@ -60,7 +76,7 @@ export function DictionaryPack({
   const qc = useQueryClient();
   const [mobileOk, setMobileOk] = useState(() => readLocal(MOBILE_DATA_KEY) === "1");
   const install = useMutation({
-    mutationFn: async () => pack!.install((await services.packSource?.()) ?? null),
+    mutationFn: () => download(pack!, services),
     onSettled: () => qc.invalidateQueries({ queryKey: ["dictionary-pack"] }),
   });
   const status = useQuery({
@@ -238,7 +254,7 @@ export function DictionaryPackKeeper() {
       try {
         const s = await pack.status();
         if (s.installed || s.downloading) return;
-        await pack.install((await services.packSource?.()) ?? null);
+        await download(pack, services);
       } catch {
         // Tried again on the next start or when back online.
       } finally {

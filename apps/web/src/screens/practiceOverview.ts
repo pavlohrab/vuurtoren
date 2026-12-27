@@ -90,15 +90,14 @@ export function usePracticeOverview({
             if (!signal.aborted) client.setQueryData<CountedOverview>(queryKey, part);
           },
         });
-      return noted(context, count, (o) => o.nextDueAt ?? Infinity);
+      return noted(context, count);
     },
     placeholderData: uncounted,
     staleTime: live ? keepWhileSame : 60_000,
     refetchInterval: ({ state }) => {
       if (!live || !state.data) return false;
       const now = Date.now();
-      const next = Math.min(state.data.nextDueAt ?? Infinity, nextStudyDayStart(now));
-      return Math.max(1000, next - now + 100);
+      return Math.max(1000, nextStudyDayStart(now) - now + 100);
     },
     ...query,
     // Counted with the size of the settings, so not before they are read.

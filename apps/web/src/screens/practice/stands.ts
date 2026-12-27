@@ -16,8 +16,6 @@ interface Read {
   noServer: boolean;
   /** The study day it is of, by its end. */
   dayEnd: number;
-  /** When a word becomes due that changes it. */
-  until: number;
 }
 const reads = new WeakMap<object, Read>();
 
@@ -30,8 +28,6 @@ const noServer = () => degradedEntries().some((e) => e.source === "nlp");
 export async function noted<T>(
   { client, queryKey, signal }: Pick<QueryContext, "client" | "queryKey" | "signal">,
   read: () => Promise<T>,
-  /** Until when it stands by the clock. */
-  until: (data: T) => number = () => Infinity,
 ): Promise<T> {
   const now = {
     writes: writesSoFar(),
@@ -40,7 +36,7 @@ export async function noted<T>(
   };
   const data = await read();
   const query = client.getQueryCache().find({ queryKey, exact: true });
-  if (query && !signal.aborted) reads.set(query, { ...now, until: until(data) });
+  if (query && !signal.aborted) reads.set(query, now);
   return data;
 }
 interface QueryContext {
@@ -52,14 +48,12 @@ interface QueryContext {
 /** `staleTime` of a query that reads with `noted`. */
 export function keepWhileSame<T>(query: Query<T, Error, T, readonly unknown[]>): number {
   const read = reads.get(query);
-  const now = Date.now();
   const same =
     read !== undefined &&
     !isSaving() &&
     !isWriting() &&
     read.writes === writesSoFar() &&
     read.noServer === noServer() &&
-    read.dayEnd === nextStudyDayStart(now) &&
-    now < read.until;
+    read.dayEnd === nextStudyDayStart(Date.now());
   return same ? KEEP_MS : 0;
 }

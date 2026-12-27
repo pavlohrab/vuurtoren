@@ -20,7 +20,7 @@ export function studyChanged(): void {
   writes += 1;
 }
 
-/** Called after a plan of the day was written. Returns the way to stop it. */
+/** Called after a plan of the day was saved. Returns the way to stop it. */
 export function onPlanWritten(listener: () => void): () => void {
   planListeners.add(listener);
   return () => planListeners.delete(listener);
@@ -28,7 +28,8 @@ export function onPlanWritten(listener: () => void): () => void {
 
 /**
  * The methods that write what an exercise or a number can go by. Not here: images, the versions of
- * the analyzer, what sync notes for itself, and `compact`, which changes no projection.
+ * the analyzer, what sync notes for itself, and `compact`, which changes no projection. The test of
+ * this file fails for a new method that writes and is not here.
  */
 const WRITES: ReadonlySet<PropertyKey> = new Set<keyof VuurtorenRepository>([
   "append",
@@ -61,15 +62,18 @@ export function watchWrites(repo: VuurtorenRepository): VuurtorenRepository {
       if (typeof value !== "function" || !WRITES.has(name)) return value;
       return async (...args: unknown[]) => {
         let nothing = false;
+        let saved = false;
         underWay += 1;
         try {
           const result = await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
           nothing = cameToNothing(name, result);
+          // Not of a plan that failed: the slips would be read again, make it again, and so on.
+          saved = true;
           return result;
         } finally {
           underWay -= 1;
           if (!nothing) studyChanged();
-          if ([args[0]].flat().some(isPlan)) for (const l of planListeners) l();
+          if (saved && [args[0]].flat().some(isPlan)) for (const l of planListeners) l();
         }
       };
     },
@@ -78,19 +82,25 @@ export function watchWrites(repo: VuurtorenRepository): VuurtorenRepository {
 
 /**
  * The practice data of the server, with each change counted of whether it answers: without it there
- * are fewer kinds of exercise.
+ * are fewer kinds of exercise. The first time that it is asked is no change: whoever asked has that
+ * in its numbers.
  */
 export function watchServer(data: PracticeData): PracticeData {
-  let was = data.degraded();
+  let was: boolean | undefined;
   const watched =
-    <A extends unknown[], R>(ask: (...args: A) => Promise<R>) =>
+    <A extends [lang: string, items: readonly unknown[], ...unknown[]], R>(
+      ask: (...args: A) => Promise<R>,
+    ) =>
     async (...args: A): Promise<R> => {
       try {
         return await ask(...args);
       } finally {
-        const is = data.degraded();
-        if (is !== was) studyChanged();
-        was = is;
+        // Asked for no word, it says nothing of the server.
+        if (args[1].length > 0) {
+          const is = data.degraded();
+          if (was !== undefined && is !== was) studyChanged();
+          was = is;
+        }
       }
     };
   return {

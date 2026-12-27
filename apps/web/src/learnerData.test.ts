@@ -2,6 +2,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { learnerChanged, watchLearner } from "./learnerData.js";
+import { isSaving } from "./screens/answerSaves.js";
 import type { AppServices } from "./services/types.js";
 import { closeAll, saved, tappedFour, todaySetup } from "./services/todayTestKit.js";
 
@@ -180,3 +181,17 @@ it("the step on the word card is a read: it ends, and makes nothing old", async 
     stop();
   }
 });
+
+it.each(["recordLookup", "markKnown", "undoKnown"] as const)(
+  "%s is on its way from the press, before anything is written",
+  async (name) => {
+    let end!: () => void;
+    const write = () => new Promise<void>((done) => (end = done));
+    const services = watchLearner({ [name]: write } as unknown as AppServices, new QueryClient());
+    const save = (services[name] as () => Promise<unknown>)();
+    expect(isSaving()).toBe(true);
+    end();
+    await save;
+    await vi.waitFor(() => expect(isSaving()).toBe(false));
+  },
+);
