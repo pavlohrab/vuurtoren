@@ -1040,6 +1040,7 @@ export function createMockServices(
     undefined,
     demoCards,
     demoCards && (() => openCards()),
+    demoCards && (() => doneCards()),
   );
   /** The flashcards of the demo's day: words that are being learned, and new ones. */
   function demoDayCards(): DemoCards {
@@ -1182,7 +1183,7 @@ export function createMockServices(
       lastSegments.set(id, 1);
     }
   }
-  const { openCards, ...demoToday } = createMockToday(wait, {
+  const { openCards, doneCards, ...demoToday } = createMockToday(wait, {
     profile: profile.current,
     // From a practice store of its own: what was answered today leaves the next lesson whole.
     lesson: () => createMockPractice(wait).startPractice({}),

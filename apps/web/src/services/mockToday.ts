@@ -417,6 +417,8 @@ export function createMockToday(
   Pick<AppServices, "answerExercise"> & {
     /** The flashcards that are open now; none while a lesson is next. */
     openCards(): ItemRef[];
+    /** The done flashcards of the part that `openCards` is of. */
+    doneCards(): number;
   } {
   const asked = deps.day ?? "normal";
   const end = isEnd(asked) ? ENDS[asked] : null;
@@ -606,6 +608,12 @@ export function createMockToday(
     openCards() {
       const next = openOf(plan())[0];
       return next?.step === "cards" ? next.refs : [];
+    },
+    doneCards() {
+      const next = openOf(plan())[0];
+      if (next?.step !== "cards") return 0;
+      const part = slotsOf(plan()).find((s) => s.refs.includes(next.refs[0]!));
+      return (part?.refs.length ?? 0) - next.refs.length;
     },
     async today() {
       await wait();

@@ -244,6 +244,9 @@ export function Review() {
       toGo: Math.max(0, (queue.data?.remaining ?? all.length) - answered + added),
     };
   }, [queue.data, after, ahead, gone]);
+  // Flashcards of the day that were done before this visit, so a reload keeps the bar's place.
+  const [earlier, setEarlier] = useState<number | null>(null);
+  if (ofToday && earlier === null && queue.data) setEarlier(queue.data.done ?? 0);
   const card = cards[0];
   if (card && ahead[0]?.card.cardId !== card.cardId)
     setAhead([{ card, keep: true }, ...ahead.filter((a) => a.card.cardId !== card.cardId)]);
@@ -595,6 +598,7 @@ export function Review() {
             return next;
           });
           if (!own) {
+            setEarlier((n) => n && n - 1);
             wanted.current.push(last.cardId);
             return;
           }
@@ -723,7 +727,11 @@ export function Review() {
   const goUp = useGoUp();
   // From Today it goes back, so that Back on Today never opens the cards again.
   const leave = () => (from === "today" ? goUp("/") : void navigate({ to: home.to }));
-  const counts = reviewCounts({ answered: answerCount, retries: waiting, left: toGo });
+  const counts = reviewCounts({
+    answered: (ofToday ? (earlier ?? 0) : 0) + answerCount,
+    retries: waiting,
+    left: toGo,
+  });
   const rates = card && {
     again: comesBack(card.intervals[1]),
     hard: comesBack(card.intervals[2]),

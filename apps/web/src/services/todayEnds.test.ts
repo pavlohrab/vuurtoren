@@ -40,6 +40,18 @@ async function answer(kit: TodayKit, n: number) {
   return cards;
 }
 
+describe("the flashcards of the day, opened again", () => {
+  it("say how many of them are done", async () => {
+    const { kit } = await setup();
+    const today = () => kit.services.reviewQueue(undefined, undefined, { today: true });
+    expect((await today()).done).toBe(0);
+    await answer(kit, 3);
+    const again = await today();
+    expect([again.done, again.cards.length]).toEqual([3, 7]);
+    expect((await kit.services.reviewQueue()).done).toBeUndefined();
+  });
+});
+
 describe("the words of the first day", () => {
   it("are those that were answered, with article and English, in the order of the list", async () => {
     const { kit, plan } = await setup();

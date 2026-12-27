@@ -321,6 +321,26 @@ describe("the demo's day moves on", () => {
     expect(await ofToday()).toHaveLength(39);
   });
 
+  it("Review from Today knows how many flashcards of the day are done", async () => {
+    const s = demo({ day: "half" });
+    const today = () => s.reviewQueue(undefined, undefined, { today: true });
+    const first = await today();
+    expect([first.done, first.cards.length]).toEqual([24, 35]);
+    await review(s, 1);
+    expect((await today()).done).toBe(25);
+  });
+
+  it("with rounds the done flashcards are those of the open round", async () => {
+    const s = demo({ day: "normal" });
+    await s.saveSettings({ mixRounds: true });
+    const today = () => s.reviewQueue(undefined, undefined, { today: true });
+    await review(s, 20);
+    await finish(s);
+    await review(s, 2);
+    const next = await today();
+    expect([next.done, next.cards.length]).toEqual([2, 18]);
+  });
+
   it("the words met while reading have cards of their own", async () => {
     const s = demo({ day: "done" });
     const ids = await s.metCards();
