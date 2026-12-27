@@ -1954,6 +1954,16 @@ describe("one credit rung for every word count", () => {
     expect((await setup([]).then((k) => k.services.practiceLadder())).stages).toBe(3);
   });
 
+  it("the word card's two questions at the same moment are one read", async () => {
+    const kit = await setup([newCards("huis"), review(7000, DAY0 + MIN)]);
+    const remembered = vi.spyOn(kit.repo, "remembered");
+    const { creditRung, practiceLadder } = kit.services;
+    await Promise.all([creditRung("huis"), practiceLadder("huis")]);
+    expect(remembered).toHaveBeenCalledTimes(1);
+    await creditRung("huis");
+    expect(remembered).toHaveBeenCalledTimes(2);
+  });
+
   it("a lesson asks a word remembered on two days at Build, and one day at Understand", async () => {
     const kit = await setup([
       ...["wij", "zien", "niet"].map(mark),

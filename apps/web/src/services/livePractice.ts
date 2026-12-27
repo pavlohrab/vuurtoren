@@ -1209,11 +1209,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /** The rows of one meaning, or of a word and its meanings. */
-  async function rowsOf(key: string): Promise<WordRungRow[]> {
+  async function readRowsOf(key: string): Promise<WordRungRow[]> {
     const lang = await deps.lang();
     const word = (await repo.nativeWordsNow(lang)).get(key) ?? key;
     const meanings = word.includes("~") ? [] : await repo.meaningWords(lang, [word]);
     return rungRows([word, ...meanings.map((w) => w.key)]);
+  }
+
+  /**
+   * The word card asks its step and its ladder at the same moment: one read. A later question reads
+   * again, since an answer can have come in between.
+   */
+  const rowsRead = new Map<string, Promise<WordRungRow[]>>();
+  function rowsOf(key: string): Promise<WordRungRow[]> {
+    let read = rowsRead.get(key);
+    if (!read) {
+      rowsRead.set(key, (read = readRowsOf(key)));
+      queueMicrotask(() => rowsRead.delete(key));
+    }
+    return read;
   }
 
   const bestOf = (rows: readonly WordRungRow[]) =>
@@ -1222,16 +1236,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The rung of one meaning, or of a word: the best one of the word and its meanings. */
   const wordRung = async (key: string): Promise<Rung> => bestOf(await rowsOf(key));
 
-  /** The steps there are, and the one a word is at by the counts. Use shows with an AI, or once a word got there. */
-  async function practiceLadder(key?: string): Promise<PracticeLadder> {
+  async function anyUsed(): Promise<boolean> {
     const lang = await deps.lang();
-    if (!usedCache || usedCache.lang !== lang || clock() - usedCache.at > 10 * 60_000)
-      usedCache = {
-        lang,
-        at: clock(),
-        any: repo.practiceAnswers(lang).then((rows) => toEloAnswers(rows, KNOWN_KINDS).some(isUse)),
-      };
-    const [any, rows] = await Promise.all([usedCache.any, key === undefined ? [] : rowsOf(key)]);
+    if (!usedCache || usedCache.lang !== lang || clock() - usedCache.at > 10 * 60_000) {
+      const any = repo
+        .practiceAnswers(lang)
+        .then((rows) => toEloAnswers(rows, KNOWN_KINDS).some(isUse));
+      usedCache = { lang, at: clock(), any };
+    }
+    return usedCache.any;
+  }
+
+  /**
+   * The steps there are, and the one a word is at by the counts. Use shows with an AI, or once a
+   * word got there.
+   */
+  async function practiceLadder(key?: string): Promise<PracticeLadder> {
+    const [any, rows] = await Promise.all([anyUsed(), key === undefined ? [] : rowsOf(key)]);
     return {
       stages: deps.aiUse?.ready() || any ? 4 : 3,
       ...(key !== undefined ? { stage: rows.some((r) => r.use) ? 4 : bestOf(rows) } : {}),
