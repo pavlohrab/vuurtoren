@@ -140,16 +140,17 @@ function useActions({
         Continue with new words
       </Link>
     ) : null;
-  const learning = !afterNew && nothingElse ? (
-    <Link
-      to="/review"
-      search={search("learning")}
-      className="k-btn k-btn--secondary k-btn--lg"
-      onClick={onLearning}
-    >
-      Continue with words you are learning
-    </Link>
-  ) : null;
+  const learning =
+    !afterNew && nothingElse ? (
+      <Link
+        to="/review"
+        search={search("learning")}
+        className="k-btn k-btn--secondary k-btn--lg"
+        onClick={onLearning}
+      >
+        Continue with words you are learning
+      </Link>
+    ) : null;
   return lead
     ? {
         main: dueCards,

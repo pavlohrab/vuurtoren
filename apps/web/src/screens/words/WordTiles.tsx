@@ -36,7 +36,9 @@ function useKept(name: string, usual: Kind[], now: Kind[] | undefined): Kind[] {
 function useMetOnToday(): boolean {
   const client = useQueryClient();
   const [met] = useState(() =>
-    client.getQueriesData<Slips>({ queryKey: ["slips", "today"] }).some(([, slips]) => !!slips?.met),
+    client
+      .getQueriesData<Slips>({ queryKey: ["slips", "today"] })
+      .some(([, slips]) => !!slips?.met),
   );
   return met;
 }
