@@ -32,7 +32,7 @@ know, and the **Learn** button on a word sends it to your Anki deck. Every note 
 so you can find it in Anki. This works on a computer only for now. Working with AnkiDroid on a phone
 is planned.
 
-With your words in Anki, Vuurtoren has no daily lessons, no **Minutes a day, at most**, no
+With your words in Anki, Vuurtoren has no daily flashcards or lessons, no **Minutes a day, at most**, no
 **Review** and no goal for your words in **Progress**. You can still read, look up words, use
 **Practice**, **Grammar** and **Talk**, and prepare for the exam.
 

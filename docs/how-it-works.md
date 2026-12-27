@@ -1,8 +1,8 @@
 # How Vuurtoren works
 
 When you tap a word, Vuurtoren looks up its dictionary form so it can show what the word
-means in that sentence. If you save a word, it comes back in your lessons, where you build a
-sentence with it or type it.
+means in that sentence. If you save a word, it comes back as a flashcard. When you have remembered
+it on 2 different days, a lesson can ask you to build a sentence with it or type it.
 
 ## How it picks words for you
 
@@ -16,9 +16,9 @@ to **Auto**, the number adapts to how you read.
 
 ## How it makes your day
 
-You choose how many minutes a day you want to study at most. The day's lessons are as long as your
-minutes allow. Words that are due come first, with some new words and grammar. What doesn't fit
-waits for the next days.
+You choose how many minutes a day you want to study at most. Your flashcards and your lesson are
+planned to fit in those minutes. Words that are due come first, with some new words and grammar.
+What doesn't fit waits for the next days.
 
 ## What runs on your device
 

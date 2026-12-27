@@ -13,12 +13,12 @@ Open one of the stories that come with Vuurtoren and look up a word as you read.
 
    <figure class="clip-fig"><video class="clip" src="../clips/tap-a-word.webm" poster="../clips/tap-a-word.webp" controls muted playsinline preload="none" aria-label="In the text Een dag in Utrecht, a finger taps the word vertrekt. Its card opens with the meaning, to depart. The finger presses Learn “to depart”, the card says Added, and the finger closes it."></video><figcaption>Tap a word to see what it means in this sentence, and press <b>Learn</b> to study it later.</figcaption></figure>
 
-4. **Do your first lesson.** Go back to **Today** and press **Start lesson**. If you started with
-   the most common words, your first lesson has 10 of them. If you keep your words in Anki, there are
-   no daily lessons.
+4. **Do your first flashcards.** Go back to **Today** and press **Continue**. If you started with
+   the most common words, you get 10 of them. Press **Show answer**, then choose **Again**, **Hard**,
+   **Good** or **Easy**. If you keep your words in Anki, Today has no flashcards or lessons.
 
-Tomorrow, open **Today** again. It has your next lessons and the story you were reading. [Your
-day](your-day.md) says more about it.
+Tomorrow, open **Today** again. It has your flashcards, your lesson and the story you
+were reading. [Your day](your-day.md) says more about it.
 
 When you're ready, you can [add your own text](reading.md#add-a-text), [review your
 cards](words.md#the-daily-review), or [connect your
