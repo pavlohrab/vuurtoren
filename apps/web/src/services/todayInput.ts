@@ -666,19 +666,30 @@ async function ableWords(o: AbleRead): Promise<{ due: Set<string>; spare: number
   return { due: new Set(due), spare: spare.length };
 }
 
+/** A word that can have a sentence, with what its place among the others goes by. */
+export interface SentenceWord {
+  key: string;
+  /** The goal asks it a step further (179). */
+  early: boolean;
+  /** It was remembered today. */
+  today: boolean;
+  /** Its next step had one right day already. */
+  begun: boolean;
+}
+
 /**
- * The ready words that can have a sentence without being due. The last sentence of each was right
- * and more than two days ago, and it has not passed Write. A word that the goal asks a step further
- * (179) is `early`, and its last sentence may have been wrong. One remembered today only has to be
- * without a sentence today.
+ * The ready words that can have a sentence without being due, in no order. The last sentence of each
+ * was right and more than two days ago, and it has not passed Write. A word that the goal asks a step
+ * further (179) is `early`, and its last sentence may have been wrong. One remembered today only has
+ * to be without a sentence today.
  */
-async function spareWords(
+export async function spareWords(
   o: AbleRead & {
     remembered: ReadonlyMap<string, Remembered>;
     /** To count them: stop looking when there are this many. */
     enough?: number;
   },
-): Promise<{ key: string; early: boolean }[]> {
+): Promise<SentenceWord[]> {
   /** The words with a card that is not on hold, with the level of its starter deck. */
   const decks = new Map<string, StopLevel | null>();
   for (const c of o.started) {
@@ -710,7 +721,8 @@ async function spareWords(
       const passed = days.filter((r) => r.rightDays >= OPEN_DAYS).map((r) => r.rung);
       // Two remembered days are Understand.
       const rung = Math.max(1, ...passed) as Rung;
-      return { key, rung, rightOn: Math.max(...days.map((r) => r.lastDay)) };
+      const begun = days.some((r) => r.rung === rung + 1 && r.rightDays > 0);
+      return { key, rung, begun, rightOn: Math.max(...days.map((r) => r.lastDay)) };
     });
     // The goal also counts the rung a word had before the start day, on one right answer.
     const asks = words.filter((w) => further(w.key, w.rung)).map((w) => w.key);
@@ -718,15 +730,15 @@ async function spareWords(
     const goal = new Set(
       asks.filter((key) => further(key, Math.max(1, before?.get(key) ?? 0) as Rung)),
     );
-    return words.flatMap(({ key, rung, rightOn }) => {
+    return words.flatMap(({ key, rung, begun, rightOn }) => {
       const last = asked.get(key);
       const wasRight = last === undefined || last < nextStudyDayStart(rightOn);
       const today = o.remembered.get(key)!.lastAt >= o.day;
       const early = goal.has(key);
-      return early || today || (rung < 3 && wasRight) ? [{ key, early }] : [];
+      return early || today || (rung < 3 && wasRight) ? [{ key, early, today, begun }] : [];
     });
   };
-  const found: { key: string; early: boolean }[] = [];
+  const found: SentenceWord[] = [];
   for (let i = 0; i < keys.length && found.length < (o.enough ?? Infinity); i += SPARE_AT_ONCE)
     found.push(...(await among(keys.slice(i, i + SPARE_AT_ONCE))));
   return found;
