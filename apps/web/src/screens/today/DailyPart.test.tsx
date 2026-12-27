@@ -20,7 +20,16 @@ const day = (patch: Partial<AppServices> = {}) => ({ ...demo({ day: "normal" }),
 const BOTH = "Today's story and news";
 const part = (name = BOTH) => screen.findByRole("region", { name });
 const button = (o: HTMLElement, name: RegExp) => within(o).findByRole("button", { name });
-const heading = () => screen.queryByRole("heading", { name: /^Today's (story|news)/ });
+const heading = () => screen.queryByRole("heading", { name: /^(Today's|Latest) (story|news)/ });
+const SHAPE = "vuurtoren.today.noShelf";
+const never = () => new Promise<ShelfEntry[]>(() => {});
+const waiting = async (stored: string | null) => {
+  cleanup();
+  if (stored !== null) localStorage.setItem(SHAPE, stored);
+  renderApp("/", day({ todayShelf: never }));
+  await screen.findByRole("link", { name: "Start lesson" });
+  return document.querySelector<HTMLElement>(".dp");
+};
 
 /** The demo's shelf, with the story and `count` news items. */
 async function shelf(count: number, patch: Partial<ShelfEntry> = {}) {
@@ -71,20 +80,32 @@ describe("Today's story and news", () => {
     expect(await button(await part(), /^1 more news item$/)).toBeVisible();
   });
 
-  it("names an older story by its date", async () => {
+  it.each([
+    ["Latest story and news", true, 1],
+    ["Latest story", true, 0],
+    ["Latest news", false, 1],
+  ])("of an older day says %s, with the date on each", async (name, withStory, count) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 3, 12));
-    const { story } = await shelf(0, { date: "2026-12-01" });
-    renderApp("/", giving([story]));
-    const book = await button(await part("Today's story"), /De kat van Sem/);
-    expect(book).toHaveTextContent(dayMonth("2026-12-01"));
-    expect(book).not.toHaveTextContent("Today's story");
+    const { story, items } = await shelf(count, { date: "2026-12-01" });
+    renderApp("/", giving(withStory ? [story, ...items] : items));
+    const o = await part(name);
+    if (withStory) {
+      const book = await button(o, /De kat van Sem/);
+      expect(book).toHaveTextContent(dayMonth("2026-12-01"));
+      expect(book).not.toHaveTextContent("Today's story");
+    }
+    if (count)
+      expect(await button(o, /Bericht 1/)).toHaveTextContent(
+        `${dayMonth("2026-12-01")}, RTL Nieuws, NU.nl, 76 words, you know 88%`,
+      );
   });
 
-  it("with only news says Today's news", async () => {
+  it("with only news of today says Today's news, with no date on them", async () => {
     const { items } = await shelf(1);
     renderApp("/", giving(items));
-    expect(await button(await part("Today's news"), /Bericht 1/)).toBeVisible();
+    const item = await button(await part("Today's news"), /Bericht 1/);
+    expect(item).not.toHaveTextContent(dayMonth(items[0]!.date));
   });
 
   it.each([
@@ -101,16 +122,68 @@ describe("Today's story and news", () => {
   });
 
   it("keeps its room while it loads, unless the last time had none", async () => {
-    const never = () => new Promise<ShelfEntry[]>(() => {});
-    renderApp("/", day({ todayShelf: never }));
-    await screen.findByRole("link", { name: "Start lesson" });
-    expect(document.querySelector(".dp[aria-hidden]")).not.toBeNull();
+    const room = await waiting(null);
+    expect(room).toHaveAttribute("aria-hidden");
     expect(heading()).toBeNull();
-    cleanup();
-    localStorage.setItem("vuurtoren.today.noShelf", "1");
-    renderApp("/", day({ todayShelf: never }));
-    await screen.findByRole("link", { name: "Start lesson" });
-    expect(document.querySelector(".dp")).toBeNull();
+    expect(room!.querySelector(".dp-story .dp-cover")).not.toBeNull();
+    expect(room!.querySelectorAll(".dp-list > li")).toHaveLength(3);
+    expect(room!.querySelector(".dp-more")).toBeNull();
+    // "1" is what an earlier version wrote for none.
+    expect(await waiting("1")).toBeNull();
+  });
+
+  it.each([
+    [true, 5, 3, true],
+    [true, 0, 0, false],
+    [false, 2, 2, false],
+  ])(
+    "keeps the shape of the last part: story %s, %i news",
+    async (withStory, count, rows, more) => {
+      const { story, items } = await shelf(count);
+      renderApp("/", giving(withStory ? [story, ...items] : items));
+      await screen.findByRole("region", { name: /^Today's/ });
+      await waitFor(() => expect(localStorage.getItem(SHAPE)).not.toBeNull());
+      const room = (await waiting(null))!;
+      expect(room.querySelector(".dp-story") !== null).toBe(withStory);
+      expect(room.hasAttribute("data-story")).toBe(withStory);
+      expect(room.querySelectorAll(".dp-list > li")).toHaveLength(rows);
+      expect(room.querySelector(".dp-more") !== null).toBe(more);
+      expect(room.querySelector("button")).toBeNull();
+    },
+  );
+
+  it("has on a computer the computer's form while it loads", async () => {
+    layout("computer");
+    const room = (await waiting(null))!;
+    expect(room).toHaveAttribute("data-desk");
+    expect(room.querySelector(".dp-body > .dp-story")).not.toBeNull();
+  });
+
+  it("keeps the height of the last part, at the same window width", async () => {
+    const shape = { story: true, news: 2, height: 321, width: window.innerWidth };
+    expect((await waiting(JSON.stringify(shape)))!.style.height).toBe("321px");
+    const other = { ...shape, width: window.innerWidth + 1 };
+    expect((await waiting(JSON.stringify(other)))!.style.height).toBe("");
+  });
+
+  it("keeps the part and its room when reading it again fails", async () => {
+    const services = demo({ day: "normal" });
+    let fail = false;
+    const todayShelf = vi.fn(async () => {
+      if (fail) throw new Error("no");
+      return services.todayShelf();
+    });
+    const app = renderApp("/", { ...services, todayShelf });
+    await part();
+    await waitFor(() => expect(localStorage.getItem(SHAPE)).not.toBeNull());
+    const stored = localStorage.getItem(SHAPE);
+    const asked = todayShelf.mock.calls.length;
+    fail = true;
+    await app.hideAndShow();
+    await waitFor(() => expect(todayShelf.mock.calls.length).toBeGreaterThan(asked));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(await part()).toBeVisible();
+    expect(localStorage.getItem(SHAPE)).toBe(stored);
   });
 
   it("with Daily off, is not there and asks for nothing", async () => {

@@ -53,18 +53,28 @@
 }
 .dp .k-row-title {
   font: 500 17px/1.35 var(--font-reading);
+  hyphens: auto;
 }
 .dp-more {
+  display: flex;
+  align-items: center;
   min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
 }
-/* As high as a row with a title of two lines. */
-.dp-wait {
-  box-sizing: content-box;
-  height: 4em;
+/* The room while it loads is as high as the last part, whatever its words were. */
+.dp[aria-hidden] {
+  overflow: clip;
+}
+.dp[aria-hidden] .dp-story {
+  cursor: auto;
+}
+.dp-line {
+  display: flex;
+  align-items: center;
+  height: 1lh;
 }
 
 /* On a computer the cover is the story button's too, at the left of everything. */

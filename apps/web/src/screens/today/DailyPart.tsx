@@ -13,10 +13,27 @@ import { useLocalDay, useOpenDaily } from "./useOpenDaily.js";
 import "./continueReading.css";
 import "./dailyPart.css";
 
-/** Set when the last shelf had nothing: then no room is kept for it. */
-const NO_SHELF_KEY = "vuurtoren.today.noShelf";
+/** The shape of the last part, kept for the room while the next one loads. */
+const SHAPE_KEY = "vuurtoren.today.noShelf";
+/** Stored when the last shelf had nothing: then no room is kept. */
+const NONE = "1";
 /** The news items that show before "more". */
 const NEWS_SHOWN = 3;
+
+interface Shape {
+  story: boolean;
+  news: number;
+  /** The part's height, which holds at this window width only. */
+  height?: number;
+  width?: number;
+}
+
+/** `null` when the last shelf had nothing. */
+function lastShape(): Shape | null {
+  const stored = readLocal(SHAPE_KEY);
+  if (stored === NONE) return null;
+  return stored === null ? { story: true, news: NEWS_SHOWN } : (JSON.parse(stored) as Shape);
+}
 
 export function DailyPart() {
   const services = useServices();
@@ -28,13 +45,17 @@ export function DailyPart() {
     enabled: daily,
     refetchOnMount: "always",
   });
-  const none = shelf.isError || shelf.data?.length === 0;
+  // A failed re-read leaves the last shelf on screen, so its room is kept too.
+  const none = shelf.data ? shelf.data.length === 0 : shelf.isError;
   useEffect(() => {
-    if (none || shelf.data) writeLocal(NO_SHELF_KEY, none ? "1" : null);
-  }, [none, shelf.data]);
+    if (none) writeLocal(SHAPE_KEY, NONE);
+  }, [none]);
 
   if (!daily) return null;
-  if (shelf.isPending) return readLocal(NO_SHELF_KEY) === null ? <Waiting /> : null;
+  if (shelf.isPending) {
+    const shape = lastShape();
+    return shape ? <Waiting shape={shape} /> : null;
+  }
   return shelf.data?.length ? <Part entries={shelf.data} /> : null;
 }
 
@@ -58,9 +79,31 @@ function Part({ entries }: { entries: ShelfEntry[] }) {
   const story = entries.find((e) => e.kind === "story");
   const news = entries.filter((e) => e.kind === "news");
   const more = all ? 0 : Math.max(0, news.length - NEWS_SHOWN);
-  const title = !story ? "Today's news" : news.length ? "Today's story and news" : "Today's story";
+  const today = useLocalDay();
+  // All entries are of the newest stored day, which may be an earlier one.
+  const day = entries[0]!.date === today ? "Today's" : "Latest";
+  const title = `${day} ${!story ? "news" : news.length ? "story and news" : "story"}`;
+
+  const section = useRef<HTMLElement>(null);
+  const hasStory = story !== undefined;
+  useEffect(() => {
+    const element = section.current!;
+    // The opened list is not what the next visit starts with.
+    if (all) return;
+    const keep = () => {
+      const height = element.offsetHeight;
+      const shape: Shape = { story: hasStory, news: news.length };
+      writeLocal(SHAPE_KEY, JSON.stringify({ ...shape, height, width: window.innerWidth }));
+    };
+    keep();
+    if (typeof ResizeObserver === "undefined") return;
+    const resized = new ResizeObserver(keep);
+    resized.observe(element);
+    return () => resized.disconnect();
+  }, [all, hasStory, news.length, entries]);
   return (
     <section
+      ref={section}
       className="dp"
       aria-labelledby="dp-title"
       data-desk={desk || undefined}
@@ -69,7 +112,13 @@ function Part({ entries }: { entries: ShelfEntry[] }) {
       <SectionHead id="dp-title" title={title} />
       <div className="dp-body">
         {story ? (
-          <Story entry={story} desk={desk} pending={open.isPending} onOpen={() => press(story)} />
+          <Story
+            entry={story}
+            old={story.date !== today}
+            desk={desk}
+            pending={open.isPending}
+            onOpen={() => press(story)}
+          />
         ) : null}
         {news.length ? (
           <ul className="k-list dp-list" ref={list}>
@@ -79,7 +128,11 @@ function Part({ entries }: { entries: ShelfEntry[] }) {
                   label={<span lang="nl">{e.title}</span>}
                   line={
                     <>
-                      {[...new Set(e.sources), facts(e)].join(", ")}
+                      {[
+                        ...(e.date === today ? [] : [dayMonth(e.date)]),
+                        ...new Set(e.sources),
+                        facts(e),
+                      ].join(", ")}
                       {e.opened ? <span className="dp-opened">In your texts</span> : null}
                     </>
                   }
@@ -106,17 +159,18 @@ const facts = (e: ShelfEntry) => `${e.words} words, you know ${Math.floor(e.know
 
 function Story({
   entry: e,
+  old,
   desk,
   pending,
   onOpen,
 }: {
   entry: ShelfEntry;
+  old: boolean;
   desk: boolean;
   pending: boolean;
   onOpen: () => void;
 }) {
   const id = useId();
-  const today = useLocalDay();
   return (
     <button
       type="button"
@@ -147,7 +201,7 @@ function Story({
           {e.title}
         </span>
         <span className="dp-meta" id={`${id}m`}>
-          {e.date === today ? "Today's story" : dayMonth(e.date)}
+          {old ? dayMonth(e.date) : "Today's story"}
           {e.level ? (
             <>
               , <b>{e.level}</b>
@@ -162,34 +216,71 @@ function Story({
   );
 }
 
-/** The room of the part while it loads. */
-function Waiting() {
+/** The room of the part while it loads: the last part's form, with bars for its words. */
+function Waiting({ shape }: { shape: Shape }) {
+  const desk = useContext(ComputerFrameContext);
+  const rows = Math.min(shape.news, NEWS_SHOWN);
+  const height = shape.width === window.innerWidth && shape.height ? shape.height : undefined;
   return (
-    <div className="dp" aria-hidden>
+    <div
+      className="dp"
+      aria-hidden
+      data-desk={desk || undefined}
+      data-story={shape.story || undefined}
+      style={{ height }}
+    >
       <div className="k-section-head k-section-head--page">
-        <span className="k-section-title">
-          <Skeleton style={{ width: "12em" }} />
-        </span>
+        <h2 className="k-section-title">
+          <Line width="12em" />
+        </h2>
       </div>
-      <div className="dp-story">
-        <span className="dp-cover k-skeleton" />
-        <span className="dp-text">
-          <Skeleton style={{ width: "70%" }} />
-          <Skeleton style={{ width: "90%" }} />
-        </span>
-      </div>
-      <ul className="k-list dp-list">
-        {Array.from({ length: NEWS_SHOWN }, (_, n) => (
-          <li key={n}>
-            <div className="k-row dp-wait">
-              <span className="k-row-main">
-                <Skeleton style={{ width: "85%" }} />
-                <Skeleton style={{ width: "55%" }} />
+      <div className="dp-body">
+        {shape.story ? (
+          <div className="dp-story">
+            <span className="dp-cover k-skeleton" />
+            <span className="dp-text">
+              <span className="dp-title">
+                <Line width="70%" />
               </span>
-            </div>
-          </li>
-        ))}
-      </ul>
+              <span className="dp-meta">
+                <Line width="90%" />
+                {desk ? null : <Line width="60%" />}
+              </span>
+            </span>
+          </div>
+        ) : null}
+        {rows ? (
+          <ul className="k-list dp-list">
+            {Array.from({ length: rows }, (_, n) => (
+              <li key={n}>
+                <div className="k-row">
+                  <span className="k-row-main">
+                    <span className="k-row-title">
+                      <Line width="85%" />
+                      {desk ? null : <Line width="40%" />}
+                    </span>
+                    <span className="k-row-hint">
+                      <Line width="55%" />
+                    </span>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {shape.news > NEWS_SHOWN ? (
+          <div className="dp-more">
+            <Skeleton style={{ width: "9em" }} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
+
+/** A bar as high as a line of the text around it. */
+const Line = ({ width }: { width: string }) => (
+  <span className="dp-line">
+    <Skeleton style={{ width, height: "0.7lh" }} />
+  </span>
+);
