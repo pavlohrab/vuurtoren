@@ -62,6 +62,10 @@
   position: absolute;
   inset: -3.7px -8px -4.2px;
 }
+/* Book: a finger on it turns the page (ReaderFoot.tsx), so it moves nothing else, as on the page. */
+.book-left:not(.scroll-left) .foot-topic {
+  touch-action: pinch-zoom;
+}
 .foot-topic-mark {
   flex: none;
   width: 14px;
@@ -114,6 +118,10 @@
   }
   :root[data-book] [data-look] .book-chrome:has(> .book-left:first-child) {
     padding-bottom: calc(4px + var(--safe-bottom, 0px));
+  }
+  /* Under a scrub line the line stands 2px higher: the name's 24px go further down there. */
+  .book-scrub + .book-left .foot-topic::before {
+    inset: -1.2px -8px -6px;
   }
 }
 /* A 1 px line, the dot, and a taller target around both. */

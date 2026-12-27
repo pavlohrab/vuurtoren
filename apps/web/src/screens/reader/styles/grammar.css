@@ -50,7 +50,7 @@
   .gfocus {
     max-width: calc(min(100cqw, 644px) - 252px);
   }
-  @container (max-width: 579px) {
+  @container (max-width: 499px) {
     .gfocus {
       max-width: 100%;
       margin-bottom: 34px;

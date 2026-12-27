@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { SegmentPlan } from "@app/core";
 import type { ReadingView } from "../../services/types.js";
 import { isWord } from "../readingSession.js";
@@ -13,9 +22,85 @@ export interface FootTopic {
   onShow: () => void;
 }
 
+/**
+ * A name that does not fit is cut here, with its ellipsis. The browser's own ellipsis leaves a gap
+ * of up to a letter after it, before the number.
+ */
+function useCutName(name: RefObject<HTMLElement | null>, title: string) {
+  useLayoutEffect(() => {
+    const el = name.current;
+    const line = el?.closest(".book-left");
+    const text = el?.firstChild;
+    if (!el || !line || !text || typeof ResizeObserver === "undefined") return;
+    const all = document.createRange();
+    all.selectNodeContents(el);
+    const wide = () => all.getBoundingClientRect().width;
+    const fit = () => {
+      text.nodeValue = title;
+      const room = el.getBoundingClientRect().width;
+      for (let k = title.length - 1; k > 0 && wide() > room + 0.1; k--)
+        text.nodeValue = `${title.slice(0, k).trimEnd()}…`;
+    };
+    // The line, and what stands in it beside the name: it is called once at the start.
+    const seen = new ResizeObserver(fit);
+    seen.observe(line);
+    for (const fact of line.querySelectorAll(":scope > span, .foot-topic-count"))
+      seen.observe(fact);
+    return () => seen.disconnect();
+  }, [name, title]);
+}
+
+/**
+ * The name lies beside Book's page, so a finger on it is passed on to the page: a swipe there
+ * turns the page as one next to it does (BookPages.tsx). That swipe is no press.
+ */
+function useSwipeThrough() {
+  const from = useRef<number | null>(null);
+  const swiped = useRef(false);
+  const pass = (e: ReactPointerEvent<HTMLElement>) => {
+    if (e.pointerType === "mouse") return;
+    const page = e.currentTarget.closest(".reader-page")?.querySelector(".book");
+    if (!page) return;
+    if (e.type === "pointerdown") {
+      from.current = e.clientX;
+      swiped.current = false;
+    } else if (from.current !== null && Math.abs(e.clientX - from.current) >= 10)
+      swiped.current = true;
+    const { pointerId, pointerType, isPrimary, button, buttons, clientX, clientY } = e;
+    page.dispatchEvent(
+      new PointerEvent(e.type, {
+        pointerId,
+        pointerType,
+        isPrimary,
+        button,
+        buttons,
+        clientX,
+        clientY,
+      }),
+    );
+  };
+  return {
+    /** Whether this click ends a swipe. The keyboard's never does. */
+    endsSwipe: (click: ReactMouseEvent) => {
+      const was = swiped.current && click.detail !== 0;
+      swiped.current = false;
+      return was;
+    },
+    fingers: {
+      onPointerDown: pass,
+      onPointerMove: pass,
+      onPointerUp: pass,
+      onPointerCancel: pass,
+    },
+  };
+}
+
 /** The topic in the middle of the line, after a small sample of its mark in the text. */
 function TopicName({ title, count, onShow }: FootTopic) {
   const n = count === 0 ? "none" : `${count}`;
+  const name = useRef<HTMLSpanElement>(null);
+  useCutName(name, title);
+  const { endsSwipe, fingers } = useSwipeThrough();
   return (
     <button
       type="button"
@@ -23,7 +108,9 @@ function TopicName({ title, count, onShow }: FootTopic) {
       aria-label={`Show grammar: ${title}, ${n} on screen`}
       // The line is a live region for the place; the button is not part of what it says.
       aria-live="off"
+      {...fingers}
       onClick={(e) => {
+        if (endsSwipe(e)) return;
         onShow();
         // Pressed with the keyboard, the focus goes on to the chip that takes its place.
         if (e.detail === 0)
@@ -33,7 +120,9 @@ function TopicName({ title, count, onShow }: FootTopic) {
       }}
     >
       <span className="foot-topic-mark" aria-hidden />
-      <span className="foot-topic-title">{title}</span>
+      <span ref={name} className="foot-topic-title">
+        {title}
+      </span>
       <span className="foot-topic-count">, {n}</span>
     </button>
   );

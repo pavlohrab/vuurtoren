@@ -96,6 +96,62 @@ describe("ReaderFoot", () => {
       });
     }
 
+    /** The foot with Book's page beside it, and what that page hears. */
+    const withPage = (onShow = vi.fn()) => {
+      const page = document.createElement("div");
+      page.className = "reader-page";
+      page.innerHTML = '<div class="book"></div>';
+      const heard: string[] = [];
+      for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
+        page.firstElementChild!.addEventListener(type, (e) =>
+          heard.push(`${type} ${(e as PointerEvent).clientX}`),
+        );
+      document.body.append(page);
+      render(
+        <ReaderFoot
+          book
+          data={data}
+          flowPlans={[]}
+          flowChar={undefined}
+          minutes={3}
+          bookAt={{ screen: 3, screens: 7 }}
+          ticks={[]}
+          onJump={() => {}}
+          topic={{ ...topic, onShow }}
+        />,
+        { container: page.appendChild(document.createElement("div")) },
+      );
+      return { heard, onShow, button: named()[0]! };
+    };
+    const finger = (el: Element, type: string, clientX: number, pointerType = "touch") =>
+      fireEvent(el, new PointerEvent(type, { bubbles: true, clientX, pointerType, pointerId: 1 }));
+
+    it("Book: a swipe on the name goes to the page, and is no press", () => {
+      const { heard, onShow, button } = withPage();
+      finger(button, "pointerdown", 200);
+      finger(button, "pointermove", 180);
+      finger(button, "pointerup", 120);
+      fireEvent.click(button, { detail: 1 });
+      expect(heard).toEqual(["pointerdown 200", "pointermove 180", "pointerup 120"]);
+      expect(onShow).not.toHaveBeenCalled();
+      // The next tap is a press, and so is the keyboard.
+      fireEvent.click(button);
+      expect(onShow).toHaveBeenCalledOnce();
+      finger(button, "pointerdown", 200);
+      finger(button, "pointerup", 203);
+      fireEvent.click(button, { detail: 1 });
+      expect(onShow).toHaveBeenCalledTimes(2);
+    });
+
+    it("Book: a mouse on the name is only a press", () => {
+      const { heard, onShow, button } = withPage();
+      finger(button, "pointerdown", 200, "mouse");
+      finger(button, "pointerup", 150, "mouse");
+      fireEvent.click(button, { detail: 1 });
+      expect(heard).toEqual([]);
+      expect(onShow).toHaveBeenCalledOnce();
+    });
+
     it("Scroll: the share and the minutes stand at the ends, as in Book", () => {
       const { container } = foot({ book: false, flowChar: 0, topic });
       const line = container.querySelector(".book-left")!;
