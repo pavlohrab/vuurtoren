@@ -895,6 +895,7 @@ describe("how long the goals still take", () => {
     const few = await calls(words(60));
     expect(await calls(words(600))).toBe(few);
     // The words' steps, the marks, the topics of before and what was read.
-    expect(few - (await calls([]))).toBe(4);
+    // The steps take four: the exercises, where the words are, the cards and their answers.
+    expect(few - (await calls([]))).toBe(7);
   });
 });

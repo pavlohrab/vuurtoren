@@ -1346,6 +1346,28 @@ export interface GivenAnswer {
   planRefs?: ItemRef[];
 }
 
+/**
+ * How a word was answered on its flashcards: on Review, in a text's blanks and, by an app before
+ * 0.5.3, in a lesson. A word was remembered on a study day when its first answer of that day was
+ * right without help: Hard, Good or Easy on a flashcard, Good or Easy in a blank or a lesson. No
+ * remembered day are Again, a miss in a lesson and an answer with a hint. "I know it", a review
+ * taken back and the answers before "Learn it again" are no answers.
+ */
+export interface Remembered {
+  /** The study days it was remembered on. */
+  rightDays: number;
+  /** The time of the first answer on the second of them; null before that. */
+  reachedAt: number | null;
+  /** The first and the last answer, also Again. */
+  firstAt: number;
+  lastAt: number;
+  /** The last Again; null when there is none. */
+  again: number | null;
+}
+
+/** The text id of a `WordLookedUp` in a lesson. */
+export const LESSON_LOOKUP = "lesson";
+
 /** What one study day held. A day with only other activity (a Talk message) has zeros. */
 export interface StudyDay {
   /** Start of the study day (4:00 local), ms. */
@@ -1601,15 +1623,38 @@ export interface Repository {
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**
    * The highest rung each word has passed (`passedRung`), of `keys` when given; a word that passed
-   * none is left out. Here and in `rungsBefore`, a word has the answers of the words merged into
-   * it, and is asked by the name it has now.
+   * none is left out. Two days in `remembered` count as Understand. Here and in `rungsBefore`, a
+   * word has the answers of the words merged into it, and is asked by the name it has now.
    */
   passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>>;
   /**
-   * Each word with an answer, by key: when it was first answered, right or wrong, and when it
-   * passed each rung. As in `passedRungs`, a word has the answers of the words merged into it.
+   * Each word with an answer in an exercise or on its card, by key: when it was first answered,
+   * right or wrong, and when it passed each rung, counted as in `passedRungs`.
    */
   wordSteps(lang: string): Promise<WordSteps[]>;
+  /**
+   * How each word was answered on its cards, of `keys` when given (the names they have now). A word
+   * without an answer is left out, and with words in Anki every word is.
+   */
+  remembered(lang: string, keys?: readonly string[]): Promise<Map<string, Remembered>>;
+  /**
+   * For the pace of the flashcards: the different cards answered on the Review screen and the time
+   * of all their answers (each at most 60 s), on the study days with any before `before`, newest
+   * first, at most `days`.
+   */
+  cardPaceDays(
+    lang: string,
+    before: number,
+    days: number,
+  ): Promise<{ cards: number; ms: number }[]>;
+  /**
+   * On how many study days each of `keys` was right in an exercise of each rung, and the last of
+   * them, lowest rung first. The answers on cards are in `remembered`.
+   */
+  rungDays(
+    lang: string,
+    keys: readonly string[],
+  ): Promise<Map<string, { rung: Rung; rightDays: number; lastDay: number }[]>>;
   /**
    * The rung of the hardest right answer of each of `keys` before `before` (null: of all), as a learner
    * keeps from before the start day. Answers with a hint count, grammar topic answers do not.
