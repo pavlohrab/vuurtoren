@@ -415,3 +415,37 @@ it("Space on a word of the tiles plays the sentence, as on any other word", () =
   expect(onSpeak).toHaveBeenCalledWith(BIKE);
   expect(p.onWord).not.toHaveBeenCalled();
 });
+
+it("a right typed answer keeps the name its field had", () => {
+  const c = CASES.find((x) => x.name === "Type the missing word, right")!;
+  answer(c, true);
+  const box = screen.getByRole("group", { name: "The missing word" });
+  expect(box.textContent).toBe("reis");
+});
+
+it("a right answer that was written under the question keeps its name", () => {
+  answer(
+    CASES.find((x) => x.name === "Write what you hear, right")!,
+    false,
+  );
+  expect(screen.getByRole("group", { name: "The Dutch sentence" })).toBeInTheDocument();
+});
+
+it("the sentence of a question has a name once its words open", () => {
+  const c = CASES.find((x) => x.name === "Choose the missing word, right")!;
+  const p = { exercise: c.e, computer: true, onWord: vi.fn() };
+  const view = render(<Lesson {...p} />);
+  expect(screen.queryByRole("group", { name: "Sentence" })).toBeNull();
+  view.rerender(<Lesson {...p} feedback={{ correct: true }} submitted="reis" />);
+  expect(screen.getByRole("group", { name: "Sentence" }).textContent).toBe(TRIP);
+});
+
+it.each([
+  ["reis", true, "Your answer, right"],
+  ["rust", false, "The right answer"],
+])("a screen reader hears what became of the answer %s", (given, right, heard) => {
+  const c = CASES.find((x) => x.name === "Choose the Dutch word, right")!;
+  answer({ ...c, given, right, big: [] }, true);
+  const choice = document.querySelector(".ex-choice--right")!;
+  expect(choice.querySelector(".k-sr")?.textContent).toBe(heard);
+});

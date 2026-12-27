@@ -273,6 +273,8 @@ function PromptText({
       id={id}
       className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
       data-long={long || undefined}
+      // Its words are buttons now: a name keeps them together for a screen reader.
+      {...(onWord && !word ? { role: "group", "aria-label": "Sentence" } : {})}
       style={word ? lettersStyle(text) : undefined}
       lang={dutch ? "nl" : undefined}
     >

@@ -129,6 +129,8 @@ export function AnswerField({
         data-long={long || undefined}
         data-mid={mid || undefined}
         lang="nl"
+        role="group"
+        aria-label={label}
       >
         <span>{words}</span>
       </span>

@@ -41,6 +41,8 @@ import { useBackClose } from "../../shell/backStack.js";
 import { UnsavedPanel } from "../lesson/NotTaken.js";
 import { Arriving, footPlace, useAnswersInSight } from "../lesson/Session.js";
 import { useSheetBars } from "../../theme.js";
+import { aboutWord } from "../lesson/aboutWord.js";
+import type { WordInspectorHandle } from "../useWordInspector.js";
 import { UNSAVED } from "../practiceSession.js";
 import "../lesson/lessonDone.css";
 import "./courses.css";
@@ -73,11 +75,14 @@ export function GeneratedSession({
   label,
   exercises,
   onDone,
+  inspector,
 }: {
   /** The frame's name: the exercise these were made from. */
   label: string;
   exercises: Exercise[];
   onDone: (correct: number, total: number) => void;
+  /** After answering, the Dutch words open the word card, as in a lesson. */
+  inspector?: WordInspectorHandle | undefined;
 }) {
   const services = useServices();
   const client = useQueryClient();
@@ -108,11 +113,15 @@ export function GeneratedSession({
     shownAt.current = Date.now();
   }, [index]);
 
-  // The frame lies on the page: nothing under it takes the keys or a tap.
+  // The frame lies on the page: nothing under it takes the keys or a tap. It stands where a
+  // lesson does, so that a computer's word card has its column beside it.
   const [host] = useState(() => document.createElement("div"));
   useLayoutEffect(() => {
-    const behind = [...document.body.children];
-    document.body.append(host);
+    (document.getElementById("content") ?? document.body).append(host);
+    const behind: Element[] = [];
+    for (let at: Element = host; at !== document.body && at.parentElement; at = at.parentElement)
+      for (const el of at.parentElement.children)
+        if (el !== at && !el.matches(".inspector-panel")) behind.push(el);
     const free = makeInert(behind);
     return () => {
       free();
@@ -130,6 +139,13 @@ export function GeneratedSession({
     if (task) task.tabIndex = -1;
     task?.focus({ preventScroll: true });
   }, [index, ended]);
+
+  // The word card is about one question: it closes when that one goes.
+  const closeCard = inspector?.close;
+  useEffect(() => {
+    closeCard?.();
+    return () => closeCard?.();
+  }, [index, ended, closeCard]);
 
   const answered = index + (feedback ? 1 : 0);
   const leave = () => onDone(correct, ended ? exercises.length : answered);
@@ -202,7 +218,12 @@ export function GeneratedSession({
         parts
         end={ended}
         contentKey={ended ? "end" : current.id}
-        onLeave={leave}
+        onLeave={() => {
+          // Esc. A sheet or a dialog keeps the practice, and the word card closes before it.
+          if (document.querySelector('[role="dialog"],[role="alertdialog"]')) return;
+          if (inspector && inspector.current !== null) inspector.close();
+          else leave();
+        }}
         top={
           ended ? null : (
             <LessonTop
@@ -289,6 +310,12 @@ export function GeneratedSession({
               onMiss={() => playSound("wrong", feel)}
               onRight={() => playSound("right", feel)}
               onFoot={foot.put}
+              {...(inspector
+                ? {
+                    onWord: (form: string, sentence: string | undefined, el: HTMLElement) =>
+                      inspector.open(form, sentence, el, aboutWord(current)),
+                  }
+                : {})}
             />
             {error && !panel ? (
               <p className="error-text" role="alert">

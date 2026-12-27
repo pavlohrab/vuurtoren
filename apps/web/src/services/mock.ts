@@ -80,6 +80,7 @@ import type {
   TextListItem,
   TextWordItem,
 } from "./types.js";
+import { wordPlace } from "./wordPlace.js";
 
 interface LexEntry {
   key: string;
@@ -1906,12 +1907,11 @@ export function createMockServices(
       const { key } = ensure(form, true);
       const entry = await this.inspectWord(key);
       if (!sentence) return { ...entry, surface: form };
-      const at = sentence.toLowerCase().indexOf(form.toLowerCase());
       return {
         ...entry,
         surface: form,
         sentence,
-        sentenceHighlight: at >= 0 ? [at, at + form.length] : [0, 0],
+        sentenceHighlight: wordPlace(sentence, form),
       };
     },
 
