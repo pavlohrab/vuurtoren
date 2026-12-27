@@ -2132,7 +2132,7 @@ svg.lucide {
     transform var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .ex-choice:hover:not(:disabled) {
+  .ex-choice:hover:not(:disabled, .ex-choice--words) {
     background: var(--surface-2);
   }
 }
@@ -2211,11 +2211,11 @@ svg.lucide {
   position: relative;
 }
 /* Choices, tiles and pairs press like buttons: down at once, back in --dur-fast. */
-.ex-choice:active:not(:disabled) {
+.ex-choice:active:not(:disabled, .ex-choice--words) {
   transform: translateY(1px);
   transition-duration: 0s;
 }
-.ex-piece:active:not(:disabled) {
+.ex-piece:active:not(:disabled, [data-word]) {
   transform: translateY(1px);
   transition-duration: 0s;
 }
@@ -3046,7 +3046,8 @@ svg.lucide {
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .k-result[data-motion="on"] .ex-diff span {
+  /* A word that opens its card holds its letters, and stays in its line. */
+  .k-result[data-motion="on"] .ex-letter-diff span:where(:not(.k-tok)) {
     display: inline-block;
     animation: ex-letter 0.25s both;
   }

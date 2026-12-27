@@ -13,7 +13,8 @@ import { cn } from "../cn.js";
 import type { ExerciseCardProps, ExerciseFeedback } from "../ExerciseCard.js";
 import { ResultSheet } from "../ResultSheet.js";
 import { type Said, SayResult } from "../sayResult.js";
-import { WordText } from "../WordText.js";
+import { sentenceOf } from "./answered.js";
+import { type TextPart, WordText, type WordTextProps } from "../WordText.js";
 import { holdQuestion, InSentence } from "./InSentence.js";
 import { isChoice, resultOf, typedMiss, wordOf } from "./resultOf.js";
 import { fold, type Mode, SpeakButton, Tick } from "./shared.js";
@@ -135,8 +136,11 @@ export function Result({
       ? e.answer.replace(/\.$/, "")
       : "";
   const title = missing ? `${short}. The answer is ${missing}.` : short;
-  const words = (text: string, sentence: string): ReactNode =>
-    onWord ? <WordText text={text} onWord={(form, el) => onWord(form, sentence, el)} /> : text;
+  const words = (text: WordTextProps["text"], sentence: string): ReactNode => (
+    <WordText text={text} onWord={onWord && ((form, el) => onWord(form, sentence, el))} />
+  );
+  /** The sentence that the asked word stands in. */
+  const answerIn = sentenceOf(e, undefined);
   const comes = back ? (
     <p className="ex-comes">
       <RotateCcw size={13} aria-hidden />
@@ -186,15 +190,24 @@ export function Result({
                 {short}. The answer is{" "}
                 {typed ? (
                   <Dutch>
-                    <LetterDiff answer={missing} given={given} label={missing} />
+                    <LetterDiff
+                      answer={missing}
+                      given={given}
+                      label={missing}
+                      words={onWord && ((parts) => words(parts, answerIn))}
+                    />
                   </Dutch>
                 ) : (
-                  <Dutch>{missing}</Dutch>
+                  <Dutch>{words(missing, answerIn)}</Dutch>
                 )}
                 .
               </>
             ) : inTitle && e.kind !== "meaning-choice" ? (
-              <WithDutch text={title} dutch={e.answer.replace(/\.$/, "")} />
+              <WithDutch
+                text={title}
+                dutch={e.answer.replace(/\.$/, "")}
+                words={mode === "gender" ? undefined : (nl) => words(nl, answerIn)}
+              />
             ) : (
               title
             )}
@@ -264,10 +277,15 @@ export function Result({
             <span>
               {typed && resultDutch === e.answer ? (
                 // The answer is the whole line: show it once, letter by letter.
-                <LetterDiff answer={e.answer} given={given} whole={two} />
+                <LetterDiff
+                  answer={e.answer}
+                  given={given}
+                  whole={two}
+                  words={onWord && ((parts) => words(parts, answerIn))}
+                />
               ) : given &&
                 (mode === "scramble" || mode === "dictation" || mode === "say" || better) ? (
-                <MarkedSentence answer={resultDutch} given={given} />
+                words(markedParts(resultDutch, given), resultDutch)
               ) : (
                 words(resultDutch, e.prompt.sentence ?? resultDutch)
               )}
@@ -282,13 +300,17 @@ export function Result({
       ) : null}
       {missing ? null : typed && resultDutch !== e.answer ? (
         <p className="ex-dutch" lang="nl">
-          <LetterDiff answer={e.answer} given={given} />
+          <LetterDiff
+            answer={e.answer}
+            given={given}
+            words={onWord && ((parts) => words(parts, answerIn))}
+          />
         </p>
       ) : !right && !inTitle && !typed && resultDutch !== e.answer && e.kind !== "use" ? (
         <p>
           Answer:{" "}
           <strong className="ex-dutch" lang="nl">
-            {e.answer}
+            {words(e.answer, answerIn)}
           </strong>
         </p>
       ) : null}
@@ -363,12 +385,20 @@ const asSentences = (parts: Exclude<Said, string>[]): Said =>
     });
 
 /** An English line with its Dutch word in the reading letters, and read as Dutch. */
-function WithDutch({ text, dutch }: { text: string; dutch: string }) {
+function WithDutch({
+  text,
+  dutch,
+  words = (nl) => nl,
+}: {
+  text: string;
+  dutch: string;
+  words?: ((nl: string) => ReactNode) | undefined;
+}) {
   const at = text.lastIndexOf(dutch);
   return (
     <>
       {text.slice(0, at)}
-      <Dutch>{dutch}</Dutch>
+      <Dutch>{words(dutch)}</Dutch>
       {text.slice(at + dutch.length)}
     </>
   );
@@ -413,46 +443,40 @@ const Dutch = ({ children }: { children: ReactNode }) => (
 );
 
 /** The right sentence with the words that differ from the learner's underlined, place by place. */
-function MarkedSentence({ answer, given }: { answer: string; given: string }) {
+function markedParts(answer: string, given: string): TextPart[] {
   const theirs = given.split(/\s+/).filter(Boolean).map(fold);
-  const words = answer.split(/(\s+)/);
   let n = -1;
-  return (
-    <>
-      {words.map((w, i) => {
-        if (/^\s+$/.test(w) || !w) return w;
-        n++;
-        return fold(w) === theirs[n] ? (
-          <span key={i}>{w}</span>
-        ) : (
-          <u key={i} className="ex-diff">
-            {w}
-          </u>
-        );
-      })}
-    </>
-  );
+  return answer.split(/(\s+)/).map((text) => {
+    if (/^\s*$/.test(text)) return { text };
+    n++;
+    return fold(text) === theirs[n]
+      ? { text, draw: (w) => <span>{w}</span> }
+      : { text, draw: (w) => <u className="ex-diff">{w}</u> };
+  });
 }
 
 /**
  * The right word letter by letter: green where it was right, red where it wasn't. A screen reader
- * has the word itself, or it would spell it.
+ * has the word itself, or it would spell it. With `words` each of them opens its card.
  */
 function LetterDiff({
   answer,
   given,
   label = `Answer: ${answer}`,
   whole = false,
+  words,
 }: {
   answer: string;
   given: string;
   label?: string;
   /** A word never breaks between its letters. */
   whole?: boolean;
+  words?: ((parts: TextPart[]) => ReactNode) | undefined;
 }) {
   const letters = [...answer].map((ch, k) => (
     <span
       key={k}
+      aria-hidden={words ? true : undefined}
       className={given[k]?.toLowerCase() === ch.toLowerCase() ? "ok" : "no"}
       style={{ animationDelay: `${0.3 + k * 0.05}s` }}
     >
@@ -460,6 +484,27 @@ function LetterDiff({
       {ch === " " ? "\u00a0" : ch}
     </span>
   ));
+  if (words) {
+    const drawn = (at0: number) => (text: string, at: number) =>
+      letters.slice(at0 + at, at0 + at + text.length);
+    const before = label.endsWith(answer) ? label.slice(0, -answer.length) : "";
+    return (
+      <>
+        {before ? <span className="k-sr">{before}</span> : null}
+        <span className="ex-diff ex-letter-diff">
+          {words(
+            whole
+              ? [...answer.matchAll(/\S+\s*/g)].map(({ 0: text, index }) => ({
+                  text,
+                  letters: drawn(index),
+                  draw: (word) => <span className="ex-letter-word">{word}</span>,
+                }))
+              : [{ text: answer, letters: drawn(0) }],
+          )}
+        </span>
+      </>
+    );
+  }
   return (
     <>
       <span className="k-sr">{label}</span>

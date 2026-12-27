@@ -11,6 +11,7 @@ import type { Exercise } from "@app/core";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { flipFrom as flyFrom } from "../motion.js";
+import { useWordRow, wordIn } from "../WordText.js";
 import { bare, fold, type Mode } from "./shared.js";
 
 interface TilesState {
@@ -273,6 +274,8 @@ interface BuiltProps {
   takeBack: (at: number, key: boolean) => void;
   /** It stands on a computer's sheet, as words on a line. */
   sheet?: boolean;
+  /** Answered, a tile opens the card of its word. */
+  onWord?: ExerciseCardProps["onWord"];
 }
 
 /** The sentence so far. */
@@ -286,7 +289,11 @@ export function Built({
   takeBack,
   motion,
   sheet = false,
+  onWord,
 }: BuiltProps) {
+  const word = useWordRow();
+  /** The tiles with a word in them, which open it: a number does not. */
+  const words = answered && onWord ? picked.filter((i) => wordIn(pieces[i] ?? "")) : [];
   // Movement off: nothing glides, so the right order is marked as soon as it stands.
   const settled =
     missed &&
@@ -317,8 +324,11 @@ export function Built({
               "ex-piece--wrong-place",
             settled && "ex-piece--now-right",
           )}
-          disabled={answered}
-          onClick={(ev) => takeBack(n, byKey(ev))}
+          {...(words.includes(i)
+            ? word(words.indexOf(i), words.length, (el) =>
+                onWord?.(wordIn(pieces[i]!)!, e.answer, el),
+              )
+            : { disabled: answered, onClick: (ev) => takeBack(n, byKey(ev)) })}
         >
           {pieces[i]}
         </button>
