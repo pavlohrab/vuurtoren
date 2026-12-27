@@ -444,6 +444,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     plan: DayPlan,
     done: DoneFacts,
     held: ReadonlyMap<string, boolean>,
+    /** Gets those of them that the server is asked about at this moment. */
+    asking?: Set<ItemRef>,
   ): Promise<Set<ItemRef>> {
     const open = [...new Set(itemsOf(plan))].filter((r) => !isDone(r, done) && !isGrammar(r));
     const noted = notAskedOn(plan.day);
@@ -455,7 +457,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (words.length > 0) {
       const keys = words.map((w) => w.key);
       const { none, later, soon } = await wordsWithoutCard(keys, held, deps.wordCards);
-      for (const { r, key } of words) if (none.has(key)) cannot.add(r);
+      for (const { r, key } of words) {
+        if (none.has(key)) cannot.add(r);
+        if (soon && later.includes(key)) asking?.add(r);
+      }
       noteEnglish(later, soon);
     }
     const places = open.filter((r) => isPlace(r) && !cannot.has(r));
@@ -629,12 +634,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
     lang: string,
     plan: DayPlan,
     given: Pick<Given, "facts" | "listCards">,
-  ): Promise<{ done: DoneFacts; cannot: ReadonlySet<ItemRef> }> {
+  ): Promise<{ done: DoneFacts; cannot: ReadonlySet<ItemRef>; asking: ReadonlySet<ItemRef> }> {
     const { done, held } = await withGone(lang, plan, given);
-    const cannot = await cannotAsk(lang, plan, done, held);
-    if (cannot.size > 0 && english) return { done, cannot };
+    const asking = new Set<ItemRef>();
+    const cannot = await cannotAsk(lang, plan, done, held, asking);
+    if (cannot.size > 0 && english) return { done, cannot, asking };
     const stuck = new Set([...notAskedOn(plan.day), ...cannot]);
-    return { done: withoutStuck(plan, done, stuck), cannot };
+    return { done: withoutStuck(plan, done, stuck), cannot, asking };
   }
 
   async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {
@@ -1092,19 +1098,22 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (!now) return null;
     const { lang, plan } = now;
     const given = await givenFacts(lang, plan);
-    const { done, cannot } = await finishedFacts(lang, plan, given);
+    const { done, cannot, asking } = await finishedFacts(lang, plan, given);
     const refs = [...new Set(itemsOf(plan))];
     const open = refs.filter((r) => !isDone(r, done));
     if (refs.length > 0 && open.length === 0) void noteFinished(lang, plan).catch(() => undefined);
-    if (!part) return { plan, open };
+    // Review waits for the English of its words itself, also when no number waits for it any more.
+    if (!part) return { plan, open: refs.filter((r) => !isDone(r, done) || asking.has(r)) };
     const settings = await deps.settings();
     const size = saidOf(plan)?.size ?? lessonSizeOf(settings);
     const lessons = grammar.lessonsOf(plan, given.answers);
-    // Review waits for the English of its words itself.
-    const not = leftOut(plan, lessons, englishAsked() ? new Set() : cannot, given);
+    const no = [...cannot].filter((r) => !asking.has(r));
+    const not = leftOut(plan, lessons, new Set(no), given);
     const slots = partSlots(plan, size, not, { mixRounds: settings.mixRounds });
     const at = await partNow(lang, plan, slots, done);
-    const cards = slots.map((s) => (s.step === "cards" ? openOf(s, done) : []));
+    const cards = slots.map((s) =>
+      s.step === "cards" ? s.refs.filter((r) => !isDone(r, done) || asking.has(r)) : [],
+    );
     return {
       plan,
       open: cards[at] ?? [],

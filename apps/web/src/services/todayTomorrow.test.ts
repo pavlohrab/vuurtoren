@@ -143,7 +143,7 @@ describe("Tomorrow's count", () => {
     expect((await kit.services.today())!.progress.total).toBe(3);
   });
 
-  it("counts a word that can only be heard only with a voice", async () => {
+  it("a voice changes nothing: every word that comes back is a flashcard, which needs English", async () => {
     const mute = ["stil0", "stil1"];
     const count = async (noVoice: boolean) => {
       const kit = await setup({
@@ -154,7 +154,7 @@ describe("Tomorrow's count", () => {
       await kit.services.today({ noVoice });
       return (await kit.services.tomorrowDue())!.items;
     };
-    expect([await count(false), await count(true)]).toEqual([5, 3]);
+    expect([await count(false), await count(true)]).toEqual([3, 3]);
   });
 
   it("counts no place for a sentence, and no word that is not due", async () => {

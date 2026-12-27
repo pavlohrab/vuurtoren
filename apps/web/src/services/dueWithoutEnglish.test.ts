@@ -6,7 +6,6 @@ import {
   DAY,
   DAY0,
   HOUR,
-  answer,
   bare,
   closeAll,
   dueItems,
@@ -14,7 +13,8 @@ import {
   todaySetup,
   usedApp,
   withoutEnglish,
-  startAny,
+  playCards,
+  slowCards,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -29,6 +29,7 @@ describe("due words without English on this device", () => {
       settings: { minutesPerDay: 5 },
       events: [
         ...usedApp(),
+        ...slowCards(),
         ...dueItems(6, DAY0 - 2 * DAY, none),
         ...dueItems(40, DAY0 - DAY, list("woord", 40)),
       ],
@@ -38,8 +39,7 @@ describe("due words without English on this device", () => {
     for (let day = AT_9, n = 0; n < 2; day = nextStudyDayStart(day) + 5 * HOUR, n++) {
       kit.clock.set(day);
       const { plan, progress } = (await kit.services.today())!;
-      for (let next; (next = await startAny(kit));)
-        for (const e of next.exercises) await answer(kit, e);
+      while ((await playCards(kit)).length > 0);
       days.push({
         none: refsOf(plan, "x").filter((k) => none.includes(k)).length,
         listed: refsOf(plan, "x").length,
@@ -48,8 +48,9 @@ describe("due words without English on this device", () => {
       });
     }
     expect(days).toEqual([
-      { none: 6, listed: 20, asked: 14, finished: true },
-      { none: 6, listed: 20, asked: 14, finished: true },
+      { none: 6, listed: 10, asked: 4, finished: true },
+      // The first day's quick answers give more places.
+      { none: 6, listed: 18, asked: 12, finished: true },
     ]);
     const due = await kit.repo.practiceDue("nl");
     expect(due.filter((i) => none.includes(i.key) && i.due < DAY0)).toHaveLength(6);

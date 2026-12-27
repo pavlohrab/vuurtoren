@@ -90,6 +90,13 @@ const planOf = (items: string[], day = DAY0, dayEnd = day + DAY): DayPlan => ({
   spread: 0,
   grammarSaved: 0,
 });
+/** The other words of the kit's sentences. */
+const SENTENCE_WORDS = ["wij", "zien", "niet"].map((key): AppEvent => ({
+  type: "WordStateSet",
+  lang: "nl",
+  key,
+  state: "known",
+}));
 /** `n` fresh sentences for every topic of A1. */
 const everyTopic = (n: number) => Object.fromEntries(practicableTopics("A1").map((t) => [t, n]));
 
@@ -614,13 +621,8 @@ describe("what is done", () => {
         topicSentences: { negation: 20 },
         events: [
           ...usedApp(),
-          // The other words of the sentences.
-          ...["wij", "zien", "niet"].map((key): AppEvent => ({
-            type: "WordStateSet",
-            lang: "nl",
-            key,
-            state: "known",
-          })),
+          { type: "SettingChanged", key: "start:nl", value: DAY0 - 40 * DAY },
+          ...SENTENCE_WORDS,
           dueCards(5),
           ...[0, 1, 2, 3, 4].map((i) => reviewed(100 + i, DAY0 - 3 * DAY)),
           planned(plan),
@@ -668,6 +670,7 @@ describe("what is done", () => {
 
     it("a mark I know it is no answer of the lesson", async () => {
       const { kit, asked, start } = await halfway();
+      kit.clock.set(kit.clock.now() + MIN);
       await kit.repo.append({
         ...{ type: "WordStateSet", lang: "nl" },
         ...{ key: asked[1]!.key, state: "known" },
@@ -989,6 +992,7 @@ describe("the stop's words", () => {
       starter: [],
       profile: { starterFrom: 5 },
       events: [
+        ...SENTENCE_WORDS,
         ...ready,
         cards([
           later("ver", 1, 30, 12),
