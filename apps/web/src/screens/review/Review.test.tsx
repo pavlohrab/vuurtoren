@@ -322,12 +322,17 @@ describe("Review", () => {
       if (calls === 1) return { ...full, cards: [full.cards[0]!], remaining: 1, waiting: 0 };
       return { cards: [], due: 0, fresh: 0, nextDue: null };
     });
-    const { user } = setup("/review", { reviewQueue });
+    // Today still offers new words.
+    const slips = async (...args: Parameters<AppServices["slips"]>) => ({
+      ...(await createMockServices({ latencyMs: 0 }).slips(...args)),
+      more: { keys: ["fiets"], words: ["de fiets"], usedToday: false },
+    });
+    const { user } = setup("/review", { reviewQueue, slips });
     await screen.findByText("de fiets");
     await user.keyboard(" ");
     await user.keyboard("3");
     expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
-    await user.click(screen.getByRole("link", { name: "Continue with new words" }));
+    await user.click(await screen.findByRole("link", { name: "Continue with new words" }));
     await waitFor(() => expect(document.querySelector(".review-card")).not.toBeNull());
     expect(document.querySelector(".review-card")).not.toHaveAttribute("data-enter");
   });

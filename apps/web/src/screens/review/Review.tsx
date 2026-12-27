@@ -975,7 +975,13 @@ export function Review() {
           onMoreCards={() => setRound((r) => r + 1)}
         />
       ) : (
-        <ReviewEnd {...ways} answers={answerCount} waiting={waiting} undoFailed={undoFailed} />
+        <ReviewEnd
+          {...ways}
+          answers={answerCount}
+          waiting={waiting}
+          undoFailed={undoFailed}
+          afterNew={more === "new"}
+        />
       )}
     </LessonFrame>
   );

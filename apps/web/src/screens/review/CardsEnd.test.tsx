@@ -578,12 +578,14 @@ describe("with rounds", () => {
   });
 });
 
-it("Review opened from Words ends as it did", async () => {
+it("Review opened from Words ends on its own end", async () => {
   const { user, services } = await run({ at: "/review?from=words" });
   await answerAll(user, 2);
   expect(await title("Your review is done")).toBeVisible();
   expect(link(/^Back to Words/)).toHaveClass("k-btn--primary");
-  expect(link("Continue with words you are learning")).toBeVisible();
+  // Today offers new words here, so they are the one other way.
+  expect(await screen.findByRole("link", { name: "Continue with new words" })).toBeVisible();
+  expect(link("Continue with words you are learning")).toBeNull();
   expect(vi.mocked(services.reviewQueue).mock.calls.every((c) => c[2] === undefined)).toBe(true);
 });
 
