@@ -482,4 +482,44 @@ describe("the rule of the chosen topic on the card", () => {
     expect(marked()).toEqual(["staat", "op"]);
     expect(times(document.querySelector(".k-wc")!.textContent!, "is one verb")).toBe(1);
   });
+
+  it("a topic that shares its detector stands first under its own name, and the fact is said once", async () => {
+    await open();
+    await chooseTopic(/^The verb bracket/);
+    await userEvent.click(flowWord("staat"));
+    await waitFor(() => expect(document.querySelector(".word-grammar")).not.toBeNull(), SLOW);
+    const [first] = document.querySelectorAll(".word-grammar-line");
+    expect(first!.querySelector("p")!.textContent).toBe(RULE);
+    expect(first!.querySelector('a[href="/grammar/verb-bracket"]')).not.toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^Show in the text: (The verb b|Separable)/ }),
+    ).toBeNull();
+    expect(times(document.querySelector(".k-wc")!.textContent!, "is one verb")).toBe(1);
+  });
+
+  it("on a phone such a topic has its own row, and the fact is said once", async () => {
+    fakePhoneSheet();
+    await open();
+    await chooseTopic(/^The verb bracket/);
+    await userEvent.click(flowWord("staat"));
+    await waitFor(() => expect(rule()).not.toBeNull(), SLOW);
+    expect(rule()!.querySelector("a")).toHaveAttribute("href", "/grammar/verb-bracket");
+    expect(rule()!.querySelector("p")!.textContent).toBe(RULE);
+    await waitFor(() => expect(document.querySelector(".word-grammar")).not.toBeNull(), SLOW);
+    expect(times(sheet()!.textContent!, "is one verb")).toBe(1);
+  });
+
+  it("a topic with the same words as the chosen one has no Show in the text", async () => {
+    await open();
+    await chooseTopic(/^Linking adverbs/);
+    await userEvent.click(flowWord("staat"));
+    await waitFor(() => expect(document.querySelector(".word-grammar")).not.toBeNull(), SLOW);
+    const [first] = document.querySelectorAll(".word-grammar-line");
+    expect(first!.querySelector("p")!.textContent).toMatch(/^Inversion: /);
+    expect(first!.querySelector('a[href="/grammar/conjunctional-adverbs"]')).not.toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^Show in the text: (Linking|Inversion|Main)/ }),
+    ).toBeNull();
+    expect(times(document.querySelector(".word-grammar")!.textContent!, "Inversion: ")).toBe(1);
+  });
 });

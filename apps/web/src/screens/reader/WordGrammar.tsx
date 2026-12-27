@@ -8,7 +8,7 @@ import {
   explainWord,
   hitsAtToken,
 } from "@app/core";
-import { type GrammarTopic, grammarTopic } from "@app/content";
+import { type GrammarTopic, grammarTopic, topicForHit } from "@app/content";
 import { notesFor } from "../GrammarNotes.js";
 import { inline } from "../Markdown.js";
 import { noteText } from "../wordcard/noteText.js";
@@ -25,57 +25,57 @@ interface Line {
   topic: GrammarTopic | undefined;
 }
 
+/** The chosen topic at this word: all words of its hit and what found it, or null outside its hits. */
+export function ruleFor(
+  hits: readonly GrammarHit[],
+  index: number,
+  topicId: string,
+): { topic: GrammarTopic; note: string; tokens: readonly number[]; detector: string } | null {
+  const topic = grammarTopic(topicId);
+  const hit = topic && hitsForTopic(hits, topic).find((h) => h.tokens.includes(index));
+  return topic && hit ? { topic, note: hit.note, tokens: hit.tokens, detector: hit.topic } : null;
+}
+
 /**
  * The lines for one word: the word-form explainer's notes (@app/core `explainWord`), then the
  * detector notes of topics the explainer did not cover; the plain "lemma: part of speech" line
  * only when nothing else is known. The clause's word order comes separately.
+ *
+ * `lead` is the line of the topic `first`, where the word is in one of its hits, and it is not
+ * among the others. Several topics can share a detector (The verb bracket has the hits of
+ * Separable verbs too): a topic without a line of its own takes over the line of its detector.
  */
 export function wordGrammarLines(
   tokens: readonly AnalyzedToken[],
   index: number,
   hits: readonly GrammarHit[],
   article?: string,
-): { lines: Line[]; order: Line | null } {
-  const { notes, order } = explainWord(tokens, index, { hits, article });
+  first?: string,
+): { lead: Line | null; lines: Line[]; order: Line | null } {
+  const { notes, order: clause } = explainWord(tokens, index, { hits, article });
   const toLine = (n: WordNote): Line => ({
     key: n.key,
     text: n.text,
     topic: n.topic ? grammarTopic(n.topic) : undefined,
   });
   const lines = notes.map(toLine);
-  const covered = new Set([...notes, ...(order ? [order] : [])].map((n) => n.topic));
+  const order = clause ? toLine(clause) : null;
+  const covered = new Set([...notes, ...(clause ? [clause] : [])].map((n) => n.topic));
   for (const { topic, note } of notesFor(hitsAtToken(hits, index))) {
     if (!covered.has(topic.id)) lines.push({ key: `hit.${topic.id}`, text: note, topic });
   }
   const real = lines.filter((l) => l.key !== "plain");
-  return { lines: real.length > 0 ? real : lines, order: order ? toLine(order) : null };
-}
-
-/** The chosen topic at this word: its note and all words of its hit, or null outside its hits. */
-export function ruleFor(
-  hits: readonly GrammarHit[],
-  index: number,
-  topicId: string,
-): { topic: GrammarTopic; note: string; tokens: readonly number[] } | null {
-  const topic = grammarTopic(topicId);
-  const hit = topic && hitsForTopic(hits, topic).find((h) => h.tokens.includes(index));
-  return topic && hit ? { topic, note: hit.note, tokens: hit.tokens } : null;
-}
-
-/**
- * The note that says the topic's rule for this word: the card's own line of that topic where it
- * has one, else the note of the hit.
- */
-export function ruleNote(
-  tokens: readonly AnalyzedToken[],
-  index: number,
-  hits: readonly GrammarHit[],
-  article: string | undefined,
-  rule: { topic: GrammarTopic; note: string },
-): string {
-  const { lines, order } = wordGrammarLines(tokens, index, hits, article);
-  const own = [...lines, ...(order ? [order] : [])].find((l) => l.topic?.id === rule.topic.id);
-  return own?.text ?? rule.note;
+  const shown = real.length > 0 ? real : lines;
+  const rule = first ? ruleFor(hits, index, first) : null;
+  if (!rule) return { lead: null, lines: shown, order };
+  const all = [...shown, ...(order ? [order] : [])];
+  const of = (id: string | undefined) => all.find((l) => l.topic && l.topic.id === id);
+  const own = of(rule.topic.id) ?? of(topicForHit(rule.detector)?.id);
+  return {
+    lead: { key: `rule.${rule.topic.id}`, text: own?.text ?? rule.note, topic: rule.topic },
+    lines: shown.filter((l) => l !== own),
+    order: order === own ? null : order,
+  };
 }
 
 /** The chosen topic's rule, under the sentence of a phone's card: the topic and what it says. */
@@ -101,8 +101,9 @@ export function RuleRow({ topic, note }: { topic: GrammarTopic; note: string }) 
  * The section Grammar of the word card's Word tab: 1–3 short lines on why the word has this
  * form, the word order of its clause for a finite verb, each with its topic page and (when the
  * topic occurs in the text) "Show in the text". Further lines and the topic rules are collapsed.
- * The line of the topic `first` leads, without "Show in the text": it is shown already. With
- * `above` it stands in the card's `RuleRow`, and not here again.
+ * The line of the topic `first` leads. It is shown in the text already, so neither it nor a topic
+ * with the same hits has "Show in the text". With `above` it stands in the card's `RuleRow`, and
+ * not here again.
  */
 export function WordGrammar({
   tokens,
@@ -121,21 +122,24 @@ export function WordGrammar({
   first?: string | undefined;
   above?: boolean;
 }) {
-  const all = useMemo(
-    () => wordGrammarLines(tokens, index, hits, article),
-    [tokens, index, hits, article],
+  const { lead, lines, order } = useMemo(
+    () => wordGrammarLines(tokens, index, hits, article, first),
+    [tokens, index, hits, article, first],
   );
-  const whole = [...all.lines, ...(all.order ? [all.order] : [])];
-  const lead = first ? whole.find((l) => l.topic?.id === first) : undefined;
-  const rest = all.lines.filter((l) => l !== lead);
-  const lines = lead && !above ? [lead, ...rest] : rest;
-  const order = all.order === lead ? null : all.order;
+  const whole = [...(lead ? [lead] : []), ...lines, ...(order ? [order] : [])];
   if (whole.length === 0) return null;
-  const shown = lines.slice(0, VISIBLE);
-  const more = lines.slice(VISIBLE);
+  const listed = lead && !above ? [lead, ...lines] : lines;
+  const shown = listed.slice(0, VISIBLE);
+  const more = listed.slice(VISIBLE);
   const topics = whole
     .map((l) => l.topic)
     .filter((t, i, all): t is GrammarTopic => !!t && all.findIndex((x) => x?.id === t.id) === i);
+  const inText = lead?.topic ? hitsForTopic(hits, lead.topic) : [];
+  /** Show in the text would change something there. */
+  const canShow = (topic: GrammarTopic) => {
+    const its = hitsForTopic(hits, topic);
+    return its.length !== inText.length || its.some((h, k) => h !== inText[k]);
+  };
 
   const row = (l: Line, cls = "") => (
     <li key={l.key} className={`word-grammar-line ${cls}`}>
@@ -144,11 +148,7 @@ export function WordGrammar({
         <TopicActions
           id={l.topic.id}
           title={l.topic.title}
-          onShow={
-            l !== lead && hitsForTopic(hits, l.topic).length > 0
-              ? () => l.topic && onFocus(l.topic)
-              : undefined
-          }
+          onShow={canShow(l.topic) ? () => l.topic && onFocus(l.topic) : undefined}
         />
       ) : null}
     </li>

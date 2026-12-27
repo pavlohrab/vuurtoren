@@ -89,3 +89,35 @@ describe("ruleFor", () => {
     expect(ruleFor(hits, 0, "no-such-topic")).toBeNull();
   });
 });
+
+describe("the chosen topic among the lines of a word", () => {
+  const lead = (index: number, hits: GrammarHit[], topic: string) =>
+    wordGrammarLines(TOKENS, index, hits, undefined, topic);
+
+  it("leads with the topic's own line", () => {
+    const hits = [hit("object-pronouns", [2]), hit("modal-particles", [2])];
+    const { lead: first, lines } = lead(2, hits, "modal-particles");
+    expect(first).toMatchObject({ text: "modal-particles note", topic: { id: "modal-particles" } });
+    expect(lines.map((l) => l.key)).toEqual(["pron.object"]);
+  });
+
+  // Each of these pages lists a detector that is another page's own.
+  it.each([
+    ["verb-bracket", "separable-verbs"],
+    ["conjunctional-adverbs", "inversion"],
+    ["word-order-v2", "inversion"],
+    ["irregular-verbs", "imperfect-tense"],
+    ["hebben-or-zijn", "perfect-tense"],
+    ["er-combined", "er"],
+    ["niet-position", "negation"],
+  ])("leads under the name of %s, and the line of its detector goes", (topic, detector) => {
+    const { lead: first, lines } = lead(0, [hit(detector, [0])], topic);
+    expect(first).toMatchObject({ text: `${detector} note`, topic: { id: topic } });
+    expect(lines.filter((l) => l.text === `${detector} note`)).toEqual([]);
+  });
+
+  it("has no lead for a word outside the topic's hits", () => {
+    expect(lead(1, [hit("separable-verbs", [0])], "verb-bracket").lead).toBeNull();
+    expect(wordGrammarLines(TOKENS, 0, [hit("er", [0])]).lead).toBeNull();
+  });
+});

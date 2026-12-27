@@ -15,7 +15,7 @@ import { pulseSaved } from "./savedPulse.js";
 import type { useReaderEnglish } from "./useReaderEnglish.js";
 import type { useReaderGrammar } from "./useReaderGrammar.js";
 import { useCardWords, type useWordCard } from "./useWordCard.js";
-import { ruleFor, ruleNote, RuleRow, WordGrammar } from "./WordGrammar.js";
+import { ruleFor, RuleRow, WordGrammar, wordGrammarLines } from "./WordGrammar.js";
 
 /** What a tap on the page is for, so that the card stays. */
 const STAYS = [
@@ -124,6 +124,10 @@ export function ReaderCard({
   // Of the page's word, not of one opened from the card.
   const rule =
     focusTopic && entry && !opened ? ruleFor(hits, entry.tokenIndex, focusTopic.id) : null;
+  const lead =
+    rule && entry
+      ? wordGrammarLines(data.tokens, entry.tokenIndex, hits, entry.article, rule.topic.id).lead
+      : null;
   // The words of the rule, where they stand in the card's sentence.
   const from = entry ? data.tokens[entry.tokenIndex]!.start - entry.sentenceHighlight![0] : 0;
   const marks = rule?.tokens.flatMap((k) => {
@@ -163,14 +167,9 @@ export function ReaderCard({
       }}
       form={formInfo}
       marks={marks}
-      oneVerbSaid={rule?.topic.id === "separable-verbs"}
+      oneVerbSaid={rule?.detector === "separable-verbs"}
       rule={
-        rule && entry && as === "sheet" ? (
-          <RuleRow
-            topic={rule.topic}
-            note={ruleNote(data.tokens, entry.tokenIndex, hits, entry.article, rule)}
-          />
-        ) : undefined
+        rule && lead && as === "sheet" ? <RuleRow topic={rule.topic} note={lead.text} /> : undefined
       }
       grammar={
         entry && !opened ? (
