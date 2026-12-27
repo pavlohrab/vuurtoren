@@ -101,7 +101,7 @@
     --wl-state: calc(150rem / 14.5);
   }
   .wl-rows[data-due] {
-    --wl-state: calc(182rem / 14.5);
+    --wl-state: calc(206rem / 14.5);
   }
   /* A row reaches past the column, and its line does not. */
   .wl-row {

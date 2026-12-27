@@ -100,6 +100,7 @@ describe("Review's ends", () => {
     await answerAll(user, 1);
     const title = await screen.findByRole("heading", { name: "Your review is done" });
     expect(title).toHaveFocus();
+    expect(document.querySelector(".review-end .k-btn kbd")).toHaveClass("k-key");
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/review");
     await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));

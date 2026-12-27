@@ -383,7 +383,7 @@ function Ways({
   const keys = useFeel().keysForAnswers;
   const enter =
     computer && keys ? (
-      <kbd className="ex-key" aria-hidden>
+      <kbd className="k-key" aria-hidden>
         Enter
       </kbd>
     ) : null;
@@ -419,7 +419,7 @@ function Ways({
               {computer ? (
                 enter
               ) : (
-                <kbd className="ex-key" aria-hidden>
+                <kbd className="k-key" aria-hidden>
                   Esc
                 </kbd>
               )}

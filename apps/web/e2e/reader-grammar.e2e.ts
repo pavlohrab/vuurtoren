@@ -272,3 +272,24 @@ for (const [name, use, highest] of [
       expect(above).toBeGreaterThan(0);
     });
   });
+
+test("Show grammar opens with the focus on its search field, by mouse and by key", async ({
+  page,
+}) => {
+  await openUtrecht(page, "turn");
+  await barsUp(page);
+  const search = page.getByRole("searchbox", { name: "Search grammar topics" });
+  const more = page.locator('.rbar [aria-label="More reading options"]');
+  await more.click();
+  await page.getByRole("menuitem", { name: /^Show grammar/ }).click();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: /^Show grammar/ }).press("Enter");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("option").first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: "Show grammar" })).toBeVisible();
+});

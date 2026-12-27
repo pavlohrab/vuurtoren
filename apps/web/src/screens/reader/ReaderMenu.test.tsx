@@ -4,9 +4,10 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GrammarTopic } from "@app/content";
 import { ReaderMenu, ShortcutsDialog } from "./ReaderMenu.js";
 
 async function openMenu(more: Partial<Parameters<typeof ReaderMenu>[0]> = {}) {
@@ -33,7 +34,9 @@ async function openMenu(more: Partial<Parameters<typeof ReaderMenu>[0]> = {}) {
     history: createMemoryHistory(),
   });
   render(<RouterProvider router={router} />);
-  return screen.findByRole("menu", { name: "More reading options" });
+  return more.view === "grammar"
+    ? screen.findByRole("searchbox")
+    : screen.findByRole("menu", { name: "More reading options" });
 }
 
 describe("ReaderMenu", () => {
@@ -61,6 +64,49 @@ describe("ReaderMenu", () => {
   });
 });
 
+describe("the Show grammar list", () => {
+  const usual = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = usual;
+  });
+  const topic = (id: string, title: string) => ({
+    topic: { id, title, level: "A2" } as GrammarTopic,
+    count: 2,
+  });
+  async function openList(mouse: boolean, onChange = vi.fn()) {
+    window.matchMedia = (query: string) => ({
+      ...usual.call(window, query),
+      matches: mouse && query === "(hover: hover) and (pointer: fine)",
+    });
+    const topics = [topic("perfectum", "Perfect"), topic("passief", "Passive")];
+    await openMenu({
+      view: "grammar",
+      grammar: { value: null, topics, suggested: [], onChange, unavailable: false },
+    });
+    return screen.findByRole("searchbox", { name: "Search grammar topics" });
+  }
+
+  it("with a mouse it opens with the focus on its search field", async () => {
+    expect(await openList(true)).toHaveFocus();
+  });
+
+  it("on a touch screen the search field waits for a tap, so no keyboard comes up", async () => {
+    expect(await openList(false)).not.toHaveFocus();
+  });
+
+  it("the arrows go from the search field through the topics and back", async () => {
+    const search = await openList(true);
+    const [first, second] = screen.getAllByRole("option");
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first!, { key: "ArrowDown" });
+    expect(second).toHaveFocus();
+    fireEvent.keyDown(second!, { key: "ArrowUp" });
+    fireEvent.keyDown(first!, { key: "ArrowUp" });
+    expect(search).toHaveFocus();
+  });
+});
+
 describe("the reader's list of shortcuts", () => {
   it.each([
     ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "⌘ K"],
@@ -76,5 +122,12 @@ describe("the reader's list of shortcuts", () => {
     );
     unmount();
     vi.restoreAllMocks();
+  });
+
+  it("names the arrows, which turn the page or scroll a screen", () => {
+    render(<ShortcutsDialog open onOpenChange={vi.fn()} />);
+    expect(screen.getByText("← →").closest(".rkeys-row")).toHaveTextContent(
+      "← →Turn the page, or scroll a screen",
+    );
   });
 });
