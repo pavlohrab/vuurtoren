@@ -1,29 +1,47 @@
 /**
  * The day's plan played over hundreds of days (spec S62). A made-up learner answers what
- * `buildDayPlan` gives, and the real rules decide the grades, the rungs, the schedule, the pace and
- * the grammar topics. The learner is made here. So is what core has no function for: the reading of
- * the day's words and their early limits (14 and 5 days, as in `todayInput.ts`), the words and
- * grammar goals (80% of a level's words, S33 and S34) and the due counts of each day (as in
- * `nativeDueCounts`).
+ * `buildDayPlan` gives: first the flashcards, which alone set the dates, then the sentences and the
+ * grammar (decision 300). The real rules decide the rungs, the schedule, both paces and the grammar
+ * topics. The learner is made here. So is what core has no function for: the reading of the day's
+ * words and which can have a sentence (`spareWords` in `todayInput.ts`, ruling 3 of the plan of
+ * 0.5.3), the words and grammar goals (80% of a level's words, S33 and S34) and the due counts of
+ * each day (as in `nativeDueCounts`).
  */
 import { describe, expect, it } from "vitest";
 import { nextStudyDayStart } from "../native/text.js";
-import { DEFAULT_DECK_OPTIONS } from "../native/types.js";
+import { answerCard, cardNotBefore, DEFAULT_FSRS_PARAMS } from "../native/schedule.js";
+import { type CardRating, type CardSchedule, DEFAULT_DECK_OPTIONS } from "../native/types.js";
 import { balanceInterval, mondayFirst } from "../native/workload.js";
-import { cardGrade, creditRung, openRung, passedRung, type Rung } from "../practice/choose.js";
+import {
+  creditRung,
+  OPEN_DAYS,
+  openRung,
+  passedRung,
+  type Rung,
+  rungsReached,
+} from "../practice/choose.js";
 import type { EloAnswer } from "../practice/elo.js";
 import { type TopicAnswer, type TopicScore, topicScore } from "../practice/grammarScore.js";
 import { topicOfKind } from "../practice/lesson.js";
 import { createRng } from "../practice/rng.js";
-import { notBefore, recallAt, review } from "../practice/schedule.js";
-import type { ExerciseKind, ItemState } from "../practice/types.js";
+import { recallAt } from "../practice/schedule.js";
+import type { ExerciseKind } from "../practice/types.js";
 import { awayDays } from "./away.js";
 import { grammarTopicOrder } from "./grammar.js";
-import { type Minutes, MINUTES, daySize, newWordRange, paceOf } from "./minutes.js";
+import {
+  CARD_PACE_START,
+  type Minutes,
+  MINUTES,
+  NEW_WORDS_MIN,
+  cardPaceOf,
+  daySize,
+  newWordRange,
+  paceOf,
+} from "./minutes.js";
 import { buildDayPlan, type DueEntry } from "./plan.js";
-import { lessonSlots } from "./progress.js";
+import { partSlots } from "./progress.js";
 import { AWAY_DAYS, parseRef, ref } from "./refs.js";
-import { STAGGER } from "./stagger.js";
+import { goalAsks, STAGGER } from "./stagger.js";
 import type { ItemRef, StopLevel } from "./types.js";
 
 const DAY = 86_400_000;
@@ -43,6 +61,9 @@ const TOPICS = [
 const SENTENCES = 400;
 const LESSON = 10;
 const NEW_LISTED = 200;
+/** A look at a flashcard takes a third of the time of an exercise, as 9 and 27 seconds. */
+const CARD_TIME = 1 / 3;
+const CARDS = { options: DEFAULT_DECK_OPTIONS, params: DEFAULT_FSRS_PARAMS, fuzz: false };
 
 function named(prefix: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
@@ -54,7 +75,7 @@ interface Learner {
   days: number;
   /** The share of right answers to words that are due on time. */
   right: number;
-  /** Seconds an answer. */
+  /** Seconds an answer in an exercise. */
   seconds: number;
   /** Study days a week, from Monday. */
   week: number;
@@ -62,7 +83,7 @@ interface Learner {
   effort?: number;
   /** Days away, from the first up to the second. */
   breaks?: readonly (readonly [number, number])[];
-  /** Seconds an item; without it the learner's own pace. */
+  /** Seconds an exercise, with 9 for a flashcard; without it the learner's own speeds. */
   pace?: number;
   /** Words saved while reading each study day, and the share of them on the stop's list. */
   saves?: { aDay: number; ofLevel: number };
@@ -74,21 +95,36 @@ interface Word {
   id: number;
   key: string;
   level: number;
-  /** Asked at Build from the start (S13). */
-  fromBuild: boolean;
   answers: EloAnswer[];
-  state?: ItemState;
+  state?: CardSchedule;
+  /** The study days its flashcard was remembered on, and the last days it was seen and missed. */
+  rightDays: number;
+  seenOn: number;
+  missedOn: number;
   credit: Rung;
+  /** The rung passed in sentences, and whether the next one has a right day already. */
+  passed: Rung;
+  begun: boolean;
 }
 
 /** A study day. */
 interface PlayedDay {
   d: number;
+  /** What the minutes hold in exercises. */
   size: number;
-  /** Items on the list, and how many of them are grammar and new. */
+  /** The seconds of the list by the speeds it was made with. */
+  seconds: number;
+  /** Items on the list, and how many of them are grammar, new, and places for sentences. */
   items: number;
   grammar: number;
   fresh: number;
+  places: number;
+  /** The words that got a place, for a learner who does the whole list. */
+  sentences: number;
+  /** New words there are, today's with them. */
+  unused: number;
+  /** The day the oldest word came due that waits after this one; null when none waits. */
+  oldest: number | null;
   due: number;
   spread: number;
   /** New words that are on the stop's list, and new words that were saved. */
@@ -116,6 +152,16 @@ const dayAt = (d: number): number => {
   return DAYS[d]!;
 };
 
+const NEVER_SEEN = (): Omit<Word, "id" | "key" | "level" | "state"> => ({
+  answers: [],
+  rightDays: 0,
+  seenOn: -1,
+  missedOn: -1,
+  credit: 0,
+  passed: 0,
+  begun: false,
+});
+
 function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
   const luck = createRng(o.seed * 104_729);
   const skill = logit(o.right) - logit(0.9);
@@ -125,9 +171,7 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       id,
       key: `w${id}`,
       level,
-      fromBuild: false,
-      answers: [],
-      credit: 0,
+      ...NEVER_SEEN(),
     }),
   );
   const byKey = new Map(words.map((w) => [w.key, w]));
@@ -150,10 +194,18 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
 
   /** Counts the word again after an answer. */
   const count = (w: Word) => {
-    const credit = creditRung(w.answers, w.key, firstDay, { marked: false, cardKnown: false });
+    const cardKnown = w.rightDays >= OPEN_DAYS;
+    const credit = creditRung(w.answers, w.key, firstDay, { marked: false, cardKnown });
     for (let r = 1; r <= 3; r++)
       counted[w.level]![r]! += Number(credit >= r) - Number(w.credit >= r);
     w.credit = credit;
+  };
+  /** Counts it again after a sentence. */
+  const countSentence = (w: Word) => {
+    w.passed = passedRung(w.answers, w.key);
+    const open = openRung(w.answers, w.key, firstDay, 1);
+    w.begun = rungsReached(w.answers.filter((a) => a.result === 1)).some((x) => x.rung === open);
+    count(w);
   };
 
   const topicAnswers = new Map<string, TopicAnswer[]>(TOPICS.flat().map((t) => [t, []]));
@@ -179,6 +231,7 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
   const played: PlayedDay[] = [];
   const reached: (number | null)[] = LEVELS.map(() => null);
   const times: { ms: number; items: number }[] = [];
+  const cardTimes: { ms: number; cards: number }[] = [];
   let stop = 0;
   let lastActive: number | null = null;
   let grammarSaved = 0;
@@ -188,32 +241,21 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
     const day = dayAt(d);
     const dayEnd = dayAt(d + 1);
 
-    /** The stop's words never practiced, those of lower levels, and scheduled ones that come early. */
+    /** The stop's words never practiced, and those of lower levels. */
     const sources = () => {
       for (let l = 0; l <= stop; l++)
         untouched[l] = untouched[l]!.filter((w) => !w.state && !savedWords.includes(w));
-      const level = [...untouched[stop]!, ...untouched.slice(0, stop).flat()];
-      const goal = new Map(STAGGER[LEVELS[stop]!].slice(1).map((s) => [s.level, s.rung]));
-      const early =
-        level.length >= daySize(o.minutes, o.pace ?? paceOf(times))
-          ? []
-          : active
-              .filter(
-                ({ level: l, credit, state }) =>
-                  l < stop &&
-                  credit < (goal.get(LEVELS[l]!) ?? 0) &&
-                  state!.due - day > 14 * DAY &&
-                  day - state!.lastReview! > 5 * DAY,
-              )
-              .sort((a, b) => b.state!.due - a.state!.due || a.id - b.id);
-      return { level, early };
+      return [...untouched[stop]!, ...untouched.slice(0, stop).flat()];
     };
+    /** The goal asks the word a step further (179). */
+    const further = (w: Word) =>
+      goalAsks({ stop: LEVELS[stop]!, level: LEVELS[w.level] ?? null, rung: w.credit });
     for (let i = 0; o.saves && i < o.saves.aDay; i++) {
       const open = untouched[stop]!.filter((w) => !w.state && !savedWords.includes(w));
       let word = open[Math.floor(met() * open.length)];
       if (!word || met() >= o.saves.ofLevel) {
         word = { ...words[0]!, id: words.length, key: `w${words.length}`, level: OUTSIDE };
-        word = { ...word, fromBuild: false, answers: [], credit: 0 };
+        word = { ...word, ...NEVER_SEEN() };
         delete word.state;
         words.push(word);
         byKey.set(word.key, word);
@@ -223,13 +265,19 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
     savedWords = savedWords.filter((w) => !w.state);
     let from = sources();
     // The learner goes on when the goals are done, or when the stop has no word left to give.
-    while (stop < 3 && (reached[stop] !== null || from.level.length + from.early.length === 0)) {
+    const nothingLeft = () =>
+      from.length === 0 && !active.some((w) => w.level < stop && further(w));
+    while (stop < 3 && (reached[stop] !== null || nothingLeft())) {
       stop++;
       from = sources();
     }
 
     /** The due date within its random spread, as `balanced` in the app's `liveNative.ts` gives it. */
-    const balanced = (next: ItemState, prev: ItemState | undefined, at: number): ItemState => {
+    const balanced = (
+      next: CardSchedule,
+      prev: CardSchedule | undefined,
+      at: number,
+    ): CardSchedule => {
       if (next.scheduledDays < 3) return next;
       const days = balanceInterval(
         next.scheduledDays,
@@ -256,6 +304,19 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
     );
     const own = topicsOf(stop);
     const pace = o.pace ?? paceOf(times);
+    const cardPace = o.pace === undefined ? cardPaceOf(cardTimes) : CARD_PACE_START;
+
+    /** Remembered on two days and not forgotten today: ready for a sentence (300). */
+    const ready = (w: Word) => w.rightDays >= OPEN_DAYS && w.missedOn !== d;
+    /** Ready, not due, and the last sentence was right and more than 2 days ago (ruling 3). */
+    const spareWords = () =>
+      active.filter((w) => {
+        if (!ready(w) || w.seenOn === d || w.state!.due < dayEnd) return false;
+        const last = w.answers.at(-1);
+        if (last && day - last.at <= 2 * DAY) return false;
+        const fine = w.passed < 3 && (last?.result ?? 1) === 1;
+        return fine || further(w);
+      });
     const plan = buildDayPlan({
       day,
       dayEnd,
@@ -263,6 +324,12 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       first: lastActive === null,
       minutes: o.minutes,
       pace,
+      cardPace,
+      able: {
+        due: new Set(due.filter((w) => w.rightDays > 0).map((w) => w.key)),
+        spare: spareWords().length,
+      },
+      looked: [],
       lessonSize: LESSON,
       cardKeys: new Set(),
       cards: due.map(entry),
@@ -270,8 +337,7 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       knownChecks: [],
       savedLevel: savedWords.filter((w) => w.level === stop).map((w) => w.key),
       saved: savedWords.filter((w) => w.level !== stop).map((w) => w.key),
-      level: from.level.slice(0, NEW_LISTED).map((w) => w.key),
-      early: from.early.slice(0, NEW_LISTED).map(entry),
+      level: from.slice(0, NEW_LISTED).map((w) => w.key),
       tapped: [],
       grammar: {
         topics: [...grammarTopicOrder(left, day), ...grammarTopicOrder(own, day)].map((topic) => ({
@@ -299,67 +365,124 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
     let now = day + 5 * HOUR;
     let ms = 0;
     let done = 0;
-    const answer = (r: ItemRef) => {
-      const item = parseRef(r);
-      now += 20_000;
-      let right: boolean;
-      if (item.type === "g") {
-        const answers = topicAnswers.get(item.topic)!;
-        const gap = answers.length > 0 ? (now - answers.at(-1)!.at) / DAY : 0;
-        // A topic is learned over some 45 answers, and a part fades in the weeks without it.
-        const p =
-          0.55 + 0.37 * (1 - Math.exp(-answers.length / 15)) - 0.15 * (1 - Math.exp(-gap / 45));
-        right = luck() < chance(logit(within(p, 0.05, 0.99)) + skill);
-        answers.push({ correct: right, at: now });
-      } else if (item.type === "s") {
-        throw new Error("The day of 0.5.2 has no sentences.");
-      } else {
-        const w = item.type === "c" ? words[item.cardId]! : byKey.get(item.key)!;
-        if (!w.state) w.fromBuild = w.level < stop;
-        const floor = w.fromBuild ? 1 : 0;
-        const open = openRung(w.answers, w.key, firstDay, floor);
-        const recall = w.state ? recallAt(w.state, now) : 0.95;
-        right = luck() < Math.max(0.3, chance(logit(within(recall, 0.02, 0.995)) + skill));
-        const kinds = kindsOf(w, open);
-        const kind = kinds.find((k) => k !== w.answers.at(-1)?.kind) ?? kinds[0]!;
-        const missed = () => {
-          const passed = Math.max(passedRung(w.answers, w.key, floor), open - 1) as Rung;
-          return w.state ? cardGrade({ correct: false, asked: open, passed }) : "hard";
-        };
-        const grade = right ? "good" : missed();
-        if (!w.state) active.push(w);
-        const next = balanced(review(w.state, w.key, "recognition", grade, now), w.state, now);
-        if (w.state) addDue(w.state.due, -1);
-        w.state = notBefore(next, dayEnd);
-        addDue(w.state.due, 1);
-        w.answers.push({ key: w.key, kind, result: right ? 1 : 0, at: now });
-        const topic = topicOfKind(kind);
-        if (topic) topicAnswers.get(topic)!.push({ correct: right, at: now });
-        count(w);
+    let cardMs = 0;
+    const seen = new Set<Word>();
+    const right = (w: Word) =>
+      luck() < Math.max(0.3, chance(logit(within(recallAt(w.state!, now), 0.02, 0.995)) + skill));
+    /** One answer on a flashcard. Only this sets the word's date. */
+    const grade = (w: Word, rating: CardRating) => {
+      const next = balanced(answerCard(w.state, rating, now, CARDS), w.state, now);
+      if (w.state) addDue(w.state.due, -1);
+      else active.push(w);
+      w.state = cardNotBefore(next, dayEnd);
+      addDue(w.state.due, 1);
+      cardMs += o.seconds * CARD_TIME * 1000;
+    };
+    const flashcard = (w: Word) => {
+      now += 9_000;
+      // A new word is not known yet. A miss comes back once, some minutes later.
+      const known = w.state !== undefined && right(w);
+      grade(w, known ? 3 : 1);
+      if (known && w.seenOn !== d) w.rightDays++;
+      if (!known) {
+        w.missedOn = d;
+        now += 1000;
+        grade(w, luck() < 0.95 ? 3 : 1);
       }
-      // A miss comes back once at the end of its lesson.
-      ms += o.seconds * 1000 * (right ? 1 : 2);
+      w.seenOn = d;
+      seen.add(w);
+      if (known && w.rightDays === OPEN_DAYS) count(w);
+    };
+    /** An exercise takes its time once more when it was missed: it comes back at the end. */
+    const exercise = (correct: boolean) => {
+      ms += o.seconds * 1000 * (correct ? 1 : 2);
       done++;
     };
+    const grammar = (topic: string) => {
+      now += 20_000;
+      const answers = topicAnswers.get(topic)!;
+      const gap = answers.length > 0 ? (now - answers.at(-1)!.at) / DAY : 0;
+      // A topic is learned over some 45 answers, and a part fades in the weeks without it.
+      const p =
+        0.55 + 0.37 * (1 - Math.exp(-answers.length / 15)) - 0.15 * (1 - Math.exp(-gap / 45));
+      const correct = luck() < chance(logit(within(p, 0.05, 0.99)) + skill);
+      answers.push({ correct, at: now });
+      exercise(correct);
+    };
+    const sentence = (w: Word) => {
+      now += 20_000;
+      // A sentence starts at Build.
+      const kinds = kindsOf(w, openRung(w.answers, w.key, firstDay, 1));
+      const kind = kinds.find((k) => k !== w.answers.at(-1)?.kind) ?? kinds[0]!;
+      const correct = right(w);
+      w.answers.push({ key: w.key, kind, result: correct ? 1 : 0, at: now });
+      const topic = topicOfKind(kind);
+      if (topic) topicAnswers.get(topic)!.push({ correct, at: now });
+      countSentence(w);
+      exercise(correct);
+    };
+    /** Who gets a place: today's words, then the others, and what the goal asks first (ruling 3). */
+    const inOrder = (list: readonly Word[]) => {
+      return list
+        .map((w) => ({ w, asked: Number(!further(w)), begun: Number(!w.begun) }))
+        .sort(
+          (a, b) =>
+            a.asked - b.asked ||
+            a.begun - b.begun ||
+            a.w.state!.due - b.w.state!.due ||
+            a.w.id - b.w.id,
+        )
+        .map((x) => x.w);
+    };
     const most = o.effort === undefined ? Infinity : o.minutes * 60_000 * o.effort;
-    const refs = lessonSlots(plan, LESSON).flatMap((s) => s.refs);
-    for (const r of refs) if (ms < most) answer(r);
+    const open = () => ms + cardMs < most;
+    const refs = partSlots(plan, LESSON).flatMap((s) => s.refs);
+    const wordOf = (r: ItemRef) => {
+      const p = parseRef(r);
+      return p.type === "c" ? words[p.cardId]! : p.type === "n" ? byKey.get(p.key)! : null;
+    };
+    let forSentences: Word[] | null = null;
+    let sentences = 0;
+    for (const r of refs) {
+      if (!open()) continue;
+      const p = parseRef(r);
+      const w = wordOf(r);
+      if (w) flashcard(w);
+      else if (p.type === "g") grammar(p.topic);
+      else {
+        forSentences ??= [...inOrder([...seen].filter(ready)), ...inOrder(spareWords())];
+        const next = forSentences.shift();
+        if (!next) continue;
+        sentence(next);
+        sentences++;
+      }
+    }
     if (o.effort !== undefined && o.effort > 1) {
-      const waiting = due.filter((w) => w.state!.due < dayEnd).map((w) => ref.card(w.id));
-      const more = from.level.filter((w) => !w.state).map((w) => ref.newWord(w.key));
-      for (const r of [...waiting, ...more.slice(0, 10)]) if (ms < most) answer(r);
+      const waiting = due.filter((w) => w.state!.due < dayEnd);
+      const more = from.filter((w) => !w.state).slice(0, 10);
+      for (const w of [...waiting, ...more]) if (open()) flashcard(w);
     }
     lastActive = now;
-    times.unshift({ ms, items: done });
+    if (done > 0) times.unshift({ ms, items: done });
+    if (seen.size > 0) cardTimes.unshift({ ms: cardMs, cards: seen.size });
 
-    const early = new Set(from.early.map((w) => ref.card(w.id)));
+    const typeOf = (type: string) => refs.filter((r) => parseRef(r).type === type).length;
+    const [cards, inLesson] = [typeOf("c") + typeOf("n"), typeOf("s") + typeOf("g")];
     played.push({
       d,
       size: daySize(o.minutes, pace),
+      seconds: cards * cardPace + inLesson * pace,
       items: refs.length,
-      grammar: refs.filter((r) => parseRef(r).type === "g").length,
-      fresh: refs.filter((r) => parseRef(r).type === "n" || early.has(r)).length,
+      grammar: typeOf("g"),
+      fresh: typeOf("n"),
+      places: typeOf("s"),
+      sentences,
+      unused: from.length + savedWords.length,
       due: due.length,
+      oldest: due.reduce<number | null>((old, w) => {
+        const came = Math.floor((w.state!.due - firstDay + 2 * HOUR) / DAY);
+        return seen.has(w) ? old : Math.min(old ?? came, came);
+      }, null),
       spread: plan.spread,
       ...fresh,
     });
@@ -407,17 +530,18 @@ const steady = { right: 0.9, seconds: 27, week: 7 };
 describe("the day's plan over many days", () => {
   // Another learner at each step.
   it.each(MINUTES.map((minutes, i) => ({ minutes, seed: i + 1 })))(
-    "no list is longer than its size at $minutes minutes",
+    "no list is longer than its $minutes minutes",
     { timeout: 60_000 },
     ({ minutes, seed }) => {
       const { days } = play({ ...steady, seed, minutes, days: 600, pace: 30 });
       expect(days).toHaveLength(600);
-      expect(days.slice(1).filter((p) => p.items > p.size)).toEqual([]);
+      // The number of sentences is rounded, so half of one can be over.
+      expect(days.filter((p) => p.seconds > minutes * 60 + 15)).toEqual([]);
     },
   );
 
   it.each([10, 20, 45] as const)(
-    "the pile is gone within 180 days of a break, with new words every day, at %i minutes",
+    "what waited since a break is asked within 3 weeks, with new words every day, at %i minutes",
     { timeout: 60_000 },
     (minutes) => {
       for (const seed of [1, 2]) {
@@ -427,13 +551,17 @@ describe("the day's plan over many days", () => {
           const after = run.days.filter((p) => p.d >= back);
           expect(after).toHaveLength(181);
           expect(after[0]!.spread).toBeGreaterThan(0);
-          // The learner does whole lists, so a day that leaves nothing for later has asked every
-          // word that waited since the break.
-          const clear = after.findIndex((p) => p.spread === 0);
-          expect(clear).toBeGreaterThanOrEqual(0);
-          // From then on no pile comes back: what waits for later never fills a day.
-          expect(after.slice(clear).filter((p) => p.spread > p.size)).toEqual([]);
-          expect(after.filter((p) => p.fresh === 0)).toEqual([]);
+          // The earliest due go first, so then every word that came due in the break was asked.
+          const clear = after.findIndex((p) => p.oldest === null || p.oldest >= back);
+          expect(clear).toBeGreaterThan(0);
+          expect(clear).toBeLessThanOrEqual(21);
+          // A pile may stay (301), and no word in it waits longer than 15 days.
+          const waits = after.slice(clear).map((p) => (p.oldest === null ? 0 : p.d - p.oldest));
+          expect(Math.max(...waits)).toBeLessThanOrEqual(15);
+          const few = after.filter((p) => p.fresh < Math.min(NEW_WORDS_MIN, p.unused));
+          expect(few).toEqual([]);
+          // Each place for a sentence found a word that was ready for it.
+          expect(after.filter((p) => p.sentences < p.places)).toEqual([]);
         }
       }
     },
@@ -451,12 +579,12 @@ describe("the day's plan over many days", () => {
   );
 
   it(
-    "the first weeks give no more new words than the minutes, and no pile that stays a week",
+    "the first weeks give no more new words than the minutes, and no pile that stays a week for who remembers 85%",
     { timeout: 60_000 },
     () => {
       for (const [minutes, due] of [
-        [20, 29],
-        [45, 71],
+        [20, 76],
+        [45, 176],
       ] as const) {
         const later: number[] = [];
         for (let i = 0; i < 24; i++) {
@@ -469,8 +597,10 @@ describe("the day's plan over many days", () => {
           const tops = new Set(weeks.filter((p) => p.fresh === top).map((p) => p.d + 14));
           later.push(Math.max(...days.filter((p) => tops.has(p.d)).map((p) => p.due)));
           // No 5 study days in a row, a week for this learner, leave words for later.
+          // Who forgets more keeps a pile (301), and gets new words all the same.
           const full = days.map((p) => (p.spread > 0 ? "x" : ".")).join("");
-          expect(full).not.toContain("xxxxx");
+          if (whole.right >= 0.85) expect(full).not.toContain("xxxxx");
+          expect(Math.min(...days.map((p) => p.fresh))).toBeGreaterThanOrEqual(NEW_WORDS_MIN);
         }
         expect(Math.abs(quantile(later, 0.5) - due)).toBeLessThanOrEqual(0.1 * due);
       }
@@ -487,21 +617,35 @@ describe("the day's plan over many days", () => {
         fresh: sum(days.map((p) => p.fresh)),
       };
     };
-    expect(run(0.8)).toEqual({ ofLevel: 243, saved: 274, fresh: 275 });
-    expect(run(0.5)).toEqual({ ofLevel: 166, saved: 273, fresh: 278 });
+    expect(run(0.8)).toEqual({ ofLevel: 243, saved: 299, fresh: 300 });
+    expect(run(0.5)).toEqual({ ofLevel: 166, saved: 295, fresh: 300 });
     // Nothing of the level is saved: 3 places in 10 stay for it.
-    expect(run(0)).toEqual({ ofLevel: 89, saved: 186, fresh: 275 });
+    expect(run(0)).toEqual({ ofLevel: 97, saved: 203, fresh: 300 });
   });
 
-  it("the A1 goals take 4 to 9 months at 20 minutes on 5 days a week", { timeout: 60_000 }, () => {
-    const reached = Array.from(
-      { length: 24 },
-      (_, i) => play({ ...mixed(i), minutes: 20, week: 5, days: 400, until: 0 }).reached[0]!,
-    );
-    const months = (share: number) => Math.round(quantile(reached, share) / 30.4);
-    expect([months(0.25), months(0.75)]).toEqual([4, 9]);
-    // Measured on 22 December 2026: half of the learners are there on day 170. The pin is day 177,
-    // from the run without the app's spread of due dates.
-    expect(Math.abs(quantile(reached, 0.5) - 177)).toBeLessThanOrEqual(17.7);
-  });
+  it(
+    "the A1 goals take 5 months for one in four, and 8 for half, at 20 minutes on 5 days a week",
+    { timeout: 120_000 },
+    () => {
+      const learners = Array.from({ length: 24 }, (_, i) => mixed(i));
+      const reached = learners.map(
+        (o) => play({ ...o, minutes: 20, week: 5, days: 400, until: 0 }).reached[0]!,
+      );
+      const months = (share: number) => Math.round(quantile(reached, share) / 30.4);
+      expect([months(0.25), months(0.5)]).toEqual([5, 8]);
+      // Measured on 27 December 2026: half of the learners are there on day 252.
+      expect(Math.abs(quantile(reached, 0.5) - 252)).toBeLessThanOrEqual(25.2);
+      // Not in 400 days: who does half of each day, as the grammar comes after the flashcards, and
+      // three who forget much.
+      const late = learners.filter((_, i) => reached[i] === null);
+      expect(late.filter((o) => o.effort === 0.5)).toHaveLength(6);
+      expect(late.filter((o) => o.effort !== 0.5 && o.right < 0.83)).toHaveLength(3);
+      expect(late).toHaveLength(9);
+      // The day of 0.5.2 took 4 to 9 months. Who remembers 88% and does the whole list is as fast.
+      const sure = reached.filter(
+        (_, i) => learners[i]!.right >= 0.88 && learners[i]!.effort !== 0.5,
+      );
+      expect(Math.max(...sure.map((d) => d ?? Infinity))).toBeLessThanOrEqual(5.5 * 30.4);
+    },
+  );
 });
