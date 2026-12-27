@@ -62,20 +62,20 @@ Contrast: every text pair is at least WCAG AA 4.5:1 (ink ≈ 11.8:1, muted ≈ 4
 
 ### Word states in the reader
 
-| State                          | Treatment                                                                                                                  |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| to learn (planner `introduce`) | `--learn-soft` tint + a 2px `--learn` line that draws in once when the page appears                                        |
-| new (in Gloss / budget views)  | `--learn-soft` tint + 1px `--learn` underline (text decoration, 3px offset)                                                |
-| learning                       | dotted underline in a muted `--known`; opacity = 1 − recall (fades as you master it)                                       |
-| known                          | no decoration in text; sage in chips, bars and rings                                                                       |
-| ignored / proper noun          | no decoration, never highlighted                                                                                           |
-| gloss                          | dotted `--accent` underline + the English in small type under the word                                                     |
-| cloze                          | hairline blank sized to the word; focused blank gets an accent line                                                        |
-| grammar (open mark / focus)    | a row of fine dots in `--state-grammar-line`, 0.26em below the text (under the word-state lines); see _Reader annotations_ |
+| State                          | Treatment                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| to learn (planner `introduce`) | `--learn-soft` tint + a 2px `--learn` line that draws in once when the page appears                                      |
+| new (in Gloss / budget views)  | `--learn-soft` tint + 1px `--learn` underline (text decoration, 3px offset)                                              |
+| learning                       | dotted underline in a muted `--known`; opacity = 1 − recall (fades as you master it)                                     |
+| known                          | no decoration in text; sage in chips, bars and rings                                                                     |
+| ignored / proper noun          | no decoration, never highlighted                                                                                         |
+| gloss                          | dotted `--accent` underline + the English in small type under the word                                                   |
+| cloze                          | hairline blank sized to the word; focused blank gets an accent line                                                      |
+| grammar (open mark / focus)    | a `--state-grammar-bg` tint and a solid 2px `--state-grammar-line`, in place of the word state; see _Reader annotations_ |
 
 Word states never use highlighter blocks. The accent is never a word state: it means "you can act here".
 
-The learner's highlights are the one colored block. Each comes in one of five colors, set per reading theme on the reading surface only; the top bar, the panel and the word card keep the app theme. A highlight sits on its own layer under the words and never takes the word's background, so word states keep their rules and the text stays ink. Inside a highlight the to-learn tint gives way and its line stays. Grammar dots stay on top, and a tapped word's square sits above the highlights next to it, so it shows whole.
+Apart from the tint of a grammar mark, the learner's highlights are the one colored block. Each comes in one of five colors, set per reading theme on the reading surface only; the top bar, the panel and the word card keep the app theme. A highlight sits on its own layer under the words and never takes the word's background, so word states keep their rules and the text stays ink. Inside a highlight the to-learn tint gives way and its line stays. A grammar mark gives up its tint there and keeps its line, and a tapped word's square sits above the highlights next to it, so it shows whole.
 
 The five colors are `--hl-yellow`, `--hl-green`, `--hl-blue`, `--hl-pink` and `--hl-purple`. `styles.css` sets them for app light and dark, and `readingThemes.ts` sets them for Paper, Sepia and Night. On every set, ink on each color is at least 4.5:1, and the to-learn line, the learning dots and the grammar dots are at least 3:1 (`readingThemes.test.ts`). App light's green, pink and purple (`#c4e0b4`, `#f4ced8`, `#dcd3f4`) are one step greener than the mock's, which gave the to-learn line 2.998:1.
 
@@ -474,10 +474,10 @@ Plain and kind. "You know 96% of this text." No exclamation marks or cheerleadin
 
 ## Reader annotations and reading comforts
 
-- **Word states and grammar marks.** Word states draw at the baseline (to-learn line, learning dots, new/gloss underlines). Grammar draws a dotted row below them (`.k-tok--spot`), so both can sit on one word and still read apart without color.
+- **Word states and grammar marks.** Word states draw at the baseline (to-learn line, learning dots, new/gloss underlines). A grammar mark (`.k-tok--spot`) takes the place of both: a tint behind the word and a solid 2px line under it. The one ‹ › went to has the tint twice and a 3px line nearer to the ink. The mark is all background, so the word keeps its box.
 - **Margin marks** (`.k-gmark`): a 2px hairline beside the line where a sentence worth noticing has its first word, `--state-grammar-line` at 50% (full on hover, focus or open). At most one per two sentences, never neighbors, never for very common topics (V2, de/het, plurals, perfect…). Tapping one underlines that sentence's hits and opens a popover under that line.
 - **One slim reader bar** (`ReaderBar.tsx`, over the page and in the app's theme). On a computer: the sidebar button, Contents, "‹ Library", the title with the share known, then Read | Cloze | Gloss | Side by side, Focus mode, **Aa**, **…** and the bookmark. On a phone: "‹" with the title, the mode button, Contents, **Aa**, **…** and the bookmark. With the bars down on a phone, "‹ Library" with the title, **…** and the bookmark stay in the margin over the text. No second toolbar, no coverage bar or colored chip.
-- **Foot** (`ReaderFoot.tsx`, in the reading theme): in Book, a thin line with a dot and a tick for each bookmark, then "Page 2 of 11" at the left ("2 of 11" with the bars down) and the minutes not read yet at the right. A swipe, a tap on either side of the page or ← → turns the page, and a tap in the middle of the page hides and shows the bars. In Scroll, the text scrolls and ← → move it by one screen. One line shows the share of the text before the first word on screen and the minutes not read yet ("11% read, 2 min left"). A tap on the text away from a word hides and shows the bars.
+- **Foot** (`ReaderFoot.tsx`, in the reading theme): in Book, a thin line with a dot and a tick for each bookmark, then "Page 2 of 11" at the left ("2 of 11" with the bars down) and the minutes not read yet at the right. A swipe, a tap on either side of the page or ← → turns the page, and a tap in the middle of the page hides and shows the bars. In Scroll, the text scrolls and ← → move it by one screen. One line shows the share of the text before the first word on screen and the minutes not read yet ("11% read, 2 min left"). A tap on the text away from a word hides and shows the bars. While a grammar topic is chosen and the bars are hidden, or in focus mode, the middle of the line names the topic and how many are on screen ("Separable verbs, 3"), and a tap there brings the bars and the chip with ‹ › back. On a computer with the bars shown, the chip stands there itself. In a narrow page it stands above the line.
 - **"…" menu**: Show grammar (the picker opens in the same popover), Focus mode, Show answers (opens the blanks on screen), Simplify this part (with an AI provider), Words from this text, Edit details, Mark as not read (once the text has progress), Keyboard shortcuts (also "?").
 - **Show grammar**: one topic at a time, picked from the "…" menu; while active a chip floats over the foot ("Passive", 2/4, ‹ › and ×). It moves out of the way of the hit it goes to and of the button to practice on Book's last page. Esc clears.
 - **Cloze chrome**: a blank's hint button appears only on the focused blank; scores only in the completion panel.

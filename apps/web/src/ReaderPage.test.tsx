@@ -3082,4 +3082,52 @@ describe("ReaderPage: Show grammar's bar", () => {
     scrollToWord("Ik");
     await waitFor(() => expect(html).toHaveAttribute("data-book-bare"));
   });
+
+  const name = () =>
+    screen.queryByRole("button", { name: /^Show grammar: .+, (\d+|none) on screen$/ });
+
+  it("the bars hidden, its topic stands at the foot; a press brings the bars and it back", async () => {
+    await show();
+    const html = document.documentElement;
+    // With the bars the chip names it.
+    expect(name()).toBeNull();
+    await userEvent.click(document.querySelector(".scroll-lift")!);
+    await waitFor(() => expect(html).toHaveAttribute("data-book-bare"));
+    await userEvent.click(name()!);
+    expect(html).not.toHaveAttribute("data-book-bare");
+    expect(name()).toBeNull();
+    const bar = screen.getByRole("group", { name: "Show grammar" });
+    expect(within(bar).getByRole("button", { name: "Previous one" })).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "Next one" })).toBeInTheDocument();
+  });
+
+  it("pressed with the keyboard, the focus goes on to the chip", async () => {
+    await show();
+    await userEvent.click(document.querySelector(".scroll-lift")!);
+    await waitFor(() => expect(name()).not.toBeNull());
+    name()!.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Show grammar: .+ Change$/ })).toHaveFocus(),
+    );
+  });
+
+  it("on a computer a press leaves focus mode, also with the bars hidden before it", async () => {
+    vi.unstubAllGlobals();
+    setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    const html = document.documentElement;
+    await userEvent.click(await screen.findByRole("button", { name: "More reading options" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /^Show grammar/ }));
+    await userEvent.click((await screen.findAllByRole("option"))[0]!);
+    await screen.findByRole("group", { name: "Show grammar" });
+    await userEvent.click(document.querySelector(".scroll-lift")!);
+    await waitFor(() => expect(html).toHaveAttribute("data-book-bare"));
+    fireEvent.keyDown(document.body, { key: "f" });
+    await waitFor(() => expect(html).toHaveAttribute("data-reading-focus"));
+    await userEvent.click(name()!);
+    expect(html).not.toHaveAttribute("data-reading-focus");
+    expect(html).not.toHaveAttribute("data-book-bare");
+    expect(name()).toBeNull();
+  });
 });

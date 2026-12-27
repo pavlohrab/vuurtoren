@@ -156,6 +156,7 @@ export function readingThemeStyle(name: ReadingThemeName): Record<string, string
     "--state-learning-line": `color-mix(in srgb, ${t.known} 80%, ${t.muted})`,
     "--state-gloss-line": t.accent,
     "--state-grammar-line": t.grammar,
+    "--state-grammar-bg": `color-mix(in srgb, ${t.scheme === "light" ? "#4a78c4" : "#6f94dc"} 24%, transparent)`,
     "--hl-yellow": t.hlYellow,
     "--hl-green": t.hlGreen,
     "--hl-blue": t.hlBlue,
