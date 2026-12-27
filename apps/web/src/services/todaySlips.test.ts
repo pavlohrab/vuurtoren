@@ -545,7 +545,7 @@ describe("Your mistakes this week", () => {
 
 describe("The two slips of Words", () => {
   it("are those of Practice, and nothing is read for the others", async () => {
-    const kit = await todaySetup({ events: [...tappedFour(), ...starterList(40)] });
+    const kit = await todaySetup({ events: tappedFour() });
     const all = await kit.services.slips("practice");
     expect(all.met).not.toBeNull();
     expect(all.more).not.toBeNull();
