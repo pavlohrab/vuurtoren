@@ -189,9 +189,9 @@ test("Today's first look reads little of 20,000 answers", async ({ page }) => {
         .slice(0, 8)
         .join("\n"),
     );
-    // The words of lower levels that come early: the longest way through the plan.
-    for (const table of ["word_rung", "practice_answers a"])
-      expect(reads.some((x) => x.sql.includes(table) && x.sql.includes("AS rung"))).toBe(true);
+    // The words that can have a sentence without being due: the longest way through the plan.
+    for (const part of ["FROM word_rung", "FROM native_reviews r"])
+      expect(reads.some((x) => x.sql.includes(part))).toBe(true);
     for (const what of ["reads", "rows", "kilobytes", "steps"] as const)
       expect(took[what], what).toBeLessThanOrEqual(MOST[what]);
   }
