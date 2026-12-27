@@ -79,7 +79,7 @@ export function lessonNumber(parts: TodayView["parts"], index: number): { n: num
 /** "Enter" on the filled button, for someone who answers with the keys. */
 export const enterKey = (on: boolean): ReactNode =>
   on ? (
-    <kbd className="ex-key" aria-hidden>
+    <kbd className="k-key" aria-hidden>
       Enter
     </kbd>
   ) : null;

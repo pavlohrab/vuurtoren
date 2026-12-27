@@ -149,6 +149,8 @@ describe("the flashcards of today are done", () => {
     const { user, history } = await run();
     await answerAll(user, 2);
     await title(DONE);
+    // The same key cap as Space and Z on a card.
+    expect(document.querySelector(".cs-end .k-btn kbd")).toHaveClass("k-key");
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/review");
     await rests();

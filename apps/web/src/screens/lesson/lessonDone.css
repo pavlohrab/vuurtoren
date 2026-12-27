@@ -156,7 +156,7 @@
   min-height: 60px;
 }
 @media (pointer: coarse) {
-  .ld .ex-key {
+  .ld .k-key {
     display: none;
   }
 }
@@ -169,12 +169,6 @@
   .ld {
     padding-top: calc(96px - var(--s-6));
   }
-}
-/* "Enter" beside a button's name, as in the lesson. */
-:is(.ld, .review-end) .k-btn .ex-key {
-  background: transparent;
-  color: inherit;
-  border-color: color-mix(in srgb, currentColor 45%, transparent);
 }
 /* Room for what has not been read yet. */
 .ld .ld-room {

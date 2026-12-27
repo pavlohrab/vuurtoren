@@ -265,7 +265,7 @@ export function ReviewEnd({
     due,
     enter:
       computer && keys ? (
-        <kbd className="ex-key" aria-hidden>
+        <kbd className="k-key" aria-hidden>
           Enter
         </kbd>
       ) : null,

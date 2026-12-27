@@ -88,7 +88,7 @@ export function TopicSummary({
       {computer && feel.keysForAnswers ? (
         <>
           {" "}
-          <kbd className="ex-key" aria-hidden>
+          <kbd className="k-key" aria-hidden>
             Enter
           </kbd>
         </>
