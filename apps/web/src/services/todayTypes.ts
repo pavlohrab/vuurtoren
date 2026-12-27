@@ -155,11 +155,12 @@ export interface TodayDataServices {
   /**
    * `noVoice` is what the page knows about a Dutch voice, so that the words named are those that
    * the lesson asks. With `only` the other slips are left empty and nothing is read for them:
-   * `more` is Today's one, `words` the two that Words shows, `more` and `met`.
+   * `more` is Today's one, `words` the two that Words shows, `more` and `met`. With `asCards` the
+   * words you met are those that open as flashcards, the same ones that `metCards` gives.
    */
   slips(
     place: "today" | "practice",
-    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" | "words" },
+    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" | "words"; asCards?: boolean },
   ): Promise<Slips>;
   /**
    * A lesson of the words that `more` names, with one exercise for each. A call while it is being

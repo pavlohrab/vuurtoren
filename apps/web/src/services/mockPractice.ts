@@ -78,7 +78,7 @@ export const MOCK_EXERCISES: Exercise[] = [
     answer: "reis",
   }),
   ex("perfect", "lopen", "Type the perfect tense", {
-    prompt: { text: "Hij ____ ____ naar huis. (lopen)", hint: "heeft or is, then the participle" },
+    prompt: { text: "Hij ____ naar huis ____. (lopen)", hint: "heeft or is, then the participle" },
     answer: "is gelopen",
     accept: ["is naar huis gelopen"],
     explanation: "zijn: verbs of motion.",

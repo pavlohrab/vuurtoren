@@ -411,6 +411,29 @@ describe("the flashcards were all there was today", () => {
     expect(await screen.findByText("Tomorrow: 10 words come back.")).toBeVisible();
   });
 
+  it("in the first week has Change my level under the buttons (191)", async () => {
+    const { user } = await run({ day, more: { firstWeek: async () => true } });
+    await answerAll(user, 2);
+    await title("Done for today");
+    const row = await screen.findByRole("link", { name: "Change my level" });
+    const to = new URL(row.getAttribute("href")!, "http://x");
+    expect([to.pathname, to.search, to.hash]).toEqual([
+      "/settings",
+      "?section=words",
+      "#starter-h",
+    ]);
+    const back = link("Back to Today")!;
+    expect(back.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.closest(".k-btn")).toBeNull();
+  });
+
+  it("after the first week has no Change my level", async () => {
+    const { user } = await run({ day });
+    await answerAll(user, 2);
+    await title("Done for today");
+    expect(link("Change my level")).toBeNull();
+  });
+
   it("the line for tomorrow has its room before it is read", async () => {
     let give = () => {};
     const tomorrowDue = async () => {
@@ -512,12 +535,20 @@ describe("the first day (its words, as in the mock)", () => {
     await title("Your first 3 words");
   });
 
+  it("ends with Change my level too", async () => {
+    const { user } = await run({ day, more: first(3) });
+    await answerAll(user, 2);
+    await title("Your first 3 words");
+    expect(await screen.findByRole("link", { name: "Change my level" })).toBeVisible();
+  });
+
   it("a part of the day that is not the last asks for no words", async () => {
     const firstDayWords = vi.fn(async () => WORDS);
-    const { user } = await run({ more: { firstDayWords } });
+    const { user } = await run({ more: { firstDayWords, firstWeek: async () => true } });
     await answerAll(user, 2);
     await title(DONE);
     expect(firstDayWords).not.toHaveBeenCalled();
+    expect(link("Change my level")).toBeNull();
   });
 });
 

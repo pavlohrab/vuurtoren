@@ -364,6 +364,77 @@ const lessonOf = (of: readonly Word[], name: string): Exercise[] =>
       answer: gloss,
     };
   });
+/** Each word of Words you know in a sentence: the sentence, its English and three other words. */
+const KNOWN_SENTENCES: Record<string, readonly [string, string, readonly string[]]> = {
+  melk: [
+    "Ik drink elke ochtend een glas melk.",
+    "I drink a glass of milk every morning.",
+    ["tafel", "straat", "schoen"],
+  ],
+  straat: [
+    "De kinderen spelen op straat.",
+    "The children play in the street.",
+    ["melk", "raam", "ochtend"],
+  ],
+  lezen: [
+    "Ik wil vanavond een boek lezen.",
+    "I want to read a book tonight.",
+    ["slapen", "groot", "vriend"],
+  ],
+  groot: [
+    "Zij wonen in een heel groot huis.",
+    "They live in a very big house.",
+    ["lezen", "straat", "melk"],
+  ],
+  tafel: [
+    "De sleutels liggen op de tafel.",
+    "The keys are on the table.",
+    ["melk", "ochtend", "vriend"],
+  ],
+  vriend: [
+    "Mijn beste vriend woont in Leiden.",
+    "My best friend lives in Leiden.",
+    ["tafel", "raam", "schoen"],
+  ],
+  slapen: [
+    "De baby wil nog niet slapen.",
+    "The baby does not want to sleep yet.",
+    ["groot", "tafel", "straat"],
+  ],
+  ochtend: [
+    "In de ochtend is het nog koud.",
+    "In the morning it is still cold.",
+    ["schoen", "vriend", "melk"],
+  ],
+  raam: [
+    "Kun je het raam even dichtdoen?",
+    "Can you close the window for a moment?",
+    ["vriend", "ochtend", "straat"],
+  ],
+  schoen: [
+    "Er zit een steen in mijn schoen.",
+    "There is a stone in my shoe.",
+    ["ochtend", "vriend", "melk"],
+  ],
+};
+
+/** Words you know: each word chosen for the gap in its sentence. */
+const knownLesson = (): Exercise[] =>
+  KNOWN.map(([key], i) => {
+    const [sentence, translation, others] = KNOWN_SENTENCES[key]!;
+    const choices = [...others];
+    choices.splice(i % 4, 0, key);
+    return {
+      id: `known-${key}`,
+      kind: "cloze-choice",
+      skill: "recognition",
+      key,
+      instruction: "Choose the missing word",
+      prompt: { text: sentence.replace(key, "____"), sentence, translation },
+      choices,
+      answer: key,
+    };
+  });
 const slip = (of: readonly Word[]) => ({
   keys: of.map(([key]) => key),
   words: of.slice(0, 3).map(([, shown]) => shown),
@@ -433,17 +504,19 @@ export function createMockToday(
   const before = doneBefore(asked);
   /** What was answered of the lessons, in this page or before it. */
   const planRefs = new Set<ItemRef>();
-  const NO_CARDS: MockDayCards = { answered: [], laterDue: [], laterFresh: [] };
+  const NO_CARDS: MockDayCards = { answered: [], laterDue: [], laterFresh: [], known: [] };
   const cards = () => deps.cards?.() ?? NO_CARDS;
   /** The facts of the day as they are now. An answer that is taken back is open again. */
   const facts = (): DoneFacts => {
-    const { answered } = cards();
+    const { answered, known } = cards();
+    // A word marked "I know it" is done for the day, without an answer.
+    const done = [...answered, ...known];
     return {
       items: new Set(),
-      keys: new Set(answered.map((c) => c.key)),
-      cards: new Set(answered.map((c) => c.cardId)),
+      keys: new Set(done.map((c) => c.key)),
+      cards: new Set(done.map((c) => c.cardId)),
       planRefs,
-      marked: new Set(),
+      marked: new Set(known.map((c) => c.key)),
     };
   };
   let moreUsed = moreUsedOn(asked);
@@ -585,11 +658,14 @@ export function createMockToday(
         known: null,
         topics: [],
       };
+    // Answered as a flashcard, a word is practiced and leaves the words you met.
+    const had = new Set(cards().answered.map((c) => c.key));
+    const met = MET.filter(([key]) => !had.has(key));
     return {
       met:
-        asked === "onlynew"
+        asked === "onlynew" || met.length === 0
           ? null
-          : { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
+          : { ...slip(met), textId: "t-utrecht", title: "Een dag in Utrecht" },
       mistakes: asked === "onlynew" ? null : slip(MISTAKES),
       more: here() ? { ...slip(MORE), usedToday: usedMore() } : null,
       known: place === "practice" ? slip(KNOWN) : null,
@@ -753,7 +829,7 @@ export function createMockToday(
     },
     async startKnownWords() {
       await wait();
-      return day === "first" ? [] : lessonOf(KNOWN, "known");
+      return day === "first" ? [] : knownLesson();
     },
     moreDue: () => {
       const left = dueNow();

@@ -39,10 +39,10 @@ At the top of **Words** you can start one of these:
 
 - **Review** shows today's flashcards.
 - **Learn new words** gives you the next new words as flashcards, up to 10 at a time.
-- **Words you met while reading** is a lesson with the words you tapped in a text and have not
-  practiced yet.
+- **Words you met while reading** gives you the words you tapped in a text and have not practiced
+  yet, as flashcards.
 
-If you keep your words in Anki, only **Words you met while reading** is there.
+If you keep your words in Anki, only **Words you met while reading** is there, and it is a lesson.
 
 ## All your words
 

@@ -37,17 +37,21 @@ export function LastUsed() {
 export function Optional({
   view,
   known,
+  anki = false,
   desk = false,
 }: {
   view: TodayView | null;
   known: boolean;
+  /** With words in Anki the words you met are a lesson: there are no flashcards here (197). */
+  anki?: boolean;
   desk?: boolean;
 }) {
   const services = useServices();
   const voice = useDutchVoice();
   const slips = useQuery({
     queryKey: ["slips", "today", voice],
-    queryFn: () => answersSaved().then(() => services.slips("today", { noVoice: noVoiceNow() })),
+    queryFn: () =>
+      answersSaved().then(() => services.slips("today", { noVoice: noVoiceNow(), asCards: true })),
     enabled: known && voice !== undefined,
     refetchOnMount: "always",
   });
@@ -59,6 +63,7 @@ export function Optional({
   const chips = slipsOf(
     desk && slips.data ? { ...slips.data, met: null } : slips.data,
     over || (view !== null && awayLine(view) !== null),
+    anki,
   );
   const row = desk ? null : last.data;
   if (!chips.length && !row) return null;
@@ -71,7 +76,7 @@ export function Optional({
   );
 }
 
-function slipsOf(slips: Slips | undefined, noMore: boolean) {
+function slipsOf(slips: Slips | undefined, noMore: boolean, anki: boolean) {
   if (!slips) return [];
   const { met, mistakes, more, topics } = slips;
   const practice = (keys: string[]) => (
@@ -85,7 +90,9 @@ function slipsOf(slips: Slips | undefined, noMore: boolean) {
         title="Words you met while reading"
         big={String(met.keys.length)}
         words={met.words}
-        link={practice(met.keys)}
+        link={
+          anki ? practice(met.keys) : <Link to="/review" search={{ more: "met", from: "today" }} />
+        }
       />
     ) : null,
     mistakes ? (

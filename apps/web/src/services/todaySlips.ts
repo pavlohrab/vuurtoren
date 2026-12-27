@@ -203,6 +203,7 @@ export function createTodaySlips(
     w: Words,
     { least, pick }: Place,
     voice: Voice,
+    asCards = false,
   ): Promise<Slips["met"]> {
     const [lookups, texts] = await Promise.all([repo.lookups(lang), repo.listTexts()]);
     const titles = new Map(texts.map((t) => [t.id, t.title]));
@@ -225,7 +226,12 @@ export function createTodaySlips(
         return { ...(await slipOf(best.keys)), textId, title: titles.get(textId)! };
       }
       if (!next) return null;
-      for (const key of await askable(next.keys, next.textId, voice)) can.add(key);
+      // A flashcard needs no voice, so the tile and its run find the same words with or without one.
+      const asked = await askable(next.keys, next.textId, asCards ? { noVoice: true } : voice);
+      // As flashcards a word counts only when it can have a card: not one that only the server can
+      // explain, before it did. With words in Anki they open as a lesson.
+      const carded = asCards && w.here ? (await deps.wordCards.ensure([...asked])).made : null;
+      for (const key of asked) if (carded?.has(key) ?? true) can.add(key);
       looked.push(...left.filter((t) => t.textId === next.textId));
       left = left.filter((t) => t.textId !== next.textId);
     }
@@ -523,13 +529,13 @@ export function createTodaySlips(
 
   return {
     // Asked at the same time, as on a done day, both are of one look.
-    slips: (place, { only, ...voice } = {}) =>
+    slips: (place, { only, asCards, ...voice } = {}) =>
       deps.repo.oneLook(async () => {
         if (only === "more") return { ...EMPTY, more: await moreAlone(voice) };
         const lang = await deps.lang();
         const words = await readWords(lang);
         const at = PLACES[place];
-        const met = await metSlip(lang, words, at, voice);
+        const met = await metSlip(lang, words, at, voice, asCards);
         if (only) return { ...EMPTY, met, more: await moreSlip(lang, words, voice) };
         return {
           met,

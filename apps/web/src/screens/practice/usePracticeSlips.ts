@@ -49,7 +49,11 @@ export function usePracticeSlips(enabled: boolean, only?: "words"): PracticeSlip
       await answersSaved();
       context.signal.throwIfAborted();
       return noted(context, () =>
-        services.slips("practice", { noVoice: noVoiceNow(), ...(only ? { only } : {}) }),
+        services.slips("practice", {
+          noVoice: noVoiceNow(),
+          // Words' two slips open flashcards.
+          ...(only ? { only, asCards: true } : {}),
+        }),
       );
     },
     enabled: on,

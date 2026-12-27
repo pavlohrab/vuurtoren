@@ -138,7 +138,7 @@ describe("the card of a finished day", () => {
     expect(await link(NEW_10)).toHaveAttribute("href", "/review?more=new&from=today");
     expect(screen.queryByText("They come back in the next days.")).toBeNull();
     // No speech in this browser.
-    expect(slips).toHaveBeenCalledWith("today", { noVoice: true });
+    expect(slips).toHaveBeenCalledWith("today", { noVoice: true, asCards: true });
     cleanup();
     const few = async () => {
       const all = await services.slips("today");

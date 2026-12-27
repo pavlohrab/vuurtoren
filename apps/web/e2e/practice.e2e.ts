@@ -72,48 +72,22 @@ test("the words you tapped leave Words once they are practiced", async ({ page }
   const seen = () => page.evaluate(() => (window as { seen?: string[] }).seen!.splice(0));
   await slip.getByRole("link").click();
 
-  const close = page.getByRole("button", { name: "Close the lesson" });
-  const goOn = page.locator(".k-lesson").getByRole("button", { name: /^(Continue|Finish|Got it)/ });
-  const counts = page.locator(".practice-card");
-  /** Answers what is on the screen, right or wrong. True when it was a question about a word. */
+  // They open as flashcards.
+  const close = page.getByRole("button", { name: "Close Review" });
+  const front = page.getByRole("button", { name: /^Show answer/ });
+  const over = page.getByRole("heading", { level: 1, name: "Your review is done" });
   const answer = async () => {
-    await expect(counts).toBeVisible();
-    // A question takes no press while it comes in.
+    await expect(front).toBeVisible();
+    // A card takes no press while it comes in, and its answer not at once.
     await page.waitForTimeout(500);
-    const columns = page.locator(".ex-pairs > div");
-    if (await columns.count()) {
-      // Each Dutch word with every English one, until it has its own.
-      const [nl, en] = [columns.first(), columns.last()].map((c) => c.locator("button"));
-      const of = await nl!.count();
-      for (let i = 0; i < of; i++)
-        for (let j = 0; j < of && !(await nl!.nth(i).isDisabled()); j++) {
-          if ((await nl!.nth(i).getAttribute("aria-pressed")) !== "true") await nl!.nth(i).click();
-          if (await en!.nth(j).isDisabled()) continue;
-          await en!.nth(j).click();
-          await page.waitForTimeout(700);
-        }
-      await expect(goOn).toBeEnabled();
-      return false;
-    }
-    if (await goOn.isVisible()) return false;
-    // On a computer the field stands on the sheet, outside its form.
-    const field = page.locator(".practice-card .ex-input");
-    const pieces = page.locator(".ex-pieces button:not([disabled])");
-    if (await field.count()) {
-      await field.first().fill("fout");
-      await page.keyboard.press("Enter");
-    } else if (await page.locator(".ex-choice").count())
-      await page.locator(".ex-choice").first().click();
-    else {
-      while (await pieces.count()) await pieces.first().click();
-      await page.getByRole("button", { name: /^Check/ }).click();
-    }
-    await expect(goOn).toBeVisible();
-    return true;
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(500);
+    await page.keyboard.press("3");
+    await page.waitForTimeout(500);
   };
   await expect(close).toBeVisible();
   await seen();
-  while (!(await answer())) await goOn.click();
+  await answer();
   await close.click();
   // One word is practiced: the slip has the others, and never said the old number.
   await expect(number).toHaveText(String(all - 1));
@@ -124,18 +98,13 @@ test("the words you tapped leave Words once they are practiced", async ({ page }
   await expect(number).toHaveText(String(all - 1));
   expect(await seen()).toEqual([String(all - 1)]);
 
-  // To the end of the lesson: no tapped word is left.
+  // To the end of the run: no tapped word is left.
   await slip.getByRole("link").click();
   await expect(close).toBeVisible();
   await seen();
-  const over = page.locator(".practice-done");
-  for (let i = 0; i < 40 && !(await over.isVisible()); i++) {
-    await answer();
-    await goOn.click();
-    await page.waitForTimeout(400);
-  }
+  for (let i = 1; i < all; i++) await answer();
   await expect(over).toBeVisible();
-  await over.getByRole("link", { name: "Back to Words" }).click();
+  await page.getByRole("link", { name: /^Back to Words/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Words" })).toBeVisible();
   await expect(page.locator("[data-held]")).toHaveCount(0);
   await expect(slip).toHaveCount(0);

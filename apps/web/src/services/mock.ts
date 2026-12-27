@@ -1031,7 +1031,7 @@ export function createMockServices(
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });
   const profile = createMockProfile(wait, options.native ? "native" : "connected");
   const demoCards = full || options.day || day !== "normal" ? demoDayCards() : undefined;
-  const { todayWords, dayCards, ...native } = createMockNative(
+  const { todayWords, dayCards, knowCard, ...native } = createMockNative(
     wait,
     {
       current: profile.current,
@@ -2002,5 +2002,31 @@ export function createMockServices(
       return out;
     },
   };
+  // "I know it" on the demo day's new flashcards, as `keepKnown` in the app. A word card that is
+  // given as it is marked the usual way.
+  if (demoCards) {
+    const { markKnown, undoKnown } = services;
+    /** The way back for each demo card that was marked. Below zero, apart from the other words. */
+    const cardUndos = new Map<number, () => Promise<unknown>>();
+    services.keepKnown = (word, opts) => async () => {
+      if (typeof word !== "string") return services.markKnown(word, opts);
+      const card = knowCard(word);
+      if (!card) return services.markKnown(await services.inspectWord(word), opts);
+      // A word the demo has a word card for counts as known there too.
+      const marked = held(word) ? await markKnown({ key: word } as InspectorEntry, opts) : null;
+      const noteId = -(cardUndos.size + 1);
+      cardUndos.set(noteId, async () => {
+        card();
+        if (marked?.undo) await undoKnown!(marked.undo);
+      });
+      return { undo: { noteId } };
+    };
+    services.undoKnown = async (undo) => {
+      const back = "noteId" in undo ? cardUndos.get(undo.noteId) : undefined;
+      if (!back) return undoKnown!(undo);
+      await back();
+      return true;
+    };
+  }
   return services;
 }

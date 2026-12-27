@@ -23,6 +23,10 @@ interface MockCard {
   later?: boolean;
   /** Answered in this page, or before it on a day that is under way. */
   answered?: boolean;
+  /** A new word of the demo's day: its first flashcard has "I know it". */
+  newWord?: boolean;
+  /** Marked "I know it": it is not asked. */
+  known?: boolean;
 }
 
 /** The cards of the demo's day: `due` and `fresh` are today's list, in its order. */
@@ -142,10 +146,11 @@ function dayCards(now: number, demo: DemoCards): MockCard[] {
     })),
     ...list(demo.fresh, (w, id, at) => ({
       ...card(w, id),
+      newWord: true,
       ...(at < demo.done.fresh && { schedule: answered, answered: true }),
     })),
     ...list(demo.laterDue, (w, id) => ({ ...card(w, id), schedule: schedule!, later: true })),
-    ...list(demo.laterFresh, (w, id) => ({ ...card(w, id), later: true })),
+    ...list(demo.laterFresh, (w, id) => ({ ...card(w, id), newWord: true, later: true })),
   ];
 }
 
@@ -153,6 +158,8 @@ export interface MockDayCards {
   answered: { cardId: number; key: string; word: string; gloss: string }[];
   laterDue: { cardId: number; key: string }[];
   laterFresh: { cardId: number; key: string }[];
+  /** Marked "I know it": done for the day without an answer. */
+  known: { cardId: number; key: string }[];
 }
 
 export function createMockNative(
@@ -171,6 +178,8 @@ export function createMockNative(
   todayWords(): { key: string; due: number }[];
   /** What Today says of the cards: which were answered, and which wait after its list. */
   dayCards(): MockDayCards;
+  /** "I know it" on the cards of a word; gives the way back, or null without such a card. */
+  knowCard(key: string): (() => void) | null;
 } {
   const cards = demo ? dayCards(now(), demo) : demoCards(now());
   const starter = new Set<number>();
@@ -186,12 +195,13 @@ export function createMockNative(
   let tuning: TuningInfo = { tuned: false, at: null, reviewsUsed: 0, history: 6 };
   const isDue = (c: MockCard) => !c.schedule || c.schedule.due <= now();
   /** The cards of today's list that are open, or missed. What waits after it has its own ways. */
-  const offered = () => cards.filter((c) => isDue(c) && (!c.later || c.answered));
+  const offered = () => cards.filter((c) => !c.known && isDue(c) && (!c.later || c.answered));
   const view = (c: MockCard): ReviewCard => {
     const p = previewCard(c.schedule, now(), ctx);
     const intervals = {} as Record<CardRating, string>;
     for (const r of [1, 2, 3, 4] as const) intervals[r] = formatInterval(p[r].due - now());
-    return { ...c.card, isNew: !c.schedule, intervals };
+    const newWord = c.newWord && !c.schedule ? { newWord: c.key! } : {};
+    return { ...c.card, ...newWord, isNew: !c.schedule, intervals };
   };
   const native = () => profile.current().mode === "native";
   const named = (of: MockCard[]) => of.map((c) => ({ cardId: c.card.cardId, key: c.key! }));
@@ -203,9 +213,18 @@ export function createMockNative(
           ...{ cardId: card.cardId, key: key! },
           ...{ word: card.word ?? key!, gloss: card.gloss ?? "" },
         })),
-      laterDue: named(cards.filter((c) => c.later && !c.answered && c.schedule)),
-      laterFresh: named(cards.filter((c) => c.later && !c.answered && !c.schedule)),
+      laterDue: named(cards.filter((c) => c.later && !c.answered && !c.known && c.schedule)),
+      laterFresh: named(cards.filter((c) => c.later && !c.answered && !c.known && !c.schedule)),
+      known: named(cards.filter((c) => c.known)),
     }),
+    knowCard(key) {
+      const of = cards.filter((c) => c.key === key && !c.known);
+      if (of.length === 0) return null;
+      for (const c of of) c.known = true;
+      return () => {
+        for (const c of of) delete c.known;
+      };
+    },
     /** The words of today's cards (Words → Due), each with when its card came due. */
     todayWords() {
       if (!native()) return [];
@@ -226,16 +245,20 @@ export function createMockNative(
       await wait();
       const open = o?.today && openCards ? new Set(openCards()) : null;
       // A missed card comes back with the cards that are open then.
-      const today = offered().filter(
-        (c) =>
-          !open ||
-          (c.answered && open.size > 0) ||
-          open.has(ref.card(c.card.cardId)) ||
-          open.has(ref.newWord(c.key ?? "")),
-      );
+      // Named cards are a run of their own, as in the app.
+      const today = extra?.ids
+        ? []
+        : offered().filter(
+            (c) =>
+              !open ||
+              (c.answered && open.size > 0) ||
+              open.has(ref.card(c.card.cardId)) ||
+              open.has(ref.newWord(c.key ?? "")),
+          );
       const more = extra
         ? cards
             .filter((c) => {
+              if (c.known) return false;
               // An answered one leaves by itself.
               if (extra.ids)
                 return extra.ids.includes(c.card.cardId) && isDue(c) && !today.includes(c);

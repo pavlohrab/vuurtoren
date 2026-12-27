@@ -166,21 +166,34 @@ describe("the tiles of Words, pressed", () => {
   it("the words you met are all asked, also more than a lesson has", async () => {
     const words = Array.from({ length: 23 }, (_, i) => `woord${i}`);
     const start = vi.fn(async () => []);
-    const { user } = open({
-      slips: some({ met: { ...MET, ...slipOf(...words) } }),
-      startPractice: start,
-    });
+    const { user } = open(
+      { slips: some({ met: { ...MET, ...slipOf(...words) } }), startPractice: start },
+      false,
+    );
     await user.click(await tile(/^Words you met while reading 23/));
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(expect.objectContaining({ keys: words, size: 23 })),
     );
   });
 
-  it("a lesson of the words you met leads back to Words", async () => {
-    const { user, history } = open();
-    await user.click(await tile(READ));
-    const close = await screen.findByRole("button", { name: "Close the lesson" }, slow);
+  it("the words you met open as flashcards, which lead back to Words", async () => {
+    // A demo day has the cards of its words.
+    const day = createMockServices({ latencyMs: 0, native: true, day: "normal" });
+    const { user, history } = open(day);
+    const met = await tile(READ);
+    expect(met).toHaveAttribute("href", "/review?more=met&from=words");
+    await user.click(met);
+    const close = await screen.findByRole("button", { name: "Close Review" }, slow);
     await user.click(close);
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+  });
+
+  it("with words in Anki the words you met stay a lesson", async () => {
+    const { user, history } = open({}, false);
+    const met = await tile(READ);
+    expect(met).toHaveAttribute("href", expect.stringMatching(/^\/practice\?words=/));
+    await user.click(met);
+    await user.click(await screen.findByRole("button", { name: "Close the lesson" }, slow));
     await waitFor(() => expect(history.location.pathname).toBe("/words"));
   });
 
