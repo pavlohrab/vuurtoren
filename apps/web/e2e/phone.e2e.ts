@@ -1204,7 +1204,10 @@ test.describe("a phone on its side, 915 x 412", () => {
       await page.goto(url);
       await expect(page.locator("#content h1").first()).toBeVisible();
       await expect(bar.locator(".nav-link")).toHaveCount(5);
-      await expect(bar.getByRole("link", { name: new RegExp(`^${tab}`) })).toHaveAttribute("aria-current", "page");
+      await expect(bar.getByRole("link", { name: new RegExp(`^${tab}`) })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
       const b = (await bar.boundingBox())!;
       expect(b).toMatchObject({ x: 0, width: 915 });
       expect(b.y + b.height).toBeCloseTo(412, 0);
