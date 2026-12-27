@@ -239,6 +239,18 @@ describe("Words you met while reading", () => {
     );
   });
 
+  it("with words in Anki a word that only a voice can ask stays: it opens a lesson", async () => {
+    const kit = await todaySetup({
+      profile: { mode: "connected" },
+      events: tappedFour(),
+      practice: { ...bare(["haven", "fiets"]), canHear: async () => true },
+    });
+    const { met } = await kit.services.slips("practice", { asCards: true });
+    expect(met!.keys).toEqual(["haven", "fiets", "brug", "gracht"]);
+    const silent = await kit.services.slips("practice", { asCards: true, noVoice: true });
+    expect(silent.met!.keys).toEqual(["brug", "gracht"]);
+  });
+
   it("a text that was deleted has no slip", async () => {
     const kit = await todaySetup({
       events: [...tappedFour(), ...textOf("t2", 400), ...tapped("t2", ["markt"], AT_9 - MIN)],

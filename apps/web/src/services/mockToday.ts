@@ -806,7 +806,8 @@ export function createMockToday(
         parts,
       });
     },
-    todayShelf: () => answer(deps.shelf()),
+    // As live: no news at A1 (todayShelf.ts).
+    todayShelf: () => answer(deps.shelf().filter((e) => stop !== "A1" || e.kind === "story")),
     weather: () => {
       const lit = asked === "lit";
       if (day !== "back" && !lit) return answer(null);

@@ -1,7 +1,8 @@
 /**
  * With Reading mode or More open, a tap beside it closes it and does nothing else: a clear layer
  * under the menu takes the tap, so no page turns, no word opens and no bars change. The layer
- * leaves the slider free; moving it closes the menu and goes on as a drag (BookScrub.tsx).
+ * leaves the reader's bar free, so its buttons work at once, and the slider; moving that closes
+ * the menu and goes on as a drag (BookScrub.tsx).
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,25 +17,40 @@ export function closeReaderMenu(): boolean {
   return true;
 }
 
-/** The layer's shape: the whole window, with a hole where the slider is. */
-function aroundSlider(): string | undefined {
-  const r = document.querySelector(".book-scrub input")?.getBoundingClientRect();
-  if (!r?.width) return undefined;
+/** The layer's shape: the whole window, with holes for the bar, its buttons and the slider. */
+function aroundControls(): string | undefined {
+  const box = (el: Element) => el.getBoundingClientRect();
+  const bar = document.querySelector(".rbar");
+  const holes: { left: number; top: number; right: number; bottom: number }[] = [];
+  if (bar) {
+    const { left, top, right, bottom } = box(bar);
+    holes.push({ left, top, right, bottom });
+    // The bookmark hangs under the bar. Only that part: a hole inside a hole would close it.
+    for (const el of bar.querySelectorAll("button, a")) {
+      const r = box(el);
+      if (r.width && r.bottom > bottom)
+        holes.push({ left: r.left, top: bottom, right: r.right, bottom: r.bottom });
+    }
+  }
+  const slider = document.querySelector(".book-scrub input");
+  if (slider && box(slider).width) holes.push(box(slider));
+  if (!holes.length) return undefined;
   const at = (x: number, y: number) => `${x}px ${y}px`;
-  const hole = [
+  const cuts = holes.flatMap((r) => [
     at(r.left, r.top),
     at(r.right, r.top),
     at(r.right, r.bottom),
     at(r.left, r.bottom),
     at(r.left, r.top),
-  ].join(", ");
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${hole})`;
+    "0 0",
+  ]);
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${cuts.join(", ")})`;
 }
 
 function Scrim({ onClose }: { onClose: () => void }) {
-  const [shape, setShape] = useState(aroundSlider);
+  const [shape, setShape] = useState(aroundControls);
   useEffect(() => {
-    const place = () => setShape(aroundSlider());
+    const place = () => setShape(aroundControls());
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, []);

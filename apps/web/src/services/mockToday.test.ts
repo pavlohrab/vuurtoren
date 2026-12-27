@@ -103,6 +103,10 @@ describe("the data of Today in demo mode", () => {
     expect((await s.todayShelf())[0]!.opened).toBe(true);
   });
 
+  it.each(["first", "firstdone"] as const)("shows no news at A1: %s", async (day) => {
+    expect((await demo({ day }).todayShelf()).map((e) => e.kind)).toEqual(["story"]);
+  });
+
   it("gives a lesson of the ten more words, used after its first answer", async () => {
     const s = demo();
     const lesson = await s.startMoreWords();

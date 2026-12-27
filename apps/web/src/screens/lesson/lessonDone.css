@@ -270,7 +270,8 @@
   }
 }
 /* The row under the flashcards' end has the sheet's room at its sides there. */
-[data-frame="phone"] .k-lesson[data-end] .cs-end > .ld-under > .k-list {
+[data-frame="phone"] .k-lesson[data-end] :is(.cs-end, .review-end) > .ld-under > .k-list {
+  justify-self: stretch;
   margin-inline: var(--lesson-start) var(--lesson-end);
 }
 /* On the sheet of an error or an empty page the buttons end it. */
@@ -460,6 +461,10 @@
   }
   .review-end .review-end-more > .review-end-hint {
     margin-bottom: 12px;
+  }
+  /* The row of the first week takes a line of its own under those ways. */
+  .review-end > .ld-under {
+    grid-row: auto;
   }
 }
 /* Forced colors take the ring's two parts away: it keeps them in the system's colors. */

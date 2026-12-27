@@ -7,6 +7,7 @@ import { createMockServices } from "../../services/mock.js";
 import type { ReviewCard } from "../../services/nativeTypes.js";
 import type { AppServices } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
+import { cards, dayOf } from "../lesson/testDay.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 import { reviewCounts } from "./reviewCounts.js";
 import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
@@ -82,6 +83,9 @@ function setup(path = "/review", patch: Partial<AppServices> = {}) {
   render(<App services={services} history={history} />);
   return { services, history, user: userEvent.setup() };
 }
+
+/** Today with its flashcards done, which is when more words are offered. */
+const cardsBehind = async () => dayOf([cards(2, 2)]);
 
 /** Waits until the count from the queue's last fetch is on screen. */
 async function fetchedShown(reviewQueue: { mock: { results: { value: unknown }[] } }) {
@@ -203,7 +207,11 @@ describe("Review", () => {
 
   it("after the day's cards, goes on with new words or learning words on request", async () => {
     const reviewQueue = vi.fn(async () => ({ cards: [], due: 0, fresh: 0, nextDue: null }));
-    const { user } = setup("/review", { reviewQueue, moreNewCards: async () => [7, 8, 9] });
+    const { user } = setup("/review", {
+      reviewQueue,
+      moreNewCards: async () => [7, 8, 9],
+      today: cardsBehind,
+    });
     expect(await screen.findByText(/^No cards are due now\./)).toBeVisible();
     await user.click(await screen.findByRole("link", { name: "Continue with new words" }));
     await waitFor(() =>
@@ -212,7 +220,7 @@ describe("Review", () => {
     // The words being learned stand only where no new words are offered.
     cleanup();
     const slips = async () => ({ met: null, mistakes: null, more: null, known: null, topics: [] });
-    const again = setup("/review", { reviewQueue, slips });
+    const again = setup("/review", { reviewQueue, slips, today: cardsBehind });
     await again.user.click(
       await screen.findByRole("link", { name: "Continue with words you are learning" }),
     );
@@ -333,7 +341,7 @@ describe("Review", () => {
       ...(await createMockServices({ latencyMs: 0 }).slips(...args)),
       more: { keys: ["fiets"], words: ["de fiets"], usedToday: false },
     });
-    const { user } = setup("/review", { reviewQueue, slips });
+    const { user } = setup("/review", { reviewQueue, slips, today: cardsBehind });
     await screen.findByText("de fiets");
     await user.keyboard(" ");
     await user.keyboard("3");
