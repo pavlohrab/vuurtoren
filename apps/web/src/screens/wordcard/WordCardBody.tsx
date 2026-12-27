@@ -79,6 +79,10 @@ export interface WordCardBodyProps {
   onDone?: ((act: CardAct, key: string) => void) | undefined;
   /** The word as the page has it, where the page knows. */
   form?: FormSaid | null;
+  /** Words of the sentence to mark as grammar, by their places in it. */
+  marks?: readonly (readonly [number, number])[] | undefined;
+  /** The chosen topic's rule, under the sentence. */
+  rule?: ReactNode;
   /** Grammar of this word, where the page has the text's analysis. */
   grammar?: ReactNode;
   /** The Sentence tab. */
@@ -164,7 +168,13 @@ export function WordCardBody(p: WordCardBodyProps) {
         play={audio.wordButton(entry, { key: wordId, isNew })}
         peek={
           entry ? (
-            <WordPeek entry={entry} form={p.form} onOpenSentence={() => p.onTab("sentence")} />
+            <WordPeek
+              entry={entry}
+              form={p.form}
+              marks={p.marks}
+              rule={p.rule}
+              onOpenSentence={() => p.onTab("sentence")}
+            />
           ) : null
         }
         word={

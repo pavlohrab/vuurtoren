@@ -69,6 +69,11 @@ const smooth = (n: number) => {
   return x * x * (3 - 2 * x);
 };
 const px = (n: number) => `translateY(${Math.round(n * 100) / 100 + 0}px)`;
+/** The room that what stands under the sentence (`data-wc-after`) takes, 0 without it. */
+function underSentence(card: Element): number {
+  const el = card.querySelector<HTMLElement>("[data-wc-after]");
+  return el ? el.offsetHeight + (parseFloat(getComputedStyle(el).marginTop) || 0) : 0;
+}
 
 /**
  * Once the browser has nothing to do; without that call (Safari), soon. The return ends the wait.
@@ -163,7 +168,7 @@ export function WordCard(p: WordCardProps) {
     card.style.removeProperty("--wc-lines");
     // Moving, the pane is laid out as at full.
     const below = rise.current ? rise.current.peek - rise.current.tabs : 0;
-    const room = pane.clientHeight - below;
+    const room = pane.clientHeight - below - underSentence(card);
     const line = parseFloat(getComputedStyle(dutch).lineHeight);
     const lines = Math.min(3, Math.round(dutch.scrollHeight / line));
     const from = dutch.getBoundingClientRect().top - pane.getBoundingClientRect().top;
@@ -207,6 +212,20 @@ export function WordCard(p: WordCardProps) {
   };
   const landed = useEffectEvent(markCut);
   const fitted = useEffectEvent(fit);
+
+  // The peek is as much taller as what stands under the sentence. While the next word loads it
+  // stays as it was.
+  const grow = useEffectEvent(() => {
+    const card = root.current;
+    const paper = card?.closest<HTMLElement>(".k-sheet");
+    if (!card || !paper || !entry) return;
+    const by = underSentence(card);
+    const peek = by ? `min(calc(var(--card-peek) + ${by}px), 78dvh)` : "var(--card-peek)";
+    if (paper.style.getPropertyValue("--sheet-peek") === peek) return;
+    paper.style.setProperty("--sheet-peek", peek);
+    markCut();
+  });
+  useLayoutEffect(() => grow());
 
   // A phone that is turned has another peek.
   useEffect(() => {
@@ -509,19 +528,34 @@ export function WordCardSentence({
   highlight: [from, to],
   english,
   onOpen,
+  marks,
 }: {
   sentence: string;
   /** Where the word starts and ends in the sentence. */
   highlight: readonly [number, number];
   english?: string | undefined;
   onOpen(): void;
+  /** Words marked as grammar, in place of the one word's line. */
+  marks?: readonly (readonly [number, number])[] | undefined;
 }) {
+  const parts: ReactNode[] = [];
+  let end = 0;
+  for (const [a, b] of [...(marks?.length ? marks : [[from, to] as const])].sort(
+    (x, y) => x[0] - y[0],
+  )) {
+    parts.push(
+      sentence.slice(end, a),
+      <mark key={a} data-grammar={marks?.length ? "" : undefined}>
+        {sentence.slice(a, b)}
+      </mark>,
+    );
+    end = b;
+  }
   return (
     <button type="button" className="k-wc-sentence" onClick={onOpen}>
       <span className="k-wc-dutch" lang="nl">
-        {sentence.slice(0, from)}
-        <mark>{sentence.slice(from, to)}</mark>
-        {sentence.slice(to)}
+        {parts}
+        {sentence.slice(end)}
       </span>
       {english ? <span className="k-wc-english">{english}</span> : null}
       <span className="k-sr">Open the Sentence tab</span>

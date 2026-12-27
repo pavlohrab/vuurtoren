@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { grammarTopic } from "@app/content";
 import { type AnalyzedToken, type GrammarHit, WORD_NOTE_TOPICS } from "@app/core";
-import { wordGrammarLines } from "./WordGrammar.js";
+import { ruleFor, wordGrammarLines } from "./WordGrammar.js";
 
 const tok = (
   i: number,
@@ -68,5 +68,24 @@ describe("wordGrammarLines", () => {
     expect(wordGrammarLines(t, 0, []).lines.map((l) => l.key)).toEqual(["plain"]);
     const { lines } = wordGrammarLines(t, 0, [hit("modal-particles", [0])]);
     expect(lines.map((l) => l.text)).toEqual(["modal-particles note"]);
+  });
+});
+
+describe("ruleFor", () => {
+  const hits = [hit("separable-verbs", [0, 2]), hit("inversion", [1])];
+
+  it("gives the note and all words of the topic's hit at the word", () => {
+    for (const index of [0, 2]) {
+      const rule = ruleFor(hits, index, "separable-verbs");
+      expect(rule?.topic.title).toBe("Separable verbs");
+      expect(rule?.note).toBe("separable-verbs note");
+      expect(rule?.tokens).toEqual([0, 2]);
+    }
+  });
+
+  it("gives nothing for another word or another topic", () => {
+    expect(ruleFor(hits, 1, "separable-verbs")).toBeNull();
+    expect(ruleFor(hits, 0, "inversion")).toBeNull();
+    expect(ruleFor(hits, 0, "no-such-topic")).toBeNull();
   });
 });

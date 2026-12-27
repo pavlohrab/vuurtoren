@@ -421,3 +421,64 @@ describe("the words tapped, for the end of the text", () => {
     expect(kept()).toEqual(["brug", "gracht"]);
   });
 });
+
+/** The text's grammar of one topic, chosen in the reader's menu. */
+async function chooseTopic(name: RegExp) {
+  await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: /^Show grammar/ }, SLOW));
+  // Listed twice: among the suggested ones and among all.
+  const [option] = await screen.findAllByRole("option", { name }, SLOW);
+  await userEvent.click(option!);
+}
+const rule = () => document.querySelector(".wc-rule");
+const marked = () =>
+  [...document.querySelectorAll(".k-wc-dutch mark[data-grammar]")].map((m) => m.textContent);
+const RULE = "staat … op is one verb, opstaan. In a main clause, op goes to the end.";
+const times = (text: string, part: string) => text.split(part).length - 1;
+
+describe("the rule of the chosen topic on the card", () => {
+  it("on a phone stands under the sentence, said once, with the verb's parts marked", async () => {
+    fakePhoneSheet();
+    await open();
+    await chooseTopic(/^Separable verbs/);
+    await userEvent.click(flowWord("staat"));
+    await waitFor(() => expect(rule()).not.toBeNull(), SLOW);
+    const topic = rule()!.querySelector("a")!;
+    expect(topic).toHaveTextContent("Separable verbs");
+    expect(topic).toHaveAttribute("href", "/grammar/separable-verbs");
+    expect(rule()!.querySelector("p")!.textContent).toBe(RULE);
+    expect(marked()).toEqual(["staat", "op"]);
+    await waitFor(() => expect(document.querySelector(".word-grammar")).not.toBeNull(), SLOW);
+    expect(times(sheet()!.textContent!, "is one verb")).toBe(1);
+  });
+
+  it("leaves the card as it was without a topic and for a word outside it", async () => {
+    fakePhoneSheet();
+    await open();
+    await userEvent.click(flowWord("staat"));
+    await cardOf(/opstaan/);
+    expect(rule()).toBeNull();
+    expect(marked()).toEqual([]);
+    expect(sheet()!.textContent).toContain("staat … op is one verb");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await chooseTopic(/^Separable verbs/);
+    await userEvent.click(flowWord("trein"));
+    await cardOf(/trein/);
+    expect(rule()).toBeNull();
+    expect(marked()).toEqual([]);
+  });
+
+  it("on a computer is the first line of Grammar, without Show in the text", async () => {
+    await open();
+    await chooseTopic(/^Separable verbs/);
+    await userEvent.click(flowWord("staat"));
+    await waitFor(() => expect(document.querySelector(".word-grammar")).not.toBeNull(), SLOW);
+    const lines = [...document.querySelectorAll(".word-grammar-line")];
+    expect(lines[0]!.querySelector("p")!.textContent).toBe(RULE);
+    expect(screen.queryByRole("button", { name: "Show in the text: Separable verbs" })).toBeNull();
+    expect(lines[1]!.textContent).toContain("The present tense");
+    expect(lines.at(-1)!.textContent).toContain("Inversion");
+    expect(rule()).toBeNull();
+    expect(marked()).toEqual(["staat", "op"]);
+  });
+});

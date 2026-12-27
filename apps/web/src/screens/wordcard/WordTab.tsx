@@ -46,10 +46,15 @@ export function WordPeek({
   entry,
   form,
   onOpenSentence,
+  marks,
+  rule,
 }: {
   entry: InspectorEntry;
   form?: FormSaid | null | undefined;
   onOpenSentence(): void;
+  marks?: readonly (readonly [number, number])[] | undefined;
+  /** A rule under the sentence, which says itself that the two parts are one verb. */
+  rule?: ReactNode;
 }) {
   const dictionary = useWordEntry(entry.lemma, entry.pos);
   const said = form?.said ?? entry.surface;
@@ -71,7 +76,7 @@ export function WordPeek({
           {pos}
         </p>
       ) : null}
-      {said.includes("…") ? (
+      {said.includes("…") && !rule ? (
         <p className="wc-form">
           <span lang="nl">{said}</span> is one verb
         </p>
@@ -84,9 +89,11 @@ export function WordPeek({
           sentence={entry.sentence}
           highlight={entry.sentenceHighlight}
           english={entry.sentenceTranslation}
+          marks={marks}
           onOpen={onOpenSentence}
         />
       ) : null}
+      {rule}
     </div>
   );
 }

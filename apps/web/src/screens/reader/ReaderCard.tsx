@@ -10,11 +10,12 @@ import type { useWordActions } from "../useWordActions.js";
 import { SentenceTab } from "../wordcard/SentenceTab.js";
 import { WordCardBody } from "../wordcard/WordCardBody.js";
 import { isFrequent } from "./grammarMarks.js";
+import type { GrammarTopic } from "@app/content";
 import { pulseSaved } from "./savedPulse.js";
 import type { useReaderEnglish } from "./useReaderEnglish.js";
 import type { useReaderGrammar } from "./useReaderGrammar.js";
 import { useCardWords, type useWordCard } from "./useWordCard.js";
-import { WordGrammar } from "./WordGrammar.js";
+import { ruleFor, ruleNote, RuleRow, WordGrammar } from "./WordGrammar.js";
 
 /** What a tap on the page is for, so that the card stays. */
 const STAYS = [
@@ -45,6 +46,7 @@ export function ReaderCard({
   refresh,
   changed,
   hits,
+  focusTopic,
   english: { tabSent, tabPairs },
   grammar: { showInText },
 }: {
@@ -61,6 +63,8 @@ export function ReaderCard({
   refresh: Parameters<typeof useWordActions>[1];
   changed: Parameters<typeof useWordActions>[2];
   hits: readonly GrammarHit[];
+  /** The grammar topic shown in the text: the card of one of its words says its rule. */
+  focusTopic: GrammarTopic | null;
   /** The sentence of the Sentence tab, and its word pairs. */
   english: Pick<ReturnType<typeof useReaderEnglish>, "tabSent" | "tabPairs">;
   grammar: Pick<ReturnType<typeof useReaderGrammar>, "showInText">;
@@ -117,6 +121,18 @@ export function ReaderCard({
   const token = data.tokens[i];
   const said = opened ?? (token ? data.text.content.slice(token.start, token.end) : "");
   const close = () => onClose("close");
+  // Of the page's word, not of one opened from the card.
+  const rule =
+    focusTopic && entry && !opened ? ruleFor(hits, entry.tokenIndex, focusTopic.id) : null;
+  // The words of the rule, where they stand in the card's sentence.
+  const from = entry ? data.tokens[entry.tokenIndex]!.start - entry.sentenceHighlight![0] : 0;
+  const marks = rule?.tokens.flatMap((k) => {
+    const t = data.tokens[k];
+    const said = t && data.text.content.slice(t.start, t.end);
+    return t && entry?.sentence?.slice(t.start - from, t.end - from) === said
+      ? [[t.start - from, t.end - from] as const]
+      : [];
+  });
   const body = (as: "sheet" | "region", atPeek: boolean) => (
     <WordCardBody
       entry={query.isError ? null : shown}
@@ -146,6 +162,15 @@ export function ReaderCard({
         pulseSaved(document.querySelector(`.reader-turn .k-tok[data-i="${i}"]`));
       }}
       form={formInfo}
+      marks={marks}
+      rule={
+        rule && entry && as === "sheet" ? (
+          <RuleRow
+            topic={rule.topic}
+            note={ruleNote(data.tokens, entry.tokenIndex, hits, entry.article, rule)}
+          />
+        ) : undefined
+      }
       grammar={
         entry && !opened ? (
           <WordGrammar
@@ -153,6 +178,8 @@ export function ReaderCard({
             index={entry.tokenIndex}
             hits={hits}
             article={entry.article}
+            first={rule?.topic.id}
+            above={as === "sheet"}
             onFocus={(topic) => showInText(topic.id)}
           />
         ) : undefined
