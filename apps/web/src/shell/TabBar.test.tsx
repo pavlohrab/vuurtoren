@@ -215,16 +215,16 @@ describe("the sidebar", () => {
   it("the number in the sidebar, but not on Today itself", async () => {
     computer();
     renderApp("/library", demo({ day: "normal" }));
-    expect(await screen.findByLabelText("40 left today")).toBeVisible();
+    expect(await screen.findByLabelText("72 left today")).toBeVisible();
     await userEvent.click(screen.getByRole("link", { name: /^Today/ }));
-    expect(screen.queryByLabelText("40 left today")).toBeNull();
+    expect(screen.queryByLabelText("72 left today")).toBeNull();
   });
 
   it("links the five places and Progress, with no badge on Words or Practice", async () => {
     computer();
     renderApp("/library", demo({ day: "normal" }));
     const nav = await main();
-    await screen.findByLabelText("40 left today");
+    await screen.findByLabelText("72 left today");
     const names = within(nav)
       .getAllByRole("link")
       .map((l) => l.querySelector(".nav-label")?.textContent)

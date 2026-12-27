@@ -34,7 +34,7 @@ describe("command menu", () => {
   });
 
   it.each([
-    ["normal", "/lesson"],
+    ["normal", "/review"],
     ["done", "/lesson"],
   ] as const)("Start lesson on the %s day opens %s", async (day, path) => {
     const services = createMockServices({ latencyMs: 0, native: true, day });
@@ -45,8 +45,9 @@ describe("command menu", () => {
     const dialog = await openPalette(user);
     await user.click(within(dialog).getByRole("option", { name: "Start lesson" }));
     await waitFor(() => expect(history.location.pathname).toBe(path));
-    if (path === "/lesson")
-      expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+    if (path === "/review")
+      expect(await screen.findByRole("button", { name: /^Show answer/ })).toBeVisible();
+    else expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
   });
 
   it("finds a word as you type and opens it in Words", async () => {

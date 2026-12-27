@@ -249,7 +249,7 @@ describe("Continue on a card that is being read again", () => {
 
   it("waits for the new card, says so on the button, and opens what that one says, once", async () => {
     const day = held();
-    const { history, known, start, at } = await oldCard(day.read);
+    const { history, start, at } = await oldCard(day.read);
     const push = vi.spyOn(history, "push");
     fireEvent.click(start);
     expect(start).toHaveAttribute("aria-busy", "true");
