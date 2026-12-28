@@ -97,7 +97,15 @@ export function BookScrub({
           follow(e);
         }}
         onPointerMove={follow}
-        onPointerUp={commit}
+        onPointerUp={() => {
+          commit();
+          // A screen reader may set the value next, with no press or key.
+          closing.current = null;
+        }}
+        onPointerCancel={() => {
+          pointer.current = null;
+          closing.current = null;
+        }}
         onKeyDown={() => (closing.current = null)}
         onKeyUp={commit}
         onBlur={commit}
