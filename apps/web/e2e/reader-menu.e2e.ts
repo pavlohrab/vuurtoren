@@ -62,7 +62,9 @@ async function drag(page: Page, from: Point, to: Point, touch: boolean): Promise
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at });
   await send("touchStart", [from]);
   for (let k = 1; k <= 8; k++)
-    await send("touchMove", [{ x: from.x + ((to.x - from.x) * k) / 8, y: from.y }]);
+    await send("touchMove", [
+      { x: from.x + ((to.x - from.x) * k) / 8, y: from.y + ((to.y - from.y) * k) / 8 },
+    ]);
   await send("touchEnd", []);
 }
 
@@ -101,6 +103,32 @@ for (const touch of [true, false]) {
           await withControls(page, async () => {});
           await tap(page, await aWord(page));
           await expect(page.locator(CARD)).toBeVisible();
+        });
+
+        test(`${name}, ${pages}: a drag or the wheel on it only closes it`, async ({ page }) => {
+          await openStory(page, { pages });
+          // A swipe turns a Book page; a drag up moves the scrolled text.
+          const swipe = (from: Point) => {
+            // Toward the middle, so it ends on the page.
+            const across = from.x < PHONE.width / 2 ? 200 : -200;
+            const to =
+              pages === "turn" ? { x: from.x + across, y: from.y } : { x: from.x, y: from.y - 300 };
+            return drag(page, from, to, touch);
+          };
+          const wheel = async (from: Point) => {
+            await page.mouse.move(from.x, from.y);
+            await page.mouse.wheel(0, 400);
+          };
+          for (const gesture of [swipe, wheel]) {
+            await withControls(page, async () => {});
+            const from = await aWord(page);
+            await open(page);
+            const before = await state(page);
+            await gesture(from);
+            await expect(page.locator(menu.menu)).toHaveCount(0);
+            await page.waitForTimeout(700);
+            expect(await state(page)).toEqual(before);
+          }
         });
       }
     }
