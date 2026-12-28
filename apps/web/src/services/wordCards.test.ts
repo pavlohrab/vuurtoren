@@ -1,6 +1,6 @@
 /** Words of the day's list without a card: Review shows them, and the first answer writes the card. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type DayPlan, type ItemRef, knownSchedule, ref } from "@app/core";
+import { type DayPlan, type ItemRef, formatWait, knownSchedule, ref } from "@app/core";
 import type { AppEvent } from "@app/db";
 import {
   AT_9,
@@ -94,6 +94,18 @@ describe("a word of the list without a card", () => {
     // The four buttons as on any new card.
     expect(card!.intervals).toEqual({ 1: "1m", 2: "6m", 3: "10m", 4: expect.any(String) });
     expect(q.cards[0]!.newWord).toBeUndefined();
+  });
+
+  it("says on its buttons what its first answer gives, and writes nothing for that (307)", async () => {
+    const kit = await setup([...DUE, ...NEW]);
+    const id = idOf(await kit.services.reviewQueue(), "gracht");
+    const at = await head(kit);
+    const says = (await kit.services.reviewIntervals!(id))!;
+    expect(says).toMatchObject({ 1: "1m", 2: "6m", 3: "10m", 4: expect.stringMatching(/^\d+d$/) });
+    expect(await head(kit)).toBe(at);
+    await kit.services.answerReview(id, 4, 1000);
+    const { due, lastReview } = (await kit.repo.nativeCard("nl", id))!.card.schedule!;
+    expect(formatWait(due, lastReview)).toBe(says[4]);
   });
 
   it("opening Review writes nothing and changes no count, also twice at once", async () => {

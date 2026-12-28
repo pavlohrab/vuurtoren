@@ -548,6 +548,7 @@ export async function todaySetup(o: Kit = {}) {
     plan: o.reviewPlan ?? today.reviewPlan,
     anki: () => Promise.reject(new Error("no Anki")),
     nlp: () => Promise.reject(new Error("no server")),
+    reviewWeek: async () => settings.reviewWeek,
     changed: () => undefined,
     optimizer: () => Promise.reject(new Error("no optimizer")),
     sqlite: () => {

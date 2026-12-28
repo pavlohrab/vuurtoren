@@ -762,15 +762,40 @@ export function Review() {
     return () => window.removeEventListener("keydown", onKey);
   }, [keys, card, shown, answerAt, reveal, takeBack, wordSaying, play]);
 
+  // The days that the answer gives go by the cards due on each day. So they are read as the answer
+  // shows, for this card alone, and after the answers before it.
+  const { reviewIntervals } = services;
+  const moved = useQuery({
+    queryKey: ["review", "intervals", cardKey, studyDayStart(queue.dataUpdatedAt)],
+    queryFn: async ({ signal }) => {
+      while (reviewLine()) await reviewLine();
+      // The save that it waited for made it begin again.
+      signal.throwIfAborted();
+      return reviewIntervals!(card!.cardId);
+    },
+    enabled: shown && !!card && !!reviewIntervals,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  /** Until they are read a button says no days, as they can still move. Minutes don't. */
+  const waits = !!reviewIntervals && moved.isPending;
+  const intervalOf = (r: CardRating) => {
+    const own = card!.intervals[r];
+    return waits && !/[mh]$/.test(own) ? "\u00a0" : (moved.data?.[r] ?? own);
+  };
+
   const navigate = useNavigate();
   const goUp = useGoUp();
   // From Today it goes back, so that Back on Today never opens the cards again.
   const leave = () => (from === "today" ? goUp("/") : void navigate({ to: home.to }));
   const rates = card && {
-    again: comesBack(card.intervals[1]),
-    hard: comesBack(card.intervals[2]),
-    good: comesBack(card.intervals[3]),
-    easy: comesBack(card.intervals[4]),
+    again: comesBack(intervalOf(1)),
+    hard: comesBack(intervalOf(2)),
+    good: comesBack(intervalOf(3)),
+    easy: comesBack(intervalOf(4)),
   };
   // No card, and none on its way.
   const ended =

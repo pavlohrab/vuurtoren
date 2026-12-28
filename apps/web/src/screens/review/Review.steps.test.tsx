@@ -325,6 +325,45 @@ describe("a card in its learning steps", () => {
     expect(screen.getByRole("button", { name: /Again/ })).toHaveAccessibleName("Again 1 minute");
   });
 
+  describe("the days that the answer gives, with the load of the days", () => {
+    const says = () =>
+      [...document.querySelectorAll(".k-rate .k-rate-interval")].map((e) => e.textContent!.trim());
+    const turn = () => fireEvent.keyDown(window, { key: " " });
+    const days = { 1: "10m", 2: "41d", 3: "42d", 4: "43d" };
+
+    it("are asked once for a card, when its answer shows, and after the answers before it", async () => {
+      const { services } = steps(["een", "twee"], { known: ["een", "twee"] });
+      const reviewIntervals = vi.fn<(id: number) => Promise<typeof days>>(async () => days);
+      Object.assign(services, { reviewIntervals });
+      await front();
+      expect(reviewIntervals).not.toHaveBeenCalled();
+      turn();
+      await waitFor(() => expect(says()[2]).toBe("42 days"));
+      expect(says()[0]).toBe("10 min");
+      let store = () => {};
+      vi.mocked(services.answerReview).mockReturnValueOnce(
+        new Promise((r) => (store = () => r({ reviewId: "x" }))),
+      );
+      fireEvent.keyDown(window, { key: "3" });
+      await waitFor(() => expect(word()).toBe("twee"));
+      turn();
+      // No days that can still move, but the minutes stand.
+      await waitFor(() => expect(says()).toEqual(["10 min", "", "", ""]));
+      expect(reviewIntervals.mock.calls).toEqual([[1]]);
+      store();
+      await waitFor(() => expect(says()[2]).toBe("42 days"));
+      expect(reviewIntervals.mock.calls).toEqual([[1], [2]]);
+    });
+
+    it("are those of FSRS when they can't be read", async () => {
+      const { services } = steps(["een"], { known: ["een"] });
+      Object.assign(services, { reviewIntervals: () => Promise.reject(new Error("no")) });
+      await front();
+      turn();
+      await waitFor(() => expect(says()[3]).toMatch(/^\d+(\.\d)? (days|months)$/));
+    });
+  });
+
   it("a known card that is missed waits 10 minutes and one Good is enough", async () => {
     steps(["een", "twee"], { known: ["een"] });
     await front();

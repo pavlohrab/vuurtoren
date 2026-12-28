@@ -49,7 +49,10 @@ export interface ReviewCard {
   media: Record<string, string>;
   /** A sentence with this word from the learner's own texts. */
   ownSentence?: { text: string; title: string; highlight: [number, number] };
-  /** What each button does, e.g. { 1: "1m", 2: "6m", 3: "10m", 4: "8d" }. */
+  /**
+   * What each button does, e.g. { 1: "1m", 2: "6m", 3: "10m", 4: "8d" }. Days are those FSRS
+   * gives; `reviewIntervals` has the ones the answer gives.
+   */
   intervals: Record<CardRating, string>;
   /** Whether each button keeps the card in its steps today, so that it comes back. */
   returns?: Record<CardRating, boolean>;
@@ -214,6 +217,11 @@ export interface NativeServices {
     retries?: { day: number; ids: readonly number[] },
     o?: { today?: boolean; pressed?: boolean },
   ): Promise<ReviewSession>;
+  /**
+   * `intervals` of the card on screen as an answer now gives them, moved to a quiet day too. Null
+   * when the card is gone. Without this service the card's own are right.
+   */
+  reviewIntervals?(cardId: number): Promise<Record<CardRating, string> | null>;
   /**
    * Answer a card; returns the id that `undoReview` takes back. `answeredAt` is when the answer
    * was given, which can be before it is saved; now when left out. `seen` is the card's
