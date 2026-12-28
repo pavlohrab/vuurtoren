@@ -11,7 +11,6 @@ export {
   paramsDecay,
   previewCard,
   replayReviews,
-  retryDue,
   scheduleFromInterval,
   scheduleMemory,
 } from "./schedule.js";

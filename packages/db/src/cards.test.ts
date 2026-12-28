@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  type CardRating,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
   SECOND_ID_BASE,
@@ -6,6 +10,7 @@ import {
   type CardSchedule,
   type NativeNotetype,
   answerCard,
+  cardNotBefore,
   defaultProfile,
   knownSchedule,
   nextStudyDayStart,
@@ -15,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mixIn } from "./cards.js";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
-import { type AppEvent, type SqlValue, eventVersion } from "./types.js";
+import { type AppEvent, type QueueExtra, type SqlValue, eventVersion } from "./types.js";
 
 type Row = Record<string, SqlValue>;
 
@@ -1452,7 +1457,7 @@ describe("native cards on two devices", () => {
         rating,
         at: when,
         durationMs: 1000,
-        schedule: { ...next, due: Math.max(next.due + shift * DAY, notBefore) },
+        schedule: cardNotBefore({ ...next, due: next.due + shift * DAY }, notBefore),
         notBefore,
         ...(previous ? { previous } : {}),
       });
@@ -1480,12 +1485,11 @@ describe("native cards on two devices", () => {
       await expectSame(a, b);
     };
     // Both miss the card before they sync: the second answer is scheduled again on replay, to
-    // the next study day of the device that gave it.
+    // the end of its step of ten minutes.
     await answerIn(a, za, 101, 1, T0 + 1000);
     await answerIn(b, zb, 101, 1, T0 + 2000);
     await same(T0 + 3000);
-    const morning = await inZone(zb, async () => nextStudyDayStart(T0 + 2000));
-    expect((await schedule(a, 101))?.due).toBe(morning);
+    expect((await schedule(a, 101))?.due).toBe(T0 + 2000 + 600_000);
     // Later answers, spread by the workload, stay as the app showed them.
     let when = T0 + DAY;
     for (const [d, zone, shift] of [
@@ -1506,9 +1510,7 @@ describe("native cards on two devices", () => {
     a.at(when + 2000);
     await a.repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 102, reviewId: first.id });
     await same(when + 3000);
-    expect((await schedule(a, 102))?.due).toBe(
-      await inZone(zb, async () => nextStudyDayStart(when + 1000)),
-    );
+    expect((await schedule(a, 102))?.due).toBe(when + 1000 + 600_000);
     // A rebuild on either, also after the device traveled, moves nothing.
     const kept = [await schedule(a, 101), await schedule(a, 102)];
     for (const [d, zone] of [
@@ -1520,6 +1522,35 @@ describe("native cards on two devices", () => {
     ] as const) {
       await inZone(zone, () => d.repo.rebuild());
       expect([await schedule(d, 101), await schedule(d, 102)]).toEqual(kept);
+    }
+  });
+
+  it("counts the days of an answer where it was given, also after a rebuild elsewhere", async () => {
+    const { a } = await pair();
+    // 101 is answered at noon and, on a device that did not know it, at 23:30 in New York.
+    const noon = T0;
+    const late = Date.UTC(2026, 2, 2, 4, 30);
+    await answerIn(a, NYC, 101, 3, noon);
+    const [first, morning] = [await schedule(a, 101), Date.UTC(2026, 2, 2, 9)];
+    expect(await inZone(NYC, async () => nextStudyDayStart(late))).toBe(morning);
+    await a.repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: 101,
+      rating: 3,
+      at: late,
+      durationMs: 1000,
+      previous: due,
+      schedule: answerCard(due, 3, late, ctx, morning),
+      notBefore: morning,
+    });
+    // The same study day as noon there, and the next one in Amsterdam.
+    const expected = answerCard(first, 3, late, ctx, morning);
+    const elsewhere = await inZone(AMS, async () => answerCard(first, 3, late, ctx));
+    expect(elsewhere.stability).not.toBe(expected.stability);
+    for (const zone of [NYC, AMS, "Pacific/Auckland"]) {
+      await inZone(zone, () => a.repo.rebuild());
+      expect(await schedule(a, 101)).toEqual(expected);
     }
   });
 
@@ -1971,5 +2002,328 @@ describe("I know it never brings a card back sooner", () => {
     expect(await cards()).toEqual([mark, mark]);
     await repo.rebuild();
     expect(await cards()).toEqual([mark, mark]);
+  });
+});
+
+describe("cards in their steps, as in Anki (307)", () => {
+  const MIN = 60_000;
+  /** A moment on Sunday 1 March 2026, or on a day of March after it. */
+  const at = (h: number, m = 0, s = 0, day = 1) => new Date(2026, 2, day, h, m, s).getTime();
+  const DAY0 = at(4);
+  const [KNOWN, A, B] = [101, 102, 103];
+
+  interface Asked {
+    list?: number[];
+    retries?: number[];
+    extra?: QueueExtra;
+    hold?: boolean;
+    ownSteps?: boolean;
+  }
+
+  /** Two new cards, A and B, and a known one that is due. */
+  async function kit({ steps = [1, 10], file = ":memory:" } = {}) {
+    let t = at(9);
+    const open = async () => {
+      const driver = await createNodeDriver(file);
+      return { driver, repo: await createRepository(driver, { deviceId: "dev1", now: () => t++ }) };
+    };
+    let db = await open();
+    const options = { ...DEFAULT_DECK_OPTIONS, learningSteps: steps };
+    const [known, ...rest] = imported.cards;
+    await db.repo.append({
+      ...imported,
+      decks: [{ name: "Dutch", options }],
+      cards: [{ ...known!, schedule: { ...mature, due: DAY0 } }, ...rest],
+    });
+    const schedule = async (id: number) => (await db.repo.nativeCard("nl", id))?.card.schedule;
+    return {
+      repo: () => db.repo,
+      schedule,
+      reopen: async () => {
+        await db.driver.close();
+        db = await open();
+      },
+      /** The answer as the app writes it. */
+      answer: async (id: number, rating: CardRating, when: number, via?: "practice") => {
+        t = when;
+        const previous = await schedule(id);
+        const notBefore = nextStudyDayStart(when);
+        const next = answerCard(previous, rating, when, { ...ctx, options }, notBefore);
+        return db.repo.append({
+          type: "CardReviewed",
+          lang: "nl",
+          cardId: id,
+          rating,
+          at: when,
+          durationMs: 1000,
+          schedule: cardNotBefore(next, notBefore),
+          notBefore,
+          ...(previous ? { previous } : {}),
+          ...(via ? { via } : {}),
+        });
+      },
+      queue: async (now: number, { list = [A, B], retries = [], extra, ...o }: Asked = {}) => {
+        const q = await db.repo.nativePlannedQueue(
+          "nl",
+          now,
+          studyDayStart(now),
+          { ids: list },
+          50,
+          retries,
+          extra,
+          o,
+        );
+        return {
+          cards: q.cards.map((c) => c.card.id),
+          remaining: q.remaining,
+          waiting: q.waiting,
+          steps: q.steps,
+          nextDue: q.nextDue,
+        };
+      },
+    };
+  }
+
+  it("Again brings the card back when its minute is over, before the list", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(10));
+    expect(await k.queue(at(10, 0, 30))).toEqual({
+      cards: [B],
+      remaining: 1,
+      waiting: 1,
+      steps: 1,
+      nextDue: at(10, 1),
+    });
+    expect(await k.queue(at(10, 1))).toEqual({
+      cards: [A, B],
+      remaining: 2,
+      waiting: 0,
+      steps: 1,
+      nextDue: null,
+    });
+  });
+
+  it("does not count a card in its steps as due or new", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(10));
+    const day = { ids: [A, B] };
+    expect(await k.repo().nativePlannedQueue("nl", at(10, 1), DAY0, day, 50)).toMatchObject({
+      due: 0,
+      fresh: 1,
+    });
+  });
+
+  it("a waiting card comes early when nothing else is left, and leaves after its last step", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(10));
+    await k.answer(A, 3, at(10, 1));
+    await k.answer(B, 4, at(10, 1, 30));
+    // Nine minutes early.
+    expect(await k.queue(at(10, 2))).toEqual({
+      cards: [A],
+      remaining: 1,
+      waiting: 0,
+      steps: 1,
+      nextDue: at(10, 11),
+    });
+    await k.answer(A, 3, at(10, 2));
+    expect(await k.queue(at(10, 2, 10))).toMatchObject({ cards: [], steps: 0, waiting: 0 });
+    expect((await k.schedule(A))!.due).toBeGreaterThan(at(4, 0, 0, 2));
+  });
+
+  it("the only card comes back after each of five misses", async () => {
+    const k = await kit();
+    for (let i = 0; i < 5; i++) {
+      await k.answer(A, 1, at(10, 0, 10 * i));
+      expect(await k.queue(at(10, 0, 10 * i + 1), { list: [A] })).toMatchObject({
+        cards: [A],
+        steps: 1,
+      });
+    }
+  });
+
+  it("a missed known card has one step of ten minutes, and one Good gives days", async () => {
+    const k = await kit();
+    await k.answer(KNOWN, 1, at(10));
+    expect(await k.queue(at(10, 0, 1), { list: [KNOWN, A] })).toMatchObject({
+      cards: [A],
+      waiting: 1,
+      nextDue: at(10, 10),
+    });
+    await k.answer(KNOWN, 3, at(10, 10));
+    expect(await k.schedule(KNOWN)).toMatchObject({ state: 2 });
+    expect((await k.schedule(KNOWN))!.due).toBeGreaterThanOrEqual(at(10, 10, 0, 2));
+    expect(await k.queue(at(10, 11), { list: [KNOWN] })).toMatchObject({ cards: [], steps: 0 });
+  });
+
+  it("of the waiting cards the one just answered is not the first", async () => {
+    const k = await kit();
+    await k.answer(B, 3, at(9, 58));
+    await k.answer(A, 1, at(10));
+    // A is due at 10:01, B at 10:08.
+    expect(await k.queue(at(10, 0, 10))).toMatchObject({ cards: [B, A], waiting: 0, steps: 2 });
+    // Its minute is over: A comes first.
+    expect(await k.queue(at(10, 1))).toMatchObject({ cards: [A, B], waiting: 0, steps: 2 });
+  });
+
+  it("a step that ends more than 20 minutes from now does not hold the run", async () => {
+    const k = await kit({ steps: [1, 25] });
+    await k.answer(A, 3, at(10));
+    expect(await k.queue(at(10, 4), { list: [A] })).toEqual({
+      cards: [],
+      remaining: 0,
+      waiting: 0,
+      steps: 0,
+      nextDue: at(10, 25),
+    });
+    expect(await k.queue(at(10, 5), { list: [A] })).toMatchObject({ cards: [A], steps: 1 });
+  });
+
+  it("holds the waiting cards back when asked to, not the ready ones", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(10));
+    const held = { list: [A], hold: true };
+    expect(await k.queue(at(10, 0, 10), held)).toMatchObject({ cards: [], waiting: 1, steps: 1 });
+    expect(await k.queue(at(10, 1), held)).toMatchObject({ cards: [A], waiting: 0, steps: 1 });
+  });
+
+  it("a run of named words has only its own cards back", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(10));
+    await k.answer(B, 1, at(10));
+    const extra: QueueExtra = { kind: "due", count: 1, ids: [B] };
+    const own = { list: [], extra, ownSteps: true };
+    expect(await k.queue(at(10, 2), own)).toMatchObject({ cards: [B], steps: 1, waiting: 0 });
+    expect(await k.queue(at(10, 2), { ...own, retries: [A] })).toMatchObject({
+      cards: [A, B],
+      steps: 2,
+    });
+    // Without `ownSteps` every card in a step comes.
+    expect(await k.queue(at(10, 2), { ...own, ownSteps: false })).toMatchObject({ steps: 2 });
+  });
+
+  it("a card missed in a lesson is in its step; one on hold or answered in Anki is not", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(10), "practice");
+    await k.answer(B, 1, at(10));
+    await k.repo().append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "reverse",
+      changes: [{ cardId: B, suspended: true }],
+    });
+    await k.repo().append({
+      ...imported,
+      notes: [{ id: 14, notetypeId: WORD.id, fields: ["kat", "cat", ""], tags: [], key: "kat" }],
+      cards: [
+        {
+          id: 104,
+          noteId: 14,
+          ord: 0,
+          deck: "Dutch",
+          position: 3,
+          schedule: answerCard(undefined, 1, at(10), ctx),
+        },
+      ],
+      reviews: [{ cardId: 104, at: at(10), rating: 1, kind: "learn", durationMs: 1000 }],
+    });
+    expect(await k.queue(at(10, 5), { list: [A, B, 104] })).toMatchObject({
+      cards: [A],
+      steps: 1,
+    });
+  });
+
+  it.each([
+    ["in the same visit", false],
+    ["after the database was closed", true],
+  ])("Undo gives each step back and asks the card at once, %s", async (_, closed) => {
+    const dir = mkdtempSync(join(tmpdir(), "vuurtoren-steps-"));
+    try {
+      const k = await kit({ file: join(dir, "vuurtoren.sqlite") });
+      const before: (CardSchedule | undefined)[] = [];
+      const ids: string[] = [];
+      for (const [rating, when] of [
+        [1, at(10)],
+        [3, at(10, 1)],
+        [3, at(10, 11)],
+      ] as const) {
+        before.push(await k.schedule(A));
+        ids.push((await k.answer(A, rating, when)).id);
+      }
+      expect(await k.queue(at(10, 12), { list: [A] })).toMatchObject({ cards: [], steps: 0 });
+      for (const steps of [1, 1, 0]) {
+        if (closed) await k.reopen();
+        const reviewId = ids.pop()!;
+        await k.repo().append({ type: "CardReviewUndone", lang: "nl", cardId: A, reviewId });
+        expect(await k.schedule(A)).toEqual(before.pop());
+        expect(await k.queue(at(10, 12), { list: [A] })).toMatchObject({ cards: [A], steps });
+      }
+      await k.reopen();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a step that passes 4:00 is due when the new day starts, and is on its list", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(3, 50, 0, 2));
+    await k.answer(A, 3, at(3, 55, 0, 2));
+    const day = at(4, 0, 0, 2);
+    expect((await k.schedule(A))!.due).toBe(day);
+    expect(await k.queue(at(3, 56, 0, 2), { list: [A] })).toMatchObject({ cards: [], steps: 0 });
+    const plan = await k.repo().nativeDayPlan("nl", day, day);
+    expect(plan.ids).toContain(A);
+    expect(await k.queue(day, { list: [A] })).toMatchObject({ cards: [A], steps: 0 });
+    await k.answer(A, 3, day + MIN);
+    expect(await k.schedule(A)).toMatchObject({ state: 2 });
+  });
+
+  it("a card whose steps are not done is there the next day, at the step where it was", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(22));
+    const [day, now] = [at(4, 0, 0, 2), at(9, 0, 0, 2)];
+    expect((await k.repo().nativeDayPlan("nl", now, day)).ids).toContain(A);
+    expect(await k.queue(now, { list: [A] })).toMatchObject({ cards: [A], steps: 0, waiting: 0 });
+    await k.answer(A, 3, now);
+    expect(await k.schedule(A)).toMatchObject({ state: 1, learningSteps: 1, due: now + 10 * MIN });
+    await k.answer(A, 3, now + 10 * MIN);
+    expect(await k.schedule(A)).toMatchObject({ state: 2 });
+  });
+
+  it("tomorrow's cards are those due then and those in a step of today", async () => {
+    const k = await kit();
+    const [known, ...rest] = imported.cards;
+    const { repo } = await newRepo();
+    const schedule = { ...mature, due: at(12, 0, 0, 2) };
+    await repo.append({ ...imported, cards: [{ ...known!, schedule }, ...rest] });
+    expect(await repo.nativeDueTomorrow("nl", at(10))).toBe(1);
+    await repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: A,
+      rating: 1,
+      at: at(10),
+      durationMs: 1000,
+      schedule: answerCard(undefined, 1, at(10), ctx),
+    });
+    expect(await repo.nativeDueTomorrow("nl", at(10, 1))).toBe(2);
+    // Nothing is counted for a card that left its steps for a later day.
+    await k.answer(A, 4, at(10));
+    expect(await k.repo().nativeDueTomorrow("nl", at(10, 1))).toBe(0);
+  });
+
+  it("a card's answers say when their day ended and what the card was before them", async () => {
+    const k = await kit();
+    await k.answer(A, 1, at(10));
+    const step = await k.schedule(A);
+    await k.answer(A, 3, at(10, 1));
+    const answers = await k.repo().nativeCardReviews("nl", [A]);
+    const notBefore = at(4, 0, 0, 2);
+    const one = { cardId: A, kind: "learn", durationMs: 1000, notBefore };
+    expect(answers).toEqual([
+      { ...one, at: at(10), rating: 1 },
+      { ...one, at: at(10, 1), rating: 3, before: step },
+    ]);
+    expect((await k.repo().nativeCardReviews("nl", [KNOWN]))[0]).toEqual(imported.reviews![0]);
   });
 });

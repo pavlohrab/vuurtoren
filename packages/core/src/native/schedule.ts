@@ -202,18 +202,6 @@ export function cardNotBefore(schedule: CardSchedule, earliest: number | undefin
     : { ...schedule, due: earliest };
 }
 
-/**
- * When the learning or relearning step of a missed card ends, for its one return in the same
- * Review run. Undefined for a card with no step to wait for.
- */
-export function retryDue(schedule: CardSchedule, options: DeckOptions): number | undefined {
-  if (schedule.state === 2) return undefined;
-  const steps = schedule.state === 3 ? options.relearningSteps : options.learningSteps;
-  const step = steps[schedule.learningSteps];
-  if (step === undefined) return undefined;
-  return schedule.lastReview + Math.max(1, Math.round(step)) * 60_000;
-}
-
 /** What each button would do now: the next schedule per rating (`answerCard`). */
 export function previewCard(
   schedule: CardSchedule | undefined,

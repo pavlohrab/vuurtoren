@@ -1670,10 +1670,12 @@ describe("a merge and the day's plan", () => {
     expect(await repo.knownMarks("nl")).toEqual([]);
   });
 
-  it("an answer given today keeps its card to the next day, also after an Undo", async () => {
+  it("an answer given today keeps its card in the step, also after an Undo", async () => {
     const end = DAY0 + DAY;
+    let missed = 0;
     const { repo } = await mixed(
       async (b) => {
+        missed = clock;
         await answer(b, 200, clock, 1, end);
         clock += 60_000;
         const second = await answer(b, 200, clock, 3, end);
@@ -1689,16 +1691,17 @@ describe("a merge and the day's plan", () => {
       },
       { oldFirst: true },
     );
-    expect((await scheduleOf(repo, 50))!.due).toBe(end);
+    expect((await scheduleOf(repo, 50))!.due).toBe(missed + 60_000);
     // Now an Undo after the merge.
     const extra = await answer(repo, 50, clock + DAY, 3, end + DAY);
     await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 50, reviewId: extra.id });
-    expect((await scheduleOf(repo, 50))!.due).toBe(end);
+    expect((await scheduleOf(repo, 50))!.due).toBe(missed + 60_000);
   });
 
-  it("the Undo of an answer from before the merge leaves the others' next day", async () => {
+  it("the Undo of an answer from before the merge leaves the others' step", async () => {
     const end = DAY0 + DAY;
     let undo = "";
+    let missed = 0;
     const { repo } = await mixed(
       (b) => b.append({ type: "CardReviewUndone", lang: "nl", cardId: 200, reviewId: undo }),
       [
@@ -1708,6 +1711,7 @@ describe("a merge and the day's plan", () => {
       mergeOn,
       {
         shared: async (a) => {
+          missed = clock;
           await answer(a, 50, clock, 1, end);
           clock += 60_000;
           undo = (await answer(a, 200, clock, 3, end)).id;
@@ -1715,7 +1719,60 @@ describe("a merge and the day's plan", () => {
       },
     );
     expect(await repo.nativeReviews("nl")).toHaveLength(1);
-    expect((await scheduleOf(repo, 50))!.due).toBe(end);
+    expect((await scheduleOf(repo, 50))!.due).toBe(missed + 60_000);
+  });
+
+  it("a card in its step, answered last, keeps the step beside a card due later", async () => {
+    let missed = 0;
+    const { repo } = await mixed(() => Promise.resolve(), [STARTER, ANKI], mergeOn, {
+      shared: async (a) => {
+        // Studied since, so it is due in a while.
+        await answer(a, 50, clock, 3, DAY0 + DAY);
+        expect((await scheduleOf(a, 50))!.due).toBeGreaterThan(T0 + 12 * DAY);
+        clock += 60_000;
+        missed = clock;
+        await answer(a, 200, clock, 1, DAY0 + DAY);
+      },
+    });
+    expect(await scheduleOf(repo, 50)).toMatchObject({
+      state: 3,
+      learningSteps: 0,
+      lastReview: missed,
+      due: missed + 10 * 60_000,
+    });
+    const q = await repo.nativePlannedQueue("nl", missed + 1000, DAY0, { ids: [] }, 50);
+    expect([q.cards.map((c) => c.card.id), q.steps]).toEqual([[50], 1]);
+    // What the cards were before the merge is not told as the merged card's.
+    expect((await repo.nativeCardReviews("nl", [50])).some((r) => r.before)).toBe(false);
+  });
+
+  it("counts the days of a merged card's answers where they were given", async () => {
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "Europe/Amsterdam";
+    try {
+      // Noon and 23:30 in New York are one study day there, and two in Amsterdam.
+      const [noon, late, morning] = [T0, T0 + 16.5 * 3_600_000, T0 + 21 * 3_600_000];
+      const d = await single({ ...STARTER, bare: true }, { ...ANKI, answers: 0 });
+      const start = await scheduleOf(d.repo, 50);
+      clock = noon;
+      await answer(d.repo, 50, noon, 3, morning);
+      await answer(d.repo, 50, late, 3, morning);
+      const undone = await answer(d.repo, 50, late + 60_000, 3, morning);
+      await d.repo.append(await merge(d.repo, 5, [20]));
+      await d.repo.append({
+        type: "CardReviewUndone",
+        lang: "nl",
+        cardId: 50,
+        reviewId: undone.id,
+      });
+      const first = answerCard(start, 3, noon, CTX, morning);
+      const expected = answerCard(first, 3, late, CTX, morning);
+      expect(answerCard(first, 3, late, CTX).stability).not.toBe(expected.stability);
+      expect((await scheduleOf(d.repo, 50))!.stability).toBe(expected.stability);
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
   });
 
   it("a saved word stays a saved word when the card of the other note stays", async () => {
