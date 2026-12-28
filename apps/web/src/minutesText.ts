@@ -11,44 +11,44 @@ type Months = readonly [goals: StopLevel, from: number, to: number];
 
 /**
  * Months from the start of the level to its goals, at 5 study days a week with the whole day done,
- * for the middle half of made-up learners (27 December 2026, the day of 0.5.3). A step that is not
+ * for the middle half of made-up learners (28 December 2026, the day of 0.5.4). A step that is not
  * here has no estimate: fewer than three in four get there within 4 years.
  */
 const MONTHS: Record<MinutesStart, Partial<Record<Minutes, readonly Months[]>>> = {
   zero: {
-    10: [["A1", 10, 28]],
+    10: [["A1", 11, 32]],
     15: [
-      ["A1", 6, 16],
-      ["A2", 15, 39],
+      ["A1", 6, 18],
+      ["A2", 16, 42],
     ],
     20: [
-      ["A1", 4, 11],
-      ["A2", 10, 27],
+      ["A1", 4, 12],
+      ["A2", 12, 29],
     ],
     30: [
-      ["A1", 2, 6],
-      ["A2", 6, 16],
+      ["A1", 3, 8],
+      ["A2", 7, 17],
     ],
     45: [
-      ["A1", 1, 4],
-      ["A2", 4, 10],
+      ["A1", 1, 5],
+      ["A2", 4, 11],
     ],
   },
   A2: {
-    15: [["A2", 15, 31]],
-    20: [["A2", 10, 22]],
+    15: [["A2", 16, 33]],
+    20: [["A2", 11, 23]],
     30: [
-      ["A2", 7, 14],
-      ["B1", 14, 32],
+      ["A2", 7, 15],
+      ["B1", 15, 32],
     ],
     45: [
       ["A2", 4, 9],
-      ["B1", 8, 20],
+      ["B1", 9, 21],
     ],
   },
   B1: {
-    30: [["B1", 15, 35]],
-    45: [["B1", 9, 21]],
+    30: [["B1", 16, 36]],
+    45: [["B1", 10, 22]],
   },
   B2: {},
 };
