@@ -629,16 +629,16 @@ describe("the day's plan over many days", () => {
   });
 
   it(
-    "measured, not decided: the A1 goals take 5 months for one in four and 8 for half, at 20 minutes on 5 days a week, and who does half of each day does not reach them in 400 days",
+    "measured, not decided: the A1 goals take about 5 months for one in four and 8 for half, at 20 minutes on 5 days a week, and who does half of each day does not reach them in 400 days",
     { timeout: 120_000 },
     () => {
       const learners = Array.from({ length: 24 }, (_, i) => mixed(i));
       const reached = learners.map(
         (o) => play({ ...o, minutes: 20, week: 5, days: 400, until: 0 }).reached[0]!,
       );
-      const months = (share: number) => Math.round(quantile(reached, share) / 30.4);
-      expect([months(0.25), months(0.5)]).toEqual([5, 8]);
-      // Measured on 27 December 2026: half of the learners are there on day 252.
+      // Measured on 27 December 2026: one in four is there on day 147, half on day 252. The clock
+      // changes of a time zone move the day of these 24 (262 in UTC); of 120 it is 232 or 233.
+      expect(Math.abs(quantile(reached, 0.25) - 147)).toBeLessThanOrEqual(14.7);
       expect(Math.abs(quantile(reached, 0.5) - 252)).toBeLessThanOrEqual(25.2);
       const late = learners.filter((_, i) => reached[i] === null);
       // All 6 who do half of each day, since the grammar comes after the flashcards. A fact about
