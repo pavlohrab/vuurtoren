@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type NativeCard, defaultProfile, meaningKey } from "@app/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { type NativeWordAddedEvent, addWordToMyWords, firstCardOf } from "./native.js";
 import {
   type StarterWord,
@@ -108,6 +108,12 @@ describe("ids of the cards that people have", () => {
   };
 
   it("the levels and the first flashcards of their words have the ids of 0.5.2", async () => {
+    // The same SHA-1 for the 10,540 clip names of the notes, without a wait for another thread at
+    // each one.
+    const digest = async (_: string, text: Uint8Array) =>
+      new Uint8Array(createHash("sha1").update(text).digest()).buffer;
+    vi.stubGlobal("crypto", { subtle: { digest } });
+    onTestFinished(() => void vi.unstubAllGlobals());
     const { events, record } = recorder();
     const levels = Array.from({ length: 10 }, (_, i) => i + 1);
     await addStarterWords(record, { lang: "nl", words, levels, held: new Map() });
