@@ -54,11 +54,11 @@ it("the whole way with the arrows and Enter, and the map follows", async () => {
 
   expect(await title("How many minutes a day do you want to study at most?")).toHaveFocus();
   expect(looks()).toEqual(["past", "next", "later", "later"]);
-  expect(notes()).toEqual(["10 to 22 months"]);
+  expect(notes()).toEqual(["11 to 23 months"]);
   // One step further. jsdom moves no slider by its arrows.
   const slider = screen.getByRole<HTMLInputElement>("slider");
   fireEvent.change(slider, { target: { value: String(Number(slider.value) + 1) } });
-  expect(notes()).toEqual(["7 to 14 months", "14 to 32 months"]);
+  expect(notes()).toEqual(["7 to 15 months", "15 to 32 months"]);
   (await title("How many minutes a day do you want to study at most?")).focus();
   await user.keyboard("{Enter}");
 

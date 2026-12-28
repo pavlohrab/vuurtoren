@@ -62,4 +62,6 @@ export interface DoneFacts {
   planRefs: ReadonlySet<ItemRef>;
   /** Keys of the words marked "I know it" in the window. */
   marked: ReadonlySet<string>;
+  /** Refs whose card is in a learning step of the day (`refsInStep`): not done, whatever else says so. */
+  inStep?: ReadonlySet<ItemRef>;
 }

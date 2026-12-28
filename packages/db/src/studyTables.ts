@@ -378,8 +378,8 @@ function rememberedOf(
   helped: ReadonlySet<string>,
 ): Map<string, Remembered> {
   const words = new Map<string, Remembered>();
-  /** The day of the last answer so far. */
-  const dayOf = new Map<string, number>();
+  /** The day of the last answer so far, and whether the word is remembered on it. */
+  const last = new Map<string, { day: number; counts: boolean }>();
   const studyDayOf = studyDays();
   for (const [key, at, rating, from] of answers) {
     const day = studyDayOf(at);
@@ -393,9 +393,16 @@ function rememberedOf(
     // lesson saved a miss or a hint as Hard, and 0.5.0 to 0.5.2 saved a hint as Good too. An answer
     // that is not right still is the first one of its day.
     const right = rating > (from ? 2 : 1) && !(from === LESSON && helped.has(`${day} ${key}`));
-    if (right && dayOf.get(key) !== day && ++w.rightDays === OPEN_DAYS) w.reachedAt = at;
-    if (rating === 1) w.again = at;
-    dayOf.set(key, day);
+    const had = last.get(key);
+    let counts = had?.day === day ? had.counts : right;
+    if (counts && had?.day !== day && ++w.rightDays === OPEN_DAYS) w.reachedAt = at;
+    if (rating === 1) {
+      w.again = at;
+      // Again takes the day, also after a right answer (303).
+      if (counts && --w.rightDays < OPEN_DAYS) w.reachedAt = null;
+      counts = false;
+    }
+    last.set(key, { day, counts });
     w.lastAt = at;
   }
   return words;

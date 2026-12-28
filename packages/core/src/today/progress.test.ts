@@ -77,6 +77,25 @@ describe("today's progress", () => {
     expect(refs.map((r) => isDone(r, facts))).toEqual([true, false, false, false]);
   });
 
+  it("a card in a step is not done, whatever its answers, until its steps are", () => {
+    const plan = planOf({ words: 3, grammar: [] });
+    const facts = factsWith(...range(3).map((i) => ref.card(i)));
+    expect(planProgress(plan, facts, 10)).toMatchObject({ done: 3, left: 0, finished: true });
+    const inStep = new Set([ref.card(1)]);
+    expect(planProgress(plan, { ...facts, inStep }, 10)).toMatchObject({
+      ...{ total: 3, done: 2, left: 1, finished: false, lessonsLeft: 1 },
+    });
+    expect(nextLesson(plan, { ...facts, inStep }, 10)?.refs).toEqual([ref.card(1)]);
+    const [part] = dayParts(plan, { ...facts, inStep }, 10);
+    expect([part!.total, part!.done]).toEqual([3, 2]);
+  });
+
+  it("a new word marked as known is not done while its card is in a step", () => {
+    const [kat, huis] = [ref.newWord("kat"), ref.newWord("huis")];
+    const facts = { ...factsWith(huis), marked: new Set(["kat"]), inStep: new Set([kat, huis]) };
+    expect([isDone(kat, facts), isDone(huis, facts)]).toEqual([false, false]);
+  });
+
   it("normal day is 40 items in 4 lessons", () => {
     const p = planProgress(normalDay, none, 10);
     expect([p.total, p.lessons, p.left]).toEqual([40, 4, 40]);

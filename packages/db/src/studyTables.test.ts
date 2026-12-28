@@ -462,24 +462,47 @@ describe("remembered: the days a word's flashcard was remembered on", () => {
     expect(await repo.passedRungs("nl")).toEqual(new Map([["card1", 1]]));
   });
 
-  it("only the first answer of a day decides, and the last Again is kept", async () => {
+  it("Good twice on a day is one day, and Again takes the day, before Good or after it", async () => {
     const { repo } = await withCards();
-    await repo.append(says(1, D1, 1));
-    await repo.append(says(1, D1 + HOUR));
-    expect((await repo.remembered("nl")).get("card1")).toEqual({
+    const day = async (cardId: number, at: number, ...ratings: Rating[]) => {
+      for (const [i, rating] of ratings.entries())
+        await repo.append(says(cardId, at + i * HOUR, rating));
+      const both = [];
+      for (const keys of [undefined, [`card${cardId}`]])
+        both.push((await repo.remembered("nl", keys)).get(`card${cardId}`));
+      expect(both[1]).toEqual(both[0]);
+      return both[0];
+    };
+    expect(await day(1, D1, 3, 3)).toMatchObject({ rightDays: 1, again: null });
+    expect(await day(2, D1, 1, 3, 3)).toEqual({
       rightDays: 0,
       reachedAt: null,
       firstAt: D1,
-      lastAt: D1 + HOUR,
+      lastAt: D1 + 2 * HOUR,
       again: D1,
     });
-    // Good first: Again later that day takes nothing back.
-    await repo.append(says(1, D2));
-    await repo.append(says(1, D2 + HOUR, 1));
-    expect((await repo.remembered("nl")).get("card1")).toMatchObject({
+    // The second day was reached, and is taken back.
+    expect(await day(1, D2, 3, 1, 3)).toMatchObject({
       rightDays: 1,
+      reachedAt: null,
       again: D2 + HOUR,
     });
+    expect(await day(1, D3, 3, 3)).toMatchObject({ rightDays: 2, reachedAt: D3 });
+    // A later day that is taken back leaves the time the second one was reached.
+    expect(await day(1, D3 + DAY, 3, 1)).toMatchObject({ rightDays: 2, reachedAt: D3 });
+  });
+
+  it("an Undo of the Again gives the day back", async () => {
+    const { repo } = await withCards();
+    for (const at of [D1, D2]) await repo.append(says(1, at));
+    const before = await repo.remembered("nl");
+    const { id } = await repo.append(says(1, D2 + HOUR, 1));
+    expect((await repo.remembered("nl")).get("card1")).toMatchObject({
+      rightDays: 1,
+      reachedAt: null,
+    });
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 1, reviewId: id });
+    expect(await repo.remembered("nl")).toEqual(before);
   });
 
   it("a study day starts at 4:00: 23:00 and 3:00 are one, 3:00 and 5:00 are two", async () => {
@@ -563,7 +586,10 @@ describe("remembered: the days a word's flashcard was remembered on", () => {
 
   it("of two cards answered at one moment the order of their ids decides, in both reads", async () => {
     const days = [];
+    // Hard in a blank is a hint: the first answer decides, and Again takes the day in any place.
     for (const ratings of [
+      [2, 3],
+      [3, 2],
       [1, 3],
       [3, 1],
     ] as const) {
@@ -573,13 +599,14 @@ describe("remembered: the days a word's flashcard was remembered on", () => {
         notes: [{ id: 1, notetypeId: "t", fields: ["x"], tags: [], key: "bank" }],
         cards: [card(1), { ...card(2), noteId: 1, ord: 1 }],
       } as AppEvent);
-      for (const [i, rating] of ratings.entries()) await repo.append(says(i + 1, D1, rating));
+      for (const [i, rating] of ratings.entries())
+        await repo.append(says(i + 1, D1, rating, rating === 2 ? "cloze" : undefined));
       for (const id of [1, 2]) await repo.append(says(id, D2));
       const all = await repo.remembered("nl");
       expect(await repo.remembered("nl", ["bank"])).toEqual(all);
       days.push(all.get("bank")!.rightDays);
     }
-    expect(days).toEqual([1, 2]);
+    expect(days).toEqual([1, 2, 1, 1]);
   });
 
   it("reads only the words asked, by the index", async () => {
