@@ -102,7 +102,8 @@ test("the words you tapped leave Words once they are practiced", async ({ page }
   await slip.getByRole("link").click();
   await expect(close).toBeVisible();
   await seen();
-  for (let i = 1; i < all; i++) await answer();
+  // A new word takes two Goods, and the word left halfway its second.
+  for (let i = 0; i < 2 * all - 1; i++) await answer();
   await expect(over).toBeVisible();
   await page.getByRole("link", { name: /^Back to Words/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Words" })).toBeVisible();
