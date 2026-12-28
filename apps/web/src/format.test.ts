@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plural, relativeTime, shortDay } from "./format.js";
+import { comesBack, plural, relativeTime, shortDay } from "./format.js";
 
 describe("relativeTime", () => {
   const now = new Date(2026, 10, 19, 12, 0).getTime();
@@ -23,4 +23,15 @@ describe("shortDay", () => {
 
 describe("plural", () => {
   it("plural formats big numbers", () => expect(plural(1234, "word")).toBe("1,234 words"));
+});
+
+describe("comesBack", () => {
+  it.each([
+    ["1m", { interval: "1 min", spoken: "1 minute" }],
+    ["6m", { interval: "6 min", spoken: "6 minutes" }],
+    ["10m", { interval: "10 min", spoken: "10 minutes" }],
+    ["3h", { interval: "3 hours" }],
+    ["1d", { interval: "1 day" }],
+    ["3d", { interval: "3 days" }],
+  ])("%s", (interval, says) => expect(comesBack(interval)).toEqual(says));
 });

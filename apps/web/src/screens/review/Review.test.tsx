@@ -84,6 +84,12 @@ function setup(path = "/review", patch: Partial<AppServices> = {}) {
   return { services, history, user: userEvent.setup() };
 }
 
+/** A new card as the scheduler gives it: each answer but Easy keeps it in its learning steps. */
+const NEW = {
+  intervals: { 1: "1m", 2: "6m", 3: "10m", 4: "8d" },
+  returns: { 1: true, 2: true, 3: true, 4: false },
+};
+
 /** Today with its flashcards done, which is when more words are offered. */
 const cardsBehind = async () => dayOf([cards(2, 2)]);
 
@@ -142,18 +148,22 @@ describe("Review", () => {
     finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
     expect(await screen.findByText("1 answered, 8 cards to go")).toBeVisible();
   });
-  it("counts down as new cards are answered once, the ones coming back said apart", async () => {
+  it("a new card answered Good leaves to go for to retry, and is not answered yet", async () => {
     const full = await createMockServices({
       latencyMs: 0,
       native: true,
       synced: true,
     }).reviewQueue();
     const [first, ...rest] = full.cards;
-    // A new card answered Good comes back in a few minutes: it leaves "to go" for "to retry".
     const reviewQueue = vi
       .fn()
-      .mockResolvedValueOnce({ ...full, cards: [first!, ...rest], remaining: 10, waiting: 0 })
-      .mockResolvedValue({ ...full, cards: rest, remaining: 9, waiting: 1 });
+      .mockResolvedValueOnce({
+        ...full,
+        cards: [{ ...first!, ...NEW }, ...rest],
+        remaining: 10,
+        waiting: 0,
+      })
+      .mockResolvedValue({ ...full, cards: rest, remaining: 9, waiting: 1, steps: 1 });
     const { user } = setup("/review", {
       reviewQueue,
       answerReview: async () => ({ reviewId: "review" }),
@@ -161,7 +171,7 @@ describe("Review", () => {
     expect(await screen.findByText("10 cards to go")).toBeVisible();
     await user.keyboard(" ");
     await user.keyboard("3");
-    expect(await screen.findByText("1 answered, 1 to retry, 9 cards to go")).toBeVisible();
+    expect(await screen.findByText("1 to retry, 9 cards to go")).toBeVisible();
   });
   it("says the word as the front shows, the sentence on request, and R replays", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
@@ -627,12 +637,12 @@ describe("Review", () => {
       expect(within(group).getByRole("button", { name: new RegExp(label) })).toBeVisible();
     }
     expect(within(group).getByRole("button", { name: /Again/ })).toHaveAccessibleName(
-      "Again 10 min",
+      "Again 10 minutes",
     );
-    // Under a day the button shows "today", and a screen reader hears the exact time.
+    // The button is short, and a screen reader hears the whole word.
     expect(
       group.querySelector('[data-rate="again"] [aria-hidden].k-rate-interval'),
-    ).toHaveTextContent(/^today$/);
+    ).toHaveTextContent(/^10 min$/);
     await user.keyboard("3");
     expect(await screen.findByText("gezellig")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("1 answered");
@@ -682,7 +692,7 @@ describe("Review", () => {
     const arrows = { Again: "left", Hard: "down", Good: "right", Easy: "up" };
     for (const [label, way] of Object.entries(arrows)) {
       const button = within(group).getByRole("button", {
-        name: new RegExp(`^${label} [\\d.]+ (min|days?|months?|years?)$`),
+        name: new RegExp(`^${label} [\\d.]+ (minutes?|days?|months?|years?)$`),
       });
       const arrow = button.querySelector(`svg.lucide-arrow-${way}`);
       expect(arrow, label).toHaveAttribute("aria-hidden", "true");
@@ -1441,15 +1451,21 @@ describe("Review in the frame", () => {
     const [first, ...rest] = full.cards;
     const reviewQueue = vi
       .fn()
-      .mockResolvedValueOnce({ ...full, cards: [first!, ...rest], remaining: 3, waiting: 0 })
-      .mockResolvedValue({ ...full, cards: rest, remaining: 2, waiting: 1 });
-    const { user } = setup("/review", {
+      .mockResolvedValueOnce({
+        ...full,
+        cards: [{ ...first!, ...NEW }, ...rest],
+        remaining: 3,
+        waiting: 0,
+        done: 1,
+      })
+      .mockResolvedValue({ ...full, cards: rest, remaining: 2, waiting: 1, steps: 1, done: 1 });
+    const { user } = setup("/review?from=today", {
       reviewQueue,
       answerReview: async () => ({ reviewId: "review" }),
     });
     await screen.findByText("de fiets");
     const bar = screen.getByRole("progressbar", { name: "Review" });
-    expect(bar).toHaveAttribute("aria-valuenow", "0");
+    expect(bar).toHaveAttribute("aria-valuenow", "25");
     await user.keyboard(" ");
     await user.keyboard("1");
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 to retry"));
@@ -1459,13 +1475,13 @@ describe("Review in the frame", () => {
   });
 
   it("works out the counts", () => {
-    expect(reviewCounts({ answered: 7, retries: 1, left: 24 })).toEqual({
+    expect(reviewCounts({ done: 7, steps: 1, left: 24 })).toEqual({
       answered: 7,
       toRetry: 1,
       toGo: 24,
       share: 7 / 32,
     });
-    expect(reviewCounts({ answered: 0, retries: 0, left: 0 }).share).toBe(0);
+    expect(reviewCounts({ done: 0, steps: 0, left: 0 }).share).toBe(0);
   });
 
   it("opened again from Today the bar goes on from the cards of the day that are done", async () => {

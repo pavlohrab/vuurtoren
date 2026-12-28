@@ -227,9 +227,7 @@ describe("the flashcards of today are done", () => {
     const { user } = await run({ waiting: 1 });
     await answerAll(user, 2);
     expect(await title(DONE)).toBeVisible();
-    expect(
-      screen.getByText("1 card you missed comes back with your next flashcards."),
-    ).toBeVisible();
+    expect(screen.getByText("1 card comes back in a few minutes.")).toBeVisible();
     expect(link(/^Continue/)).toBeVisible();
   });
 
@@ -578,9 +576,7 @@ describe("with rounds", () => {
     const { user } = await run({ day, waiting: 3 });
     await answerAll(user, 2);
     expect(await title("2 flashcards are done")).toBeVisible();
-    expect(
-      screen.getByText("3 cards you missed come back with your next flashcards."),
-    ).toBeVisible();
+    expect(screen.getByText("3 cards come back in a few minutes.")).toBeVisible();
     expect(screen.queryByText("Almost done")).toBeNull();
   });
 
