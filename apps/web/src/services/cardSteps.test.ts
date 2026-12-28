@@ -200,8 +200,8 @@ describe("a list card in a step is not done (23, 205)", () => {
       await give(kit, 1, rating);
       kit.clock.set(kit.clock.now() + MIN);
     }
-    const { native } = await kit.services.inspectWord("new0");
-    expect(native!.reviews!.map((r) => [r.rating, r.interval])).toEqual([
+    const { anki } = await kit.services.inspectWord("new0");
+    expect(anki.reviews!.map((r) => [r.rating, r.interval])).toEqual([
       [3, expect.stringMatching(/^\d+d$/)],
       [3, "10m"],
       [1, "1m"],
