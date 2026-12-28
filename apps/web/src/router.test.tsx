@@ -55,7 +55,7 @@ describe("addresses", () => {
   });
 
   it("/lesson starts the day's lesson and stays at its own address", async () => {
-    const services = createMockServices({ latencyMs: 0, native: true });
+    const services = createMockServices({ latencyMs: 0, native: true, day: "kinds" });
     const start = vi.spyOn(services, "startToday");
     const { history } = renderApp("/lesson", services);
     // The empty frame has a × of its own, which goes when the lesson is there.
@@ -65,6 +65,13 @@ describe("addresses", () => {
     await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
     expect(start).toHaveBeenCalledOnce();
     expect(history.location.pathname).toBe("/lesson");
+  });
+
+  it("/lesson opens the day's flashcards while they come first", async () => {
+    const services = createMockServices({ latencyMs: 0, native: true, day: "normal" });
+    const { history } = renderApp("/lesson", services);
+    await waitFor(() => expect(history.location.href).toBe("/review?from=today"));
+    expect(await screen.findByRole("button", { name: /^Show answer/ })).toBeVisible();
   });
 
   it.each([
