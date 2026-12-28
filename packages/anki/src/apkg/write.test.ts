@@ -137,6 +137,34 @@ describe("writeAnkiPackage", () => {
     expect(await col.media[0]!.bytes()).toEqual(new Uint8Array([1, 2, 3]));
   });
 
+  it("writes a card in its ten-minute step as one, and reads it back in that step", async () => {
+    const inp = input();
+    const options = inp.decks[0]!.options;
+    const at = NOW - 60_000;
+    const first = answerCard(undefined, 1, at - 60_000, ctx);
+    const schedule = answerCard(first, 3, at, ctx);
+    inp.cards[1] = { ...inp.cards[1]!, schedule };
+    inp.reviews.push(
+      { cardId: 202, at: at - 60_000, rating: 1, kind: "learn", durationMs: 1000 },
+      { cardId: 202, at, rating: 3, kind: "learn", durationMs: 1000 },
+    );
+    expect(options.learningSteps).toEqual([1, 10]);
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const db = new DatabaseSync(":memory:");
+    db.deserialize(unzipSync(bytes)["collection.anki21"]!);
+    const row = db.prepare("SELECT type, queue, left, due FROM cards WHERE id = 202").get();
+    expect({ ...row }).toEqual({ type: 1, queue: 1, left: 1, due: (at + 600_000) / 1000 });
+
+    const col = await readAnkiPackage(bytes, open);
+    const { events } = await buildNativeImport(
+      col,
+      col.decks.map((d) => d.name),
+      { lang: "nl", origin: "apkg" },
+    );
+    const back = events.flatMap((e) => e.cards).find((c) => c.id === 202)!;
+    expect(back.schedule).toMatchObject({ state: 1, learningSteps: 1, due: at + 600_000 });
+  });
+
   it("takes along the pictures and sounds a note keeps from merged words", async () => {
     const inp = input();
     inp.notes[1]!.more = {
