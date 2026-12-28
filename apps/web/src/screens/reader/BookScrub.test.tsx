@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BookScrub } from "./BookScrub.js";
+import { closeReaderMenu } from "./menuScrim.js";
+
+vi.mock("./menuScrim.js", () => ({ closeReaderMenu: vi.fn(() => false) }));
 
 const label = (pages: number) => (n: number) => `Page ${n + 1} of ${pages}`;
 
@@ -77,6 +80,20 @@ describe("scrub ticks", () => {
     expect(screen.getByText("Page 13 of 40")).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-valuetext", "Page 13 of 40");
   });
+
+  for (const end of ["pointerUp", "pointerCancel"] as const) {
+    it(`after a tap that closed a menu (${end}), a value set with no press or key is taken`, () => {
+      vi.mocked(closeReaderMenu).mockReturnValueOnce(true);
+      render(<BookScrub pages={21} current={0} onJump={() => {}} label={label(21)} />);
+      const input = screen.getByRole("slider");
+      track(input);
+      fireEvent.pointerDown(input, { clientX: 113, pointerId: 1 });
+      fireEvent[end](input, { clientX: 113, pointerId: 1 });
+      // A screen reader sets the value.
+      fireEvent.change(input, { target: { value: "5" } });
+      expect(screen.getByText("Page 5 of 21")).toBeInTheDocument();
+    });
+  }
 
   it("ticks move when the screens are measured again", () => {
     const { container, rerender } = render(

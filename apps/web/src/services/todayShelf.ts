@@ -7,7 +7,7 @@ import { routePlace } from "./routePlace.js";
 import type { ShelfEntry, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
 /** At A1 the story is offered when this share of its words is known. */
-const A1_STORY_FROM = 0.9;
+export const A1_STORY_FROM = 0.9;
 
 export function createTodayShelf(deps: TodayDataDeps): Pick<TodayDataServices, "todayShelf"> {
   async function entry(kind: ShelfEntry["kind"], card: DailyCard): Promise<ShelfEntry> {

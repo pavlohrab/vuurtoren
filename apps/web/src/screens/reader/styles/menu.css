@@ -141,4 +141,6 @@
   position: fixed;
   inset: 0;
   z-index: 55;
+  /* A swipe stays the layer's own, and ends with a pointerup. */
+  touch-action: pinch-zoom;
 }

@@ -1,11 +1,17 @@
 /**
- * With Reading mode or More open, a tap beside it closes it and does nothing else: a clear layer
- * under the menu takes the tap, so no page turns, no word opens and no bars change. The layer
+ * With Reading mode or More open, a tap, swipe, drag or the wheel beside it closes it and does
+ * nothing else: a clear layer under the menu takes it, so no page turns, no word opens and no bars
+ * change. The layer
  * leaves the reader's bar free, so its buttons work at once, and the slider; moving that closes
  * the menu and goes on as a drag (BookScrub.tsx).
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+
+/** A press that goes this far is a swipe or a drag: the browser gives no click after it. */
+const SWIPE_PX = 16;
+/** The wheel has stopped after this long, in ms. Until then the layer takes the rest of it. */
+const WHEEL_MS = 150;
 
 /** Closes the menu that is open, or null. Only one is open at a time. */
 let closeOpen: (() => void) | null = null;
@@ -54,6 +60,9 @@ function Scrim({ onClose }: { onClose: () => void }) {
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, []);
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const wheel = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(wheel.current), []);
   useEffect(() => {
     closeOpen = onClose;
     return () => {
@@ -70,6 +79,20 @@ function Scrim({ onClose }: { onClose: () => void }) {
       onPointerDown={(e) => {
         e.preventDefault();
         e.stopPropagation();
+        from.current = { x: e.clientX, y: e.clientY };
+        // A mouse drag that ends over the menu comes back here too.
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      // A swipe gives no click. Closed when it ends, so that none of it reaches the page.
+      onPointerUp={(e) => {
+        const f = from.current;
+        if (f && Math.max(Math.abs(e.clientX - f.x), Math.abs(e.clientY - f.y)) > SWIPE_PX)
+          onClose();
+      }}
+      onPointerCancel={onClose}
+      onWheel={() => {
+        window.clearTimeout(wheel.current);
+        wheel.current = window.setTimeout(onClose, WHEEL_MS);
       }}
       onClick={(e) => {
         e.stopPropagation();

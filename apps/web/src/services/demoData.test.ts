@@ -236,6 +236,14 @@ describe("the demo's tiles and Today agree with what they open", () => {
   const demo = (day: MockDay) =>
     createMockServices({ latencyMs: 0, native: true, demoLibrary: true, synced: true, day });
 
+  // As the real app (todayShelf.ts): an A1 beginner gets no story that they know less than 90% of.
+  it.each(["first", "firstdone"] as const)(
+    "shows no story part on the first day: %s",
+    async (d) => {
+      expect(await demo(d).todayShelf()).toEqual([]);
+    },
+  );
+
   it("Your mistakes and the words you met give one exercise for each word they count", async () => {
     const s = demo("normal");
     const { mistakes, met } = await s.slips("today");

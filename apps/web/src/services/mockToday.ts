@@ -30,6 +30,7 @@ import {
 import { grammarTopic } from "@app/content";
 import { MOCK_MEANINGS } from "./mockPractice.js";
 import type { MockDayCards } from "./mockNative.js";
+import { A1_STORY_FROM } from "./todayShelf.js";
 import type { Slips, TodayDataServices, Weather } from "./todayTypes.js";
 import type { AppServices, TodayServices, TodayView } from "./types.js";
 
@@ -806,8 +807,13 @@ export function createMockToday(
         parts,
       });
     },
-    // As live: no news at A1 (todayShelf.ts).
-    todayShelf: () => answer(deps.shelf().filter((e) => stop !== "A1" || e.kind === "story")),
+    // As live at A1: no news, and the story only when enough of it is known (todayShelf.ts).
+    todayShelf: () =>
+      answer(
+        deps
+          .shelf()
+          .filter((e) => stop !== "A1" || (e.kind === "story" && e.known >= A1_STORY_FROM)),
+      ),
     weather: () => {
       const lit = asked === "lit";
       if (day !== "back" && !lit) return answer(null);
