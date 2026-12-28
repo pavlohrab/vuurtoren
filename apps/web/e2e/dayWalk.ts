@@ -5,8 +5,11 @@ import { type Locator, type Page, expect } from "@playwright/test";
 export type Learned = Map<string, string>;
 
 export const lessonEnd = (page: Page) =>
-  // The last lesson of a day ends the day, and says that.
-  page.getByRole("heading", { level: 1, name: /( is|^Lesson) done$|^Done for today$/ });
+  // The last lesson of a day ends the day, and says that. The first day ends with its words.
+  page.getByRole("heading", {
+    level: 1,
+    name: /( is|^Lesson) done$|^Done for today$|^Your first \d+ words$/,
+  });
 
 /** Presses a link of the lesson's end, which takes no press in its first moments. */
 export const leaveEnd = (page: Page, name: string | RegExp) => {

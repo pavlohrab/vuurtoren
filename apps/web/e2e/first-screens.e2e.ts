@@ -36,7 +36,7 @@ for (const [width, height] of [
       const end = page.getByRole("heading", { level: 1, name: "Your first 10 words" });
       await expect(end).toBeFocused();
       const learned = await page.locator(".ld-first b").allInnerTexts();
-      await page.getByRole("link", { name: "Back to Today" }).click();
+      await leaveEnd(page, "Back to Today");
 
       // The day is done, and Practice has the same number.
       const today = page.locator("#content");
