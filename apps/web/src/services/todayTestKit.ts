@@ -633,6 +633,8 @@ export async function todaySetup(o: Kit = {}) {
     profile: () => profile,
     lessonsBuilt: () => built,
     todayWords: native.todayWords,
+    /** A blank answered while reading. */
+    cloze: native.evidence.cloze,
     reviewAgain: native.reviewAgain,
   };
 }

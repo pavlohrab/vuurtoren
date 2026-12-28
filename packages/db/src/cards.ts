@@ -1102,7 +1102,12 @@ type StepCard = NativeCard & { schedule: CardSchedule };
  * that ends first in front. The answer was given here, on any device: an answer from Anki makes no
  * step, and a card that 0.5.3 moved to the next day is due with that day.
  */
-async function stepsOfDay(driver: SqlDriver, lang: string, dayStart: number): Promise<StepCard[]> {
+async function stepsOfDay(
+  driver: SqlDriver,
+  lang: string,
+  dayStart: number,
+  dayEnd: number,
+): Promise<StepCard[]> {
   // A step ends after its answer, so only the cards due within the day are read.
   const rows = await driver.exec(
     `SELECT c.* FROM native_cards c
@@ -1113,7 +1118,7 @@ async function stepsOfDay(driver: SqlDriver, lang: string, dayStart: number): Pr
                      WHERE r.card_id = c.id AND r.at >= ?2 AND r.rating > 0
                        AND r.source NOT IN ('apkg', 'anki'))
       ORDER BY c.due, c.id`,
-    [lang, dayStart, nextStudyDayStart(dayStart)],
+    [lang, dayStart, dayEnd],
   );
   return rows.map(toCard).filter((c): c is StepCard => c.schedule !== undefined);
 }
@@ -1364,9 +1369,10 @@ export function nativeQueries(driver: SqlDriver) {
         .flatMap((id) => available.get(id) ?? []);
 
       const own = new Set([...more, ...(extra?.ids ?? []), ...retries]);
-      const steps = (await stepsOfDay(driver, lang, dayStart)).filter(
-        ({ id }) => !ownSteps || own.has(id),
-      );
+      // The day ends where the person is now, as it does for an answer: the list can be from
+      // another time zone.
+      const inStep = await stepsOfDay(driver, lang, dayStart, nextStudyDayStart(now));
+      const steps = inStep.filter(({ id }) => !ownSteps || own.has(id));
       const ready = steps.filter((c) => c.schedule.due <= now);
       const later = steps.filter((c) => c.schedule.due > now);
       const soon = later.filter((c) => c.schedule.due <= learnAheadUntil(now));
@@ -1420,7 +1426,7 @@ export function nativeQueries(driver: SqlDriver) {
         [lang, from, nextStudyDayStart(from)],
       );
       // A card in a step of today comes tomorrow if the person stops now.
-      const steps = await stepsOfDay(driver, lang, studyDayStart(now));
+      const steps = await stepsOfDay(driver, lang, studyDayStart(now), from);
       return Number(r?.["n"] ?? 0) + steps.length;
     },
 
