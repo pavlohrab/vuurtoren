@@ -81,8 +81,8 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
       };
     });
   expect(await slides()).toEqual({ sheet: ["none", "none"], q: ["none"], a: ["none"] });
-  // The demo's first exercise is "de gracht": choose the meaning, and "canal" is right.
-  const choice = page.getByRole("button", { name: "1 the canal" });
+  // The first word asked for is "de zus": choose the meaning, and "sister" is right.
+  const choice = page.getByRole("button", { name: "1 sister" });
   await takesTaps(page, choice);
   await choice.click();
   const right = page.locator(".ex-strip--right");
