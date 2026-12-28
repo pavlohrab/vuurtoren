@@ -978,7 +978,7 @@ export function Review() {
           }}
         />
       ) : busy || readingDay || (queue.isFetching && left > 0) ? (
-        <p className="review-end-lede" role="status">
+        <p className="review-end-lede review-checking" role="status">
           Checking for more cards…
         </p>
       ) : error && !error.undo ? (
