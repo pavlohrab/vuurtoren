@@ -30,17 +30,21 @@ export const sameAnswerId = (r: Pick<CardReview, "at" | "rating">) =>
 
 /**
  * The answers of several cards by time. Two answers in the same second with the same rating are one
- * answer that came in twice.
+ * answer that came in twice. A copy from Anki does not know where it was given; the other one does.
  */
 export function joinReviews(lists: readonly (readonly CardReview[])[]): CardReview[] {
-  const seen = new Set<string>();
-  return lists
+  const joined = new Map<string, CardReview>();
+  const sorted = lists
     .flat()
-    .sort((a, b) => a.at - b.at || a.rating - b.rating || a.cardId - b.cardId)
-    .filter((r) => {
-      const id = sameAnswerId(r);
-      return !seen.has(id) && !!seen.add(id);
-    });
+    .sort((a, b) => a.at - b.at || a.rating - b.rating || a.cardId - b.cardId);
+  for (const r of sorted) {
+    const id = sameAnswerId(r);
+    const held = joined.get(id);
+    if (!held) joined.set(id, r);
+    else if (held.notBefore === undefined && r.notBefore !== undefined)
+      joined.set(id, { ...held, notBefore: r.notBefore });
+  }
+  return [...joined.values()];
 }
 
 /**

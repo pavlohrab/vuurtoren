@@ -1502,7 +1502,7 @@ export function nativeQueries(driver: SqlDriver) {
     async nativeReviews(lang: string): Promise<CardReview[]> {
       return (
         await driver.exec(
-          "SELECT card_id, at, rating, kind, duration_ms FROM native_reviews WHERE lang = ? ORDER BY at, id",
+          "SELECT card_id, at, rating, kind, duration_ms, not_before FROM native_reviews WHERE lang = ? ORDER BY at, id",
           [lang],
         )
       ).map((r) => ({
@@ -1511,6 +1511,7 @@ export function nativeQueries(driver: SqlDriver) {
         rating: Number(r["rating"]) as CardReview["rating"],
         kind: String(r["kind"]) as CardReview["kind"],
         durationMs: Number(r["duration_ms"]),
+        ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
       }));
     },
 
@@ -1650,7 +1651,7 @@ export function nativeQueries(driver: SqlDriver) {
         opts.reviews === false
           ? []
           : await driver.exec(
-              "SELECT card_id, at, rating, kind, duration_ms FROM native_reviews WHERE lang = ? ORDER BY at, id",
+              "SELECT card_id, at, rating, kind, duration_ms, not_before FROM native_reviews WHERE lang = ? ORDER BY at, id",
               [lang],
             );
       const reviews = answers
@@ -1661,6 +1662,7 @@ export function nativeQueries(driver: SqlDriver) {
           rating: Number(r["rating"]) as CardReview["rating"],
           kind: String(r["kind"]) as CardReview["kind"],
           durationMs: Number(r["duration_ms"]),
+          ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
         }));
       const deckNames = [...new Set(cards.map((c) => c.deck))].sort();
       const media = Object.fromEntries(

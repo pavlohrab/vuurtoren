@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { answerCard, formatInterval } from "./schedule.js";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_FSRS_PARAMS, answerCard, formatInterval } from "./schedule.js";
 import { reviewHistory } from "./history.js";
 import { nextStudyDayStart } from "./text.js";
-import { type CardSchedule, DEFAULT_DECK_OPTIONS } from "./types.js";
+import { type CardReview, type CardSchedule, DEFAULT_DECK_OPTIONS } from "./types.js";
 
 const DAY = 86_400_000;
 const T = Date.UTC(2026, 10, 1, 12);
@@ -40,6 +40,7 @@ describe("reviewHistory", () => {
       rating: 3 as const,
       kind: "learn" as const,
       durationMs: 0,
+      notBefore: nextStudyDayStart(t),
     });
     const shown = (before: CardSchedule | undefined, then: number) =>
       reviewHistory(
@@ -73,5 +74,23 @@ describe("reviewHistory", () => {
       [],
     );
     expect(h!.interval).toBe(formatInterval(answerCard(marked, 3, at, ctx).due - at));
+  });
+
+  it("an answer that does not say where it was given shows the same wait in every time zone", () => {
+    const at = Date.UTC(2026, 5, 1, 23, 55);
+    const waits = ["Europe/Amsterdam", "UTC", "America/New_York", "Pacific/Auckland"].map(
+      (zone) => {
+        vi.stubEnv("TZ", zone);
+        const missed: CardReview = { cardId: 1, at, rating: 1, kind: "learn", durationMs: 0 };
+        const good: CardReview = { ...missed, at: at + 4 * 3_600_000, rating: 4 };
+        return reviewHistory(
+          [{ reviews: [missed, good], options: DEFAULT_DECK_OPTIONS }],
+          DEFAULT_FSRS_PARAMS,
+        ).map((r) => r.interval);
+      },
+    );
+    vi.unstubAllEnvs();
+    expect(new Set(waits.map(String)).size).toBe(1);
+    expect(waits[0]![1]).toBe("1m");
   });
 });

@@ -195,9 +195,10 @@ function missedMemory(
   now: number,
   ctx: ScheduleContext,
 ): Pick<CardSchedule, "stability" | "difficulty"> {
-  const again = answerCard(schedule, 1, now, ctx);
+  const dayEnd = nextStudyDayStart(now);
+  const again = answerCard(schedule, 1, now, ctx, dayEnd);
   const { difficulty } = again;
-  const good = (s: CardSchedule) => answerCard(s, 3, now + DAY_MS, ctx).stability;
+  const good = (s: CardSchedule) => answerCard(s, 3, now + DAY_MS, ctx, dayEnd + DAY_MS).stability;
   const wanted = good(again);
   let low = 0.01;
   let high = again.stability;

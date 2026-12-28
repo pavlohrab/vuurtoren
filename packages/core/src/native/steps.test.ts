@@ -5,7 +5,7 @@
  */
 import { FSRS } from "ts-fsrs";
 import { FSRS6_MODEL_BOUNDS, FSRS6Algorithm } from "ts-fsrs/models/fsrs-6";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { formatWait, previewCard, answerCard, cardNotBefore, replayReviews } from "./index.js";
 import { DEFAULT_FSRS_PARAMS } from "./schedule.js";
 import { nextStudyDayStart } from "./text.js";
@@ -383,13 +383,22 @@ describe("days count from 4:00 where the answer was given", () => {
     }
   });
 
-  it("without the day's end the device's own day counts", () => {
-    const night = new Date(2026, 5, 1, 23, 30).getTime();
-    const later = new Date(2026, 5, 2, 1, 30).getTime();
-    const evening = new Date(2026, 5, 2, 20).getTime();
-    expect(answerCard(s(night), 3, later, ctx).stability).toBeCloseTo(after(0), 6);
-    expect(answerCard(s(later), 3, evening, ctx).stability).toBeCloseTo(after(1), 6);
-  });
+  it.each(["Europe/Amsterdam", "UTC", "America/New_York", "Pacific/Auckland"])(
+    "without the day's end the UTC date counts, in %s too",
+    (zone) => {
+      vi.stubEnv("TZ", zone);
+      onTestFinished(() => void vi.unstubAllEnvs());
+      const night = at("2026-06-01T23:55:00Z");
+      const later = at("2026-06-02T00:05:00Z");
+      const evening = at("2026-06-02T23:59:00Z");
+      expect(answerCard(s(night), 3, later, ctx).stability).toBeCloseTo(after(1), 6);
+      expect(answerCard(s(later), 3, evening, ctx).stability).toBeCloseTo(after(0), 6);
+      expect(previewCard(s(night), later, ctx)[3]).toEqual(answerCard(s(night), 3, later, ctx));
+      // A step ends when it ends: no day of the person's is known that could end first.
+      const missed = answerCard(s(night - DAY), 1, night, ctx);
+      expect(missed.due).toBe(night + 10 * MIN);
+    },
+  );
 
   it("a replay gives what each answer gave where it was given", () => {
     const zones = ["+02:00", "-04:00", "+09:00"].map((z) => {

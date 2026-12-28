@@ -50,15 +50,22 @@ function schedulerFor(options: DeckOptions, params: readonly number[], fuzz: boo
 const longestInterval = (options: DeckOptions) => Math.max(1, Math.round(options.maxInterval));
 
 /**
+ * When the next study day starts where an answer was given. Undefined when the answer does not say
+ * so: its days are UTC dates then, as before 0.5.4, and never the days of the device that replays it.
+ */
+type DayEnd = number | undefined;
+
+/**
  * Study days from the last answer to the day that ends at `dayEnd`. Counted back from that moment,
  * as Anki does, so it needs no time zone and every device counts the same.
  */
 const daysSince = (lastReview: number, dayEnd: number) =>
   Math.max(0, Math.ceil((dayEnd - lastReview) / DAY_MS) - 1);
 
-function toCard(s: CardSchedule | undefined, now: number, dayEnd: number): Card {
+function toCard(s: CardSchedule | undefined, now: number, dayEnd: DayEnd): Card {
   if (!s) return createEmptyCard(new Date(now));
   // ts-fsrs counts UTC dates, so the last answer is put exactly that many days back.
+  if (dayEnd === undefined) return toFsrsCard(s);
   const lastReview = now - daysSince(s.lastReview, dayEnd) * DAY_MS;
   return toFsrsCard({ ...s, lastReview });
 }
@@ -133,9 +140,11 @@ function stepAfter(
  * When a step ends. One that passes the end of the study day is due from the start of the day it
  * ends on, so a step of 3 days is due 3 study days later.
  */
-function stepDue(now: number, minutes: number, dayEnd: number): number {
+function stepDue(now: number, minutes: number, dayEnd: DayEnd): number {
   const due = now + Math.round(minutes * MINUTE_MS);
-  return due < dayEnd ? due : dayEnd + Math.floor((due - dayEnd) / DAY_MS) * DAY_MS;
+  return dayEnd === undefined || due < dayEnd
+    ? due
+    : dayEnd + Math.floor((due - dayEnd) / DAY_MS) * DAY_MS;
 }
 
 /**
@@ -167,7 +176,7 @@ function answersFor(
   schedule: CardSchedule | undefined,
   now: number,
   ctx: ScheduleContext,
-  dayEnd: number,
+  dayEnd: DayEnd,
 ): (rating: CardRating) => CardSchedule {
   const { options } = ctx;
   const f = schedulerFor(options, ctx.params, ctx.fuzz ?? true);
@@ -213,13 +222,14 @@ function answersFor(
  *
  * @param dayEnd when the next study day starts where the answer was given. A saved answer keeps it
  *   (`notBefore`), and a replay passes that one, so it counts the same days in every time zone.
+ *   Without it the days are UTC dates, so a new answer always passes it.
  */
 export function answerCard(
   schedule: CardSchedule | undefined,
   rating: CardRating,
   now: number,
   ctx: ScheduleContext,
-  dayEnd: number = nextStudyDayStart(now),
+  dayEnd?: number,
 ): CardSchedule {
   return answersFor(schedule, now, ctx, dayEnd)(rating);
 }
@@ -235,12 +245,12 @@ export function cardNotBefore(schedule: CardSchedule, earliest: number | undefin
     : { ...schedule, due: earliest };
 }
 
-/** What each button would do now: the next schedule per rating (`answerCard`). */
+/** What each button would do now: the next schedule per rating, as `answerCard` gives it. */
 export function previewCard(
   schedule: CardSchedule | undefined,
   now: number,
   ctx: ScheduleContext,
-  dayEnd: number = nextStudyDayStart(now),
+  dayEnd?: number,
 ): Record<CardRating, CardSchedule> {
   const after = answersFor(schedule, now, ctx, dayEnd);
   return { 1: after(1), 2: after(2), 3: after(3), 4: after(4) };
