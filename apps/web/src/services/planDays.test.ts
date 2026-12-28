@@ -5,6 +5,7 @@ import {
   type ItemRef,
   UNGRADED,
   answerRefs,
+  parseRef,
   ref,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
@@ -25,6 +26,7 @@ import {
   starterList,
   todaySetup as setup,
   cardOf,
+  finishCard,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -101,6 +103,7 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
   const refs = plan.steps.flatMap((s) => s.items);
   expect(new Set(refs).size).toBe(refs.length);
   const asked: ItemRef[] = [];
+  let missed = 0;
   const kinds: ExerciseKind[] = [];
   let lessons = 0;
   let n = day;
@@ -110,7 +113,11 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
     for (const r of open) {
       asked.push(r);
       step();
-      await kit.services.answerReview((await cardOf(kit, r))!.id, n++ % 6 ? 3 : 1, ANSWER_MS);
+      // Until its steps are done; it comes back as an open card when they are not.
+      const right = n++ % 6 !== 0;
+      if (!right) missed++;
+      await finishCard(kit, (await cardOf(kit, r))!.id, right, ANSWER_MS);
+      now = kit.clock.now();
     }
     const next = await kit.services.startToday();
     if (!next && open.length > 0) continue;
@@ -136,8 +143,12 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
     left: 0,
     finished: true,
   });
-  // Every item of the plan was asked, and none twice.
-  expect([...asked].sort()).toEqual([...refs].sort());
+  // Every item of the plan was asked, and none twice. Only the sentence of a word missed today is
+  // left out, when no word remembered earlier can take its place (303).
+  const left = refs.filter((r) => !asked.includes(r));
+  expect(left.filter((r) => parseRef(r).type !== "s")).toEqual([]);
+  expect(left.length).toBeLessThanOrEqual(missed);
+  expect([...asked, ...left].sort()).toEqual([...refs].sort());
   const cards = plan.steps.find((s) => s.kind === "words")?.items.length ?? 0;
   const seconds = cards * plan.cardPace! + (refs.length - cards) * plan.pace;
   return { total: refs.length, seconds, most: plan.minutes * 60 + plan.pace / 2, kinds, lessons };

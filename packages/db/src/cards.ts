@@ -20,8 +20,8 @@ import {
   answerCard,
   boldRange,
   studyDaysBetween,
+  studyDayStart,
   cardNotBefore,
-  retryDue,
   classifyCard,
   mergeKnowledge,
   nextStudyDayStart,
@@ -43,6 +43,7 @@ import {
   heldAnswers,
   mergedChanges,
   mergedInto,
+  pastReview,
   removable,
   wordsNow,
 } from "./cards-merge.js";
@@ -81,8 +82,10 @@ import type {
   NativeWordNote,
   NativeReverse,
   NativeNoteStatus,
+  NativePlannedQueue,
   NativeQueue,
   NativeDayPlan,
+  PastReview,
   QueueExtra,
   NativeQueueCounts,
   SqlDriver,
@@ -368,7 +371,7 @@ async function schedulerFor(driver: SqlDriver, lang: string, cardId: number) {
     fuzz: false,
   };
   return (s: CardSchedule | undefined, rating: CardRating, at: number, notBefore?: number) =>
-    cardNotBefore(answerCard(s, rating, at, ctx), notBefore);
+    cardNotBefore(answerCard(s, rating, at, ctx, notBefore), notBefore);
 }
 
 /** The card after `answers`, given to it as it is in `schedule`. Each one keeps the card before it. */
@@ -715,11 +718,13 @@ export async function applyNativeEvent(
         // disagree slightly on such a card until its next answer.
         const options = (await deckOptions(driver, e.lang)).get(String(row["deck"]));
         const params = (await paramsOf(driver, e.lang))?.params ?? DEFAULT_FSRS_PARAMS;
-        const again = answerCard(current, e.rating, e.at, {
-          options: options ?? DEFAULT_DECK_OPTIONS,
-          params,
-          fuzz: false,
-        });
+        const again = answerCard(
+          current,
+          e.rating,
+          e.at,
+          { options: options ?? DEFAULT_DECK_OPTIONS, params, fuzz: false },
+          e.notBefore,
+        );
         schedule = cardNotBefore(again, e.notBefore);
       }
       await setSchedule(driver, cardId, schedule);
@@ -1090,6 +1095,48 @@ async function nextPlanned(driver: SqlDriver, lang: string, now: number): Promis
 
 const learnAheadUntil = (now: number) => Math.min(now + LEARN_AHEAD_MS, nextStudyDayStart(now) - 1);
 
+type StepCard = NativeCard & { schedule: CardSchedule };
+
+/**
+ * The cards in a learning or relearning step of the study day that starts at `dayStart`, the step
+ * that ends first in front. The answer was given here, on any device: an answer from Anki makes no
+ * step, and a card that 0.5.3 moved to the next day is due with that day.
+ */
+async function stepsOfDay(
+  driver: SqlDriver,
+  lang: string,
+  dayStart: number,
+  dayEnd: number,
+): Promise<StepCard[]> {
+  // A step ends after its answer, so only the cards due within the day are read.
+  const rows = await driver.exec(
+    `SELECT c.* FROM native_cards c
+      WHERE c.lang = ?1 AND c.due > ?2 AND c.due < ?3 AND c.suspended = 0
+        AND json_extract(c.schedule, '$.state') IN (1, 3)
+        AND json_extract(c.schedule, '$.lastReview') >= ?2
+        AND EXISTS (SELECT 1 FROM native_reviews r
+                     WHERE r.card_id = c.id AND r.at >= ?2 AND r.rating > 0
+                       AND r.source NOT IN ('apkg', 'anki'))
+      ORDER BY c.due, c.id`,
+    [lang, dayStart, dayEnd],
+  );
+  return rows.map(toCard).filter((c): c is StepCard => c.schedule !== undefined);
+}
+
+/** The card that got the last answer of the day. */
+async function lastAnswered(
+  driver: SqlDriver,
+  lang: string,
+  dayStart: number,
+): Promise<number | null> {
+  const [r] = await driver.exec(
+    `SELECT card_id FROM native_reviews WHERE lang = ? AND at >= ? AND rating > 0
+      ORDER BY at DESC, rowid DESC LIMIT 1`,
+    [lang, dayStart],
+  );
+  return r ? Number(r["card_id"]) : null;
+}
+
 async function waitingCount(
   driver: SqlDriver,
   lang: string,
@@ -1295,57 +1342,49 @@ export function nativeQueries(driver: SqlDriver) {
       limit: number,
       retries: readonly number[] = [],
       extra?: QueueExtra,
-      { hold = false }: { hold?: boolean } = {},
-    ): Promise<NativeQueue> {
+      { hold = false, ownSteps = false }: { hold?: boolean; ownSteps?: boolean } = {},
+    ): Promise<NativePlannedQueue> {
       const more =
         extra && extra.count > 0
           ? (await extraIds(driver, lang, dayStart, extra)).slice(0, extra.count)
           : [];
       const ids = [...new Set([...plan.ids, ...more, ...retries])];
-      const retrySet = new Set(retries);
+      // The cards without an answer today. The answered ones come back by their step alone.
       const available = new Map<number, NativeCard>();
-      const repeat: { card: NativeCard; at: number }[] = [];
-      let nextRepeat = Infinity;
-      const options = await deckOptions(driver, lang);
       for (const row of ids.length
         ? await driver.exec(
-            `SELECT c.*,
-           (SELECT r.rating FROM native_reviews r
-             WHERE r.card_id = c.id AND r.lang = c.lang AND r.at >= ?1 AND r.rating > 0
-             ORDER BY r.rowid DESC LIMIT 1) AS last,
-           (SELECT count(*) FROM native_reviews r
-             WHERE r.card_id = c.id AND r.lang = c.lang AND r.at >= ?1 AND r.rating = 1) AS misses
-         FROM native_cards c WHERE c.lang = ?2 AND c.suspended = 0
-           AND c.id IN (SELECT value FROM json_each(?3))`,
-            [dayStart, lang, JSON.stringify(ids)],
+            `SELECT c.* FROM native_cards c WHERE c.lang = ? AND c.suspended = 0
+                AND c.id IN (SELECT value FROM json_each(?))
+                AND NOT EXISTS (SELECT 1 FROM native_reviews r
+                                 WHERE r.card_id = c.id AND r.at >= ? AND r.rating > 0)`,
+            [lang, JSON.stringify(ids), dayStart],
           )
-        : []) {
-        const card = toCard(row);
-        const step = card.schedule;
-        if (row["last"] === null) {
-          available.set(card.id, card);
-          continue;
-        }
-        // A missed card comes back once in its Review run, when its step ends, although its due
-        // time is already the next study day. A second miss that day waits with the rest.
-        const missedOnce = Number(row["last"]) === 1 && Number(row["misses"]) === 1;
-        if (!retrySet.has(card.id) || !step || !missedOnce) continue;
-        const at = retryDue(step, options.get(card.deck) ?? DEFAULT_DECK_OPTIONS);
-        if (at === undefined || at > learnAheadUntil(now)) continue;
-        repeat.push({ card, at });
-        nextRepeat = Math.min(nextRepeat, at);
-      }
+        : [])
+        available.set(Number(row["id"]), toCard(row));
       const planned = plan.ids.flatMap((id) => available.get(id) ?? []);
       const plannedIds = new Set(plan.ids);
       // A card whose answer was taken back is asked again, also when no list has it.
       const optional = [...new Set([...retries, ...more])]
         .filter((id) => !plannedIds.has(id))
         .flatMap((id) => available.get(id) ?? []);
-      const ready = repeat
-        .sort((a, b) => a.at - b.at)
-        .filter((r) => r.at <= now || (!hold && planned.length + optional.length === 0))
-        .map((r) => r.card);
-      const cards = [...ready, ...planned, ...optional];
+
+      const own = new Set([...more, ...(extra?.ids ?? []), ...retries]);
+      // The day ends where the person is now, as it does for an answer: the list can be from
+      // another time zone.
+      const inStep = await stepsOfDay(driver, lang, dayStart, nextStudyDayStart(now));
+      const steps = inStep.filter(({ id }) => !ownSteps || own.has(id));
+      const ready = steps.filter((c) => c.schedule.due <= now);
+      const later = steps.filter((c) => c.schedule.due > now);
+      const soon = later.filter((c) => c.schedule.due <= learnAheadUntil(now));
+      // With nothing else left the waiting cards come early.
+      const early = !hold && planned.length + optional.length === 0 ? soon : [];
+      if (ready.length === 0 && early.length > 1) {
+        // As in Anki, the card just answered lets the next one go first.
+        const [first, second] = early as [StepCard, StepCard];
+        if (first.id === (await lastAnswered(driver, lang, dayStart)))
+          early.splice(0, 2, second, first);
+      }
+      const cards = [...ready, ...early, ...planned, ...optional];
       const fresh = planned.filter((card) => !card.schedule).length;
       return {
         cards:
@@ -1355,14 +1394,11 @@ export function nativeQueries(driver: SqlDriver) {
         remaining: cards.length,
         due: planned.length - fresh,
         fresh,
-        waiting: repeat.length - ready.length,
+        waiting: soon.length - early.length,
+        steps: ready.length + soon.length,
         // With nothing left here, the next card comes with a later study day at the earliest.
         nextDue:
-          nextRepeat > now && Number.isFinite(nextRepeat)
-            ? nextRepeat
-            : cards.length
-              ? null
-              : await nextPlanned(driver, lang, now),
+          later[0]?.schedule.due ?? (cards.length ? null : await nextPlanned(driver, lang, now)),
       };
     },
 
@@ -1389,7 +1425,9 @@ export function nativeQueries(driver: SqlDriver) {
           WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due >= ? AND due < ?`,
         [lang, from, nextStudyDayStart(from)],
       );
-      return Number(r?.["n"] ?? 0);
+      // A card in a step of today comes tomorrow if the person stops now.
+      const steps = await stepsOfDay(driver, lang, studyDayStart(now), from);
+      return Number(r?.["n"] ?? 0) + steps.length;
     },
 
     async nativeDueKeys(
@@ -1409,21 +1447,15 @@ export function nativeQueries(driver: SqlDriver) {
       ).map((r) => ({ key: String(r["key"]), due: Number(r["due"]) }));
     },
 
-    async nativeCardReviews(lang: string, cardIds: number[]): Promise<CardReview[]> {
+    async nativeCardReviews(lang: string, cardIds: number[]): Promise<PastReview[]> {
       if (cardIds.length === 0) return [];
       return (
         await driver.exec(
-          `SELECT card_id, at, rating, kind, duration_ms FROM native_reviews
+          `SELECT card_id, at, rating, kind, duration_ms, not_before, previous FROM native_reviews
             WHERE lang = ? AND card_id IN (SELECT value FROM json_each(?)) ORDER BY at, id`,
           [lang, JSON.stringify(cardIds)],
         )
-      ).map((r) => ({
-        cardId: Number(r["card_id"]),
-        at: Number(r["at"]),
-        rating: Number(r["rating"]) as CardReview["rating"],
-        kind: String(r["kind"]) as CardReview["kind"],
-        durationMs: Number(r["duration_ms"]),
-      }));
+      ).map(pastReview);
     },
 
     async nativeLastReview(
@@ -1470,7 +1502,7 @@ export function nativeQueries(driver: SqlDriver) {
     async nativeReviews(lang: string): Promise<CardReview[]> {
       return (
         await driver.exec(
-          "SELECT card_id, at, rating, kind, duration_ms FROM native_reviews WHERE lang = ? ORDER BY at, id",
+          "SELECT card_id, at, rating, kind, duration_ms, not_before FROM native_reviews WHERE lang = ? ORDER BY at, id",
           [lang],
         )
       ).map((r) => ({
@@ -1479,6 +1511,7 @@ export function nativeQueries(driver: SqlDriver) {
         rating: Number(r["rating"]) as CardReview["rating"],
         kind: String(r["kind"]) as CardReview["kind"],
         durationMs: Number(r["duration_ms"]),
+        ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
       }));
     },
 
@@ -1618,7 +1651,7 @@ export function nativeQueries(driver: SqlDriver) {
         opts.reviews === false
           ? []
           : await driver.exec(
-              "SELECT card_id, at, rating, kind, duration_ms FROM native_reviews WHERE lang = ? ORDER BY at, id",
+              "SELECT card_id, at, rating, kind, duration_ms, not_before FROM native_reviews WHERE lang = ? ORDER BY at, id",
               [lang],
             );
       const reviews = answers
@@ -1629,6 +1662,7 @@ export function nativeQueries(driver: SqlDriver) {
           rating: Number(r["rating"]) as CardReview["rating"],
           kind: String(r["kind"]) as CardReview["kind"],
           durationMs: Number(r["duration_ms"]),
+          ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
         }));
       const deckNames = [...new Set(cards.map((c) => c.deck))].sort();
       const media = Object.fromEntries(

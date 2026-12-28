@@ -22,6 +22,7 @@ import {
   type Skill,
   UNGRADED,
   defaultProfile,
+  nextStudyDayStart,
   openLessons,
   parseRef,
   planText,
@@ -547,6 +548,7 @@ export async function todaySetup(o: Kit = {}) {
     plan: o.reviewPlan ?? today.reviewPlan,
     anki: () => Promise.reject(new Error("no Anki")),
     nlp: () => Promise.reject(new Error("no server")),
+    reviewWeek: async () => settings.reviewWeek,
     changed: () => undefined,
     optimizer: () => Promise.reject(new Error("no optimizer")),
     sqlite: () => {
@@ -633,6 +635,8 @@ export async function todaySetup(o: Kit = {}) {
     profile: () => profile,
     lessonsBuilt: () => built,
     todayWords: native.todayWords,
+    /** A blank answered while reading. */
+    cloze: native.evidence.cloze,
     reviewAgain: native.reviewAgain,
   };
 }
@@ -684,6 +688,23 @@ async function wordsLesson(kit: TodayKit, opts?: TodayOptions): Promise<TodayLes
 export const startAny = async (kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> =>
   (await kit.services.startToday(opts)) ?? wordsLesson(kit, opts);
 
+/** Answers a flashcard with Good or Again, and then with Good until its steps are done (307). */
+export async function finishCard(
+  kit: Pick<TodayKit, "services" | "repo" | "clock">,
+  id: number,
+  right = true,
+  ms = 2000,
+): Promise<void> {
+  await kit.services.answerReview(id, right ? 3 : 1, ms);
+  for (let steps = 0; ; steps++) {
+    if (steps > 9) throw new Error(`Card ${id} never leaves its steps`);
+    const s = (await kit.repo.nativeCard("nl", id))?.card.schedule;
+    if (!s || s.state === 2 || s.due >= nextStudyDayStart(kit.clock.now())) return;
+    // A merged card takes two answers of the same second for one.
+    kit.clock.set(kit.clock.now() + 1000);
+    await kit.services.answerReview(id, 3, ms);
+  }
+}
 /** The keys of the flashcards that Continue opens now, each answered on Review in its order. */
 export async function playCards(kit: TodayKit, right = () => true): Promise<string[]> {
   const { open } = (await kit.today.reviewPlan({ part: true })) ?? { open: [] };
@@ -691,7 +712,7 @@ export async function playCards(kit: TodayKit, right = () => true): Promise<stri
   for (const r of open) {
     const card = await cardOf(kit, r);
     if (!card) continue;
-    await kit.services.answerReview(card.id, right() ? 3 : 1, 2000);
+    await finishCard(kit, card.id, right());
     asked.push(card.key);
   }
   return asked;
@@ -745,7 +766,7 @@ export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Prom
         ? p.cardId
         : (await kit.repo.nativeKeyCards("nl", [p.key], DAY0)).find((c) => !c.card.schedule)!.card
             .id;
-    await kit.services.answerReview(id, correct ? 3 : 1, 2000);
+    await finishCard(kit, id, correct);
   }
 }
 /** Runs `work` on fake time (vi.useFakeTimers) and says how long it waited for its timers. */

@@ -784,7 +784,7 @@ describe("Ten more new words", () => {
     expect((await more(kit))!.usedToday).toBe(true);
   });
 
-  it("the first answer to each word starts its card, and it comes back by its own day", async () => {
+  it("the first answer to each word starts its card, which is then in its step", async () => {
     const kit = await todaySetup({ events: usedApp() });
     const { keys } = (await more(kit))!;
     const lesson = graded(await kit.services.startMoreWords());
@@ -792,8 +792,10 @@ describe("Ten more new words", () => {
     const cardsNow = await kit.repo.nativeKeyCards("nl", keys, DAY0);
     const started = cardsNow.filter((c) => c.card.schedule);
     expect(started.map((c) => c.key).sort()).toEqual([...keys].sort());
+    // Good, or Hard after a miss (307).
+    const missed = new Set(lesson.filter((_, i) => i % 2 === 1).map((e) => e.key));
     for (const c of started)
-      expect(c.card.schedule!.due).toBeGreaterThanOrEqual(nextStudyDayStart(kit.clock.now()));
+      expect(c.card.schedule!.due).toBe(kit.clock.now() + (missed.has(c.key) ? 5.5 : 10) * MIN);
   });
 
   it("saved words first, then the level's, each word once, and none of the list", async () => {

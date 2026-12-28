@@ -264,7 +264,8 @@ describe("the way through a finished day", () => {
       expect(screen.getByText("59 flashcards, 1 lesson, 20 minutes")).toBeVisible();
     }
     await userEvent.click(await link(NEW_10));
-    await review(10);
+    // A new word takes two Goods.
+    await review(20);
     await backToToday();
     expect(await screen.findByText(TOMORROW)).toBeVisible();
     expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();

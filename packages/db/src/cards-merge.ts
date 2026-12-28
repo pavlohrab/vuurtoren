@@ -44,7 +44,9 @@ import type {
   ImportedHold,
   ImportedSchedule,
   NativeCardChange,
+  PastReview,
   SqlDriver,
+  SqlValue,
   WordMerge,
 } from "./types.js";
 
@@ -201,13 +203,9 @@ export async function mergedInto(
 }
 
 /** An answer as stored. */
-interface StoredReview extends CardReview {
+interface StoredReview extends PastReview {
   id: string;
   source: string;
-  /** The next study day of the device that gave it: the card is not due before it. */
-  notBefore?: number;
-  /** The card before an answer given in Vuurtoren; not for one from before a merge. */
-  before?: CardSchedule;
 }
 
 /**
@@ -220,6 +218,20 @@ export const BEFORE_MERGE = {
   fresh: JSON.stringify("merged, was new"),
 };
 
+/** An answer as `native_reviews` has it. */
+export function pastReview(r: Record<string, SqlValue>): PastReview {
+  const before = r["previous"] === null ? null : json<CardSchedule | string>(r["previous"]);
+  return {
+    cardId: Number(r["card_id"]),
+    at: Number(r["at"]),
+    rating: Number(r["rating"]) as CardReview["rating"],
+    kind: String(r["kind"]) as CardReview["kind"],
+    durationMs: Number(r["duration_ms"]),
+    ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
+    ...(before && typeof before !== "string" ? { before } : {}),
+  };
+}
+
 async function answersOf(
   driver: SqlDriver,
   cards: readonly number[],
@@ -231,17 +243,10 @@ async function answersOf(
        FROM native_reviews WHERE card_id IN (SELECT value FROM json_each(?)) ORDER BY at, id`,
     [JSON.stringify(cards)],
   )) {
-    const before = r["previous"] === null ? null : json<CardSchedule | string>(r["previous"]);
     out.get(Number(r["card_id"]))!.push({
+      ...pastReview(r),
       id: String(r["id"]),
-      cardId: Number(r["card_id"]),
-      at: Number(r["at"]),
-      rating: Number(r["rating"]) as CardReview["rating"],
-      kind: String(r["kind"]) as CardReview["kind"],
-      durationMs: Number(r["duration_ms"]),
       source: String(r["source"]),
-      ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
-      ...(before && typeof before !== "string" ? { before } : {}),
     });
   }
   return out;
@@ -387,7 +392,7 @@ function scheduleOfPart(
     // Older than the card's last answer, or that answer: it is in the schedule, and the date stays.
     if (r.rating === 0 || (s && r.at <= s.lastReview)) continue;
     s = cardNotBefore(
-      answerCard(s ?? undefined, r.rating, r.at, { ...ctx, fuzz: false }),
+      answerCard(s ?? undefined, r.rating, r.at, { ...ctx, fuzz: false }, r.notBefore),
       r.notBefore,
     );
   }

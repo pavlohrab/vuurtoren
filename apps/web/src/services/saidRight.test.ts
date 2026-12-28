@@ -4,6 +4,7 @@ import {
   type Exercise,
   type ItemRef,
   UNGRADED,
+  formatWait,
   isDone,
   knownSchedule,
   nextStudyDayStart,
@@ -205,6 +206,11 @@ describe("I said it right", () => {
     const dueOf = async (kit: TodayKit) =>
       (await kit.repo.nativeCard("nl", 41))!.card.schedule!.due;
     expect(await dueOf(corrected)).toBe(await dueOf(right));
+    // It is the day that Good says on Review's button (307).
+    const seen = await kitOf([ref.card(41)], { events: [card] });
+    const says = await seen.services.reviewIntervals!(41);
+    const { due: next, lastReview } = (await corrected.repo.nativeCard("nl", 41))!.card.schedule!;
+    expect(formatWait(next, lastReview)).toBe(says![3]);
   });
 
   it("the review is Good, in one write with the answer", async () => {

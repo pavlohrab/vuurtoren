@@ -14,8 +14,8 @@ to remember what the Dutch word means, then press **Show answer** and choose **A
 instead: right if you knew it, left if you didn't, up if it was easy and down if it was hard. On a
 computer the keys 1 to 4 do the same. **Undo** takes back your last answer.
 
-Your answer affects when the card comes back. A word you forgot usually comes back sooner. The
-blanks you fill in while reading count as reviews too. When today's cards are done, a button like
+The time under each button says when the card comes back. A word you forgot comes back after a few
+minutes. The blanks you fill in while reading count as reviews too. When today's cards are done, a button like
 **Practice 10 more words that are due** gives you more. If you review in Anki, Anki keeps its own
 schedule, and **Review** is not in Vuurtoren.
 

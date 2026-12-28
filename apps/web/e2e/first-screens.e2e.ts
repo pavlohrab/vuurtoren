@@ -61,7 +61,7 @@ for (const [width, height] of [
       await page.goto("/?demo&day=clear");
       await page.getByRole("link", { name: "Learn 10 more new words" }).click();
       expect(await cards(page)).toBe(10);
-      await expect(page.getByText("10 answers in this review.")).toBeVisible();
+      await expect(page.getByText("20 answers in this review.")).toBeVisible();
       await page.getByRole("link", { name: "Back to Today" }).click();
       await expect(page.getByRole("button", { name: "72 of 72 done" })).toBeVisible();
       await expect(page.getByRole("link", { name: /^Learn \d+ more/ })).toHaveCount(0);

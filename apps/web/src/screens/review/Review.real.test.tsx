@@ -183,7 +183,7 @@ describe("Fast answers, while the last ones are still being saved", () => {
     await waitFor(() => expect(run.answered).toHaveLength(1));
     const next = shownWord();
     for (let i = 0; i < 3; i++) await run.slow.next();
-    await waitFor(() => expect(counts()).toMatch(/^3 answered, 1 to retry, 2 cards to go/));
+    await waitFor(() => expect(counts()).toMatch(/^2 answered, 1 to retry, 2 cards to go/));
     expect(shownWord()).toBe(next);
     expect((await stored(run)).map(({ word, rating, ms }) => [word, rating, ms])).toEqual([
       [words[0], 3, 2000],
@@ -221,8 +221,9 @@ describe("Fast answers, while the last ones are still being saved", () => {
     expect((await stored(run))[0]!.at).toBe(given);
   }, 60_000);
 
-  it("a missed card comes back once, after its wait, and not over the card on screen", async () => {
+  it("a missed card comes back until its step is done, and not over the card on screen", async () => {
     const run = await review(3);
+    const queue = vi.spyOn(run.services, "reviewQueue");
     await front();
     run.slow.on = true;
     const missed = key(1);
@@ -230,23 +231,32 @@ describe("Fast answers, while the last ones are still being saved", () => {
     const last = shownWord();
     await run.slow.next();
     await run.slow.next();
-    await waitFor(() => expect(counts()).toMatch(/^2 answered, 1 to retry, 1 card to go/));
+    await waitFor(() => expect(counts()).toMatch(/^1 answered, 1 to retry, 1 card to go/));
     fireEvent.keyDown(window, { key: " " });
     const later = Date.now() + 11 * 60_000;
     vi.setSystemTime(later);
     run.kit.clock.set(later);
+    const reads = queue.mock.calls.length;
     document.dispatchEvent(new Event("visibilitychange"));
-    await waitFor(() => expect(counts()).toMatch(/^2 answered, 2 cards to go/));
+    await waitFor(() => expect(queue.mock.calls.length).toBeGreaterThan(reads));
+    await act(() => new Promise<void>((done) => setTimeout(done, 100)));
+    expect(counts()).toMatch(/^1 answered, 1 to retry, 1 card to go/);
     // Still turned.
     expect(shownWord()).toBe(last);
     expect(screen.getByRole("button", { name: /Good/ })).toBeVisible();
     fireEvent.keyDown(window, { key: "3" });
     expect(shownWord()).toBe(missed);
+    key(1);
+    await run.slow.next();
+    await run.slow.next();
+    // Nothing else is left, so it comes again before its 10 minutes are over.
+    await waitFor(() => expect(counts()).toMatch(/^2 answered, 1 to retry/));
+    await front();
+    expect(shownWord()).toBe(missed);
     key(3);
     await run.slow.next();
-    await run.slow.next();
     expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
-    expect((await stored(run)).filter((a) => a.word === missed)).toHaveLength(2);
+    expect((await stored(run)).filter((a) => a.word === missed)).toHaveLength(3);
   }, 60_000);
 
   it("Undo waits for the save and takes the last answer back; twice, the last two", async () => {

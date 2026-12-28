@@ -87,7 +87,7 @@ describe("the pace of the flashcards", () => {
     expect(await inputOf(kit)).toMatchObject({ cardPace: 9 });
     expect((await kit.services.today())!.plan).toMatchObject({ pace: 30, cardPace: 9 });
     // The words of the first day are all new.
-    expect((await (await todaySetup()).services.today())!.plan).toMatchObject({ cardPace: 24 });
+    expect((await (await todaySetup()).services.today())!.plan).toMatchObject({ cardPace: 36 });
   });
   it("is measured from one day on, repeats inside it", async () => {
     const kit = await setup([

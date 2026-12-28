@@ -62,12 +62,12 @@ async function words(events: AppEvent[], o: Parameters<typeof todaySetup>[0] = {
 
 const shownWord = () => document.querySelector(".review-card .review-word")?.textContent?.trim();
 
-/** Answers Good to every card of the run and gives the words in their order. */
-async function answerAll(n: number): Promise<string[]> {
+/** Answers Good to the next `n` cards, all different, and gives the words in their order. */
+async function answerAll(n: number, before?: string): Promise<string[]> {
   const asked: string[] = [];
   for (let i = 0; i < n; i++) {
     await screen.findByRole("button", { name: /Show answer/ }, slow);
-    await waitFor(() => expect(asked).not.toContain(shownWord()), slow);
+    await waitFor(() => expect(asked.length ? asked : [before]).not.toContain(shownWord()), slow);
     asked.push(shownWord()!);
     fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "3" });
@@ -80,7 +80,7 @@ const answers = async (kit: Awaited<ReturnType<typeof todaySetup>>) =>
     e.event.type === "CardReviewed" && e.event.at >= DAY0 ? [e.event.cardId] : [],
   );
 
-it("the tile's number and words are the flashcards asked, each dated once", async () => {
+it("the tile's number and words are the flashcards asked, each until its steps are done", async () => {
   const { kit, history, user } = await words(tappedFour());
   const tile = await screen.findByRole("link", { name: READ }, slow);
   expect(tile).toHaveAccessibleName(/^Words you met while reading 4 /);
@@ -91,11 +91,13 @@ it("the tile's number and words are the flashcards asked, each dated once", asyn
   await user.click(tile);
   const asked = await answerAll(4);
   expect(asked.map((w) => w.replace(/^(de|het) /, ""))).toEqual(met!.keys);
+  // The second Good of each ends its learning steps.
+  expect((await answerAll(4, asked.at(-1))).sort()).toEqual([...asked].sort());
   await screen.findByRole("link", { name: "Back to Words" }, slow);
   expect(screen.queryByRole("button", { name: /Show answer/ })).toBeNull();
-  // One answer for each card, so no date was set twice.
+  // Two answers for each card: the first is its step, and the second sets its date, once.
   const ids = await answers(kit);
-  expect(ids).toHaveLength(4);
+  expect(ids).toHaveLength(8);
   expect(new Set(ids).size).toBe(4);
 
   await user.click(screen.getByRole("link", { name: "Back to Words" }));
@@ -141,5 +143,6 @@ it("a word that only the server can explain is neither counted nor asked", async
   await user.click(tile);
   const asked = await answerAll(2);
   expect(asked.join()).not.toContain("zwerfkei");
+  expect((await answerAll(2, asked.at(-1))).sort()).toEqual([...asked].sort());
   await screen.findByRole("link", { name: "Back to Words" }, slow);
 });

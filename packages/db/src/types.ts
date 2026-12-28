@@ -1312,6 +1312,21 @@ export interface NativeQueue {
   nextDue: number | null;
 }
 
+/** The queue of a Review run, from the day's list. */
+export interface NativePlannedQueue extends NativeQueue {
+  /**
+   * Cards of this run in a step that ends within 20 minutes: the ready ones and those that came
+   * early, which are in `cards` too, and `waiting`.
+   */
+  steps: number;
+}
+
+/** An answer to a card, with the card before it. */
+export interface PastReview extends CardReview {
+  /** Only for an answer given in Vuurtoren, and not for one from before a merge. */
+  before?: CardSchedule;
+}
+
 /** Native mode: the queue's counts without its cards (the Words badge). */
 export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 
@@ -1351,10 +1366,10 @@ export interface GivenAnswer {
 
 /**
  * How a word was answered on its flashcards: on Review, in a text's blanks and, by an app before
- * 0.5.3, in a lesson. A word was remembered on a study day when its first answer of that day was
- * right without help: Hard, Good or Easy on a flashcard, Good or Easy in a blank or a lesson. No
- * remembered day are Again, a miss in a lesson and an answer with a hint. "I know it", a review
- * taken back and the answers before "Learn it again" are no answers.
+ * 0.5.3, in a lesson. A word was remembered on a study day that has a right answer and no Again.
+ * Right are Hard, Good and Easy on a flashcard, and Good and Easy in a blank or a lesson. A day that
+ * began with a miss in a lesson or an answer with a hint does not count either. "I know it", a
+ * review taken back and the answers before "Learn it again" are no answers.
  */
 export interface Remembered {
   /** The study days it was remembered on. */
@@ -1775,6 +1790,11 @@ export interface Repository {
   nativeCardNow(lang: string, cardId: number): Promise<number>;
   /** Native mode: the cards `ids` that are still there, or every card that was answered. */
   nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]>;
+  /**
+   * Native mode: the cards of a Review run. First the cards in a step of today that has ended, then
+   * the cards of `plan` and `extra` not answered today, and the waiting cards when nothing else is
+   * left. `retries` are cards whose answer was taken back, which no list has.
+   */
   nativePlannedQueue(
     lang: string,
     now: number,
@@ -1783,15 +1803,18 @@ export interface Repository {
     limit: number,
     retries?: readonly number[],
     extra?: QueueExtra,
-    /** `hold`: a missed card whose step has not ended stays away, also when nothing else is left. */
-    o?: { hold?: boolean },
-  ): Promise<NativeQueue>;
+    /**
+     * `hold`: a card whose step has not ended stays away, also when nothing else is left.
+     * `ownSteps`: only cards of `extra` and `retries` come back, for a run of named words.
+     */
+    o?: { hold?: boolean; ownSteps?: boolean },
+  ): Promise<NativePlannedQueue>;
   /**
    * Native mode: review cards due on each of `days` study days from `from` (the start of a
    * study day), for spreading new due dates. Learning cards count from the second day on.
    */
   nativeDueCounts(lang: string, from: number, days: number): Promise<number[]>;
-  /** How many cards are due in the study day after the one of `now`, to show it. */
+  /** How many cards the study day after the one of `now` has, with those in a step of today. */
   nativeDueTomorrow(lang: string, now: number): Promise<number>;
   /**
    * Native mode: words with a card due at `now` (reviewed cards, not suspended), each with its
@@ -1799,7 +1822,7 @@ export interface Repository {
    */
   nativeDueKeys(lang: string, now: number, limit: number): Promise<{ key: string; due: number }[]>;
   /** Native mode: the review history of some cards, oldest first. */
-  nativeCardReviews(lang: string, cardIds: number[]): Promise<CardReview[]>;
+  nativeCardReviews(lang: string, cardIds: number[]): Promise<PastReview[]>;
   /** Native mode: the latest answer given in Vuurtoren (the one Undo takes back), or null. */
   nativeLastReview(lang: string): Promise<{ cardId: number; reviewId: string; at: number } | null>;
   /** The id of the answer that a card got at `at`, also under the card it was merged into. */

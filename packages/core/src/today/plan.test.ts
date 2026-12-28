@@ -78,7 +78,7 @@ describe("buildDayPlan", () => {
         minutes,
         pace: 30,
         // A new word takes longer than the 9 s that a flashcard starts at.
-        cardPace: 24,
+        cardPace: 36,
         steps: [{ kind: "words", items: levelRefs(10) }],
         spread: 0,
         grammarSaved: 0,
@@ -420,7 +420,7 @@ describe("the day of flashcards and one lesson", () => {
   it("the first day is 10 new words and no lesson", () => {
     const p = buildDayPlan(day({ first: true, grammar: topics(90) }));
     expect(p.steps).toEqual([{ kind: "words", items: levelRefs(10) }]);
-    expect(p.cardPace).toBe(24);
+    expect(p.cardPace).toBe(36);
   });
   it("after 14 days: 3 to 10 new words, and the best known cards first", () => {
     const cards = due(200).map((e, i) => ({ ...e, recall: ((i * 37) % 100) / 100 }));

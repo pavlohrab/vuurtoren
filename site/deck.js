@@ -23,9 +23,8 @@
       const focused = deck.contains(document.activeElement);
       // One card ends on its next review.
       if (deck.hasAttribute("data-once")) {
-        const days = $(`[data-rv-b="${side}"] span`).textContent;
-        $(".v-nextr", card).textContent =
-          days === "today" ? "Next review today" : "Next review in " + days;
+        const wait = $(`[data-rv-b="${side}"] span`).textContent;
+        $(".v-nextr", card).textContent = "Next review in " + wait;
         deck.setAttribute("data-end", "");
         show.textContent = "Start again";
       }

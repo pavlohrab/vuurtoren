@@ -51,7 +51,7 @@ describe("due words without English on this device", () => {
     expect(days).toEqual([
       { none: 6, listed: 10, asked: 4, finished: true },
       // The first day's quick answers give more places.
-      { none: 0, listed: 18, asked: 18, finished: true },
+      { none: 0, listed: 17, asked: 17, finished: true },
     ]);
     const due = await kit.repo.practiceDue("nl");
     expect(due.filter((i) => none.includes(i.key) && i.due < DAY0)).toHaveLength(6);

@@ -5,12 +5,12 @@ export {
   answerCard,
   cardNotBefore,
   formatInterval,
+  formatWait,
   knownSchedule,
   neverSooner,
   paramsDecay,
   previewCard,
   replayReviews,
-  retryDue,
   scheduleFromInterval,
   scheduleMemory,
 } from "./schedule.js";

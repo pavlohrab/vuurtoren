@@ -389,6 +389,31 @@ const doubleText = (page: Page) =>
     all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 2}px`, "important"));
   });
 
+for (const theme of ["light", "dark"] as const)
+  test.describe(`the time under each answer on a small phone (${theme})`, () => {
+    test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, colorScheme: theme });
+
+    test("is short, and fits with 200% text", async ({ page }) => {
+      await demoReview(page);
+      await page.getByRole("button", { name: /^Show answer/ }).click();
+      const times = page.locator(".k-rate-interval");
+      await expect(times.first()).toHaveText("10 min");
+      for (const text of ["", "200%"]) {
+        if (text) await doubleText(page);
+        for (const time of await times.all()) {
+          await expect(time).toHaveText(/^\d+ (min|days?)$/);
+          const [lines, fits] = await time.evaluate((el) => {
+            const own = el.getBoundingClientRect();
+            const button = el.closest("button")!.getBoundingClientRect();
+            const lines = own.height / parseFloat(getComputedStyle(el).lineHeight);
+            return [Math.round(lines), own.left >= button.left && own.right <= button.right];
+          });
+          expect([lines, fits], text).toEqual([1, true]);
+        }
+      }
+    });
+  });
+
 /** From here on each call of the demo's services (40 ms) takes 700 ms, a save too. */
 const slowSaves = (page: Page) =>
   page.evaluate(() => {

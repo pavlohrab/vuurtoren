@@ -1251,6 +1251,10 @@ describe("after Undo", () => {
     const kit = await setup({ starter: starterList(1, 30) });
     const [r] = itemsOf((await look(kit)).plan);
     const id = (await kit.repo.nativeKeyCards("nl", [refKey(r!)], DAY0))[0]!.card.id;
+    await kit.services.answerReview(id, 3, 2000);
+    // In its step it is open (307).
+    expect((await start(kit)).lesson.refs).toContain(r);
+    kit.clock.set(kit.clock.now() + 1000);
     const { reviewId } = await kit.services.answerReview(id, 3, 2000);
     expect((await start(kit)).lesson.refs).not.toContain(r);
     await kit.services.undoReview(id, reviewId);

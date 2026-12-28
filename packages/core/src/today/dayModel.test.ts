@@ -63,6 +63,8 @@ const LESSON = 10;
 const NEW_LISTED = 200;
 /** A look at a flashcard takes a third of the time of an exercise, as 9 and 27 seconds. */
 const CARD_TIME = 1 / 3;
+/** A flashcard is asked this often in a day at most. */
+const MOST_LOOKS = 20;
 const CARDS = { options: DEFAULT_DECK_OPTIONS, params: DEFAULT_FSRS_PARAMS, fuzz: false };
 
 function named(prefix: string, n: number) {
@@ -374,7 +376,7 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       luck() < Math.max(0.3, chance(logit(within(recallAt(w.state!, now), 0.02, 0.995)) + skill));
     /** One answer on a flashcard. Only this sets the word's date. */
     const grade = (w: Word, rating: CardRating) => {
-      const next = balanced(answerCard(w.state, rating, now, CARDS), w.state, now);
+      const next = balanced(answerCard(w.state, rating, now, CARDS, dayEnd), w.state, now);
       if (w.state) addDue(w.state.due, -1);
       else active.push(w);
       w.state = cardNotBefore(next, dayEnd);
@@ -383,18 +385,23 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
     };
     const flashcard = (w: Word) => {
       now += 9_000;
-      // A new word is not known yet. A miss comes back once, some minutes later.
+      // A new word is not known yet.
       const known = w.state !== undefined && right(w);
       grade(w, known ? 3 : 1);
-      if (known && w.seenOn !== d) w.rightDays++;
-      if (!known) {
-        w.missedOn = d;
+      let good = known;
+      // The card comes back until its steps are done (307).
+      for (let looks = 1; w.state!.state !== 2 && looks < MOST_LOOKS; looks++) {
         now += 1000;
-        grade(w, luck() < 0.95 ? 3 : 1);
+        const remembered = luck() < 0.95;
+        grade(w, remembered ? 3 : 1);
+        good &&= remembered;
       }
+      // A miss takes the day, also after a right answer (303).
+      if (!good) w.missedOn = d;
+      else if (w.seenOn !== d) w.rightDays++;
       w.seenOn = d;
       seen.add(w);
-      if (known && w.rightDays === OPEN_DAYS) count(w);
+      if (good && w.rightDays === OPEN_DAYS) count(w);
     };
     /** An exercise takes its time once more when it was missed: it comes back at the end. */
     const exercise = (correct: boolean) => {
@@ -559,10 +566,11 @@ describe("the day's plan over many days", () => {
           const clear = after.findIndex((p) => p.oldest === null || p.oldest >= back);
           expect(clear).toBeGreaterThan(0);
           expect(clear).toBeLessThanOrEqual(21);
-          // A pile may stay (301), and no word in it waits longer than 15 days. The 15 days are
-          // measured, not decided.
+          // A pile may stay (301), and no word in it waits longer than 19 days. Measured, not
+          // decided: 18 in Amsterdam, 16 in UTC and New York. It was 16 before a missed card came
+          // back until its steps are done (307).
           const waits = after.slice(clear).map((p) => (p.oldest === null ? 0 : p.d - p.oldest));
-          expect(Math.max(...waits)).toBeLessThanOrEqual(15);
+          expect(Math.max(...waits)).toBeLessThanOrEqual(19);
           const few = after.filter((p) => p.fresh < Math.min(NEW_WORDS_MIN, p.unused));
           expect(few).toEqual([]);
           // Each place for a sentence found a word that was ready for it.
@@ -588,8 +596,8 @@ describe("the day's plan over many days", () => {
     { timeout: 60_000 },
     () => {
       for (const [minutes, due] of [
-        [20, 76],
-        [45, 176],
+        [20, 68],
+        [45, 143],
       ] as const) {
         const later: number[] = [];
         for (let i = 0; i < 24; i++) {
@@ -629,30 +637,32 @@ describe("the day's plan over many days", () => {
   });
 
   it(
-    "measured, not decided: the A1 goals take about 5 months for one in four and 8 for half, at 20 minutes on 5 days a week, and who does half of each day does not reach them in 400 days",
+    "measured, not decided: the A1 goals take about 5 months for one in four and 9 for half, at 20 minutes on 5 days a week, and who does half of each day does not reach them in 400 days",
     { timeout: 120_000 },
     () => {
       const learners = Array.from({ length: 24 }, (_, i) => mixed(i));
       const reached = learners.map(
         (o) => play({ ...o, minutes: 20, week: 5, days: 400, until: 0 }).reached[0]!,
       );
-      // Measured on 27 December 2026: one in four is there on day 147, half on day 252. The clock
-      // changes of a time zone move the day of these 24 (262 in UTC); of 120 it is 232 or 233.
-      expect(Math.abs(quantile(reached, 0.25) - 147)).toBeLessThanOrEqual(14.7);
-      expect(Math.abs(quantile(reached, 0.5) - 252)).toBeLessThanOrEqual(25.2);
+      // Measured on 28 December 2026: one in four is there on day 161, half on day 284. It was 147
+      // and 252 before the steps of 307. The clock changes of a time zone move the days of these 24
+      // (156 and 282 in UTC, 158 and 290 in New York).
+      expect(Math.abs(quantile(reached, 0.25) - 161)).toBeLessThanOrEqual(16.1);
+      expect(Math.abs(quantile(reached, 0.5) - 284)).toBeLessThanOrEqual(28.4);
       const late = learners.filter((_, i) => reached[i] === null);
       // All 6 who do half of each day, since the grammar comes after the flashcards. A fact about
       // the day as it is, no aim: when fewer are late, the day got better and the 6 goes down.
       expect(learners.filter((o) => o.effort === 0.5)).toHaveLength(6);
       expect(late.filter((o) => o.effort === 0.5)).toHaveLength(6);
-      // And three who forget much.
+      // And three who forget much, with one who remembers 84%.
       expect(late.filter((o) => o.effort !== 0.5 && o.right < 0.83)).toHaveLength(3);
-      expect(late).toHaveLength(9);
-      // The day of 0.5.2 took 4 to 9 months. Who remembers 88% and does the whole list is as fast.
+      expect(late).toHaveLength(10);
+      // The day of 0.5.2 took 4 to 9 months. Who remembers 88% and does the whole list is as fast:
+      // measured, on day 183 at the latest (165 before 307).
       const sure = reached.filter(
         (_, i) => learners[i]!.right >= 0.88 && learners[i]!.effort !== 0.5,
       );
-      expect(Math.max(...sure.map((d) => d ?? Infinity))).toBeLessThanOrEqual(5.5 * 30.4);
+      expect(Math.max(...sure.map((d) => d ?? Infinity))).toBeLessThanOrEqual(6.1 * 30.4);
     },
   );
 });

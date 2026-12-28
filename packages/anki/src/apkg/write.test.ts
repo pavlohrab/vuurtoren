@@ -6,6 +6,7 @@ import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
   type CardReview,
+  type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   type NativeCard,
   type NativeNote,
@@ -15,7 +16,7 @@ import { convertWordNote } from "../convert.js";
 import { VUURTOREN_NOTETYPE, VUURTOREN_NOTETYPE_ANKI_ID } from "../native.js";
 import { buildNativeImport } from "./convert.js";
 import { type OpenSqlite, readAnkiPackage } from "./read.js";
-import { type CreateSqlite, writeAnkiPackage } from "./write.js";
+import { type CreateSqlite, revlogRows, writeAnkiPackage } from "./write.js";
 
 const create: CreateSqlite = async () => {
   const db = new DatabaseSync(":memory:");
@@ -135,6 +136,34 @@ describe("writeAnkiPackage", () => {
       [201, 3, 1, 2000],
     ]);
     expect(await col.media[0]!.bytes()).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it("writes a card in its ten-minute step as one, and reads it back in that step", async () => {
+    const inp = input();
+    const options = inp.decks[0]!.options;
+    const at = NOW - 60_000;
+    const first = answerCard(undefined, 1, at - 60_000, ctx);
+    const schedule = answerCard(first, 3, at, ctx);
+    inp.cards[1] = { ...inp.cards[1]!, schedule };
+    inp.reviews.push(
+      { cardId: 202, at: at - 60_000, rating: 1, kind: "learn", durationMs: 1000 },
+      { cardId: 202, at, rating: 3, kind: "learn", durationMs: 1000 },
+    );
+    expect(options.learningSteps).toEqual([1, 10]);
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const db = new DatabaseSync(":memory:");
+    db.deserialize(unzipSync(bytes)["collection.anki21"]!);
+    const row = db.prepare("SELECT type, queue, left, due FROM cards WHERE id = 202").get();
+    expect({ ...row }).toEqual({ type: 1, queue: 1, left: 1, due: (at + 600_000) / 1000 });
+
+    const col = await readAnkiPackage(bytes, open);
+    const { events } = await buildNativeImport(
+      col,
+      col.decks.map((d) => d.name),
+      { lang: "nl", origin: "apkg" },
+    );
+    const back = events.flatMap((e) => e.cards).find((c) => c.id === 202)!;
+    expect(back.schedule).toMatchObject({ state: 1, learningSteps: 1, due: at + 600_000 });
   });
 
   it("takes along the pictures and sounds a note keeps from merged words", async () => {
@@ -293,4 +322,29 @@ describe("writeAnkiPackage", () => {
     const guids = db.prepare("SELECT guid FROM notes ORDER BY id").all() as { guid: string }[];
     expect(guids.map((g) => g.guid)).toEqual(["vuurtoren2t", "vuurtoren2u", "vuurtoren2v"]);
   });
+});
+
+it("the intervals Anki shows count the days where each answer was given", () => {
+  // Noon and 23:30 in New York: one study day there, two by the UTC date.
+  const at = [Date.UTC(2026, 2, 2, 17), Date.UTC(2026, 2, 3, 4, 30), Date.UTC(2026, 2, 9, 17)];
+  const ends = [Date.UTC(2026, 2, 3, 9), Date.UTC(2026, 2, 3, 9), Date.UTC(2026, 2, 10, 8)];
+  let s: CardSchedule | undefined;
+  const given: number[] = [];
+  const reviews = at.map((t, i): CardReview => {
+    s = answerCard(s, i ? 3 : 4, t, ctx, ends[i]!);
+    given.push(s.scheduledDays);
+    return {
+      cardId: 1,
+      at: t,
+      rating: i ? 3 : 4,
+      kind: "review",
+      durationMs: 0,
+      notBefore: ends[i]!,
+    };
+  });
+  const days = (list: CardReview[]) => revlogRows(list, DEFAULT_DECK_OPTIONS, []).map((r) => r.ivl);
+  expect(days(reviews)).toEqual(given);
+  expect(
+    days(reviews.map((r) => ({ ...r, notBefore: undefined }) as unknown as CardReview)),
+  ).not.toEqual(given);
 });

@@ -45,7 +45,7 @@ export function CardsEnd({
   firstWords: readonly DayWord[];
   /** Something was answered, or marked as known, in this visit. */
   did: boolean;
-  /** Missed cards that come back later. */
+  /** Cards in a learning step that can't be shown yet. */
   waiting: number;
   /** Said when words of the list wait for the server. No other flashcard is left then. */
   away: ReactNode;
@@ -147,8 +147,7 @@ export function CardsEnd({
           </h1>
           {waiting > 0 ? (
             <p className="ld-count">
-              {plural(waiting, "card")} you missed {waiting === 1 ? "comes" : "come"} back with your
-              next flashcards.
+              {plural(waiting, "card")} {waiting === 1 ? "comes" : "come"} back in a few minutes.
             </p>
           ) : null}
           {first.length > 0 ? (

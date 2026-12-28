@@ -77,9 +77,16 @@ for (const [width, height] of [
     for (const day of ["normal", "done", "none", "firstdone", "back", "monday", "anki"]) {
       await page.goto(`/?demo&day=${day}`);
       // The last parts of the page: all that the sheet shows is there then. The first day, once it
-      // is done, has nothing optional.
-      await expect(page.locator(".dp-story").first()).toBeVisible({ timeout: 20_000 });
-      if (day !== "firstdone") await expect(page.locator(".opt")).toBeVisible({ timeout: 20_000 });
+      // is done, has its first story to read, and no story of today and nothing optional.
+      if (day === "firstdone") {
+        await expect(page.getByRole("heading", { name: "Your first story" })).toBeVisible({
+          timeout: 20_000,
+        });
+        await expect(page.locator(".dp")).toHaveCount(0);
+      } else {
+        await expect(page.locator("button.dp-story").first()).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator(".opt")).toBeVisible({ timeout: 20_000 });
+      }
       const seen = await page.evaluate(() => (window as unknown as { sheets: number[] }).sheets);
       expect(seen, day).toHaveLength(1);
       heights.add(seen[0]!);

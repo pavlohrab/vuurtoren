@@ -42,7 +42,7 @@ import {
   useToast,
   Wire,
 } from "@app/ui";
-import { nextStudyDayStart, studyDayStart } from "@app/core";
+import { LEARN_AHEAD_MS, nextStudyDayStart, studyDayStart } from "@app/core";
 import { comesBack } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText, noEnglish } from "../../services/errors.js";
@@ -59,7 +59,7 @@ import { PlayButton, useSay } from "../../audio/useSay.js";
 import { useFeel, useSoundUnlock } from "../../practice/feel.js";
 import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
-import { reviewCounts } from "./reviewCounts.js";
+import { type Move, countsNow, doneIn, takenBack } from "./reviewCounts.js";
 import { useSheetBars } from "../../theme.js";
 import { useGoUp } from "../../shell/UpLink.js";
 import { todayQuery } from "../../todayQuery.js";
@@ -95,6 +95,14 @@ const DAY_WAIT = 2000;
 const UNDO_SHOWS_MS = 150;
 /** The pause between a card's word and its sentence. */
 const SENTENCE_PAUSE_MS = 600;
+
+/** Whether an answer keeps the card in the steps that Review waits for, as its button says. */
+const staysInStep = (card: ReviewCard, rating: CardRating) =>
+  !!card.returns?.[rating] &&
+  Number(/^(\d+)m$/.exec(card.intervals[rating])?.[1] ?? Infinity) <= LEARN_AHEAD_MS / 60_000;
+/** Where a card on screen is counted: one that was answered today is in a step. */
+const placeOf = (card: ReviewCard, at: number) =>
+  (card.lastReview ?? 0) >= studyDayStart(at) ? "steps" : "left";
 
 /** What a run has after or without the day's cards. */
 const RUNS = ["new", "learning", "due", "met"] as const;
@@ -182,7 +190,7 @@ export function Review() {
         asked = { kind: more === "due" ? "due" : "new", count: ids.length, ids };
       }
       // The cards answered this session are kept while the app is open, so leaving the review
-      // (Feedback, Back) and coming back still brings the missed ones back after their short wait.
+      // (Feedback, Back) and coming back still asks one whose answer was taken back.
       const retries = keptRetries();
       const again = pressed.current;
       pressed.current = false;
@@ -194,7 +202,8 @@ export function Review() {
         : retries
           ? services.reviewQueue(asked, retries)
           : services.reviewQueue(asked));
-      return { ...session, after };
+      // With an answer saved meanwhile, nobody knows whether its numbers have that answer.
+      return { ...session, after, clean: after === writes.current && !reviewLine() };
     },
     staleTime: Infinity,
     gcTime: 0,
@@ -234,7 +243,7 @@ export function Review() {
    */
   const [gone, setGone] = useState<ReadonlyMap<number, number>>(new Map());
   const after = queue.data?.after ?? 0;
-  const { cards, toGo } = useMemo(() => {
+  const cards = useMemo(() => {
     const all = queue.data?.cards ?? [];
     const away = (id: number) => (gone.get(id) ?? 0) > after;
     const fetched = new Map(all.map((c) => [c.cardId, c]));
@@ -243,18 +252,25 @@ export function Review() {
       return now && queue.data && !away(c.cardId) ? [now] : [];
     });
     const ids = new Set(first.map((c) => c.cardId));
-    const added = first.filter((c) => !fetched.has(c.cardId)).length;
-    const answered = all.filter((c) => away(c.cardId)).length;
-    return {
-      cards: [...first, ...all.filter((c) => !ids.has(c.cardId) && !away(c.cardId))],
-      // To go: the cards ready now. A missed card comes back once and counts under "to retry"
-      // until then, so the number moves with every first answer.
-      toGo: Math.max(0, (queue.data?.remaining ?? all.length) - answered + added),
-    };
+    return [...first, ...all.filter((c) => !ids.has(c.cardId) && !away(c.cardId))];
   }, [queue.data, after, ahead, gone]);
+  /** What each answer and undo of this visit did to the counts. */
+  const [moves, setMoves] = useState<readonly Move<Answered>[]>([]);
+  /** The queue that the counts start from: the last one that no answer cut short. */
+  const [counted, setCounted] = useState<typeof queue.data>();
+  if (queue.data !== counted && (!queue.data || !counted || queue.data.clean))
+    setCounted(queue.data);
   // Flashcards of the day that were done before this visit, so a reload keeps the bar's place.
   const [earlier, setEarlier] = useState<number | null>(null);
-  if (ofToday && earlier === null && queue.data) setEarlier(queue.data.done ?? 0);
+  /** What was done before this visit changed: the queue read after this write says it anew. */
+  const [recount, setRecount] = useState<number | null>(null);
+  if (ofToday && counted) {
+    if (earlier === null) setEarlier(counted.done ?? 0);
+    else if (recount !== null && counted.after >= recount) {
+      setEarlier((counted.done ?? 0) - doneIn(moves));
+      setRecount(null);
+    }
+  }
   const card = cards[0];
   if (card && ahead[0]?.card.cardId !== card.cardId)
     setAhead([{ card, keep: true }, ...ahead.filter((a) => a.card.cardId !== card.cardId)]);
@@ -445,6 +461,8 @@ export function Review() {
     const { cardId } = card;
     const known: { undo?: KnownUndo } = {};
     const own: Answered = { card, at: Date.now(), counted: false, known };
+    const from = placeOf(card, own.at);
+    setMoves((all) => [...all, { of: own, n: Infinity, from, to: null }]);
     setError(null);
     riseNext.current = true;
     setCardAt(performance.now());
@@ -459,6 +477,7 @@ export function Review() {
         if (undo) known.undo = undo;
         else setGiven(given.current.filter((a) => a !== own));
         const saved = ++writes.current;
+        setMoves((all) => all.map((m) => (m.of === own ? { ...m, n: saved } : m)));
         setGone((g) => new Map(g).set(cardId, saved));
         refreshAfterAnswer(qc);
       } catch (e) {
@@ -466,6 +485,7 @@ export function Review() {
         setError({ text: said });
         if (!alive.current) toast(said);
         setGiven(given.current.filter((a) => a !== own));
+        setMoves((all) => all.filter((m) => m.of !== own));
         setGone((g) => {
           const next = new Map(g);
           next.delete(cardId);
@@ -486,6 +506,9 @@ export function Review() {
       // As it was first shown: a later reading brings the card with what happened since.
       const seen = ahead.find((a) => a.card.cardId === cardId)?.card ?? card;
       const own: Answered = { card, at, counted: false };
+      const from = placeOf(card, at);
+      const to = staysInStep(card, rating) ? "steps" : "done";
+      setMoves((all) => [...all, { of: own, n: Infinity, from, to }]);
       setError(null);
       riseNext.current = thrown;
       // A key answers on purpose: its next card takes a press at once.
@@ -506,12 +529,15 @@ export function Review() {
             // Nothing was stored: the next reading says when the card comes again.
             const read = ++writes.current;
             setGone((g) => new Map(g).set(cardId, read));
+            setMoves((all) => all.map((m) => (m.of === own ? { ...m, n: read, to: null } : m)));
+            setRecount(read);
             setAnswerCount((n) => n - 1);
             setGiven(given.current.filter((a) => a !== own));
             return;
           }
           own.reviewId = reviewId;
           const saved = ++writes.current;
+          setMoves((all) => all.map((m) => (m.of === own ? { ...m, n: saved } : m)));
           setGone((g) => new Map(g).set(cardId, saved));
           refreshAfterAnswer(qc);
           const day = studyDayStart(at);
@@ -530,6 +556,7 @@ export function Review() {
           if (!alive.current) toast(said);
           setAnswerCount((n) => n - 1);
           setGiven(given.current.filter((a) => a !== own));
+          setMoves((all) => all.filter((m) => m.of !== own));
           setGone((g) => {
             const next = new Map(g);
             next.delete(cardId);
@@ -574,7 +601,8 @@ export function Review() {
         try {
           if (own?.known) {
             if (own.known.undo) await services.undoKnown!(own.known.undo);
-            writes.current++;
+            const saved = ++writes.current;
+            setMoves((all) => takenBack(all, (a) => a === own, saved));
             refreshAfterAnswer(qc);
             setGone((g) => {
               const next = new Map(g);
@@ -595,7 +623,8 @@ export function Review() {
             : await services.lastReview();
           if (!last) return;
           await (undoOwn ? undoOwn() : services.undoReview(last.cardId, last.reviewId));
-          writes.current++;
+          const saved = ++writes.current;
+          setMoves((all) => takenBack(all, (a) => a.reviewId === last.reviewId, saved));
           refreshAfterAnswer(qc);
           const day = studyDayStart(Date.now());
           const kept = keptRetries();
@@ -607,7 +636,7 @@ export function Review() {
             return next;
           });
           if (!own) {
-            setEarlier((n) => n && n - 1);
+            setRecount(saved);
             wanted.current.push(last.cardId);
             return;
           }
@@ -634,7 +663,8 @@ export function Review() {
   }, [services, save, bring, setGiven, readStored, qc, toast]);
 
   const waiting = queue.data?.waiting ?? 0;
-  const left = toGo + waiting;
+  const counts = countsNow(counted, moves, earlier ?? 0);
+  const left = counts.toGo + counts.toRetry;
   /** Something is not saved or not read again yet, so the numbers are not the last ones. */
   const busy = work > 0 || [...gone.values()].some((n) => n > after);
   // A swipe answers on the front too: no need to show the answer first.
@@ -732,20 +762,40 @@ export function Review() {
     return () => window.removeEventListener("keydown", onKey);
   }, [keys, card, shown, answerAt, reveal, takeBack, wordSaying, play]);
 
+  // The days that the answer gives go by the cards due on each day. So they are read as the answer
+  // shows, for this card alone, and after the answers before it.
+  const { reviewIntervals } = services;
+  const moved = useQuery({
+    queryKey: ["review", "intervals", cardKey, studyDayStart(queue.dataUpdatedAt)],
+    queryFn: async ({ signal }) => {
+      while (reviewLine()) await reviewLine();
+      // The save that it waited for made it begin again.
+      signal.throwIfAborted();
+      return reviewIntervals!(card!.cardId);
+    },
+    enabled: shown && !!card && !!reviewIntervals,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  /** Until they are read a button says no days, as they can still move. Minutes don't. */
+  const waits = !!reviewIntervals && moved.isPending;
+  const intervalOf = (r: CardRating) => {
+    const own = card!.intervals[r];
+    return waits && !/[mh]$/.test(own) ? "\u00a0" : (moved.data?.[r] ?? own);
+  };
+
   const navigate = useNavigate();
   const goUp = useGoUp();
   // From Today it goes back, so that Back on Today never opens the cards again.
   const leave = () => (from === "today" ? goUp("/") : void navigate({ to: home.to }));
-  const counts = reviewCounts({
-    answered: (ofToday ? (earlier ?? 0) : 0) + answerCount,
-    retries: waiting,
-    left: toGo,
-  });
   const rates = card && {
-    again: comesBack(card.intervals[1]),
-    hard: comesBack(card.intervals[2]),
-    good: comesBack(card.intervals[3]),
-    easy: comesBack(card.intervals[4]),
+    again: comesBack(intervalOf(1)),
+    hard: comesBack(intervalOf(2)),
+    good: comesBack(intervalOf(3)),
+    easy: comesBack(intervalOf(4)),
   };
   // No card, and none on its way.
   const ended =
@@ -953,7 +1003,7 @@ export function Review() {
           }}
         />
       ) : busy || readingDay || (queue.isFetching && left > 0) ? (
-        <p className="review-end-lede" role="status">
+        <p className="review-end-lede review-checking" role="status">
           Checking for more cards…
         </p>
       ) : error && !error.undo ? (

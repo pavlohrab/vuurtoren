@@ -85,7 +85,7 @@ export const deck = (
   once = false,
 ) => `<div class="v-deck" data-deck${open ? " data-a data-open" : ""}${once ? " data-once" : ""}><div class="v-stack">${cards.map(([w, s, en], i) => `<div class="rv-card" data-c${i ? " data-back" : ""}><p class="ls-word" lang="nl">${w}</p><p class="cr-q" lang="nl">${s}</p><p class="v-ans">${en}</p>${once ? `<p class="v-nextr" role="status"></p>` : ""}</div>`).join("")}</div>
 <div class="v-foot"><button type="button" class="v-btn v-btn--p v-show" data-show>Show answer</button><div class="rv-bs" role="group" aria-label="How well did you know it?">${[
-  ["left", "Again", "today", "arrow-left"],
+  ["left", "Again", "10 min", "arrow-left"],
   ["down", "Hard", "2 days", "arrow-down"],
   ["right", "Good", "5 days", "arrow-right"],
   ["up", "Easy", "11 days", "arrow-up"],

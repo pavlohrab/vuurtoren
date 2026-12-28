@@ -2,7 +2,7 @@ import { createSaveLine } from "../saveLine.js";
 
 /**
  * The cards answered in this review session, kept while the app is open: leaving the review
- * (Feedback, Back) and coming back still brings the missed ones back after their wait.
+ * (Feedback, Back) and coming back still brings back a card whose answer was taken back.
  */
 export type Retries = { day: number; ids: readonly number[] } | undefined;
 

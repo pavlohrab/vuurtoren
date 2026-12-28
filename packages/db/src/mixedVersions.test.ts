@@ -12,6 +12,7 @@ import {
   cardNotBefore,
   nextStudyDayStart,
   ref,
+  studyDayStart,
 } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
@@ -233,10 +234,10 @@ describe("this version's log on a 0.4.9 device", () => {
       expect(await old.repo.practiceItems("nl")).toEqual([state]);
       expect(await old.repo.setting("settings")).toEqual(settings);
       expect((await old.repo.nativeCard("nl", 101))?.card.schedule).toEqual(reviewed);
-      // The card a lesson started is due when the next study day starts.
+      // The card a lesson started is in its step of ten minutes.
       const newCard = (await old.repo.nativeCard("nl", 102))?.card.schedule;
       expect(newCard).toEqual(started);
-      expect(newCard?.due).toBe(nextStudyDayStart(AT));
+      expect(newCard?.due).toBe(AT + 4 + 600_000);
       expect(await old.repo.nativeReviews("nl")).toEqual([
         { cardId: 101, at: AT + 3, rating: 3, kind: "review", durationMs: 1000 },
         { cardId: 102, at: AT + 4, rating: 3, kind: "learn", durationMs: 1000 },
@@ -261,7 +262,7 @@ describe("a card both devices answered", () => {
     await current.append(notes);
     await sync();
 
-    // Both say "Again", the old device first. This version holds the card to the next study day.
+    // Both say "Again", the old device first. Each version has the card in its step.
     const [first, second] = [NOON + 1000, NOON + 2000];
     t = first;
     await old.repo.append(review(101, 1, first, held));
@@ -278,9 +279,9 @@ describe("a card both devices answered", () => {
       await sync();
       expect(await answered(old.repo)).toEqual([first, second]);
       expect(await answered(current)).toEqual([first, second]);
-      expect((await card(current)).due).toBe(floor);
+      expect((await card(current)).due).toBe(Date.UTC(2026, 11, 14, 12, 10, 2));
       // Fixed numbers, so that a change in @app/core that alters what the old code computes
-      // shows here. 0.4.9 knows no floor: ten minutes after the second answer.
+      // shows here: ten minutes after the second answer.
       expect((await card(old.repo)).due).toBe(Date.UTC(2026, 11, 14, 12, 10, 2));
       expect((await card(old.repo)).stability).toBeCloseTo(STABILITY, 6);
     }
@@ -288,6 +289,34 @@ describe("a card both devices answered", () => {
     const updated = await createRepository(old.driver, { deviceId: "old", now });
     expect(await answered(updated)).toEqual([first, second]);
     expect(await card(updated)).toEqual(await card(current));
+  });
+});
+
+describe("an answer of 0.5.3 on this version", () => {
+  it("keeps its card for the next day, and out of today's steps", async () => {
+    let t = NOON;
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "new",
+      now: () => t++,
+    });
+    await repo.append(notes);
+    // 0.5.3 moved the end of the step to the start of the next study day.
+    const morning = nextStudyDayStart(NOON);
+    const miss = review(101, 1, NOON, held);
+    await repo.append({
+      ...miss,
+      schedule: { ...miss.schedule, due: morning },
+      notBefore: morning,
+    });
+    for (let i = 0; i < 2; i++) {
+      if (i) await repo.rebuild();
+      expect((await repo.nativeCard("nl", 101))?.card.schedule?.due).toBe(morning);
+      const plan = { ids: [101] };
+      expect(
+        await repo.nativePlannedQueue("nl", NOON + 3_600_000, studyDayStart(NOON), plan, 50),
+      ).toMatchObject({ cards: [], steps: 0, waiting: 0, nextDue: morning });
+    }
+    expect((await repo.nativeDayPlan("nl", morning, morning)).ids).toEqual([101]);
   });
 });
 

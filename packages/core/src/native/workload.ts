@@ -21,6 +21,7 @@ export const mondayFirst = (jsDay: number) => (jsDay + 6) % 7;
  *
  * @param dueOn reviews already due on the day `d` days from now
  * @param weekdayOf Monday-first weekday of the day `d` days from now
+ * @param bounds the first and the last day that the other answers leave (`balanceAnswers`)
  */
 export function balanceInterval(
   interval: number,
@@ -29,13 +30,15 @@ export function balanceInterval(
   dueOn: (d: number) => number,
   weekdayOf: (d: number) => number,
   week: WeekLoad = NORMAL_WEEK,
+  bounds: { from: number; to: number } = { from: 1, to: maxInterval },
 ): number {
   const planned = Math.max(1, Math.round(interval));
   if (planned < 3) return planned;
   const { min_ivl, max_ivl } = get_fuzz_range(planned, Math.max(0, elapsedDays), maxInterval);
+  const within = (d: number) => Math.max(bounds.from, Math.min(bounds.to, d));
   let best = planned;
   let bestCost = Number.POSITIVE_INFINITY;
-  for (let d = min_ivl; d <= max_ivl; d++) {
+  for (let d = within(min_ivl); d <= within(max_ivl); d++) {
     const share = week[weekdayOf(d)] ?? 1;
     // An "as little as possible" day takes a card only when every day in the range is one.
     const cost = share > 0 ? (dueOn(d) + 1) / share : 1e9 + dueOn(d);
@@ -48,6 +51,36 @@ export function balanceInterval(
     }
   }
   return best;
+}
+
+/** The days of Hard, Good and Easy. An answer that gives a step has none. */
+export type AnswerDays = Partial<Record<2 | 3 | 4, number>>;
+
+/**
+ * `balanceInterval` for the answers of one card, in their order as in Anki: Good is not before Hard,
+ * and Easy is at least a day after Good. Hard and Good leave the longest interval to Easy. Where
+ * the longest interval is under 3 days nothing moves, so they can share a day.
+ */
+export function balanceAnswers(
+  days: AnswerDays,
+  elapsedDays: number,
+  maxInterval: number,
+  dueOn: (d: number) => number,
+  weekdayOf: (d: number) => number,
+  week: WeekLoad = NORMAL_WEEK,
+): AnswerDays {
+  const longest = Math.max(1, Math.round(maxInterval));
+  const out: AnswerDays = {};
+  let from = 1;
+  for (const r of [2, 3, 4] as const) {
+    const planned = days[r];
+    if (planned === undefined) continue;
+    const bounds = { from, to: r === 4 ? longest : longest - 1 };
+    const d = balanceInterval(planned, elapsedDays, longest, dueOn, weekdayOf, week, bounds);
+    out[r] = d;
+    from = r === 3 ? d + 1 : d;
+  }
+  return out;
 }
 
 /**

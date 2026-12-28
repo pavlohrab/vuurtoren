@@ -240,7 +240,7 @@ export function revlogRows(
       rows.push({ at: r.at, ease: 0, ivl: 0, lastIvl: last, type: REVLOG_TYPE.manual, time: 0 });
       continue;
     }
-    s = answerCard(s, r.rating, r.at, { options, params, fuzz: false });
+    s = answerCard(s, r.rating, r.at, { options, params, fuzz: false }, r.notBefore);
     const ivl = revlogInterval(s, r.at);
     rows.push({
       at: r.at,

@@ -23,7 +23,11 @@ async function after(n: number, day: "normal" | "first" = "normal", mixRounds = 
   const services = demo({ day });
   await services.saveSettings({ mixRounds });
   const { cards } = await services.reviewQueue();
-  for (const c of cards.slice(0, n)) await services.answerReview(c.cardId, 3, 1000);
+  for (const c of cards.slice(0, n)) {
+    await services.answerReview(c.cardId, 3, 1000);
+    // The second Good of a new word ends its learning steps.
+    if (c.returns?.[3]) await services.answerReview(c.cardId, 3, 1000);
+  }
   return services;
 }
 

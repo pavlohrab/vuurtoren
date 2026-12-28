@@ -354,7 +354,7 @@ export function ReviewEnd({
             <p className="review-end-lede">
               {answers ? `${plural(answers, "answer")} in this review. ` : null}
               {waiting > 0
-                ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
+                ? `${plural(waiting, "card")} ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
                 : null}
             </p>
           ) : null}

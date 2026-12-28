@@ -3,6 +3,8 @@ import {
   cardPaceOf,
   daySize,
   daySplit,
+  FIRST_DAY_CARD_PACE,
+  FIRST_DAY_NEW_WORDS,
   grammarShare,
   MINUTES,
   minutesFromNewWords,
@@ -11,6 +13,7 @@ import {
   paceOf,
   sentencesFor,
 } from "./minutes.js";
+import { minutesFor } from "./progress.js";
 
 describe("the minutes a day in numbers (S12)", () => {
   it("the table of the spec at 30 seconds an item", () => {
@@ -71,6 +74,10 @@ describe("the speed of flashcards", () => {
     expect([cardPaceOf([]), cardPaceOf([{ cards: 0, ms: 0 }])]).toEqual([9, 9]);
     expect(cardPaceOf([day(120)])).toBe(12);
     expect(cardPaceOf([day(60), day(100)])).toBe(8);
+  });
+  it("is 36 seconds on the first day, three looks at each new word: 6 minutes for 10", () => {
+    expect(FIRST_DAY_CARD_PACE).toBe(36);
+    expect(minutesFor(FIRST_DAY_NEW_WORDS, FIRST_DAY_CARD_PACE)).toBe(6);
   });
   it("is the median of the last 14 days, between 3 and 60 seconds", () => {
     expect(cardPaceOf([day(60), day(120), day(200)])).toBe(12);

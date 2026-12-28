@@ -35,23 +35,25 @@ import {
   type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  LEARN_AHEAD_MS,
   type Grade,
   type DayPlan,
+  type DeckOptions,
   type ItemRef,
   type LanguageProfile,
   type NativeCard,
   NORMAL_WEEK,
+  type AnswerDays,
   type WeekLoad,
-  answerCard,
   cardNotBefore,
-  balanceInterval,
+  balanceAnswers,
   clozeNumbers,
   dailyLoad,
   mondayFirst,
   paramsDecay,
   parseRef,
   destinationDecks,
-  formatInterval,
+  formatWait,
   nextStudyDayStart,
   normalizeKey,
   previewCard,
@@ -195,6 +197,11 @@ const MIME: Record<string, string> = {
   flac: "audio/flac",
 };
 
+/** What each answer makes of a card. */
+type Answers = Record<CardRating, CardSchedule>;
+/** The answers that give days when no step is left; Again never does. */
+const DAY_RATINGS = [2, 3, 4] as const;
+
 const RATING_OF: Record<Grade, CardRating> = { again: 1, hard: 2, good: 3, easy: 4 };
 
 /** The events of one write stand this close to the press, also when its save waited its turn. */
@@ -262,15 +269,17 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const back = tmpl
       ? renderTemplate(tmpl.back, fields, card.ord, true, front.html)
       : { html: note.fields.slice(1).join("<br>"), audio: [] };
-    const preview = previewCard(card.schedule, at, { options: v.options, params: p, fuzz: false });
-    // The buttons say when the card comes back: the next study day at the earliest. A first miss
-    // of the day is the exception, back in this run when its step ends.
-    const answeredToday = (card.schedule?.lastReview ?? 0) >= studyDayStart(at);
+    const dayEnd = nextStudyDayStart(at);
+    const ctx = { options: v.options, params: p, fuzz: false };
+    const preview = previewCard(card.schedule, at, ctx, dayEnd);
+    // When the card comes back: the end of its next step, or the days FSRS gives. The days move
+    // with the cards due, so `reviewIntervals` says them for the card on screen.
     const intervals = {} as Record<CardRating, string>;
+    const returns = {} as Record<CardRating, boolean>;
     for (const r of [1, 2, 3, 4] as const) {
-      const returns = r === 1 && !answeredToday && preview[r].state !== 2;
-      const wait = preview[r].due - at;
-      intervals[r] = formatInterval(returns ? wait : Math.max(wait, DAY_MS));
+      const { due, state } = preview[r];
+      intervals[r] = formatWait(due, at, dayEnd);
+      returns[r] = state !== 2 && due < dayEnd;
     }
     // Vuurtoren lays out a vocabulary card itself when it shows the word on the front (a
     // recognition card); other templates (production cards, clozes) keep their own layout.
@@ -297,6 +306,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       audioBack: back.audio,
       media,
       intervals,
+      returns,
     };
     if (wordShown && vocab) {
       out.word = stripTags(fields[vocab.word] ?? "");
@@ -368,6 +378,19 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const { id, deck } = free.event.cards[0]!;
     if (id !== made.event.cards[0]!.id) wentTo.set(made.event.cards[0]!.id, id);
     return { v: viewOf(free, await optionsOf(lang, deck)), add: free.event };
+  }
+
+  /** The card that an answer to a shown one would be for (`saveReview`). Writes and keeps nothing. */
+  async function cardShown(lang: string, shownId: number, at: number) {
+    const made = deps.wordCards?.unsaved(shownId);
+    const v = await repo.nativeCard(lang, await repo.nativeCardNow(lang, cardOfShown(shownId)));
+    if (!made || (v && (await isCardOf(lang, v, made)))) return v;
+    const held = await repo.nativeKeyCards(lang, [made.key], studyDayStart(at));
+    const card = askedCard(held.map((c) => c.card));
+    if (card) return repo.nativeCard(lang, card.id);
+    // Taken out of the reviews meanwhile.
+    if (held.length > 0) return null;
+    return viewOf(made, await optionsOf(lang, made.event.cards[0]!.deck));
   }
 
   /**
@@ -479,15 +502,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
       return { reviewId: "", elsewhere: true };
     const prev = v.card.schedule;
-    let schedule = answerCard(prev, rating, at, {
-      options: v.options,
-      params: await params(lang),
-      fuzz: false,
-    });
-    if (schedule.state === 2)
-      schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
-    const notBefore = nextStudyDayStart(at);
-    schedule = cardNotBefore(schedule, notBefore);
+    const schedule = await scheduleAfter(lang, prev, v.options, rating, at);
     const { key } = v.note;
     const missed = rating === 1 && key ? await checkMissed(lang, key, cardId, at) : [];
     const review: AppEvent = {
@@ -498,8 +513,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
       at,
       durationMs: Math.max(0, Math.round(durationMs)),
       schedule,
-      notBefore,
-      ...(v.card.schedule ? { previous: v.card.schedule } : {}),
+      notBefore: nextStudyDayStart(at),
+      ...(prev ? { previous: prev } : {}),
     };
     // A new card, its answer and a missed check in one write: the app may close between two.
     const saving =
@@ -943,26 +958,41 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return events;
   }
 
+  /** What each answer makes of a card, by FSRS and the steps alone (`balanced` moves the days). */
+  async function plainAnswers(
+    lang: string,
+    prev: CardSchedule | undefined,
+    options: DeckOptions,
+    at: number,
+  ): Promise<Answers> {
+    const ctx = { options, params: await params(lang), fuzz: false };
+    return previewCard(prev, at, ctx, nextStudyDayStart(at));
+  }
+
   /**
-   * A review answer's due date within its random spread: the lightest day, away from lighter
-   * weekdays (`balanceInterval`).
+   * The four answers with their days within the random spread: the lightest day, away from lighter
+   * weekdays, in the order of the buttons (`balanceAnswers`). The buttons and every answer take
+   * their date here, so they say the same. Reads the due counts once, and only when a day can move.
    */
   async function balanced(
     lang: string,
-    s: CardSchedule,
+    plain: Answers,
     prev: CardSchedule | undefined,
+    { maxInterval }: DeckOptions,
     at: number,
-    maxInterval: number,
     /** The card's schedule from the review that this one replaces. */
     replaced?: CardSchedule,
-  ): Promise<CardSchedule> {
-    const planned = s.scheduledDays;
-    if (planned < 3) return s;
+  ): Promise<Answers> {
+    const planned: AnswerDays = {};
+    for (const r of DAY_RATINGS) if (plain[r].state === 2) planned[r] = plain[r].scheduledDays;
+    const longest = Math.max(0, ...Object.values(planned));
+    if (longest < 3) return plain;
     const today = studyDayStart(at);
-    const counts = await repo.nativeDueCounts(lang, today, Math.ceil(planned * 1.3) + 5);
+    const dayEnd = nextStudyDayStart(at);
+    const counts = await repo.nativeDueCounts(lang, today, Math.ceil(longest * 1.3) + 5);
     // The days as they were before the replaced review.
     const move = (card: CardSchedule | undefined, by: 1 | -1) => {
-      if (!card || (card.state !== 2 && card.due < nextStudyDayStart(today))) return;
+      if (!card || (card.state !== 2 && card.due < dayEnd)) return;
       const d = Math.floor((card.due - today) / DAY_MS);
       if (counts[d] !== undefined) counts[d] += by;
     };
@@ -972,8 +1002,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
     }
     const saved = await deps.reviewWeek?.();
     const week = (saved?.length === 7 ? saved : NORMAL_WEEK) as WeekLoad;
-    const elapsed = prev ? Math.max(0, Math.round((at - prev.lastReview) / DAY_MS)) : 0;
-    const days = balanceInterval(
+    // Study days, as the scheduler counts them: the same from the look at a card to its answer.
+    const elapsed = prev ? Math.max(0, Math.ceil((dayEnd - prev.lastReview) / DAY_MS) - 1) : 0;
+    const days = balanceAnswers(
       planned,
       elapsed,
       maxInterval,
@@ -981,7 +1012,31 @@ export function createLiveNative(deps: LiveNativeDeps) {
       (d) => mondayFirst(new Date(today + d * DAY_MS + 12 * 3_600_000).getDay()),
       week,
     );
-    return days === planned ? s : { ...s, scheduledDays: days, due: at + days * DAY_MS };
+    const out = { ...plain };
+    for (const r of DAY_RATINGS) {
+      const d = days[r];
+      if (d !== undefined && d !== planned[r])
+        out[r] = { ...plain[r], scheduledDays: d, due: at + d * DAY_MS };
+    }
+    return out;
+  }
+
+  /** The card after an answer, with the date that Review's buttons say. */
+  async function scheduleAfter(
+    lang: string,
+    prev: CardSchedule | undefined,
+    options: DeckOptions,
+    rating: CardRating,
+    at: number,
+    replaced?: CardSchedule,
+  ): Promise<CardSchedule> {
+    const plain = await plainAnswers(lang, prev, options, at);
+    const { state, scheduledDays } = plain[rating];
+    const all =
+      state === 2 && scheduledDays >= 3
+        ? await balanced(lang, plain, prev, options, at, replaced)
+        : plain;
+    return cardNotBefore(all[rating], nextStudyDayStart(at));
   }
 
   /** A word of the list without a card, by its ref. */
@@ -1077,14 +1132,17 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return order.flatMap((l) => (isCard(l) || none?.has(l.ref) ? [] : [l]));
   }
 
-  /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
-  async function todayQueue(limit: number, opts?: { later?: boolean }) {
+  /**
+   * Today's plan, the cards not answered yet and those in a step: Due today counts them, Words' Due
+   * lists them. The database gives the cards of `at`.
+   */
+  async function todayQueue(limit: number, opts?: { later?: boolean }, at = now()) {
     const lang = await deps.lang();
     await reviseStarter(lang);
     await syncReverse(lang);
     const plan = await planned(lang, opts);
     const ids = plan.order.filter(isCard);
-    const q = await repo.nativePlannedQueue(lang, now(), plan.day, { ids }, limit);
+    const q = await repo.nativePlannedQueue(lang, at, plan.day, { ids }, limit);
     const cardless = cardlessOf(plan);
     return { lang, day: plan.day, q: { ...q, ...counted(q, plan, cardless) }, cardless };
   }
@@ -1101,7 +1159,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     for (const v of unsaved.values()) {
       const mine = at(v)!;
       const before = out.findLastIndex((o) => (at(o) ?? Infinity) < mine);
-      // The missed cards that are ready stand first and are not on the list.
+      // The cards in a step that are ready stand first and are not on the list.
       const next = out.findIndex((o) => (at(o) ?? -1) > mine);
       out.splice(before >= 0 ? before + 1 : next >= 0 ? next : out.length, 0, v);
     }
@@ -1118,7 +1176,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         native: true,
         due: q.due,
         fresh: q.fresh,
-        waiting: q.waiting ?? 0,
+        waiting: q.steps,
         tomorrow,
       };
     },
@@ -1136,6 +1194,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const at = now();
       const { day } = plan;
       const waits = plan.order.flatMap((l) => (isCard(l) ? [] : [l]));
+      // A step card waits while a card that the database does not have can be shown first.
       const ask = (hold: boolean) =>
         repo.nativePlannedQueue(
           lang,
@@ -1145,7 +1204,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
           QUEUE_LIMIT,
           retries?.day === day ? retries.ids.map(cardOfShown) : undefined,
           extra?.ids ? { ...extra, ids: extra.ids.map(cardOfShown) } : extra,
-          { hold },
+          { hold, ownSteps: extra?.ids !== undefined },
         );
       const make = async () =>
         deps.wordCards?.make(
@@ -1155,7 +1214,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       // Without a card yet, so the database does not have them.
       const asExtra = (extra?.ids ?? []).filter((id) => deps.wordCards?.unsaved(id));
       let [q, words] = await Promise.all([
-        ask(plan.more || waits.length + asExtra.length > 0),
+        ask(waits.length + asExtra.length > 0),
         waits.length > 0 ? make() : undefined,
       ]);
       const nothing = () => q.cards.length === 0 && asExtra.length === 0 && !words?.made.size;
@@ -1165,7 +1224,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         await (deps.serverLimit ?? timeLimit)(SILENT_MS).wait(() => soon, false);
         words = await make();
       }
-      if (nothing() && !plan.more && q.waiting) q = await ask(false);
+      if (nothing() && q.waiting) q = await ask(false);
 
       const made = waits.filter((w) => words?.made.has(w.key));
       const none = [
@@ -1229,6 +1288,19 @@ export function createLiveNative(deps: LiveNativeDeps) {
         // As with every card that can be asked now.
         ...(unsaved.size > 0 && !q.waiting ? { nextDue: null } : {}),
       };
+    },
+
+    async reviewIntervals(shownId) {
+      const lang = await deps.lang();
+      const at = now();
+      const v = await cardShown(lang, shownId, at);
+      if (!v) return null;
+      const { schedule } = v.card;
+      const plain = await plainAnswers(lang, schedule, v.options, at);
+      const all = await balanced(lang, plain, schedule, v.options, at);
+      const dayEnd = nextStudyDayStart(at);
+      const says = (r: CardRating) => formatWait(cardNotBefore(all[r], dayEnd).due, at, dayEnd);
+      return { 1: says(1), 2: says(2), 3: says(3), 4: says(4) };
     },
 
     answerReview: (...answer) => services.keepReview!(...answer)(),
@@ -1773,16 +1845,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
   ): Promise<LessonReview> {
     const at = now();
     const prev = target.card.schedule;
-    let schedule = answerCard(prev, rating, at, {
-      options: target.options,
-      params: await params(lang),
-      fuzz: false,
-    });
-    if (schedule.state === 2) {
-      schedule = await balanced(lang, schedule, prev, at, target.options.maxInterval);
-    }
-    const notBefore = nextStudyDayStart(at);
-    schedule = cardNotBefore(schedule, notBefore);
+    const schedule = await scheduleAfter(lang, prev, target.options, rating, at);
     const ms = Math.max(0, Math.round(durationMs));
     const { id } = await repo.append({
       type: "CardReviewed",
@@ -1792,7 +1855,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       at,
       durationMs: ms,
       schedule,
-      notBefore,
+      notBefore: nextStudyDayStart(at),
       ...(prev ? { previous: prev } : {}),
       via,
     });
@@ -1812,21 +1875,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         await repo.append(answer);
         return;
       }
-      let schedule = answerCard(previous, 3, at, {
-        options: v.options,
-        params: await params(lang),
-        fuzz: false,
-      });
-      if (schedule.state === 2)
-        schedule = await balanced(
-          lang,
-          schedule,
-          previous,
-          at,
-          v.options.maxInterval,
-          v.card.schedule,
-        );
-      const notBefore = nextStudyDayStart(at);
+      const schedule = await scheduleAfter(lang, previous, v.options, 3, at, v.card.schedule);
       await repo.appendAll([
         answer,
         {
@@ -1836,8 +1885,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
           rating: 3,
           at,
           durationMs: review.ms,
-          schedule: cardNotBefore(schedule, notBefore),
-          notBefore,
+          schedule,
+          notBefore: nextStudyDayStart(at),
           ...(previous ? { previous } : {}),
           via: "practice",
           corrects: review.id,
@@ -1900,11 +1949,14 @@ export function createLiveNative(deps: LiveNativeDeps) {
 
   /**
    * The words of today's cards (the ones Due today counts, new ones too), each with the time its
-   * card came due (a new card: the start of the day), earliest first.
+   * card came due (a new card: the start of the day), earliest first. A card in a step is among
+   * them, with the end of its step.
    */
   async function todayWords(): Promise<{ key: string; due: number }[]> {
     if (profileMode(await deps.profile()) !== "native") return [];
-    const { day, q, cardless } = await todayQueue(Number.MAX_SAFE_INTEGER);
+    // As late as the count looks for the ends of steps.
+    const at = Math.min(now() + LEARN_AHEAD_MS, nextStudyDayStart(now()) - 1);
+    const { day, q, cardless } = await todayQueue(Number.MAX_SAFE_INTEGER, undefined, at);
     const due = new Map<string, number>(cardless.map((c) => [c.key, day]));
     for (const { card, note } of q.cards) {
       if (!note.key) continue;
