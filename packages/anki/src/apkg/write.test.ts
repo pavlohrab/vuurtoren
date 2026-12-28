@@ -344,5 +344,7 @@ it("the intervals Anki shows count the days where each answer was given", () => 
   });
   const days = (list: CardReview[]) => revlogRows(list, DEFAULT_DECK_OPTIONS, []).map((r) => r.ivl);
   expect(days(reviews)).toEqual(given);
-  expect(days(reviews.map(({ notBefore: _, ...r }) => r))).not.toEqual(given);
+  expect(
+    days(reviews.map((r) => ({ ...r, notBefore: undefined }) as unknown as CardReview)),
+  ).not.toEqual(given);
 });
