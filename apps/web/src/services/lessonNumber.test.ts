@@ -55,6 +55,7 @@ import {
   cardOf,
   playCards,
   reviewed,
+  finishCard,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -452,7 +453,7 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
       const chosen = rng() < 0.3 ? asked.slice(0, Math.ceil(asked.length / 2)) : asked;
       const words = new Set<number>();
       for (const r of chosen) words.add((await cardOf(on, r))!.id);
-      for (const id of words) await on.services.answerReview(id, rng() > 0.2 ? 3 : 1, 2000);
+      for (const id of words) await finishCard(on, id, rng() > 0.2);
       if (other) await sync(kit, other);
       const after = await told(on, l, line);
       const back = after.progress.total - view.progress.total;
@@ -680,7 +681,7 @@ describe("what Today said and what Start asks", () => {
     const { open } = (await kit.today.reviewPlan({ part: true }))!;
     expect(open).toHaveLength(4);
     for (const [i, ref] of open.entries()) {
-      await kit.services.answerReview((await cardOf(kit, ref))!.id, 3, 2000);
+      await finishCard(kit, (await cardOf(kit, ref))!.id);
       expect((await look(kit)).progress).toMatchObject({ total: 4, done: i + 1 });
     }
     expect((await look(kit)).progress.finished).toBe(true);
@@ -715,7 +716,7 @@ describe("what Today said and what Start asks", () => {
     const { open } = (await kit.today.reviewPlan({ part: true }))!;
     expect(open).toHaveLength(14);
     for (const [i, ref] of open.entries()) {
-      await kit.services.answerReview((await cardOf(kit, ref))!.id, 3, 2000);
+      await finishCard(kit, (await cardOf(kit, ref))!.id);
       expect((await look(kit)).progress).toMatchObject({ total: 14, done: i + 1 });
     }
     expect((await look(kit)).progress.finished).toBe(true);
@@ -1100,8 +1101,7 @@ describe("what Today said and what Start asks", () => {
         const kit = await learnerOf();
         await numbers(kit);
         const { open } = (await kit.today.reviewPlan({ part: true }))!;
-        for (const r of open.slice(0, 6))
-          await kit.services.answerReview((await cardOf(kit, r))!.id, 3, 2000);
+        for (const r of open.slice(0, 6)) await finishCard(kit, (await cardOf(kit, r))!.id);
         kit.dropCaches();
         kit.clock.set(AT_9 + ms);
         const v = await look(kit);

@@ -21,6 +21,7 @@ import {
   answerRefs,
   buildDayPlan,
   dayParts,
+  LEARN_AHEAD_MS,
   isDone,
   measuredMinutes,
   nextStudyDayStart,
@@ -30,6 +31,7 @@ import {
   partSlots,
   planProgress,
   ref,
+  refsInStep,
   reviewRefs,
   splitMeaningKey,
   stepOfLesson,
@@ -40,6 +42,7 @@ import {
 import { grammarTopic } from "@app/content";
 import {
   type AppEvent,
+  type CardAnswer,
   type HeldPlan,
   type NativeCardChange,
   type Turn,
@@ -250,6 +253,14 @@ export async function missedCheck(
   return [learning, { type: "NativeCardsChanged", lang, reason: "reading", params, changes }];
 }
 
+/** The facts by the answers alone: a card in a step has an answer. */
+const withoutSteps = (facts: DoneFacts): DoneFacts => ({ ...facts, inStep: new Set() });
+/** Something of the list was answered or marked: it is not made again. */
+const begun = (plan: DayPlan, facts: DoneFacts): boolean => {
+  const given = withoutSteps(facts);
+  return itemsOf(plan).some((r) => isDone(r, given));
+};
+
 export function createLiveToday(deps: LiveTodayDeps) {
   /** How many wait for the plan now: the screen of today, and the others that show a count of it. */
   const waits = { first: 0, normal: 0 };
@@ -266,6 +277,30 @@ export function createLiveToday(deps: LiveTodayDeps) {
   }
   const clock = deps.now ?? Date.now;
   const serverLimit = deps.practice.serverLimit ?? timeLimit;
+
+  /**
+   * The cards that hold the day open while they are in a step: those answered on Review alone. One
+   * that was done for the day stays done: missed in a reader's blank first, or answered after a step
+   * that the day did not wait for.
+   */
+  async function openInReview(
+    lang: string,
+    plan: DayPlan,
+    reviews: readonly CardAnswer[],
+  ): Promise<ReadonlySet<number>> {
+    const elsewhere = new Set(reviews.flatMap((r) => (r.via ? [r.cardId] : [])));
+    const open = new Set(reviews.map((r) => r.cardId).filter((id) => !elsewhere.has(id)));
+    const seen = new Set<number>();
+    const again = new Set<number>();
+    for (const { cardId } of reviews) {
+      if (seen.has(cardId) && open.has(cardId)) again.add(cardId);
+      seen.add(cardId);
+    }
+    for (const { cardId, before: b } of await repo.nativeCardReviews(lang, [...again]))
+      if (b && b.lastReview >= plan.day && b.due - b.lastReview > LEARN_AHEAD_MS)
+        open.delete(cardId);
+    return open;
+  }
 
   /**
    * The answers, reviews and marks "I know it" in the plan's window, by what they do. A list that was
@@ -288,6 +323,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       ? []
       : await repo.nativeCardFacts(lang, [...new Set([...reviewed, ...listed])]);
     const cards = listCards.filter((c) => reviewed.has(c.id));
+    const inStep = refsInStep(plan, cards, await openInReview(lang, plan, reviews));
     const reviewedKeys = new Set(cards.flatMap((c) => (c.key ? [c.key] : [])));
     const items = new Set(words.map((a) => `${a.key}\u0000${a.skill}`));
     // A word planned as an exercise before it had a card is done by the card's review.
@@ -309,6 +345,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
         marked: new Set(
           marks.filter((m) => m.at >= plan.day && m.at < plan.dayEnd).map((m) => m.key),
         ),
+        inStep,
       },
     };
   }
@@ -543,8 +580,11 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return open.findIndex((refs) => refs.length > 0);
   }
 
-  /** What was answered of the plan: a mark "I know it" is no answer. */
-  const answeredOf = (facts: DoneFacts): DoneFacts => ({ ...facts, marked: new Set() });
+  /** What was answered of the plan, also once: a mark "I know it" is no answer. */
+  const answeredOf = (facts: DoneFacts): DoneFacts => ({
+    ...withoutSteps(facts),
+    marked: new Set(),
+  });
 
   /**
    * What a lesson's slot had before this Start: its refs with an answer, and those whose first
@@ -586,7 +626,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const answered = answeredOf(given);
     const parts = slots.map((slot) => {
       const open = openOf(slot, done);
-      const had = slot.refs.filter((r) => isDone(r, answered));
+      // A card in a step has an answer and is open.
+      const had = slot.refs.filter((r) => isDone(r, answered) && !open.includes(r));
       const made = lessons.get(grammarStep(plan, slot.refs)!);
       const counted = made?.exercises !== null && !unknown(open);
       return { kind: slot.step, open, had, counted, step: stepOfLesson(plan, slot) };
@@ -930,7 +971,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (why === "" || why === looked) return { lang, plan };
     // A list never changes under someone who began it, on any device.
     const { facts } = await givenFacts(lang, plan);
-    if (itemsOf(plan).some((r) => isDone(r, facts))) return { lang, plan };
+    if (begun(plan, facts)) return { lang, plan };
     const { day, dayEnd } = plan;
     const { plan: again } = await build(lang, { day, dayEnd, stop: await stopNow(lang, plan) });
     looked = why;
@@ -976,9 +1017,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   /** The list may still get grammar: the topics are being counted, and nothing of it was answered. */
   const getsGrammar = (plan: DayPlan, facts: DoneFacts): boolean =>
-    countingTopics !== null &&
-    !plan.steps.some((s) => s.kind === "grammar") &&
-    !itemsOf(plan).some((r) => isDone(r, facts));
+    countingTopics !== null && !plan.steps.some((s) => s.kind === "grammar") && !begun(plan, facts);
 
   async function today(opts?: Pick<TodayOptions, "noVoice">): Promise<TodayView | null> {
     noVoice = opts?.noVoice ?? false;

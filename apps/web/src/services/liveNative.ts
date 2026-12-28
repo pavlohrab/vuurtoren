@@ -35,6 +35,7 @@ import {
   type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  LEARN_AHEAD_MS,
   type Grade,
   type DayPlan,
   type ItemRef,
@@ -51,7 +52,7 @@ import {
   paramsDecay,
   parseRef,
   destinationDecks,
-  formatInterval,
+  formatWait,
   nextStudyDayStart,
   normalizeKey,
   previewCard,
@@ -262,15 +263,16 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const back = tmpl
       ? renderTemplate(tmpl.back, fields, card.ord, true, front.html)
       : { html: note.fields.slice(1).join("<br>"), audio: [] };
-    const preview = previewCard(card.schedule, at, { options: v.options, params: p, fuzz: false });
-    // The buttons say when the card comes back: the next study day at the earliest. A first miss
-    // of the day is the exception, back in this run when its step ends.
-    const answeredToday = (card.schedule?.lastReview ?? 0) >= studyDayStart(at);
+    const dayEnd = nextStudyDayStart(at);
+    const ctx = { options: v.options, params: p, fuzz: false };
+    const preview = previewCard(card.schedule, at, ctx, dayEnd);
+    // The buttons say when the card comes back: the end of its next step, or the days FSRS gives.
     const intervals = {} as Record<CardRating, string>;
+    const returns = {} as Record<CardRating, boolean>;
     for (const r of [1, 2, 3, 4] as const) {
-      const returns = r === 1 && !answeredToday && preview[r].state !== 2;
-      const wait = preview[r].due - at;
-      intervals[r] = formatInterval(returns ? wait : Math.max(wait, DAY_MS));
+      const { due, state } = preview[r];
+      intervals[r] = formatWait(due, at, dayEnd);
+      returns[r] = state !== 2 && due < dayEnd;
     }
     // Vuurtoren lays out a vocabulary card itself when it shows the word on the front (a
     // recognition card); other templates (production cards, clozes) keep their own layout.
@@ -297,6 +299,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       audioBack: back.audio,
       media,
       intervals,
+      returns,
     };
     if (wordShown && vocab) {
       out.word = stripTags(fields[vocab.word] ?? "");
@@ -479,14 +482,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
     if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
       return { reviewId: "", elsewhere: true };
     const prev = v.card.schedule;
-    let schedule = answerCard(prev, rating, at, {
-      options: v.options,
-      params: await params(lang),
-      fuzz: false,
-    });
+    const notBefore = nextStudyDayStart(at);
+    const ctx = { options: v.options, params: await params(lang), fuzz: false };
+    let schedule = answerCard(prev, rating, at, ctx, notBefore);
     if (schedule.state === 2)
       schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
-    const notBefore = nextStudyDayStart(at);
     schedule = cardNotBefore(schedule, notBefore);
     const { key } = v.note;
     const missed = rating === 1 && key ? await checkMissed(lang, key, cardId, at) : [];
@@ -1077,14 +1077,17 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return order.flatMap((l) => (isCard(l) || none?.has(l.ref) ? [] : [l]));
   }
 
-  /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
-  async function todayQueue(limit: number, opts?: { later?: boolean }) {
+  /**
+   * Today's plan, the cards not answered yet and those in a step: Due today counts them, Words' Due
+   * lists them. The database gives the cards of `at`.
+   */
+  async function todayQueue(limit: number, opts?: { later?: boolean }, at = now()) {
     const lang = await deps.lang();
     await reviseStarter(lang);
     await syncReverse(lang);
     const plan = await planned(lang, opts);
     const ids = plan.order.filter(isCard);
-    const q = await repo.nativePlannedQueue(lang, now(), plan.day, { ids }, limit);
+    const q = await repo.nativePlannedQueue(lang, at, plan.day, { ids }, limit);
     const cardless = cardlessOf(plan);
     return { lang, day: plan.day, q: { ...q, ...counted(q, plan, cardless) }, cardless };
   }
@@ -1101,7 +1104,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     for (const v of unsaved.values()) {
       const mine = at(v)!;
       const before = out.findLastIndex((o) => (at(o) ?? Infinity) < mine);
-      // The missed cards that are ready stand first and are not on the list.
+      // The cards in a step that are ready stand first and are not on the list.
       const next = out.findIndex((o) => (at(o) ?? -1) > mine);
       out.splice(before >= 0 ? before + 1 : next >= 0 ? next : out.length, 0, v);
     }
@@ -1118,7 +1121,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         native: true,
         due: q.due,
         fresh: q.fresh,
-        waiting: q.waiting ?? 0,
+        waiting: q.steps,
         tomorrow,
       };
     },
@@ -1136,6 +1139,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const at = now();
       const { day } = plan;
       const waits = plan.order.flatMap((l) => (isCard(l) ? [] : [l]));
+      // A step card waits while a card that the database does not have can be shown first.
       const ask = (hold: boolean) =>
         repo.nativePlannedQueue(
           lang,
@@ -1145,7 +1149,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
           QUEUE_LIMIT,
           retries?.day === day ? retries.ids.map(cardOfShown) : undefined,
           extra?.ids ? { ...extra, ids: extra.ids.map(cardOfShown) } : extra,
-          { hold },
+          { hold, ownSteps: extra?.ids !== undefined },
         );
       const make = async () =>
         deps.wordCards?.make(
@@ -1155,7 +1159,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       // Without a card yet, so the database does not have them.
       const asExtra = (extra?.ids ?? []).filter((id) => deps.wordCards?.unsaved(id));
       let [q, words] = await Promise.all([
-        ask(plan.more || waits.length + asExtra.length > 0),
+        ask(waits.length + asExtra.length > 0),
         waits.length > 0 ? make() : undefined,
       ]);
       const nothing = () => q.cards.length === 0 && asExtra.length === 0 && !words?.made.size;
@@ -1165,7 +1169,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         await (deps.serverLimit ?? timeLimit)(SILENT_MS).wait(() => soon, false);
         words = await make();
       }
-      if (nothing() && !plan.more && q.waiting) q = await ask(false);
+      if (nothing() && q.waiting) q = await ask(false);
 
       const made = waits.filter((w) => words?.made.has(w.key));
       const none = [
@@ -1773,15 +1777,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
   ): Promise<LessonReview> {
     const at = now();
     const prev = target.card.schedule;
-    let schedule = answerCard(prev, rating, at, {
-      options: target.options,
-      params: await params(lang),
-      fuzz: false,
-    });
+    const notBefore = nextStudyDayStart(at);
+    const ctx = { options: target.options, params: await params(lang), fuzz: false };
+    let schedule = answerCard(prev, rating, at, ctx, notBefore);
     if (schedule.state === 2) {
       schedule = await balanced(lang, schedule, prev, at, target.options.maxInterval);
     }
-    const notBefore = nextStudyDayStart(at);
     schedule = cardNotBefore(schedule, notBefore);
     const ms = Math.max(0, Math.round(durationMs));
     const { id } = await repo.append({
@@ -1812,11 +1813,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
         await repo.append(answer);
         return;
       }
-      let schedule = answerCard(previous, 3, at, {
-        options: v.options,
-        params: await params(lang),
-        fuzz: false,
-      });
+      const notBefore = nextStudyDayStart(at);
+      const ctx = { options: v.options, params: await params(lang), fuzz: false };
+      let schedule = answerCard(previous, 3, at, ctx, notBefore);
       if (schedule.state === 2)
         schedule = await balanced(
           lang,
@@ -1826,7 +1825,6 @@ export function createLiveNative(deps: LiveNativeDeps) {
           v.options.maxInterval,
           v.card.schedule,
         );
-      const notBefore = nextStudyDayStart(at);
       await repo.appendAll([
         answer,
         {
@@ -1900,11 +1898,14 @@ export function createLiveNative(deps: LiveNativeDeps) {
 
   /**
    * The words of today's cards (the ones Due today counts, new ones too), each with the time its
-   * card came due (a new card: the start of the day), earliest first.
+   * card came due (a new card: the start of the day), earliest first. A card in a step is among
+   * them, with the end of its step.
    */
   async function todayWords(): Promise<{ key: string; due: number }[]> {
     if (profileMode(await deps.profile()) !== "native") return [];
-    const { day, q, cardless } = await todayQueue(Number.MAX_SAFE_INTEGER);
+    // As late as the count looks for the ends of steps.
+    const at = Math.min(now() + LEARN_AHEAD_MS, nextStudyDayStart(now()) - 1);
+    const { day, q, cardless } = await todayQueue(Number.MAX_SAFE_INTEGER, undefined, at);
     const due = new Map<string, number>(cardless.map((c) => [c.key, day]));
     for (const { card, note } of q.cards) {
       if (!note.key) continue;

@@ -1366,10 +1366,10 @@ export interface GivenAnswer {
 
 /**
  * How a word was answered on its flashcards: on Review, in a text's blanks and, by an app before
- * 0.5.3, in a lesson. A word was remembered on a study day when its first answer of that day was
- * right without help: Hard, Good or Easy on a flashcard, Good or Easy in a blank or a lesson. No
- * remembered day are Again, a miss in a lesson and an answer with a hint. "I know it", a review
- * taken back and the answers before "Learn it again" are no answers.
+ * 0.5.3, in a lesson. A word was remembered on a study day that has a right answer and no Again.
+ * Right are Hard, Good and Easy on a flashcard, and Good and Easy in a blank or a lesson. A day that
+ * began with a miss in a lesson or an answer with a hint does not count either. "I know it", a
+ * review taken back and the answers before "Learn it again" are no answers.
  */
 export interface Remembered {
   /** The study days it was remembered on. */

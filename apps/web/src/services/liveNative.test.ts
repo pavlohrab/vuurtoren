@@ -619,23 +619,20 @@ describe("native services", () => {
     expect(card).toMatchObject({ layout: "vocab", word: "de blaaskat", gloss: "cat", isNew: true });
     // It came from a deck file, so the review shows its deck.
     expect(card.fromAnki).toBe(true);
-    expect(card.intervals).toEqual({ 1: "1m", 2: "1d", 3: "1d", 4: expect.stringMatching(/d$/) });
+    expect(card.intervals).toEqual({ 1: "1m", 2: "6m", 3: "10m", 4: expect.stringMatching(/d$/) });
     const blob = await live.mediaFile(card.media["k.png"]!);
     expect(blob?.type).toBe("image/png");
 
     const { reviewId } = await live.answerReview(card.cardId, 1, 4000);
     tick(1000);
-    // It can come forward in this session, even though it is already off the Today list.
-    const after = await live.reviewQueue(undefined, {
-      day: studyDayStart(NOW),
-      ids: [card.cardId],
-    });
-    expect(after).toMatchObject({ due: 0, fresh: 0 });
-    expect(after.cards[0]).toMatchObject({ cardId: 11, isNew: false });
-    expect(after.cards[0]?.intervals[1]).toBe("1d");
-    expect(await live.reviewQueue()).toMatchObject({ due: 0, fresh: 0, waiting: 0, cards: [] });
-    tick(60 * 60_000);
-    expect(await live.reviewQueue()).toMatchObject({ cards: [] });
+    // It comes forward, as nothing else is left, and an hour later it is still there (307).
+    for (const wait of [0, 60 * 60_000]) {
+      tick(wait);
+      const after = await live.reviewQueue();
+      expect(after).toMatchObject({ due: 0, fresh: 0, waiting: 0, steps: 1 });
+      expect(after.cards).toMatchObject([{ cardId: 11, isNew: false }]);
+      expect(after.cards[0]!.intervals).toMatchObject({ 1: "1m", 3: "10m" });
+    }
     await live.undoReview(card.cardId, reviewId);
     const undone = await live.reviewQueue();
     expect(undone).toMatchObject({ fresh: 1 });
@@ -1138,9 +1135,10 @@ describe("starter words", () => {
       await live.addStarterLevels({ levels: [1] });
       const first = createLiveServices(repo!, { platform: { storage, fetch } });
       expect((await first.reviewOverview()).fresh).toBe(10);
-      for (const c of (await first.reviewQueue()).cards)
-        await first.answerReview(c.cardId, 3, 1000);
-      expect((await first.reviewOverview()).fresh).toBe(0);
+      // Good twice: the second one ends the steps of a new word.
+      const asked = (await first.reviewQueue()).cards;
+      for (const c of [...asked, ...asked]) await first.answerReview(c.cardId, 3, 1000);
+      expect(await first.reviewOverview()).toMatchObject({ fresh: 0, waiting: 0 });
       await live.addStarterLevels({ levels: [2] });
       const reopened = createLiveServices(repo!, { platform: { storage, fetch } });
       expect((await reopened.reviewOverview()).fresh).toBe(0);
@@ -1162,12 +1160,14 @@ describe("starter words", () => {
       const today = await app.reviewOverview();
       expect(today.fresh).toBeGreaterThan(0);
       expect((await app.dueWords()).length).toBe(today.due + today.fresh);
-      // A card answered leaves both.
+      // A card in a step is in both, and leaves both when its steps are done.
       const [card] = (await app.reviewQueue()).cards;
-      await app.answerReview(card!.cardId, 3, 1000);
-      const after = await app.reviewOverview();
-      expect(after.due + after.fresh).toBe(today.due + today.fresh - 1);
-      expect((await app.dueWords()).length).toBe(after.due + after.fresh);
+      for (const waiting of [1, 0]) {
+        await app.answerReview(card!.cardId, 3, 1000);
+        const after = await app.reviewOverview();
+        expect(after).toMatchObject({ due: today.due, fresh: today.fresh - 1, waiting });
+        expect((await app.dueWords()).length).toBe(after.due + after.fresh + waiting);
+      }
     } finally {
       vi.unstubAllGlobals();
       storage.removeItem("vuurtoren.today.words.nl");
@@ -1209,7 +1209,7 @@ describe("starter words", () => {
   });
 });
 
-describe("a card answered today waits for the next day", () => {
+describe("a card answered today comes back until its steps are done (307)", () => {
   const MIN = 60_000;
   const tomorrow = nextStudyDayStart(NOW);
 
@@ -1231,31 +1231,38 @@ describe("a card answered today waits for the next day", () => {
     return { ...s, run, ids };
   }
 
-  it("keeps a failed new card off Review until the next study day starts", async () => {
+  it("a failed new card that nobody answered again is there the next day, at its first step", async () => {
     const { live, tick, card, ids } = await moved();
     await live.reviewQueue();
     await live.answerReview(20, 1, 3000);
+    expect((await card(20)).schedule!).toMatchObject({ learningSteps: 0, due: NOW + MIN });
     tick(15 * MIN);
-    expect(await ids()).not.toContain(20);
-    expect((await card(20)).schedule!.due).toBe(tomorrow);
+    expect(await ids()).toEqual([20]);
     tick(tomorrow - NOW);
     expect(await ids()).toContain(20);
+    expect((await card(20)).schedule!).toMatchObject({ learningSteps: 0, due: NOW + MIN });
   });
 
-  it("does not bring a new card answered Good back in the same run", async () => {
+  it("brings a new card answered Good back after 10 minutes, and then it has its days", async () => {
     const { live, tick, card, run } = await moved();
     await live.reviewQueue();
     await live.answerReview(20, 3, 3000);
-    expect((await card(20)).schedule!).toMatchObject({ state: 1, due: tomorrow });
-    tick(15 * MIN);
-    const q = await run([20]);
-    expect(q.cards.map((c) => c.cardId)).not.toContain(20);
-    expect(q).toMatchObject({ waiting: 0, nextDue: tomorrow });
+    expect((await card(20)).schedule!).toMatchObject({ state: 1, due: NOW + 10 * MIN });
+    tick(10 * MIN);
+    expect((await run([])).cards.map((c) => c.cardId)).toEqual([20]);
+    await live.answerReview(20, 3, 3000);
+    const { state, due } = (await card(20)).schedule!;
+    expect(state).toBe(2);
+    expect(due).toBeGreaterThanOrEqual(tomorrow);
+    expect(await run([])).toMatchObject({ cards: [], waiting: 0, steps: 0, nextDue: due });
   });
 
-  it.each([1, 3] as const)(
-    "brings a failed new card back once in the same run (retry rated %i)",
-    async (retry) => {
+  it.each([
+    [1, 1],
+    [3, 10],
+  ] as const)(
+    "brings a failed new card back as often as it needs (retry rated %i: %i minutes)",
+    async (retry, minutes) => {
       const { live, tick, at, card, run, ids } = await moved();
       await live.reviewQueue();
       await live.answerReview(20, 1, 3000);
@@ -1265,25 +1272,28 @@ describe("a card answered today waits for the next day", () => {
       tick(MIN);
       expect(await ids([20])).toContain(20);
       await live.answerReview(20, retry, 3000);
-      expect((await card(20)).schedule!.due).toBeGreaterThanOrEqual(tomorrow);
-      tick(15 * MIN);
-      expect(await run([20])).toMatchObject({ waiting: 0, nextDue: tomorrow });
-      expect(await ids([20])).not.toContain(20);
+      expect((await card(20)).schedule!.due).toBe(at() + minutes * MIN);
+      tick(minutes * MIN);
+      expect(await ids()).toContain(20);
     },
   );
 
-  it("brings a failed review card back once after its relearning step", async () => {
+  it("brings a failed review card back after its relearning step, and again when it is missed", async () => {
     const { live, tick, at, card, run, ids } = await moved();
     tick((await card(10)).schedule!.due - at() + MIN);
     await live.reviewQueue();
     await live.answerReview(10, 1, 3000);
     await live.answerReview(20, 3, 3000);
-    expect((await card(10)).schedule!.due).toBe(nextStudyDayStart(at()));
-    expect((await run([10])).nextDue).toBe(at() + 10 * MIN);
-    tick(10 * MIN);
-    expect(await ids([10])).toContain(10);
-    await live.answerReview(10, 1, 3000);
+    for (let miss = 0; miss < 2; miss++) {
+      expect((await card(10)).schedule!.due).toBe(at() + 10 * MIN);
+      expect((await run([10])).nextDue).toBe(at() + 10 * MIN);
+      tick(10 * MIN);
+      expect(await ids([10])).toContain(10);
+      await live.answerReview(10, 1, 3000);
+    }
+    await live.answerReview(10, 3, 3000);
     tick(15 * MIN);
+    expect((await card(10)).schedule!.due).toBeGreaterThanOrEqual(nextStudyDayStart(at()));
     expect(await ids([10])).not.toContain(10);
   });
 
@@ -1300,7 +1310,7 @@ describe("a card answered today waits for the next day", () => {
     expect((await card(10)).schedule).toEqual(before);
   });
 
-  it("does a card's plan item with its first answer", async () => {
+  it("a card's first answer counts for its plan item; that its step is open is said apart", async () => {
     const { live, card } = await moved();
     const done = async () => {
       const reviews = (await repo!.nativeReviews("nl")).filter((r) => r.at >= studyDayStart(NOW));
@@ -1319,33 +1329,36 @@ describe("a card answered today waits for the next day", () => {
     expect(await done()).toBe(false);
     await live.answerReview(20, 1, 3000);
     expect(await done()).toBe(true);
-    expect((await card(20)).schedule!.due).toBe(tomorrow);
+    expect((await card(20)).schedule!.due).toBe(NOW + MIN);
   });
 
   it("shows on the buttons when each answer brings the card back", async () => {
     const { live, tick, run } = await moved();
     const fresh = (await live.reviewQueue()).cards.find((c) => c.cardId === 20)!;
-    // A miss comes back in the run after its step; Hard and Good wait for the next day.
+    // The steps of 1 and 10 minutes, and halfway for Hard.
     expect(fresh.intervals).toEqual({
       1: "1m",
-      2: "1d",
-      3: "1d",
+      2: "6m",
+      3: "10m",
       4: expect.stringMatching(/d$/),
     });
     await live.answerReview(20, 1, 3000);
     tick(MIN);
     const again = (await run([20])).cards.find((c) => c.cardId === 20)!;
-    // It has had its one return: a second miss waits too.
-    expect(again.intervals[1]).toBe("1d");
+    // A second miss is as the first.
+    expect(again.intervals).toMatchObject({ 1: "1m", 3: "10m" });
   });
 
-  it("says 1d just before the study day ends, and 10m for a review card's step", async () => {
+  it("says 1d for a step that passes 4:00, and minutes for one that ends before it", async () => {
     const { live, tick, at, card } = await moved();
     const due = (await card(10)).schedule!.due;
     tick(nextStudyDayStart(due) - 5 * MIN - at());
     const cards = (await live.reviewQueue()).cards;
-    expect(cards.find((c) => c.cardId === 20)!.intervals).toMatchObject({ 2: "1d", 3: "1d" });
-    expect(cards.find((c) => c.cardId === 10)!.intervals[1]).toBe("10m");
+    expect(cards.find((c) => c.cardId === 20)!.intervals).toMatchObject({ 1: "1m", 3: "1d" });
+    expect(cards.find((c) => c.cardId === 10)!.intervals[1]).toBe("1d");
+    tick(-10 * MIN);
+    const before = (await live.reviewQueue()).cards;
+    expect(before.find((c) => c.cardId === 10)!.intervals[1]).toBe("10m");
   });
 
   it("writes the next study day with each answer of the app, and not in Anki mode", async () => {
@@ -1370,10 +1383,10 @@ describe("a card answered today waits for the next day", () => {
     ]);
   });
 
-  it("holds a word missed in a reader blank until the next day too", async () => {
+  it("a word missed in a reader blank is in its step of 10 minutes", async () => {
     const { evidence, card } = await moved();
     expect(await evidence.cloze("huis", false, false)).toBe(true);
-    expect((await card(10)).schedule!).toMatchObject({ state: 3, due: tomorrow });
+    expect((await card(10)).schedule!).toMatchObject({ state: 3, due: NOW + 10 * MIN });
   });
 
   it("keeps the same due time after a rebuild and on a device that syncs", async () => {

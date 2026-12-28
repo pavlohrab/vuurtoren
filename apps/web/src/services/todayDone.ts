@@ -90,9 +90,12 @@ export function withoutGone(plan: DayPlan, facts: DoneFacts, now: Standing): Don
     started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
   /** Missed in Anki today: due again there, but a word gets one answer a day. */
   const inDay = (s: Practiced) => started(s) && s.lastReview! >= plan.day;
-  const out = copyOf(facts);
+  const out = { ...copyOf(facts), inStep: new Set(facts.inStep) };
   const ignored = (key: string) => isIgnored(key, (k) => now.state(k) === "ignored");
-  for (const { p } of open) {
+  for (const { r, p } of open) {
+    // An ignored word is not asked for its next step.
+    const named = p.type === "c" ? now.card(p.cardId)?.key : "key" in p ? p.key : null;
+    if (named && ignored(named)) out.inStep.delete(r);
     if (p.type === "c") {
       const card = now.card(p.cardId);
       // Merged away, deleted, taken out of the reviews, or its word ignored since.

@@ -377,8 +377,11 @@ describe("words from Anki that come in on a day with a plan", () => {
     expect(new Set(words).size).toBe(5);
     await finish(kit);
     expect((await look(kit)).progress).toMatchObject({ left: 0, finished: true });
-    // The words that were due had their one answer.
+    // The words that were due had their one answer, and the new ones the two of their steps.
     const asked = (await kit.repo.nativeReviews("nl")).filter((r) => r.at >= DAY0);
-    expect(new Set(asked.map((r) => r.cardId)).size).toBe(asked.length);
+    const times = (id: number) => asked.filter((r) => r.cardId === id).length;
+    const ids = [...new Set(asked.map((r) => r.cardId))];
+    expect(ids).toHaveLength(4);
+    for (const id of ids) expect(times(id), `card ${id}`).toBe(id === 11 || id === 12 ? 1 : 2);
   });
 });

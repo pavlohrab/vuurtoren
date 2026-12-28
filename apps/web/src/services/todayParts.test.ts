@@ -35,6 +35,7 @@ import {
   todaySetup,
   topicAnswered,
   usedApp,
+  finishCard,
 } from "./todayTestKit.js";
 import { doneAtEnd } from "./todayDone.js";
 
@@ -115,7 +116,7 @@ async function review(kit: TodayKit, n = Infinity, rate: 1 | 3 = 3): Promise<num
   const some = open.slice(0, n);
   for (const r of some) {
     kit.clock.set(kit.clock.now() + 1000);
-    await kit.services.answerReview(Number(r.slice(2)), rate, 2000);
+    await finishCard(kit, Number(r.slice(2)), rate === 3);
   }
   return some.length;
 }
@@ -251,7 +252,7 @@ async function moreDue(kit: TodayKit): Promise<number> {
   const ids = await kit.services.moreDueCards();
   for (const id of ids) {
     kit.clock.set(kit.clock.now() + 1000);
-    await kit.services.answerReview(id, 3, 2000);
+    await finishCard(kit, id);
   }
   return ids.length;
 }
@@ -295,10 +296,16 @@ describe("more due words after the list (244)", () => {
   it("the places are open again when the last answer is taken back", async () => {
     const kit = await withPlan(planOf({ words: cRefs(3), sentences: 3 }), due(3));
     await review(kit, 2);
-    const { reviewId } = await kit.services.answerReview(102, 1, 2000);
-    expect((await look(kit)).progress.total).toBe(5);
-    await kit.services.undoReview(102, reviewId);
+    const again = await kit.services.answerReview(102, 1, 2000);
+    // In its step the card is open, and so are the places.
     expect((await look(kit)).progress).toMatchObject({ total: 6, done: 2 });
+    kit.clock.set(kit.clock.now() + 1000);
+    const good = await kit.services.answerReview(102, 3, 2000);
+    expect((await look(kit)).progress).toMatchObject({ total: 5, done: 3 });
+    for (const { reviewId } of [good, again]) {
+      await kit.services.undoReview(102, reviewId);
+      expect((await look(kit)).progress).toMatchObject({ total: 6, done: 2 });
+    }
     await review(kit);
     expect((await look(kit)).progress).toMatchObject({ total: 6, done: 3 });
     expect(await playLesson(kit)).toBe(3);
@@ -488,7 +495,7 @@ describe("rounds (304)", () => {
     /** Answers what Review shows. */
     const answerAll = async () => {
       const { cards } = await queue();
-      for (const c of cards) await kit.services.answerReview(c.cardId, 3, 2000);
+      for (const c of cards) await finishCard(kit, c.cardId);
       return cards.length;
     };
     await look(kit);
@@ -702,15 +709,16 @@ describe("the answers that a day needs (180)", () => {
   };
 
   it("places for sentences do not raise them, on any device", async () => {
-    // Every word was forgotten, so this device finds no word for a place when it is asked.
+    // Every word was forgotten, so this device finds no word for a place when it is asked. Each
+    // card has Again and then Good (307), and the day counts when the three are done.
     const a = await withPlan(planOf(DAY_OF), due(3));
     expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 0, size: 3 });
     await review(a, 2, 1);
-    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 2, size: 3 });
+    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 4, size: 3 });
     await review(a, 1, 1);
     const b = await joined(a);
     for (const kit of [a, b])
-      expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 3 });
+      expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 6, size: 3 });
   });
 
   it("the day counts with its flashcards, also while sentences are open", async () => {

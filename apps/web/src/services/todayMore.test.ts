@@ -25,6 +25,7 @@ import {
   cards,
   closeAll,
   dueCards,
+  finishCard,
   dueItems,
   itemsOf,
   joinWords,
@@ -105,7 +106,7 @@ async function doMore(
     }
     const words = await Promise.all(more.refs.map((r) => cardOf(kit, r)));
     expect(await kit.services.moreDueCards()).toEqual(words.map((w) => w!.id));
-    for (const w of words) await kit.services.answerReview(w!.id, right() ? 3 : 1, 2000);
+    for (const w of words) await finishCard(kit, w!.id, right());
     lessons.push(words.map((w) => w!.key));
   }
   return lessons;
