@@ -374,7 +374,7 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       luck() < Math.max(0.3, chance(logit(within(recallAt(w.state!, now), 0.02, 0.995)) + skill));
     /** One answer on a flashcard. Only this sets the word's date. */
     const grade = (w: Word, rating: CardRating) => {
-      const next = balanced(answerCard(w.state, rating, now, CARDS), w.state, now);
+      const next = balanced(answerCard(w.state, rating, now, CARDS, dayEnd), w.state, now);
       if (w.state) addDue(w.state.due, -1);
       else active.push(w);
       w.state = cardNotBefore(next, dayEnd);
@@ -383,14 +383,16 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
     };
     const flashcard = (w: Word) => {
       now += 9_000;
-      // A new word is not known yet. A miss comes back once, some minutes later.
+      // A new word is not known yet. A miss comes back until its steps are done (307).
       const known = w.state !== undefined && right(w);
       grade(w, known ? 3 : 1);
       if (known && w.seenOn !== d) w.rightDays++;
       if (!known) {
         w.missedOn = d;
-        now += 1000;
-        grade(w, luck() < 0.95 ? 3 : 1);
+        while (w.state!.state !== 2) {
+          now += 1000;
+          grade(w, luck() < 0.95 ? 3 : 1);
+        }
       }
       w.seenOn = d;
       seen.add(w);
