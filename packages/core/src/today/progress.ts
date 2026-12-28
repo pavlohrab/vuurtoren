@@ -5,6 +5,7 @@ import type { DayPlan, DoneFacts, ItemRef, StepKind, StopLevel } from "./types.j
 
 /** When an item is done, read against the facts of the plan's window. */
 export function isDone(r: ItemRef, facts: DoneFacts): boolean {
+  if (facts.inStep?.has(r)) return false;
   const p = parseRef(r);
   switch (p.type) {
     case "x":

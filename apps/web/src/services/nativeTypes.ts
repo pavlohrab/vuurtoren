@@ -51,12 +51,16 @@ export interface ReviewCard {
   ownSentence?: { text: string; title: string; highlight: [number, number] };
   /** What each button does, e.g. { 1: "1m", 2: "6m", 3: "10m", 4: "8d" }. */
   intervals: Record<CardRating, string>;
+  /** Whether each button keeps the card in its steps today, so that it comes back. */
+  returns?: Record<CardRating, boolean>;
 }
 
 interface ReviewSession {
   cards: ReviewCard[];
   remaining?: number;
   waiting?: number;
+  /** Cards of this run in a learning step: the ready ones, which are in `cards` too, and `waiting`. */
+  steps?: number;
   deferred?: number;
   /**
    * Words of the list whose English only the server can give, and it has not. They are not among
