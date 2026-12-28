@@ -333,7 +333,7 @@ describe("a card in its learning steps", () => {
 
     it("are asked once for a card, when its answer shows, and after the answers before it", async () => {
       const { services } = steps(["een", "twee"], { known: ["een", "twee"] });
-      const reviewIntervals = vi.fn(async (_id: number) => days);
+      const reviewIntervals = vi.fn<(id: number) => Promise<typeof days>>(async () => days);
       Object.assign(services, { reviewIntervals });
       await front();
       expect(reviewIntervals).not.toHaveBeenCalled();
