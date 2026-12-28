@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ToastProvider, TooltipProvider } from "@app/ui";
-import { watchLearner } from "./learnerData.js";
+import { planChanged, watchLearner } from "./learnerData.js";
 import { createAppRouter } from "./router.js";
 import { sameStart } from "./screens/intro/due.js";
 import { AppInfoProvider, type AppInfo } from "./shell/AppInfo.js";
 import { ServicesProvider } from "./services/context.js";
+import { onPlanWritten } from "./services/studyWrites.js";
 import type { AppServices } from "./services/types.js";
 import type { RouterHistory } from "@tanstack/react-router";
 import { UpdateBanner } from "./pwa/PwaControls.js";
@@ -58,6 +59,8 @@ export function App({
     sameStart(given, watched);
     return watched;
   }, [given, queryClient]);
+  // Also one that is made in the background.
+  useEffect(() => onPlanWritten(() => void planChanged(queryClient)), [queryClient]);
   const [router] = useState(() => createAppRouter(history));
   // A replace's screen change knows it is a replace (shell/viewTransition.ts).
   useFollowHistory(router.history);

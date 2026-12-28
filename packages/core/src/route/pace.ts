@@ -7,7 +7,7 @@ import type { GoalTimes, MonthRange } from "./types.js";
 
 const DAY = 86_400_000;
 const MONTH_DAYS = 30.4;
-/** In days: the reading pace is that of the last 8 weeks, and no time is told before them. */
+/** In days: words and reading go by the last 8 weeks, and no time is told before them. */
 export const EIGHT_WEEKS = 56;
 /** Nor before this many days that counted. */
 const FEWEST_DAYS = 20;
@@ -18,15 +18,10 @@ const GRAMMAR_LONGEST = 2;
 /** A goal whose range ends after this many months has no time. */
 const MOST_MONTHS = 48;
 
+/** A part of a words goal: the words it still needs, and how many got to its rung in 8 weeks. */
 export interface WordsPace {
-  /** Words the goal still needs that were never answered. */
-  unstarted: number;
-  /** Words the goal still needs that are on their way. */
-  startedLeft: number;
-  /** New words since the start day; 0 when none was new of late. */
-  started: number;
-  /** Days from a word's first answer to the goal's rung; null when no word got there yet. */
-  stepDays: number | null;
+  left: number;
+  last8Weeks: number;
 }
 
 const months = (days: number, longest: number): MonthRange => [
@@ -59,10 +54,10 @@ function levelRange(goals: readonly (MonthRange | null)[]): MonthRange | null {
 const atPace = (left: number, done: number, days: number): number | null =>
   left === 0 ? 0 : done > 0 ? (left * days) / done : null;
 
-function wordDays({ unstarted, startedLeft, started, stepDays }: WordsPace, age: number) {
-  if (unstarted + startedLeft === 0) return 0;
-  const starting = atPace(unstarted, started, age);
-  return starting === null || stepDays === null ? null : starting + stepDays;
+/** The parts are practiced side by side, so the goal is there when its slowest part is. */
+function wordDays(parts: readonly WordsPace[]): number | null {
+  const days = parts.map((p) => atPace(p.left, p.last8Weeks, EIGHT_WEEKS));
+  return days.reduce((a, b) => (a === null || b === null ? null : Math.max(a, b)), 0);
 }
 
 interface Study {
@@ -84,7 +79,7 @@ export const studiedEnough = (o: Study): boolean =>
  */
 export function goalTimes(
   o: Study & {
-    words: WordsPace | null;
+    words: readonly WordsPace[] | null;
     /** Topics; `mastered` since the start day. */
     grammar: { left: number; mastered: number };
     /** Words to read. */
@@ -93,7 +88,7 @@ export function goalTimes(
 ): GoalTimes | null {
   if (!studiedEnough(o)) return null;
   const age = daysOf(o);
-  const words = o.words && goalRange(wordDays(o.words, age));
+  const words = o.words && goalRange(wordDays(o.words));
   const grammar = goalRange(atPace(o.grammar.left, o.grammar.mastered, age), GRAMMAR_LONGEST);
   const reading = goalRange(atPace(o.reading.left, o.reading.last8Weeks, EIGHT_WEEKS));
   const level = levelRange([...(o.words ? [words] : []), grammar, reading]);
@@ -129,12 +124,6 @@ export interface WordSteps {
   reachedAt: readonly [number | null, number | null, number | null];
 }
 
-const median = (xs: readonly number[]): number | null => {
-  const sorted = [...xs].sort((a, b) => a - b);
-  const mid = sorted.length / 2;
-  return sorted.length ? (sorted[Math.ceil(mid) - 1]! + sorted[Math.floor(mid)]!) / 2 : null;
-};
-
 const earliest = (times: readonly (number | null)[]): number | null => {
   const there = times.filter((t) => t !== null);
   return there.length ? Math.min(...there) : null;
@@ -161,10 +150,10 @@ export const reachedRung = (s: WordSteps, rung: 1 | 2 | 3): number | null =>
   earliest(s.reachedAt.slice(rung - 1));
 
 /**
- * What a words goal still asks, and how fast this learner's words get there. The pace is that of
- * the words that were new since `since`: a word marked "I know it" before its first answer was
- * not. Only words of the starter list count as started, since the goal takes no others. When none
- * was new since `recent`, the words to repeat fill the days, and the pace of before is over.
+ * What each part of a words goal still asks, and how many words of the starter list got to its rung
+ * since `recent`. Words begun are no pace: in a day with few places for sentences they wait for
+ * their next steps (300), and the time would come out far too short. A word marked "I know it"
+ * before its first answer does not count.
  */
 export function wordsPace(o: {
   goal: { parts: readonly GoalPart[] };
@@ -172,41 +161,15 @@ export function wordsPace(o: {
   steps: readonly WordSteps[];
   /** The words marked "I know it", with the time. */
   marks: readonly { key: string; at: number }[];
-  since: number;
   recent: number;
-}): WordsPace {
-  const steps = stepsByWord(o.steps);
-  const words = byWord(o.rows);
+}): WordsPace[] {
   const marked = new Map(o.marks.map((m) => [splitMeaningKey(m.key).lemma, m.at]));
-  const fresh = [...steps.values()].filter(
-    (s) => s.firstAt >= o.since && !((marked.get(s.key) ?? Infinity) <= s.firstAt),
+  const listed = new Set(byWord(o.rows).flatMap((w) => (w.level ? [w.lemma] : [])));
+  const learned = [...stepsByWord(o.steps).values()].filter(
+    (s) => listed.has(s.key) && !((marked.get(s.key) ?? Infinity) <= s.firstAt),
   );
-  const listed = new Set(words.flatMap((w) => (w.level ? [w.lemma] : [])));
-
-  let unstarted = 0;
-  let startedLeft = 0;
-  let stepDays: number | null = 0;
-  for (const { level, rung, have, need } of o.goal.parts) {
-    if (have >= need) continue;
-    const coming = words.filter(
-      (w) => w.level === level && w.credit < rung && steps.has(w.lemma),
-    ).length;
-    unstarted += Math.max(0, need - have - coming);
-    startedLeft += Math.min(need - have, coming);
-    const days = median(
-      fresh.flatMap((s) => {
-        const at = reachedRung(s, rung);
-        return at === null ? [] : [(at - s.firstAt) / DAY];
-      }),
-    );
-    // The goal is there when its slowest part is.
-    stepDays = stepDays === null || days === null ? null : Math.max(stepDays, days);
-  }
-  const started = fresh.filter((s) => listed.has(s.key));
-  return {
-    unstarted,
-    startedLeft,
-    started: started.some((s) => s.firstAt >= o.recent) ? started.length : 0,
-    stepDays,
-  };
+  return o.goal.parts.map(({ rung, have, need }) => ({
+    left: need - have,
+    last8Weeks: learned.filter((s) => (reachedRung(s, rung) ?? -Infinity) >= o.recent).length,
+  }));
 }

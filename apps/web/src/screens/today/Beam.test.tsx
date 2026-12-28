@@ -5,6 +5,7 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vite
 import { writeFeel, DEFAULT_FEEL } from "../../practice/feel.js";
 import { forgetFinished, lessonFinished } from "../lessonToday.js";
 import { beamChange } from "./Beam.js";
+import { cards, dayOf, lesson } from "../lesson/testDay.js";
 import { demo, renderApp } from "./testKit.js";
 
 /** jsdom has no animations: these only say what was asked, and end when they are told to. */
@@ -42,7 +43,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const start = () => screen.findByRole("link", { name: "Start lesson" });
+const start = () => screen.findByRole("link", { name: "Continue" });
 async function finishLesson() {
   await userEvent.click(await start());
   await screen.findByRole("button", { name: /sister/ });
@@ -101,6 +102,38 @@ describe("after a lesson", () => {
     expect(fills()).toHaveLength(0);
   });
 
+  it("the flashcards light their piece too, and the lesson stands on the card", async () => {
+    const services = demo({ day: "normal" });
+    const app = renderApp("/", services);
+    await start();
+    const { cards } = await services.reviewQueue();
+    for (const c of cards) await services.answerReview(c.cardId, 3, 1000);
+    lessonFinished(1);
+    await app.hideAndShow();
+    await waitFor(() => expect(fills()).toHaveLength(1));
+    expect(fills()[0]!.frames).toEqual([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }]);
+    expect(sparks()).toHaveLength(0);
+    expect(await screen.findByRole("heading", { level: 2, name: "Lesson" })).toBeVisible();
+  });
+
+  it("with rounds only the end of a round lights its piece", async () => {
+    const services = demo({ day: "normal" });
+    await services.saveSettings({ mixRounds: true });
+    const app = renderApp("/", services);
+    await start();
+    const { cards } = await services.reviewQueue();
+    for (const c of cards.slice(0, 20)) await services.answerReview(c.cardId, 3, 1000);
+    lessonFinished(1);
+    await app.hideAndShow();
+    await screen.findByRole("heading", { level: 2, name: "Lesson" });
+    expect(fills()).toHaveLength(0);
+    services.finishDayLesson!(2);
+    lessonFinished(2);
+    await app.hideAndShow();
+    await screen.findByRole("heading", { level: 2, name: "Flashcards" });
+    await waitFor(() => expect(fills()).toHaveLength(1));
+  });
+
   it("a tap ends it all, and reaches its button", async () => {
     const { history } = renderApp("/", demo({ day: "walk" }));
     await finishLesson();
@@ -120,7 +153,7 @@ describe("after a lesson", () => {
       expect(old).toHaveAttribute("aria-hidden", "true");
       expect(old).toHaveAttribute("inert");
     }
-    expect(screen.getByText(/^Lesson 2 of 4/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "18 of 40 done" })).toBeVisible();
   });
 
   it("the last lesson turns the light, and five sparks leave the lantern", async () => {
@@ -135,12 +168,12 @@ describe("after a lesson", () => {
 
   it("after the last lesson Continue reading fills 150 ms after the light lands", async () => {
     renderApp("/", demo({ day: "walkend" }));
-    expect(await screen.findByRole("link", { name: /^(Continue|Start reading)$/ })).toHaveClass(
+    expect(await screen.findByRole("link", { name: /^(Continue|Start) reading$/ })).toHaveClass(
       "k-link",
     );
     await finishLesson();
     await waitFor(() => expect(sparks()).not.toHaveLength(0));
-    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    const button = screen.getByRole("link", { name: /^(Continue|Start) reading$/ });
     expect(button).toHaveClass("k-btn--primary");
     const [fill] = played.filter((p) => p.el === button);
     expect(fill!.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
@@ -158,7 +191,7 @@ describe("after a lesson", () => {
     renderApp("/", demo({ day: "walklit" }));
     await finishLesson();
     await waitFor(() => expect(sparks()).not.toHaveLength(0));
-    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    const button = screen.getByRole("link", { name: /^(Continue|Start) reading$/ });
     expect(button).toHaveClass("k-btn--primary");
     const [fill] = played.filter((p) => p.el === button);
     expect(fill?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
@@ -243,7 +276,7 @@ describe("nothing plays", () => {
   });
 
   it.each([
-    ["more words", "/lesson?more=1&from=today"],
+    ["more words", "/review?more=new&from=today"],
     ["Practice", "/practice?words=huis&start=1"],
     ["a grammar topic", "/grammar/de-het/practice"],
   ])(
@@ -262,9 +295,10 @@ describe("nothing plays", () => {
       await waitFor(
         async () => {
           const go = screen.queryByRole("button", { name: /^(Continue|Finish)/ });
-          if (go) fireEvent.click(go);
-          else fireEvent.keyDown(document.body, { key: "1" });
-          expect(document.querySelector(".ld")).not.toBeNull();
+          const show = screen.queryByRole("button", { name: /^Show answer/ });
+          if (go ?? show) fireEvent.click((go ?? show)!);
+          else fireEvent.keyDown(document.body, { key: url.startsWith("/review") ? "3" : "1" });
+          expect(document.querySelector(".ld, .review-end")).not.toBeNull();
         },
         { timeout: 20_000, interval: 60 },
       );
@@ -283,6 +317,107 @@ describe("nothing plays", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Close the lesson" }));
     await start();
     expect(fills()).toHaveLength(0);
+  });
+});
+
+describe("flashcards of today that were stopped before their end", () => {
+  const layers = () => [
+    ...new Set(
+      [...document.querySelectorAll(".td-plate .td-lh [data-on]")].map((p) =>
+        p.getAttribute("data-layer"),
+      ),
+    ),
+  ];
+  const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+
+  /**
+   * From Today to two flashcards, and `n` of them answered. With `repairs` the first answer takes
+   * a layer away. `slowEnd` holds the reading of the day that the end after the last card needs.
+   */
+  async function stop(n: number, { repairs = true, slowEnd = false } = {}) {
+    const full = await demo().reviewQueue();
+    const { plan } = (await demo({ day: "walk" }).today())!;
+    let left = full.cards.slice(0, 2);
+    let held = slowEnd;
+    let release = () => {};
+    const { history } = renderApp("/", {
+      ...demo({ day: "back" }),
+      reviewQueue: async () => ({
+        ...full,
+        cards: [...left],
+        remaining: left.length,
+        waiting: 0,
+        nextDue: null,
+        waits: 0,
+      }),
+      answerReview: async (cardId) => {
+        left = left.filter((c) => c.cardId !== cardId);
+        return { reviewId: String(cardId) };
+      },
+      today: async () => {
+        if (held && !left.length) {
+          held = false;
+          await new Promise<void>((r) => (release = r));
+        }
+        return { ...dayOf([cards(2, 2 - left.length), lesson(7, 6)]), plan };
+      },
+      weather: async () => ({
+        stage: repairs && left.length < 2 ? 1 : 2,
+        lit: false,
+        days: 16,
+        note: false,
+      }),
+    });
+    await screen.findByRole("link", { name: "Continue" }, { timeout: 8000 });
+    await waitFor(() => expect(layers()).toContain("rust"));
+    await waitFor(() => expect(layers()).toContain("moss"));
+    const before = layers().sort();
+    act(() => history.push("/review?from=today"));
+    const user = userEvent.setup();
+    for (let i = 0; i < n; i++) {
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      await user.keyboard("3");
+    }
+    if (n < 2) await screen.findByRole("button", { name: /Show answer/ });
+    else await screen.findByText("Checking for more cards…");
+    played = [];
+    await user.click(screen.getByRole("button", { name: "Close Review" }));
+    // The day that the end asked for comes after the learner has left.
+    release();
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    await waitFor(() => expect(document.querySelector(".td-plate .td-beam")).not.toBeNull());
+    return { before };
+  }
+
+  it.each([
+    ["in the middle", 1, {}],
+    ["after the last card, before the end has come", 2, { slowEnd: true }],
+  ])("%s, the light reaches the beam before the layer goes", async (_name, n, how) => {
+    const { before } = await stop(n, how);
+    // Up to where the beam is: a half of the flashcards' segment, or the whole of it.
+    await waitFor(() =>
+      expect(fills()[0]?.frames).toEqual([
+        { transform: "scaleX(0)" },
+        { transform: `scaleX(${n / 2})` },
+      ]),
+    );
+    await wait(300);
+    expect(layers().sort()).toEqual(before);
+    await waitFor(() => expect(layers().sort()).not.toEqual(before), { timeout: 2000 });
+  });
+
+  it("without a repair nothing plays", async () => {
+    await stop(1, { repairs: false });
+    await wait(500);
+    expect(played.filter((p) => p.el.closest(".td-beam, .td-ghost"))).toHaveLength(0);
+  });
+
+  it("with less motion nothing moves", async () => {
+    writeFeel({ ...DEFAULT_FEEL, movement: false, sounds: false, sayDutch: false });
+    await stop(1);
+    await wait(500);
+    expect(played.flatMap((p) => p.frames).filter((f) => "transform" in f)).toEqual([]);
   });
 });
 

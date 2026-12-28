@@ -37,6 +37,10 @@
   opacity: 0.6;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
+/* With a word's card open they stand beside it, clear of its × and its tabs. */
+.shell[data-frame="computer"][data-inspector="open"] .reader-focus-exits {
+  right: calc(var(--inspector-w) + 16px + var(--safe-right));
+}
 /* 44 px high for a finger. */
 .reader-focus-exit::before {
   content: "";

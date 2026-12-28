@@ -3,7 +3,7 @@ import { type StarterWord, starterKey } from "@app/anki";
 import type { Exercise, StopLevel } from "@app/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadStarterWords } from "./starterWords.js";
-import { closeAll, todaySetup } from "./todayTestKit.js";
+import { closeAll, todaySetup, startAny } from "./todayTestKit.js";
 
 afterEach(closeAll);
 
@@ -34,7 +34,7 @@ describe("without a server", () => {
     // The most common words of all have no nouns among them.
     const { list, kit } = await alone(500);
     const byKey = new Map(list.map((w) => [starterKey(w), w]));
-    const { exercises } = (await kit.services.startToday())!;
+    const { exercises } = (await startAny(kit))!;
     const wordOf = (x: Exercise) => byKey.get(x.key);
     const met = exercises.filter((x) => x.kind === "meet");
     expect(met.some((x) => single(wordOf(x)!))).toBe(true);

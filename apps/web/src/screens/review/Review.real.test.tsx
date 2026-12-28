@@ -4,12 +4,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { type DayPlan, ref } from "@app/core";
 import { createMockServices } from "../../services/mock.js";
 import {
   AT_9,
+  DAY,
   DAY0,
   closeAll,
   dueCards,
+  slowCards,
   todaySetup,
   usedApp,
 } from "../../services/todayTestKit.js";
@@ -32,7 +35,7 @@ async function review(n: number) {
   const kit = await todaySetup({
     starter: [],
     settings: { minutesPerDay: 5 },
-    events: [...usedApp(), dueCards(n)],
+    events: [...usedApp(), ...slowCards(), dueCards(n)],
   });
   await kit.services.today();
   const real = kit.services as unknown as AppServices;
@@ -57,6 +60,7 @@ async function review(n: number) {
     },
     lastReview: real.lastReview,
     moreDueCards: real.moreDueCards,
+    today: real.today,
     answerReview: async (cardId, rating, ms, at, seen) => {
       answered.push(cardId);
       if (slow.on && (await new Promise<boolean>((go) => slow.waiting.push(go))))
@@ -111,7 +115,7 @@ async function stored({ kit }: Run) {
   const events = (await kit.repo.events()).map((e) => ({ id: e.id, ...e.event }));
   const undone = new Set(events.flatMap((e) => (e.type === "CardReviewUndone" ? e.reviewId : [])));
   return events.flatMap((e) =>
-    e.type === "CardReviewed" && !undone.has(e.id)
+    e.type === "CardReviewed" && e.at >= DAY0 && !undone.has(e.id)
       ? [{ word: word(e.cardId), rating: e.rating, ms: e.durationMs, at: e.at }]
       : [],
   );
@@ -131,7 +135,7 @@ describe("Review on the real services", () => {
     expect(run.answered).toHaveLength(30);
     expect(new Set(run.answered).size).toBe(30);
     const stored = (await run.kit.repo.events()).flatMap((e) =>
-      e.event.type === "CardReviewed" ? [e.event] : [],
+      e.event.type === "CardReviewed" && e.event.at >= DAY0 ? [e.event] : [],
     );
     expect(stored.map((e) => e.cardId)).toEqual(run.answered);
     for (const e of stored) {
@@ -484,5 +488,85 @@ describe("What is said when a save fails or takes long", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(shownWord()).toBe(last));
     expect(screen.queryByText(/^The answer could not be taken back/)).toBeNull();
+  }, 60_000);
+});
+
+describe("Review from Today with words whose English only the server can give", () => {
+  const AWAY = "We could not get the English of 2 words.";
+
+  /** A list of such words alone, seen on Today a moment ago. */
+  async function waiting(words: string[]) {
+    const server = { away: true, asked: [] as string[][] };
+    const kit = await todaySetup({
+      ...{ starter: [], topicSentences: { negation: 20 } },
+      events: usedApp(),
+      wordCards: {
+        dictionaryHere: async () => ({ found: {}, pack: false }),
+        searchDictionary: async (lemmas) => {
+          server.asked.push(lemmas);
+          if (server.away) throw new Error("no internet");
+          const entry = { pos: "adj", glosses: ["strange"], article: null };
+          return Object.fromEntries(lemmas.map((l) => [l, [entry]]));
+        },
+      },
+    });
+    const items = Array.from({ length: 6 }, (_, i) => ref.grammar("negation", i));
+    const plan: DayPlan = {
+      ...{ day: DAY0, dayEnd: DAY0 + DAY, stop: "A1", minutes: 20, pace: 30, cardPace: 9 },
+      ...{ lessonSize: 10, spread: 0, grammarSaved: 0 },
+      steps: [
+        { kind: "words", items: words.map(ref.newWord) },
+        { kind: "grammar", topic: "negation", items },
+      ],
+    };
+    const { day, dayEnd } = plan;
+    await kit.repo.append({ type: "TodayPlanned", lang: "nl", day, dayEnd, plan });
+    await kit.services.today();
+    await kit.services.todayCounted();
+    const reviewQueue = vi.fn(kit.services.reviewQueue);
+    const services = {
+      ...createMockServices({ latencyMs: 0, synced: true, native: true }),
+      ...kit.services,
+      reviewQueue,
+    } as AppServices;
+    const history = createMemoryHistory({ initialEntries: ["/review?from=today"] });
+    render(<App services={services} history={history} />);
+    return { kit, server, reviewQueue, user: userEvent.setup() };
+  }
+
+  it("says so, never that no cards are due, also right after Try again", async () => {
+    const { reviewQueue, user } = await waiting(["raar", "gek"]);
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    for (let i = 0; i < 2; i++) {
+      const read = reviewQueue.mock.calls.length;
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(read));
+      await act(() => new Promise<void>((r) => setTimeout(r, 200)));
+      expect(screen.getByText(AWAY)).toBeVisible();
+      expect(screen.queryByText(/No cards are due/)).toBeNull();
+    }
+  }, 60_000);
+
+  it("Try again asks the server at once, and a reading by itself does not", async () => {
+    const { kit, server, reviewQueue, user } = await waiting(["raar", "gek"]);
+    const second = () => kit.clock.set(kit.clock.now() + 1000);
+    second();
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    const asked = server.asked.length;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(server.asked).toHaveLength(asked + 1));
+    expect(await screen.findByText(AWAY)).toBeVisible();
+    // The app comes back to the front: a reading, and no question.
+    second();
+    const read = reviewQueue.mock.calls.length;
+    await reading();
+    await waitFor(() => expect(reviewQueue.mock.calls.length).toBeGreaterThan(read));
+    await act(() => new Promise<void>((r) => setTimeout(r, 200)));
+    expect(server.asked).toHaveLength(asked + 1);
+    server.away = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await front();
+    expect(["raar", "gek"]).toContain(shownWord());
+    expect(server.asked).toHaveLength(asked + 2);
   }, 60_000);
 });

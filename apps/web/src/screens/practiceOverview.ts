@@ -5,6 +5,7 @@ import { useServices } from "../services/context.js";
 import { lessonSizeOf } from "../services/todayInput.js";
 import type { CountedOverview, LessonAsk } from "../services/types.js";
 import { readStartOptions } from "./practiceOptions.js";
+import { keepWhileSame, noted } from "./practice/stands.js";
 
 const COUNTS = ["practice", "overview"];
 /** The lesson is counted after this at the latest, also while the screen still loads. */
@@ -51,7 +52,7 @@ export function usePracticeOverview({
   ...query
 }: {
   options?: Required<Pick<LessonAsk, "size" | "skills">>;
-  /** Count again on every visit and when the study day ends. */
+  /** Count again on a visit after something was written, and when the study day ends. */
   live?: boolean;
   enabled?: boolean;
 } = {}) {
@@ -72,28 +73,31 @@ export function usePracticeOverview({
   const queryKey = [...COUNTS, size, [...skills].sort().join(), voice === false];
   return useQuery<CountedOverview>({
     queryKey,
-    queryFn: ({ signal }): Promise<CountedOverview> =>
-      services.practiceOverview(ask, {
-        signal,
-        when: async () => {
-          const ok = await client.ensureQueryData({
-            queryKey: ["dutch-voice"],
-            queryFn: () => dutchVoiceAvailable(),
-          });
-          await screenDrawn(client);
-          if (!ok && skills.includes("listening")) throw new Error("Counted without listening");
-        },
-        onPart: (part) => {
-          if (!signal.aborted) client.setQueryData<CountedOverview>(queryKey, part);
-        },
-      }),
+    queryFn: (context): Promise<CountedOverview> => {
+      const { signal } = context;
+      const count = () =>
+        services.practiceOverview(ask, {
+          signal,
+          when: async () => {
+            const ok = await client.ensureQueryData({
+              queryKey: ["dutch-voice"],
+              queryFn: () => dutchVoiceAvailable(),
+            });
+            await screenDrawn(client);
+            if (!ok && skills.includes("listening")) throw new Error("Counted without listening");
+          },
+          onPart: (part) => {
+            if (!signal.aborted) client.setQueryData<CountedOverview>(queryKey, part);
+          },
+        });
+      return noted(context, count);
+    },
     placeholderData: uncounted,
-    staleTime: live ? 0 : 60_000,
+    staleTime: live ? keepWhileSame : 60_000,
     refetchInterval: ({ state }) => {
       if (!live || !state.data) return false;
       const now = Date.now();
-      const next = Math.min(state.data.nextDueAt ?? Infinity, nextStudyDayStart(now));
-      return Math.max(1000, next - now + 100);
+      return Math.max(1000, nextStudyDayStart(now) - now + 100);
     },
     ...query,
     // Counted with the size of the settings, so not before they are read.

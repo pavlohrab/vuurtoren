@@ -8,6 +8,7 @@
 import type { AIError } from "@app/ai";
 import { lostConnection } from "@app/core";
 import { DEMO_SITE } from "../platform/demoSite.js";
+import { plural } from "../format.js";
 
 type ErrorSource = "nlp" | "anki" | "network" | "other";
 
@@ -245,6 +246,15 @@ export class ServerUnreachableError extends OurError {
     this.name = "ServerUnreachableError";
   }
 }
+const NO_CONNECTION = {
+  message: "Vuurtoren could not reach its server.",
+  next: "Check your connection, then try again.",
+} as const;
+/** Said by Review when only the server can give the English of the words that are left. */
+export const noEnglish = (words: number) => ({
+  message: `We could not get the English of ${plural(words, "word")}.`,
+  next: NO_CONNECTION.next,
+});
 /** True when `e` says the language server did not answer (`ServerUnreachableError`). */
 export const serverUnreachable = (e: unknown): boolean => e instanceof ServerUnreachableError;
 
@@ -398,8 +408,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
   if (lostConnection(raw)) {
     return withDetails({
       source: "network",
-      message: "Vuurtoren could not reach its server.",
-      next: "Check your connection, then try again.",
+      ...NO_CONNECTION,
     });
   }
   if (raw && !technical(raw)) return { source: "other", message: raw };

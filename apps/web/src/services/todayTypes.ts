@@ -76,11 +76,22 @@ export interface Slips {
   mistakes: Slip | null;
   /** The next new words after the day's list. `usedToday`: such words were begun today already. */
   more: (Slip & { usedToday: boolean }) | null;
+  /** On Practice: up to ten remembered words, the ones answered longest ago first. */
+  known?: Slip | null;
   /**
    * A row leads to the topic's page, which checks its sentences and says when it has none. It never
    * starts a lesson directly: on Practice nothing asks whether the topic has any.
    */
   topics: GrammarSlip[];
+}
+
+/** A word as the end of the first day shows it. */
+export interface DayWord {
+  key: string;
+  /** With its article. */
+  word: string;
+  /** Its English. */
+  gloss: string;
 }
 
 /** @public */
@@ -143,17 +154,24 @@ export interface TodayDataServices {
   storyEndSeen(): Promise<void>;
   /**
    * `noVoice` is what the page knows about a Dutch voice, so that the words named are those that
-   * the lesson asks. With `only` the other slips are left empty and nothing is read for them.
+   * the lesson asks. With `only` the other slips are left empty and nothing is read for them:
+   * `more` is Today's one, `words` the two that Words shows, `more` and `met`. With `asCards` the
+   * words you met are those that open as flashcards, the same ones that `metCards` gives.
    */
   slips(
     place: "today" | "practice",
-    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" },
+    opts?: Pick<TodayOptions, "noVoice"> & { only?: "more" | "words"; asCards?: boolean },
   ): Promise<Slips>;
   /**
    * A lesson of the words that `more` names, with one exercise for each. A call while it is being
    * made gets the same lesson.
    */
   startMoreWords(opts?: TodayOptions): Promise<Exercise[]>;
+  /**
+   * A lesson of the words that `known` names. No card and no date changes; a right answer counts for
+   * the skill, as in every lesson on Practice. A call while it is being made gets the same lesson.
+   */
+  startKnownWords(opts?: TodayOptions): Promise<Exercise[]>;
   /**
    * The next ten words that are due and did not fit in the day's list, the earliest due first, of
    * those that this device can ask. `left` is all that is due, also what can't be asked here; no
@@ -171,6 +189,17 @@ export interface TodayDataServices {
    * is null.
    */
   moreDueCards(): Promise<number[]>;
+  /** The cards of the next ten new words after the day's list, those looked up in a lesson first. */
+  moreNewCards(): Promise<number[]>;
+  /** The cards of the words that the slip of words met while reading names on that page. */
+  metCards(place?: "today" | "practice"): Promise<number[]>;
+  /**
+   * The words of the learner's first day whose flashcard was answered, in the order of the list.
+   * Null on every other day, and for someone who studied before Vuurtoren had a day of theirs.
+   */
+  firstDayWords(): Promise<DayWord[] | null>;
+  /** The words looked up in the day's lesson of these places since its first answer. */
+  lookedUpInLesson(refs: readonly ItemRef[]): Promise<string[]>;
 }
 
 /** What each of the files behind Today's data gets. */
@@ -183,7 +212,7 @@ export type TodayDataDeps = LiveTodayDeps & {
     | "doneDays"
     | "noteDone"
     | "reviewPlan"
-    | "doneFacts"
+    | "openFacts"
     | "notAskedOn"
     | "noteNotAsked"
     | "voiceOff"

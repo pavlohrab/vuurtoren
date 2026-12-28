@@ -120,7 +120,13 @@ for (const [width, height] of [
           (await paintAt(width - 1, y, height)).equals(await paintAt(0, y, height));
         expect(await sameAtBothEdges(sheet.y + 2, 8)).toBe(true);
         // The line that closes the sheet goes on to the edge as the paper does.
-        if (column) expect(await sameAtBothEdges(sheet.y + sheet.height - 2, 2)).toBe(true);
+        if (column) {
+          // With its three tiles the sheet is longer than this low screen.
+          const sheetEnd = page.locator(".k-psheet-phone");
+          await sheetEnd.evaluate((el) => el.scrollIntoView({ block: "end" }));
+          const end = (await sheetEnd.boundingBox())!;
+          expect(await sameAtBothEdges(end.y + end.height - 2, 2)).toBe(true);
+        }
         expect(first.bar).toBe(first.paper);
         await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
           "content",

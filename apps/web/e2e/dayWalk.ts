@@ -5,7 +5,11 @@ import { type Locator, type Page, expect } from "@playwright/test";
 export type Learned = Map<string, string>;
 
 export const lessonEnd = (page: Page) =>
-  page.getByRole("heading", { level: 1, name: /( is|^Lesson) done$/ });
+  // The last lesson of a day ends the day, and says that. The first day ends with its words.
+  page.getByRole("heading", {
+    level: 1,
+    name: /( is|^Lesson) done$|^Done for today$|^Your first \d+ words$/,
+  });
 
 /** Presses a link of the lesson's end, which takes no press in its first moments. */
 export const leaveEnd = (page: Page, name: string | RegExp) => {
@@ -15,6 +19,37 @@ export const leaveEnd = (page: Page, name: string | RegExp) => {
     async () => (await lessonEnd(page).count()) === 0,
   );
 };
+
+/** Today's own Continue: flashcards while one is open, and else the lesson. */
+export const start = (page: Page) =>
+  page.locator(".td-act").getByRole("link", { name: "Continue", exact: true });
+
+/**
+ * Answers `count` flashcards, or all of them up to "Your flashcards are done" (or the end of the
+ * day): shows the answer and presses `rate`. Returns how many were answered.
+ */
+export async function cards(
+  page: Page,
+  { count = Infinity, rate = "Good" }: { count?: number; rate?: string } = {},
+): Promise<number> {
+  const show = page.getByRole("button", { name: /^Show answer/ });
+  const grade = page.getByRole("button", { name: new RegExp(`^${rate}`) });
+  const end = page.locator(".cs-end, .review-end");
+  let given = 0;
+  for (; given < count; given++) {
+    await expect(show.or(grade).or(end).first()).toBeVisible();
+    if (await end.isVisible()) break;
+    await until(
+      () => show.click({ timeout: 500 }),
+      () => grade.isVisible(),
+    );
+    await until(
+      () => grade.click({ timeout: 500 }),
+      async () => !(await grade.isVisible()),
+    );
+  }
+  return given;
+}
 
 /** Does `act` until `then` holds: a question takes no press in its first moments. */
 async function until(act: () => Promise<unknown>, then: () => Promise<boolean>): Promise<void> {

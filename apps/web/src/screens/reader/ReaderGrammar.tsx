@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { useReaderLeave } from "./readerReturn.js";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { GrammarTopic } from "@app/content";
 import { AnchoredPopover, prefersLessMotion } from "@app/ui";
+import { hasMouse } from "../../shell/isComputer.js";
 import { inline } from "../Markdown.js";
 import { isFrequent, type MarginMark } from "./grammarMarks.js";
 
@@ -50,6 +51,16 @@ export interface PickerTopic {
   count: number;
 }
 
+/** ↓ goes from the search field into the topics, ↑ ↓ move among them and ↑ leads back. */
+function onPickerKey(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("input, [role=option]"));
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  if (at < 0) return;
+  e.preventDefault();
+  items[at + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+}
+
 /**
  * The Show grammar picker (shown inside the reader's "…" menu): choose one topic to mark all
  * through the text. Suggested topics first (at the learner's level, recently used), then every
@@ -69,6 +80,11 @@ export function GrammarTopics({
   unavailable?: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  // It opens ready to type in. On a touch screen that would bring up the keyboard.
+  useEffect(() => {
+    if (hasMouse()) search.current?.focus({ preventScroll: true });
+  }, []);
   const q = query.trim().toLowerCase();
   const match = (t: PickerTopic) =>
     q === "" || t.topic.title.toLowerCase().includes(q) || t.topic.id.includes(q);
@@ -92,10 +108,11 @@ export function GrammarTopics({
     </button>
   );
   return (
-    <div className="gpick" data-look="0.5">
+    <div className="gpick" data-look="0.5" onKeyDown={onPickerKey}>
       <label className="gpick-search">
         <Search size={16} aria-hidden />
         <input
+          ref={search}
           className="k-input"
           type="search"
           value={query}

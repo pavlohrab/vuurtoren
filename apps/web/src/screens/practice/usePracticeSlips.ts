@@ -5,9 +5,10 @@ import { noVoiceNow, useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import type { Slips } from "../../services/todayTypes.js";
 import { answersSaved } from "../answerSaves.js";
+import { keepWhileSame, noted } from "./stands.js";
 
 /**
- * "now": read since the page came, and nothing was written after it. "again": being read once more.
+ * "now": nothing was written since it was read. "again": being read once more.
  * "old": something was written since, so the numbers are known to be wrong.
  */
 export type Fresh = "now" | "again" | "old";
@@ -31,27 +32,35 @@ export interface PracticeSlips {
   retry: () => void;
 }
 
-/** `enabled` once the day is read, so that the words named are the ones that are asked. */
-export function usePracticeSlips(enabled: boolean): PracticeSlips {
+/**
+ * `enabled` once the day is read, so that the words named are the ones that are asked. With `only`
+ * just the two slips of Words are read.
+ */
+export function usePracticeSlips(enabled: boolean, only?: "words"): PracticeSlips {
   const services = useServices();
   const client = useQueryClient();
   const voice = useDutchVoice();
-  const queryKey = ["slips", "practice", voice];
+  const queryKey = ["slips", "practice", voice, ...(only ? [only] : [])];
   const on = enabled && voice !== undefined;
   const query = useQuery({
     queryKey,
     // An answer on its way is saved first. Left or asked again meanwhile, nothing is read.
-    queryFn: async ({ signal }) => {
+    queryFn: async (context) => {
       await answersSaved();
-      signal.throwIfAborted();
-      return services.slips("practice", { noVoice: noVoiceNow() });
+      context.signal.throwIfAborted();
+      return noted(context, () =>
+        services.slips("practice", {
+          noVoice: noVoiceNow(),
+          // Words' two slips open flashcards.
+          ...(only ? { only, asCards: true } : {}),
+        }),
+      );
     },
     enabled: on,
-    // Each show reads them, also when the day comes in after this began.
-    refetchOnMount: "always",
-    staleTime: 0,
+    // A show reads them only when something can have changed them.
+    staleTime: keepWhileSame,
   });
-  const { isFetching, isFetchedAfterMount, isError, refetch } = query;
+  const { isFetching, isError, refetch } = query;
   const fresh = freshOf(client, queryKey, query);
   // Marked old in view, as at 4:00: read again, once, and not after a failure.
   const askAgain = on && fresh === "old" && !isFetching && !isError;
@@ -60,7 +69,8 @@ export function usePracticeSlips(enabled: boolean): PracticeSlips {
   }, [askAgain, refetch]);
   return {
     slips: query.data,
-    fresh: fresh === "now" && !isFetchedAfterMount ? "again" : fresh,
+    // Not asked yet: whether they still stand is not known.
+    fresh: fresh === "now" && !on ? "again" : fresh,
     error: isError && !isFetching ? (query.error ?? new Error("")) : null,
     retry: () => void refetch(),
   };

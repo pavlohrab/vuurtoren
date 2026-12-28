@@ -5,11 +5,14 @@
  */
 import { useRef, useState } from "react";
 import { snapToTick } from "./annotations/places.js";
+import { closeReaderMenu } from "./menuScrim.js";
 
 /** The thumb's width in reader.css, in px: its center runs half of it in from each end. */
 const THUMB = 14;
 /** A drag this close to a tick lands on it, in px. */
 const SNAP_PX = 8;
+/** A press that closed a menu moves the slider once it has gone this far, in px. */
+const MOVE_PX = 10;
 
 /** Where the thumb's center is at `share` of the track. */
 const at = (share: number) => `calc(${share * 100}% + ${(0.5 - share) * THUMB}px)`;
@@ -34,6 +37,8 @@ export function BookScrub({
   // The pointer that drags and where it is, so the range's own value (a whole page) can't undo
   // the snap.
   const pointer = useRef<{ id: number; x: number } | null>(null);
+  // Where a press closed a menu: a tap there goes nowhere, a move goes on as a drag.
+  const closing = useRef<number | null>(null);
   if (pages < 2) return null;
   const value = drag ?? current + 1;
   const commit = () => {
@@ -54,6 +59,10 @@ export function BookScrub({
   const follow = (e: React.PointerEvent<HTMLInputElement>) => {
     if (pointer.current?.id !== e.pointerId) return;
     pointer.current.x = e.clientX;
+    if (closing.current !== null) {
+      if (Math.abs(e.clientX - closing.current) < MOVE_PX) return;
+      closing.current = null;
+    }
     const page = pageAt(e.currentTarget, e.clientX);
     if (page !== null) setDrag(page);
   };
@@ -78,15 +87,26 @@ export function BookScrub({
         aria-label="Where in the text"
         aria-valuetext={say(value - 1)}
         onChange={(e) => {
+          if (closing.current !== null) return;
           const page = pointer.current && pageAt(e.currentTarget, pointer.current.x);
           setDrag(page ?? Number(e.target.value));
         }}
         onPointerDown={(e) => {
+          closing.current = closeReaderMenu() ? e.clientX : null;
           pointer.current = { id: e.pointerId, x: e.clientX };
           follow(e);
         }}
         onPointerMove={follow}
-        onPointerUp={commit}
+        onPointerUp={() => {
+          commit();
+          // A screen reader may set the value next, with no press or key.
+          closing.current = null;
+        }}
+        onPointerCancel={() => {
+          pointer.current = null;
+          closing.current = null;
+        }}
+        onKeyDown={() => (closing.current = null)}
         onKeyUp={commit}
         onBlur={commit}
       />

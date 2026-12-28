@@ -324,3 +324,8 @@ describe("system Back slides back", () => {
     }
   });
 });
+
+it("a lesson from a tile of Words goes back to Words", () => {
+  expect(levelUp("/lesson", { more: "1", from: "words" })).toEqual({ to: "/words" });
+  expect(levelUp("/practice", { words: "a", start: "1", from: "words" })).toEqual({ to: "/words" });
+});

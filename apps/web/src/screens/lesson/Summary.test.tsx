@@ -12,7 +12,7 @@ import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { PHONE } from "../../shell/isComputer.js";
 import { clearLesson } from "../practiceReturn.js";
-import { resultRested } from "./testResult.js";
+import { holdClock, resultRested } from "./testResult.js";
 
 vi.mock("../../practice/feel.js", async (load) => ({
   ...(await load<typeof import("../../practice/feel.js")>()),
@@ -51,7 +51,14 @@ async function finishChoice({
   from,
   native = true,
   more = {},
-}: { from?: string; native?: boolean; more?: Partial<AppServices> } = {}) {
+  rest,
+}: {
+  from?: string;
+  native?: boolean;
+  more?: Partial<AppServices>;
+  /** With a held clock: lets a result rest. */
+  rest?: () => void;
+} = {}) {
   const mock = createMockServices({ latencyMs: 0, native });
   delete mock.comeBack;
   const services: AppServices = {
@@ -76,6 +83,7 @@ async function finishChoice({
       if (panel.dataset["testid"] === "not-checked") continue;
       // A result takes no Enter in its first moment.
       await resultRested();
+      rest?.();
       await user.keyboard("{Enter}");
     }
     await new Promise((r) => setTimeout(r, 50));
@@ -109,12 +117,13 @@ describe("the end of a lesson by choice", () => {
 
   it("on a computer Enter presses the filled button, after the rest", async () => {
     writeFeel({ ...DEFAULT_FEEL, movement: false, sounds: false, keysForAnswers: true });
-    const history = await finishChoice({ from: "today" });
+    const pass = holdClock();
+    const history = await finishChoice({ from: "today", rest: () => pass(410) });
     const back = screen.getByRole("link", { name: "Back to Today" });
     expect(back).toHaveTextContent("Enter");
     await userEvent.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/practice");
-    await endRested();
+    pass(RESULT_RESTS + 20);
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/"));
   });
@@ -299,43 +308,5 @@ describe("the end of a lesson by choice", () => {
     expect(screen.getByText("You matched all the pairs.")).toBeVisible();
     expect(screen.queryByText("No exercises were answered.")).toBeNull();
     expect(vi.mocked(play).mock.calls.filter(([sound]) => sound === "done")).toHaveLength(1);
-  });
-
-  /** A lesson of more due words, up to its end. */
-  async function finishDue() {
-    const mock = createMockServices({ latencyMs: 0, native: true });
-    delete mock.comeBack;
-    const services: AppServices = {
-      ...mock,
-      startMoreDue: async () => [question(0)],
-      moreDue: async () => ({ refs: ["a", "b"] }) as never,
-      answerExercise: async () => ({ grade: "good", correct: true }),
-    };
-    const history = createMemoryHistory({ initialEntries: ["/lesson?due=1"] });
-    render(<App services={services} history={history} />);
-    await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
-    await userEvent.keyboard("1");
-    await resultRested();
-    await userEvent.keyboard("{Enter}");
-    return screen.findByRole("button", { name: "Practice 2 more words that are due" });
-  }
-
-  it("on a computer more due words come first among the ways on", async () => {
-    const more = await finishDue();
-    const ways = screen.getByRole("navigation", { name: "Next steps" });
-    expect(more.compareDocumentPosition(ways)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(screen.getAllByRole("button", { name: /more words that are due/ })).toHaveLength(1);
-  });
-
-  it("on a phone they come after them", async () => {
-    vi.stubGlobal("matchMedia", (media: string) => ({
-      matches: media === PHONE,
-      media,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    const more = await finishDue();
-    const ways = screen.getByRole("navigation", { name: "Next steps" });
-    expect(more.compareDocumentPosition(ways)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   });
 });

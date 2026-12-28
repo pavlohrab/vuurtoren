@@ -3,16 +3,19 @@
 In a lesson you use the Dutch words you're learning. You might fill a gap or put the words of a
 sentence in order. A lesson usually takes a few minutes.
 
-Your lessons for the day are on **Today** (see [Your day](your-day.md)).
+Your flashcards and lesson for the day are on **Today** (see [Your day](your-day.md)).
 
 ## A lesson of your choice
 
 Open **Practice** when you want to do more. You can choose:
 
-- **More new words**, **Your mistakes this week** or **Words you met while reading**.
+- **Words you know** (up to 10 words you remembered before, in sentences) or **Your mistakes this
+  week**.
 - a **Grammar** topic.
 - one kind of exercise, such as **Put the words in order** or **Say this sentence**.
 - **Match the pairs**, a game that isn't counted.
+
+New words and the words you met while reading are on **Words** (see [Your words](words.md)).
 
 A lesson with words you chose here doesn't change when their cards come back.
 
@@ -20,8 +23,7 @@ A lesson with words you chose here doesn't change when their cards come back.
 
 ## The exercises
 
-A new word is first shown to you with its sound and, if there is one, a sentence. After that its
-exercises get harder in four stages.
+A new word starts as a flashcard, and its exercises get harder in four stages.
 
 1. **Understand**: choose the meaning of a Dutch word, or the right word for a gap, or **de** or
    **het**.
@@ -32,7 +34,8 @@ exercises get harder in four stages.
    key (see [Add your AI](../ai.md)), because the AI checks your sentence. If it could not check a
    sentence, press **Continue**. The sentence then doesn't count as right or wrong.
 
-The next stage opens when you have answered a word right on 2 different days. **Progress** shows how
+The next stage opens when you have answered a word right on 2 different days. Remembering its
+flashcard on 2 different days counts for **Understand**. **Progress** shows how
 many of your words reached each stage, and **Your card** on a word's card shows the stage of that
 word.
 

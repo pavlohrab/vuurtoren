@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Weather } from "../../services/todayTypes.js";
 import { Beam } from "./Beam.js";
 import { Lighthouse } from "./Lighthouse.js";
-import { demo, renderApp, viewOf } from "./testKit.js";
+import { demo, renderApp, viewOf, partOf } from "./testKit.js";
 import { coneLevel, drawnOf, layersOf } from "./weathering.js";
 
 afterEach(() => {
@@ -16,7 +16,7 @@ afterEach(() => {
 
 const LIT = "The lighthouse is lit again.";
 const NOTE =
-  "While you were away, the lighthouse weathered. Each lesson you finish repairs a part of it.";
+  "While you were away, the lighthouse weathered. Your flashcards and lessons repair it, one part at a time.";
 const AWAY = /^You were away for/;
 const weather = (w: Partial<Weather> = {}): Weather => ({
   stage: 3,
@@ -27,7 +27,7 @@ const weather = (w: Partial<Weather> = {}): Weather => ({
 });
 const litAgain = weather({ stage: 0, lit: true });
 const never = () => new Promise<never>(() => {});
-const start = () => screen.findByRole("link", { name: "Start lesson" });
+const start = () => screen.findByRole("link", { name: "Continue" });
 const tower = () => document.querySelector<SVGElement>(".td-plate .td-lh")!;
 /** The layers that show some of their pieces. */
 const shown = (el: Element = tower()) =>
@@ -134,7 +134,9 @@ describe("the drawing", () => {
 
 it("the beam's light is weaker while some of the weather is left", () => {
   const cone = (w: Weather | null) => {
-    const { container } = render(<Beam lessons={4} done={1} lit weather={w} />);
+    const { container } = render(
+      <Beam parts={[partOf("cards", 10, 10), partOf("lesson", 10)]} weather={w} />,
+    );
     return container.querySelector<HTMLElement>(".td-beam-cone")!.style.opacity;
   };
   expect(cone(weather({ stage: 2 }))).toBe("0.6");
@@ -150,7 +152,7 @@ describe("on Today", () => {
     await start();
     await waitFor(() => expect(shown()).toContain("ivy"));
     expect(screen.getByText(AWAY)).toBeVisible();
-    expect(screen.getByRole("button", { name: "40 to practice today" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "55 to practice today" })).toBeVisible();
   });
 
   it("the weather fails: the lighthouse stands as always", async () => {
@@ -270,7 +272,7 @@ describe("the first-time note", () => {
     expect(weatherNoteSeen).toHaveBeenCalledTimes(1);
   });
 
-  it("the back day of the demo has 40 to practice, as the mock", async () => {
-    expect((await viewOf("back")).progress.total).toBe(40);
+  it("the back day of the demo has 55 to practice, as the mock", async () => {
+    expect((await viewOf("back")).progress.total).toBe(55);
   });
 });

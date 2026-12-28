@@ -36,7 +36,7 @@ describe("Library's band", () => {
   it("has the book of Today, with its line, its time and the way on", async () => {
     const patch = await half();
     open("/", patch);
-    const go = await screen.findByRole("link", { name: "Continue" });
+    const go = await screen.findByRole("link", { name: "Continue reading" });
     const today = screen.getByRole("region", { name: "Continue reading" });
     const href = go.getAttribute("href");
     await waitFor(() => expect(today.querySelector("p.cr-q")).not.toBeNull());

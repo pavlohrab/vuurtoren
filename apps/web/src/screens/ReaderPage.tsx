@@ -857,6 +857,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           bookAt={bookAt}
           ticks={contents.ticks}
           onJump={(n) => bookRef.current?.go(n)}
+          topic={
+            focusTopic && (bare || readingFocus)
+              ? {
+                  title: focusTopic.title,
+                  count: grammar.screenHits.length,
+                  onShow: () => {
+                    setReadingFocus(false);
+                    setBare(false);
+                  },
+                }
+              : null
+          }
+          chip={focusTopic !== null && canFocus}
         />
         <ReaderBottom
           help={
@@ -892,6 +905,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           card={card}
           {...colors}
           hits={hits}
+          focusTopic={focusTopic}
           english={english}
           grammar={grammar}
         />

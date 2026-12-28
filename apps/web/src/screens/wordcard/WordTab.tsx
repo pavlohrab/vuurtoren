@@ -46,10 +46,18 @@ export function WordPeek({
   entry,
   form,
   onOpenSentence,
+  marks,
+  rule,
+  oneVerbSaid = false,
 }: {
   entry: InspectorEntry;
   form?: FormSaid | null | undefined;
   onOpenSentence(): void;
+  marks?: readonly (readonly [number, number])[] | undefined;
+  /** A rule under the sentence. */
+  rule?: ReactNode;
+  /** The card's rule says that the two parts are one verb, so the line here does not. */
+  oneVerbSaid?: boolean | undefined;
 }) {
   const dictionary = useWordEntry(entry.lemma, entry.pos);
   const said = form?.said ?? entry.surface;
@@ -71,7 +79,7 @@ export function WordPeek({
           {pos}
         </p>
       ) : null}
-      {said.includes("…") ? (
+      {said.includes("…") && !oneVerbSaid ? (
         <p className="wc-form">
           <span lang="nl">{said}</span> is one verb
         </p>
@@ -84,9 +92,11 @@ export function WordPeek({
           sentence={entry.sentence}
           highlight={entry.sentenceHighlight}
           english={entry.sentenceTranslation}
+          marks={marks}
           onOpen={onOpenSentence}
         />
       ) : null}
+      {rule}
     </div>
   );
 }

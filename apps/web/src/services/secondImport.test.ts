@@ -24,6 +24,7 @@ import {
   closeAll as closeToday,
   todaySetup,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 import { summaryText } from "../screens/settings/cards/imported.js";
 
@@ -312,7 +313,7 @@ describe("a card of today's list that was answered in Anki today", () => {
     await kit.repo.appendAll(await newInImport(kit.repo, "nl", [file]));
     kit.clock.set(AT_9 + HOUR);
     expect(await left()).toBe(1);
-    const { exercises } = (await kit.services.startToday())!;
+    const { exercises } = (await startAny(kit))!;
     expect(new Set(exercises.map((e) => e.key))).toEqual(new Set(["hond"]));
   });
 

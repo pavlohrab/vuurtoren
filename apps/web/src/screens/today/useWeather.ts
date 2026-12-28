@@ -43,11 +43,11 @@ const BEFORE_MS = 150;
 /**
  * The weather to draw, and as it is `now`. A lighthouse that comes back repaired stands for a
  * moment as it was seen last, so that the layer is seen to go. `on` is false where none is drawn.
- * After a lesson `landing` says when that is, ms; `letGo` ends the moment at once.
+ * After flashcards or a lesson `landing` says when that is, ms; `letGo` ends the moment at once.
  */
 export function useWeather(
   on: boolean,
-  landing?: (now: Weather | null) => number | null,
+  landing?: (now: Weather | null, before: Weather | null) => number | null,
 ): { weather: Weather | null; now: Weather | null; before: Weather | null; letGo: () => void } {
   const services = useServices();
   const qc = useQueryClient();
@@ -57,7 +57,7 @@ export function useWeather(
   useEffect(() => {
     if (on) LAST.set(qc, now);
   }, [on, qc, now]);
-  const [wait] = useState(() => landing?.(now) ?? BEFORE_MS);
+  const [wait] = useState(() => landing?.(now, before) ?? BEFORE_MS);
   const letGo = useCallback(() => setBefore(null), []);
   useEffect(() => {
     const timer = setTimeout(letGo, wait);

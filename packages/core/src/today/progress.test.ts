@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  dayParts,
   isDone,
   lessonCount,
   lessonSlots,
   minutesFor,
   nextLesson,
   openLessons,
+  partSlots,
   planProgress,
   measuredMinutes,
 } from "./progress.js";
@@ -57,7 +59,7 @@ function factsWith(...refs: ItemRef[]): DoneFacts {
     const p = parseRef(r);
     if (p.type === "x") items.add(`${p.key}\u0000${p.skill}`);
     else if (p.type === "c") cards.add(p.cardId);
-    else if (p.type === "g") planRefs.add(r);
+    else if (p.type === "g" || p.type === "s") planRefs.add(r);
     else keys.add(p.key);
   }
   return { items, keys, cards, planRefs, marked: new Set() };
@@ -240,5 +242,239 @@ describe("items that no lesson asks", () => {
       lessonsLeft: 0,
     });
     expect(openLessons(p, none, 5, only)).toEqual([]);
+  });
+});
+
+describe("the flashcards and the lessons of a day", () => {
+  const sentences = (n: number) => ({
+    kind: "sentences" as const,
+    items: range(n).map(ref.sentence),
+  });
+  /** 20 words, `n` sentences and the grammar. */
+  const dayOf = (n: number, grammar: number[]): DayPlan => {
+    const p = planOf({ words: 20, grammar });
+    return { ...p, cardPace: 12, steps: [p.steps[0]!, sentences(n), ...p.steps.slice(1)] };
+  };
+  const long = dayOf(12, [6, 6]);
+  const shown = (p: DayPlan, size: number, not = {}) =>
+    partSlots(p, size, not).map((s) => [
+      s.step,
+      ...["c", "s", "g"].map((k) => s.refs.filter((r) => r.startsWith(`${k}:`)).length),
+    ]);
+
+  it("are all flashcards together, then up to a lesson of sentences with each grammar lesson", () => {
+    expect(shown(long, 10)).toEqual([
+      ["cards", 20, 0, 0],
+      ["lesson", 0, 10, 6],
+      ["lesson", 0, 2, 6],
+    ]);
+    expect(shown(long, 5)).toEqual([
+      ["cards", 20, 0, 0],
+      ["lesson", 0, 5, 6],
+      ["lesson", 0, 5, 6],
+      ["lesson", 0, 2, 0],
+    ]);
+  });
+  it("sentences stand before the grammar of their lesson", () => {
+    const { refs } = partSlots(long, 10)[1]!;
+    expect([refs[0], refs[9], refs[10]]).toEqual(["s:0", "s:9", ref.grammar("topic0", 0)]);
+  });
+  it("a day without words has no flashcards", () => {
+    const only = { ...long, steps: long.steps.slice(1, 3) };
+    expect(shown(only, 10).map((s) => s[0])).toEqual(["lesson", "lesson"]);
+  });
+  it("a list of 0.5.2 has its words as flashcards and a lesson for each grammar step", () => {
+    expect(shown(planOf({ words: 32, grammar: [8, 6] }), 10)).toEqual([
+      ["cards", 32, 0, 0],
+      ["lesson", 0, 0, 8],
+      ["lesson", 0, 0, 6],
+    ]);
+  });
+  it("what can't be asked is in no part, moves nothing, and a card for Review is a flashcard", () => {
+    const out = new Set([...range(10).map(ref.sentence), ref.card(0)]);
+    const not = { out, review: new Set([ref.card(1)]) };
+    expect(shown(long, 10, not)).toEqual([
+      ["cards", 19, 0, 0],
+      ["lesson", 0, 0, 6],
+      ["lesson", 0, 2, 6],
+    ]);
+    const all = { out: new Set(range(12).map(ref.sentence)) };
+    expect(shown(dayOf(12, []), 10, all)).toEqual([["cards", 20, 0, 0]]);
+  });
+  it("a sentence is done by the place that its answer carries, and by no word", () => {
+    const facts = factsWith(ref.newWord("huis"), ref.item("huis", "recall"));
+    expect(isDone("s:0", facts)).toBe(false);
+    expect(isDone("s:0", { ...facts, planRefs: new Set(["s:0"]) })).toBe(true);
+    expect(isDone("s:1", { ...facts, planRefs: new Set(["s:0"]) })).toBe(false);
+  });
+  it("each part has its count, its seconds by its own speed, and what it holds", () => {
+    const facts = { ...none, cards: new Set([0, 1, 2, 3, 4]), planRefs: new Set(["s:0"]) };
+    expect(dayParts(long, facts, 10)).toEqual([
+      expect.objectContaining({
+        kind: "cards",
+        total: 20,
+        done: 5,
+        seconds: 240,
+        secondsLeft: 180,
+      }),
+      expect.objectContaining({
+        kind: "lesson",
+        total: 16,
+        done: 1,
+        seconds: 480,
+        secondsLeft: 450,
+      }),
+      expect.objectContaining({
+        kind: "lesson",
+        total: 8,
+        done: 0,
+        seconds: 240,
+        secondsLeft: 240,
+      }),
+    ]);
+    expect(dayParts(long, facts, 10).map((p) => p.holds)).toMatchObject([
+      { cards: 20 },
+      { sentences: 10, grammar: 6 },
+      { sentences: 2, grammar: 6 },
+    ]);
+    expect(dayParts(long, facts, 10).map((p) => p.left)).toMatchObject([
+      { cards: 15 },
+      { sentences: 9, grammar: 6 },
+      { sentences: 2, grammar: 6 },
+    ]);
+    // A list of 0.5.2 has no speed for flashcards.
+    expect(dayParts(planOf({ words: 10, grammar: [] }), none, 10)[0]!.seconds).toBe(90);
+  });
+  it("the new words' level is named", () => {
+    const p = { ...long, steps: [{ kind: "words" as const, items: [ref.newWord("kat")] }] };
+    const from = { stop: "A2" as const, levelWords: new Set(["kat"]) };
+    expect(dayParts(p, none, 10, {}, from)[0]!.holds.from).toBe("A2");
+  });
+  it("the counts and the open lessons can go by the parts", () => {
+    const slots = partSlots(long, 10);
+    const cards = { ...none, cards: new Set(range(20)) };
+    expect(planProgress(long, cards, 10, {}, slots)).toMatchObject({
+      total: 44,
+      left: 24,
+      lessons: 3,
+      lessonsLeft: 2,
+    });
+    expect(openLessons(long, cards, 10, {}, slots)[0]).toMatchObject({
+      step: "lesson",
+      index: 2,
+      of: 3,
+      planned: 16,
+    });
+  });
+});
+
+describe("the day in rounds (mixRounds)", () => {
+  const on = { mixRounds: true };
+  const dayOf = (words: number, sentences: number, grammar: number[]): DayPlan => {
+    const p = planOf({ words, grammar });
+    const places = { kind: "sentences" as const, items: range(sentences).map(ref.sentence) };
+    return {
+      ...p,
+      cardPace: 9,
+      steps: [
+        ...p.steps.filter((s) => s.kind === "words"),
+        ...(sentences > 0 ? [places] : []),
+        ...p.steps.filter((s) => s.kind === "grammar"),
+      ],
+    };
+  };
+  /** The runs in order: "20c", "4s", "6g" or "3s6g", each with its round. */
+  const runs = (p: DayPlan, size = 10, not = {}, opts: { mixRounds?: boolean } = on) =>
+    partSlots(p, size, not, opts).map((slot) => {
+      const n = (k: string) => slot.refs.filter((r) => r.startsWith(`${k}:`)).length;
+      const what = ["c", "s", "g"].map((k) => (n(k) ? `${n(k)}${k}` : "")).join("");
+      return slot.round === undefined ? what : `${slot.round}: ${what}`;
+    });
+  const normal = dayOf(59, 7, [6]);
+
+  it("59 cards, 7 sentences and a grammar lesson are 3 rounds", () => {
+    expect(runs(normal)).toEqual(["1: 20c", "1: 4s", "2: 20c", "2: 3s", "3: 19c", "3: 6g"]);
+  });
+  it("off, or without the option, the day is as it was", () => {
+    const off = ["59c", "7s6g"];
+    expect(runs(normal, 10, {}, {})).toEqual(off);
+    expect(runs(normal, 10, {}, { mixRounds: false })).toEqual(off);
+  });
+  it("a day of one round is the same as without rounds", () => {
+    expect(runs(dayOf(20, 6, [6]))).toEqual(["20c", "6s6g"]);
+    expect(runs(dayOf(12, 0, []))).toEqual(["12c"]);
+    expect(runs(dayOf(0, 12, [6]))).toEqual(["10s6g", "2s"]);
+  });
+  it("130 cards are 7 even rounds, and the last ones have only cards", () => {
+    expect(runs(dayOf(130, 2, []))).toEqual([
+      ...["1: 19c", "1: 1s", "2: 19c", "2: 1s", "3: 19c", "4: 19c"],
+      ...["5: 18c", "6: 18c", "7: 18c"],
+    ]);
+  });
+  it("each grammar topic is whole, and at most one is in a run", () => {
+    expect(runs(dayOf(40, 7, [8, 6]))).toEqual(["1: 20c", "1: 4s8g", "2: 20c", "2: 3s6g"]);
+    expect(runs(dayOf(60, 0, [8]))).toEqual(["1: 20c", "1: 8g", "2: 20c", "3: 20c"]);
+    expect(runs(dayOf(40, 0, [8, 8, 5]))).toEqual([
+      ...["1: 20c", "1: 8g", "2: 20c", "2: 8g", "3: 5g"],
+    ]);
+  });
+  it("no run has more sentences than a lesson, also when the cards are few", () => {
+    expect(runs(normal, 5)).toEqual(runs(normal));
+    expect(runs(dayOf(40, 23, [6]))).toEqual([
+      ...["1: 20c", "1: 8s", "2: 20c", "2: 8s", "3: 7s6g"],
+    ]);
+    for (const size of [5, 10, 15, 20])
+      for (const words of [30, 59, 130])
+        for (const sentences of [0, 1, 9, 40])
+          for (const grammar of [[], [8], [8, 6], [8, 8, 8, 8]]) {
+            const p = dayOf(words, sentences, grammar);
+            const slots = partSlots(p, size, {}, on);
+            // The same items as without rounds, each once.
+            expect(slots.flatMap((s) => s.refs).sort()).toEqual(
+              partSlots(p, size)
+                .flatMap((s) => s.refs)
+                .sort(),
+            );
+            for (const { refs } of slots.filter((s) => s.step === "lesson")) {
+              expect(refs.filter((r) => r.startsWith("s:")).length).toBeLessThanOrEqual(size);
+              const topics = refs.filter((r) => r.startsWith("g:")).map((r) => r.split(":")[1]);
+              expect(new Set(topics).size).toBeLessThanOrEqual(1);
+            }
+          }
+  });
+  it("cards and sentences keep their order", () => {
+    const slots = partSlots(normal, 10, {}, on);
+    const refs = (step: string) => slots.filter((s) => s.step === step).flatMap((s) => s.refs);
+    expect(refs("cards")).toEqual(normal.steps[0]!.items);
+    expect(refs("lesson")).toEqual([...normal.steps[1]!.items, ...normal.steps[2]!.items]);
+  });
+  it("what can't be asked moves nothing to another round", () => {
+    const out = new Set([ref.card(0), "s:0", "s:1", "s:2", "s:3"]);
+    expect(runs(normal, 10, { out })).toEqual(["1: 19c", "2: 20c", "2: 3s", "3: 19c", "3: 6g"]);
+  });
+  it("switched in the middle of the day, what is done stays done", () => {
+    // 25 flashcards of the one run, then the rounds.
+    const facts = { ...none, cards: new Set(range(25)), planRefs: new Set(["s:0"]) };
+    const sum = (parts: { total: number; done: number; secondsLeft: number }[]) =>
+      ["total", "done", "secondsLeft"].map((k) =>
+        parts.reduce((n, p) => n + p[k as "total" | "done" | "secondsLeft"], 0),
+      );
+    const off = dayParts(normal, facts, 10);
+    const rounds = dayParts(normal, facts, 10, {}, undefined, on);
+    expect(sum(rounds)).toEqual(sum(off));
+    expect(rounds.map((p) => [p.round, p.kind, p.done, p.total])).toEqual([
+      [1, "cards", 20, 20],
+      [1, "lesson", 1, 4],
+      [2, "cards", 5, 20],
+      [2, "lesson", 0, 3],
+      [3, "cards", 0, 19],
+      [3, "lesson", 0, 6],
+    ]);
+    expect(off.every((p) => !("round" in p))).toBe(true);
+    const slots = partSlots(normal, 10, {}, on);
+    expect(openLessons(normal, facts, 10, {}, slots)[0]).toMatchObject({
+      step: "lesson",
+      index: 2,
+    });
   });
 });

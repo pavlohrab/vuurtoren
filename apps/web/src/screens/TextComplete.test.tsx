@@ -252,7 +252,8 @@ describe("TextComplete, the end of a text", () => {
     const level = screen.getByRole("link", { name: "Check your level" });
     expect(level).toBeVisible();
     // The cards' own address, not the old one that leads on to it.
-    expect(level).toHaveAttribute("href", "/words/sort");
+    // Check your level, so the page it opens says so.
+    expect(level).toHaveAttribute("href", expect.stringMatching(/^\/words\/sort\?check=/));
     expect(seen).toHaveBeenCalledTimes(1);
     cleanup();
     seen.mockClear();

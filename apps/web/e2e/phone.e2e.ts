@@ -1075,9 +1075,8 @@ test.describe("a new word in a lesson at 412px", () => {
       await panel.getByRole("button", { name: "Close", exact: true }).click();
       await expect(panel).toHaveCount(0);
     }
-    // The three words are in the day's lesson.
-    await page.goto("/");
-    await page.getByRole("link", { name: "Start lesson" }).click();
+    // Today asks new words as flashcards (300): the card of a new word is in a lesson by choice.
+    await page.goto("/practice?words=straat,kat,deur&start=1");
     const know = page.getByRole("button", { name: "I know it" });
     const got = page.getByRole("button", { name: /^Got it/ });
     const undo = page.getByRole("button", { name: "Undo" });
@@ -1205,7 +1204,10 @@ test.describe("a phone on its side, 915 x 412", () => {
       await page.goto(url);
       await expect(page.locator("#content h1").first()).toBeVisible();
       await expect(bar.locator(".nav-link")).toHaveCount(5);
-      await expect(bar.getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
+      await expect(bar.getByRole("link", { name: new RegExp(`^${tab}`) })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
       const b = (await bar.boundingBox())!;
       expect(b).toMatchObject({ x: 0, width: 915 });
       expect(b.y + b.height).toBeCloseTo(412, 0);

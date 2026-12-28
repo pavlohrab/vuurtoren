@@ -29,7 +29,7 @@ function mix(a: string, b: string, p: number): string {
 const HL = ["yellow", "green", "blue", "pink", "purple"] as const;
 
 /** The checks every set of highlight colors passes: ink on each highlight is AA text, and the
- * marks that sit on a highlight (to-learn line, learning dots, grammar dots) are at least 3:1. */
+ * marks that sit on a highlight (to-learn line, learning dots, grammar line) are at least 3:1. */
 function expectReadableHighlights(
   set: string,
   t: { ink: string; learn: string; known: string; muted: string; grammar: string },
@@ -62,6 +62,7 @@ const READER_TOKENS = [
   "--state-learning-line",
   "--state-gloss-line",
   "--state-grammar-line",
+  "--state-grammar-bg",
   "--hl-yellow",
   "--hl-green",
   "--hl-blue",
@@ -70,6 +71,27 @@ const READER_TOKENS = [
   "--sheet",
   "--tower",
 ];
+
+/** The tint of a grammar mark: `color-mix(in srgb, <color> <share>%, transparent)`. */
+function expectReadableTint(
+  set: string,
+  value: string | undefined,
+  t: { bg: string; ink: string; grammar: string },
+) {
+  const m = value?.match(/^color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, transparent\)$/);
+  expect(m, `${set} --state-grammar-bg`).toBeTruthy();
+  const over = (ground: string) => mix(m![1]!, ground, Number(m![2]) / 100);
+  const tint = over(t.bg);
+  expect(contrast(t.ink, tint), `${set} ink on the tint`).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(t.grammar, tint), `${set} line on the tint`).toBeGreaterThanOrEqual(3);
+  // The one ‹ › went to has the tint twice, and a line nearer to the ink (styles.css).
+  const twice = over(tint);
+  expect(contrast(t.ink, twice), `${set} ink on the current one`).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(mix(t.grammar, t.ink, 0.5), twice),
+    `${set} line of the current one`,
+  ).toBeGreaterThanOrEqual(3);
+}
 
 describe("reading themes", () => {
   for (const name of Object.keys(READING_THEME_TOKENS) as ReadingThemeName[]) {
@@ -91,9 +113,13 @@ describe("reading themes", () => {
       expect(contrast(t.tower, t.surface)).toBeGreaterThanOrEqual(3);
       for (const line of [t.learn, t.known, t.grammar, t.accent])
         expect(contrast(line, t.bg), `${name} ${line}`).toBeGreaterThanOrEqual(3);
-      // The grammar dots stay apart from the word-state colours.
+      // The grammar line stays apart from the word-state colours.
       expect(t.grammar).not.toBe(t.learn);
       expect(t.grammar).not.toBe(t.known);
+    });
+
+    it(`${name}: a grammar mark's word and line stay readable on its tint`, () => {
+      expectReadableTint(name, readingThemeStyle(name)["--state-grammar-bg"], t);
     });
 
     it(`${name}: ink and the marks stay readable on every highlight`, () => {
@@ -136,6 +162,16 @@ describe("app theme highlights (styles.css)", () => {
       expectReadableHighlights(set, t, hl);
     });
   }
+
+  for (const [set, rule] of Object.entries(blocks))
+    it(`${set}: a grammar mark's word and line stay readable on its tint`, () => {
+      const b = rule!.body;
+      expectReadableTint(set, b.match(/--state-grammar-bg:\s*([^;]+)/)?.[1]?.trim(), {
+        bg: prop(b, "--bg")!,
+        ink: prop(b, "--ink")!,
+        grammar: prop(b, "--state-grammar-line")!,
+      });
+    });
 
   it("the hold line has its own duration", () => {
     expect(rules.some((r) => r.body.includes("--dur-hold: 500ms"))).toBe(true);

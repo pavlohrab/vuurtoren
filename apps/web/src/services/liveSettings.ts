@@ -42,11 +42,17 @@ import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./l
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
 /**
- * The settings 0.5.0 added have a key each, outside the `settings` object: 0.4.x writes that
- * object whole from the copy it holds, which would take them away. In one object of their own, a
- * change of one setting on a device would remove the others.
+ * The settings that 0.5.0 and later added have a key each, outside the `settings` object: 0.4.x
+ * writes that object whole from the copy it holds, which would take them away. In one object of
+ * their own, a change of one setting on a device would remove the others.
  */
-const KEYS_050 = ["lessonSize", "minutesPerDay", "daysInARow", "minutesNotice"] as const;
+const KEYS_050 = [
+  "lessonSize",
+  "minutesPerDay",
+  "daysInARow",
+  "minutesNotice",
+  "mixRounds",
+] as const;
 const key050 = (name: string) => `settings050.${name}`;
 
 /**
@@ -89,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newWordsPerDay: 10,
   minutesPerDay: MINUTES_DEFAULT,
   lessonSize: LESSON_SIZE,
+  mixRounds: false,
   daysInARow: true,
   voice: "female",
   autoplayWord: true,

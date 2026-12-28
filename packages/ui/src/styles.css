@@ -187,6 +187,7 @@
   --state-learning-line: color-mix(in srgb, var(--known) 80%, var(--ink-muted));
   --state-gloss-line: var(--accent);
   --state-grammar-line: #566f99;
+  --state-grammar-bg: color-mix(in srgb, #4a78c4 24%, transparent);
 
   /* Side-by-side structure view: nine pair hues. They are mixed into the page colour at
      different strengths in .k-sbs (so they follow reading themes) and differ in lightness
@@ -245,6 +246,7 @@
     --success: #8fb18c;
     --danger: #e0877a;
     --state-grammar-line: #8ea2c8;
+    --state-grammar-bg: color-mix(in srgb, #6f94dc 24%, transparent);
     --pair-hue-1: #e0a552;
     --pair-hue-2: #6f9fe0;
     --pair-hue-3: #8cc46c;
@@ -290,6 +292,7 @@
   --success: #8fb18c;
   --danger: #e0877a;
   --state-grammar-line: #8ea2c8;
+  --state-grammar-bg: color-mix(in srgb, #6f94dc 24%, transparent);
   --pair-hue-1: #e0a552;
   --pair-hue-2: #6f9fe0;
   --pair-hue-3: #8cc46c;
@@ -1405,6 +1408,14 @@ button.k-word-chip {
   background: var(--sk, var(--surface-2));
   animation: none;
 }
+/* Text that is still read (TextWait): its own lines, quiet and without the words. */
+.k-textwait {
+  color: transparent;
+  background: var(--sk, var(--surface-2));
+  border-radius: var(--radius-control);
+  box-decoration-break: clone;
+  user-select: none;
+}
 .k-empty {
   display: flex;
   flex-direction: column;
@@ -1530,8 +1541,8 @@ button.k-word-chip {
     background-color: color-mix(in srgb, var(--ink) 6%, transparent);
   }
 }
-/* Word states use lines at the baseline (text decoration, the to-learn line); grammar uses
-   dots further down (see .k-tok--spot), so the two never sit on the same line. */
+/* Word states use lines at the baseline (text decoration, the to-learn line); a grammar
+   mark (.k-tok--spot) takes the place of both. */
 .k-tok[data-label="new"] {
   background-color: var(--state-new-bg);
   text-decoration: underline solid var(--state-new-line);
@@ -1546,7 +1557,7 @@ button.k-word-chip {
 }
 /* Words to learn: amber tint plus a 2px line that draws in once when the page appears. The line is
    a layer of the word's own background: a box placed on the word (an ::after) once stood a text
-   line too high on a phone. The grammar dots and the hold line keep it as one of their layers. */
+   line too high on a phone. The hold line keeps it as one of its layers. */
 @property --learn-w {
   syntax: "<percentage>";
   inherits: false;
@@ -1560,8 +1571,8 @@ button.k-word-chip {
 .k-tok[data-label="introduce"] {
   --learn-color: var(--state-new-line);
   --learn-line: linear-gradient(var(--learn-color), var(--learn-color));
-  /* At the text's bottom edge, above the grammar dots when the word has them. */
-  --learn-at: left calc(100% - var(--gpad, 1px) + 1px);
+  /* At the text's bottom edge. */
+  --learn-at: left 100%;
   --learn-size: var(--learn-w, 100%) 2px;
   /* 1px under the word for the line, given back so nothing moves (--under: for the English). */
   --under: 1px;
@@ -1595,8 +1606,8 @@ button.k-word-chip {
   }
 }
 /* Inside one of the learner's highlights the highlight is the word's ground (a layer under the
-   words, apps/web HighlightLayer): the to-learn tint gives way, its line stays. The grammar dots
-   and the tapped word's square are the word's own, so they stay above it. */
+   words, apps/web HighlightLayer): the to-learn tint gives way, its line stays. The tapped
+   word's square is the word's own, so it stays above it. */
 .k-tok[data-hl][data-label="new"],
 .k-tok[data-hl][data-label="introduce"] {
   background-color: transparent;
@@ -1612,35 +1623,54 @@ button.k-word-chip {
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
-/* Grammar marks in the text (an open margin mark, or the focus topic): a row of fine dots
-   below the word-state lines, in one muted colour. Dots, not colour, carry the meaning, so
-   it also reads in grayscale. Drawn as a background so it combines with every word state. */
+/* Grammar marks in the text (an open margin mark, or the focus topic): a tint behind the word and
+   a solid 2px line under it. They take the place of the word state's tint and line. The one ‹ ›
+   went to has the tint twice and a thicker, darker line. All of it is background, so the word's
+   box stays as it is. */
 .k-tok.k-tok--spot {
   --gpad: 0.26em;
-  --gdot: color-mix(in srgb, var(--state-grammar-line) 80%, transparent);
-  --gdots: radial-gradient(circle at 50% 50%, var(--gdot) 0.85px, transparent 1.15px);
+  --gtint: var(--state-grammar-bg);
+  --gline: linear-gradient(var(--state-grammar-line), var(--state-grammar-line));
+  --gline-at: left calc(100% - var(--gpad) + 2px);
+  --gline-size: 100% 2px;
+  --gover: linear-gradient(transparent, transparent);
   padding-bottom: var(--gpad);
-  background-image: var(--gdots);
-  background-size: 4px 3px;
-  background-repeat: repeat-x;
-  background-position: 1px 100%;
+  border-radius: 0;
+  background-color: var(--gtint);
+  background-image: var(--gline), var(--gover);
+  background-repeat: no-repeat;
+  background-position:
+    var(--gline-at),
+    0 0;
+  background-size:
+    var(--gline-size),
+    100% 100%;
 }
 .k-tok.k-tok--spot-current {
-  --gdot: var(--state-grammar-line);
-  --gdots: radial-gradient(circle at 50% 50%, var(--gdot) 1.1px, transparent 1.4px);
+  --gline-now: color-mix(in srgb, var(--state-grammar-line) 50%, var(--ink));
+  --gline: linear-gradient(var(--gline-now), var(--gline-now));
+  --gline-at: left calc(100% - var(--gpad) + 3px);
+  --gline-size: 100% 3px;
+  --gover: linear-gradient(var(--gtint), var(--gtint));
+}
+.k-tok.k-tok--spot[data-label] {
+  text-decoration: none;
 }
 .k-tok.k-tok--spot[data-label="introduce"] {
   --under: 0px;
   margin-bottom: 0;
-  border-radius: 3px;
-  background-image: var(--learn-line), var(--gdots);
-  background-repeat: no-repeat, repeat-x;
-  background-position:
-    var(--learn-at),
-    1px 100%;
-  background-size:
-    var(--learn-size),
-    4px 3px;
+}
+/* Inside a highlight the highlight stays the word's ground, as for a word to learn. */
+.k-tok.k-tok--spot[data-hl] {
+  --gtint: transparent;
+  background-color: transparent;
+}
+/* Forced colors take the tint and the line's layer away. */
+@media (forced-colors: active) {
+  .k-tok.k-tok--spot[data-label] {
+    text-decoration: underline double;
+    text-underline-offset: 4px;
+  }
 }
 /* Margin mark: a short hairline beside the first line of a sentence worth noticing. The
    button is a 24px target; only the 2px line inside it is visible. */
@@ -2110,7 +2140,7 @@ svg.lucide {
     transform var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .ex-choice:hover:not(:disabled) {
+  .ex-choice:hover:not(:disabled, .ex-choice--words) {
     background: var(--surface-2);
   }
 }
@@ -2189,11 +2219,11 @@ svg.lucide {
   position: relative;
 }
 /* Choices, tiles and pairs press like buttons: down at once, back in --dur-fast. */
-.ex-choice:active:not(:disabled) {
+.ex-choice:active:not(:disabled, .ex-choice--words) {
   transform: translateY(1px);
   transition-duration: 0s;
 }
-.ex-piece:active:not(:disabled) {
+.ex-piece:active:not(:disabled, [data-word]) {
   transform: translateY(1px);
   transition-duration: 0s;
 }
@@ -3024,7 +3054,8 @@ svg.lucide {
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .k-result[data-motion="on"] .ex-diff span {
+  /* A word that opens its card holds its letters, and stays in its line. */
+  .k-result[data-motion="on"] .ex-letter-diff span:where(:not(.k-tok)) {
     display: inline-block;
     animation: ex-letter 0.25s both;
   }

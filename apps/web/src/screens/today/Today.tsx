@@ -18,6 +18,7 @@ import { CoastLink } from "../route/CoastLink.js";
 import { GoalsDoneSheet } from "../route/GoalsDoneSheet.js";
 import { Coast } from "./Coast.js";
 import { ContinueReading } from "./ContinueReading.js";
+import { DailyPart } from "./DailyPart.js";
 import { DoneCard } from "./DoneCard.js";
 import { LessonPlate } from "./LessonPlate.js";
 import { MoveWords } from "./MoveWords.js";
@@ -43,7 +44,8 @@ import { WeatherNote } from "./WeatherNote.js";
 import "./today.css";
 
 type CardName = "LessonPlate" | "DoneCard" | "NothingToday" | "SetupCard";
-type SectionName = "TodayNotes" | CardName | "ContinueReading" | "MoveWords" | "Coast" | "Optional";
+type SectionName =
+  "TodayNotes" | CardName | "ContinueReading" | "MoveWords" | "Coast" | "DailyPart" | "Optional";
 
 function cardOf(view: TodayView | null): CardName {
   if (!view) return "SetupCard";
@@ -57,11 +59,11 @@ export function sectionsOf(
   view: TodayView | null,
   anki: boolean,
 ): SectionName[] {
-  if (anki) return ["TodayNotes", "ContinueReading", "MoveWords", "Coast", "Optional"];
+  if (anki) return ["TodayNotes", "ContinueReading", "MoveWords", "Coast", "DailyPart", "Optional"];
   const card = cardOf(view);
   const work: SectionName[] =
     first === "reading" ? ["ContinueReading", card] : [card, "ContinueReading"];
-  return ["TodayNotes", ...work, "Coast", "Optional"];
+  return ["TodayNotes", ...work, "Coast", "DailyPart", "Optional"];
 }
 
 export function Today() {
@@ -141,8 +143,8 @@ export function Today() {
   };
   // One lesson or text before the lamp comes on, as this page knew it last.
   const lastLayer = weather?.stage === 0 && !weather.lit;
-  // After a lesson the beam lights in the weather as it is now.
-  const lights = playOf(view) !== null;
+  // After a lesson or flashcards the beam lights in the weather as it is now.
+  const lights = playOf(view, true) !== null;
   const parts: Record<SectionName, () => ReactNode> = {
     TodayNotes: () => <TodayNotes late={late} note={note} desk={desk} stands={stands} />,
     LessonPlate: () =>
@@ -155,7 +157,8 @@ export function Today() {
     ),
     MoveWords: () => <MoveWords />,
     Coast: () => <Coast />,
-    Optional: () => <Optional view={view} known={!today.loading} desk={desk} />,
+    DailyPart: () => <DailyPart />,
+    Optional: () => <Optional view={view} known={!today.loading} anki={anki} desk={desk} />,
   };
   const lateNotes = <LateNotes late={late} />;
   // The notes and the first card stand on the sheet. A computer has the coast beside them.

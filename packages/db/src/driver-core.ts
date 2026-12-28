@@ -15,7 +15,7 @@ export interface SyncDb {
 /**
  * Build a `SqlDriver` from a raw exec/close pair. `transaction` issues BEGIN/COMMIT and
  * ROLLBACK on throw. Nested calls join the outer transaction. Callers must not run
- * concurrent transactions on one driver (the repository serialises its calls).
+ * concurrent transactions on one driver (the repository runs each write alone).
  * `extra` properties are merged onto the driver (e.g. `persistent`).
  */
 export function makeDriver(

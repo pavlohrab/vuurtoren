@@ -25,6 +25,7 @@ import {
   todaySetup,
   topicAnswered,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -408,6 +409,7 @@ describe("de-het from the starter nouns", () => {
               stop: "A1",
               minutes: 20,
               pace: 30,
+              cardPace: 9,
               lessonSize: 10,
               steps: [
                 {
@@ -426,7 +428,7 @@ describe("de-het from the starter nouns", () => {
         topicMaterial: async () => ({ sentences: [], words: [], unreachable: true }),
       },
     });
-    const { exercises } = (await kit.services.startToday())!;
+    const { exercises } = (await startAny(kit))!;
     expect(exercises.map((e) => e.topic)).toEqual(Array(8).fill("de-het"));
   });
 });

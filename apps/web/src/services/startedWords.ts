@@ -13,8 +13,8 @@ export interface StartedSources {
   infos: readonly WordInfo[];
   /** The name a merged word has now. */
   moved: ReadonlyMap<string, string>;
-  items: readonly ItemState[];
-  answers: readonly EloAnswer[];
+  items: readonly Pick<ItemState, "key" | "due" | "lastReview">[];
+  answers: readonly Pick<EloAnswer, "key" | "at" | "fromTopic">[];
   /** The cards with a schedule. Null when the words are in Anki. */
   cards: readonly NativeCardFacts[] | null;
   /** When words were marked "I know it". */
@@ -30,6 +30,22 @@ export interface StartedSources {
  * it", which is no answer. With words in Anki, those begun there count too.
  */
 export function startedWords(o: StartedSources): WordInfo[] {
+  return withLastAnswer(o)
+    .sort(
+      (a, b) =>
+        (a.due === b.due ? a.last - b.last : a.due - b.due) || (a.info.key < b.info.key ? -1 : 1),
+    )
+    .map((x) => x.info);
+}
+
+/** The words of `startedWords`, the ones answered longest ago first, whatever is due. */
+export function longestAgo(o: StartedSources): WordInfo[] {
+  return withLastAnswer(o)
+    .sort((a, b) => a.last - b.last || (a.info.key < b.info.key ? -1 : 1))
+    .map((x) => x.info);
+}
+
+function withLastAnswer(o: StartedSources): { info: WordInfo; last: number; due: number }[] {
   const today = studyDayStart(o.now);
   const tomorrow = nextStudyDayStart(o.now);
   const ignored = new Set(o.infos.filter((w) => w.state === "ignored").map((w) => w.key));
@@ -74,10 +90,5 @@ export function startedWords(o: StartedSources): WordInfo[] {
       const last = Math.max(lastAt.get(info.key) ?? 0, info.ankiLastReview ?? 0);
       const due = dueAt.get(info.key) ?? Infinity;
       return { info, last, due: due < tomorrow && last < today ? due : Infinity };
-    })
-    .sort(
-      (a, b) =>
-        (a.due === b.due ? a.last - b.last : a.due - b.due) || (a.info.key < b.info.key ? -1 : 1),
-    )
-    .map((x) => x.info);
+    });
 }

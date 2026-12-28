@@ -9,8 +9,10 @@ import {
   type TodayKit,
   answer,
   answered,
+  cards,
   closeAll,
   memoryStorage,
+  reviewed,
   stateSet,
   todaySetup,
 } from "./todayTestKit.js";
@@ -46,6 +48,18 @@ describe("a word that moves up", () => {
     kit.clock.set(kit.clock.now() + DAY);
     expect(await movedUp(kit, ex("gracht"))).toEqual({ rung: 2, first: true });
     expect(await movedUp(kit, ex("gracht"))).toBeUndefined();
+  });
+
+  it("a word remembered on two days was at Build already, so it says nothing", async () => {
+    const card = cards([{ key: "gracht", id: 9 }]);
+    const events = [...oneDay("gracht"), card, reviewed(9, AT_9 - 3 * DAY)];
+    const twice = await setup({ events: [...events, reviewed(9, AT_9 - 2 * DAY)] });
+    expect(await movedUp(twice, ex("gracht"))).toBeUndefined();
+    // Its own answer opens Build here, whatever the card gets at that moment.
+    const once = await setup({ events });
+    const asked = ex("gracht", "meaning-choice", { cardId: 9, askedRung: 1 });
+    expect(await movedUp(once, asked)).toEqual({ rung: 2, first: true });
+    expect((await once.repo.remembered("nl")).get("gracht")!.rightDays).toBe(2);
   });
 
   it("the next word that moves up is not the first", async () => {

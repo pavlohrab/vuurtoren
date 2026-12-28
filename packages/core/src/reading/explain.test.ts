@@ -221,6 +221,65 @@ describe("explainWord (fixtures from the real NLP server)", () => {
     }
   });
 
+  it("says a split verb of a main clause as one verb, on the verb and on the particle", () => {
+    const said = "«bel … op» is one verb, «opbellen». In a main clause, «op» goes to the end.";
+    const verb = explain("Ik bel je morgen op.", "bel").notes;
+    expect(verb.find((n) => n.key === "verb.separable")?.text).toBe(said);
+    const particle = explain("Ik bel je morgen op.", "op").notes;
+    expect(particle.find((n) => n.key === "verb.particle")?.text).toBe(said);
+  });
+
+  /** A verb with its particle apart: [text, lemma, pos, morph, dep, head] per word, the particle at `prt`. */
+  const apart = (
+    rows: [string, string, string, string, string, number][],
+    prt: number,
+    v: number,
+  ) => {
+    const base = load("Ik bel je morgen op.").tokens[0]!;
+    const tokens = rows.map(([text, lemma, pos, morph, dep, head], i): AnalyzedToken => ({
+      ...base,
+      ...{ i, text, lemma, pos, morph, dep, head },
+      particle_of: i === prt ? v : null,
+    }));
+    return [v, prt].map(
+      (i) => explainWord(tokens, i).notes.find((n) => n.topic === "separable-verbs")?.text,
+    );
+  };
+
+  it("says a split verb that is not finite as one verb only, in the order of the text", () => {
+    const said = "«op … bellen» is one verb, «opbellen».";
+    expect(
+      apart(
+        [
+          ["Ik", "ik", "PRON", "", "nsubj", 1],
+          ["probeer", "proberen", "VERB", "VerbForm=Fin", "ROOT", 1],
+          ["je", "je", "PRON", "", "obj", 5],
+          ["op", "op", "ADP", "", "compound:prt", 5],
+          ["te", "te", "PART", "", "mark", 5],
+          ["bellen", "opbellen", "VERB", "VerbForm=Inf", "xcomp", 1],
+        ],
+        3,
+        5,
+      ),
+    ).toEqual([said, said]);
+  });
+
+  it("does not say that a relative clause is a main clause", () => {
+    const said = "«belt … op» is one verb, «opbellen».";
+    expect(
+      apart(
+        [
+          ["man", "man", "NOUN", "", "ROOT", 0],
+          ["die", "die", "PRON", "", "nsubj", 2],
+          ["belt", "bellen", "VERB", "VerbForm=Fin", "acl:relcl", 0],
+          ["op", "op", "ADP", "", "compound:prt", 2],
+        ],
+        3,
+        2,
+      ),
+    ).toEqual([said, said]);
+  });
+
   it("writes the forms it explains", () => {
     expect(explain("Hij liep gisteren naar huis.", "liep").notes[0]?.text).toMatch(
       /^liep → lopen: simple past of an irregular/,
@@ -229,7 +288,6 @@ describe("explainWord (fixtures from the real NLP server)", () => {
       /ge \+ bel \+ d .*'t kofschip/,
     );
     expect(explain("We hebben lang gewerkt.", "gewerkt").notes[0]?.text).toMatch(/ge \+ werk \+ t/);
-    expect(explain("Ik bel je morgen op.", "bel").notes[1]?.text).toMatch(/^bel … op = opbellen/);
     expect(explain("Gisteren ging ik naar de markt.", "ging").order?.text).toMatch(/«Gisteren»/);
     expect(explain("Het is een mooi huis.", "mooi").notes[0]?.text).toMatch(/een mooi huis/);
   });

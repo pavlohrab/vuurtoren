@@ -6,6 +6,15 @@ export function Spinner({ label = "Loading" }: { label?: string }) {
   return <span className="k-spinner" role="status" aria-label={label} />;
 }
 
+/** A quiet place for text that is still read, as large as `children`, which are not seen. */
+export function TextWait({ children }: { children: ReactNode }) {
+  return (
+    <span className="k-textwait" aria-hidden>
+      {children}
+    </span>
+  );
+}
+
 /** Placeholder block shown while content loads. */
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
   return (

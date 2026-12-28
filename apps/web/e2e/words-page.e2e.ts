@@ -10,7 +10,7 @@ test("a phone: the goal, Review and Sort, and the goal opens Progress", async ({
   await expect(main.getByRole("heading", { level: 1, name: "Words" })).toBeVisible({
     timeout: 20000,
   });
-  await expect(main.getByRole("link", { name: /^Review .*(card|new word)/ })).toBeVisible();
+  await expect(main.getByRole("link", { name: /^Review \d+/ })).toBeVisible();
   await expect(main.getByRole("link", { name: /^Sort new words .+ to sort$/ })).toBeVisible();
   // Targets of at least 44 px.
   for (const link of await main.getByRole("link").all())
@@ -576,3 +576,90 @@ test("Sort new words at 360 px and 200% text: nothing reaches past the page", as
   );
   expect(past).toBeLessThanOrEqual(0);
 });
+
+for (const width of [1024, 1440, 1920])
+  test(`a computer of ${width} px, Due: a gap stays between a word's state and its level`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/words?demo&state=due&group=none");
+    await expect(page.locator(".wl-rows[data-due] .wl-row").first()).toBeVisible({
+      timeout: 20000,
+    });
+    await page.evaluate(() => document.fonts.ready);
+    const gaps = await page.locator(".wl-rows[data-due] .wl-row").evaluateAll((all) =>
+      all.map((row) => {
+        const chips = row.querySelector(".wl-state")!;
+        const right = Math.max(...[...chips.children].map((c) => c.getBoundingClientRect().right));
+        return row.querySelector(".wl-level")!.getBoundingClientRect().left - right;
+      }),
+    );
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
+  });
+
+// In a low window the tiles are lower, so the card beside the list shows its buttons at once.
+for (const [width, height] of [
+  [1366, 650],
+  [1280, 640],
+  [1366, 768],
+  [1024, 768],
+] as const)
+  test(`a computer of ${width} x ${height}: the open card shows its buttons`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const pane = page.locator(".wp-pane");
+    const buttons = [
+      pane.getByRole("button", { name: /^Learn/ }),
+      pane.getByRole("button", { name: "I know it", exact: true }),
+    ];
+    // Where the middle of an element is, and whether that point is the element itself.
+    const hit = (l: ReturnType<Page["locator"]>) =>
+      l.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const x = b.x + b.width / 2;
+        const y = b.y + b.height / 2;
+        return x < innerWidth && y < innerHeight && el.contains(document.elementFromPoint(x, y));
+      });
+    const seen = async (list: string) => {
+      await expect(page.locator(".wt .k-slip-n").nth(2)).toBeVisible({ timeout: 30000 });
+      // At rest the card is at its lowest.
+      await scrollTo(page, 0);
+      for (const tab of ["Word", "Sentence"]) {
+        await pane.getByRole("tab", { name: tab, exact: true }).click();
+        for (const button of buttons) {
+          await expect(button).toBeEnabled();
+          await expect.poll(() => hit(button), `${list} list, ${tab} tab`).toBe(true);
+        }
+        const middle = pane.locator("[role='tabpanel']:not([inert])");
+        const last =
+          tab === "Word"
+            ? middle.locator(".wc-peek .k-wc-sentence")
+            : pane.getByRole("button", { name: "Explain this sentence" });
+        // Under 700 px there is no room for all of it: the middle of the card scrolls, as a
+        // wheel does it, and the page stays.
+        if (height < 700) {
+          const under = await last.evaluate(
+            (el) =>
+              el.getBoundingClientRect().bottom -
+              el.closest("[role='tabpanel']")!.getBoundingClientRect().bottom,
+          );
+          await middle.hover();
+          await page.mouse.wheel(0, Math.max(0, Math.ceil(under)));
+        }
+        const whole = () =>
+          last.evaluate((el) => {
+            const view = el.closest("[role='tabpanel']")!.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+          });
+        await expect.poll(whole, `${list} list, ${tab} tab, the sentence`).toBe(true);
+        await expect.poll(() => hit(last), `${list} list, ${tab} tab, the sentence`).toBe(true);
+        expect(await page.evaluate(() => document.getElementById("content")!.scrollTop)).toBe(0);
+      }
+    };
+    await page.goto(`${OWN_CARDS}&q=vertrekken`);
+    await page.locator(".wl-open").first().click();
+    await seen("a short");
+    const word = new URL(page.url()).searchParams.get("word")!;
+    await page.goto(`${OWN_CARDS}&word=${encodeURIComponent(word)}`);
+    await seen("the full");
+  });

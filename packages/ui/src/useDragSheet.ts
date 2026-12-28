@@ -15,8 +15,12 @@ import { type SpringRun, springTo } from "./springTo.js";
 
 export type SheetSize = "peek" | "full";
 type Rest = SheetSize | "closed";
-/** Where a sheet is while it moves, in px below its full place, and where its peek is. */
-export type SheetPlace = { y: number; peek: number };
+/**
+ * Where a sheet is while it moves, in px below its full place. `rest` is where its peek is, and
+ * `peek` what counts as that: on the way from one peek to another it goes along with the sheet, so
+ * that the content stays as it is at the peek.
+ */
+export type SheetPlace = { y: number; peek: number; rest: number };
 
 /** Below the screen it goes this much further, so its shadow leaves too. */
 const SHADOW = 32;
@@ -38,6 +42,10 @@ function newLive() {
     peek: 0,
     closed: 0,
     gone: 0,
+    /** Its height at the peek, as it was last laid out there. */
+    short: 0,
+    /** After the peek has changed: what counts as the peek at `y`, until it rests. */
+    asPeek: null as ((y: number) => number) | null,
     /** Its bottom edge at rest, from the top of the window. */
     floor: 0,
     /** Where it last came to rest, and where it is going. */
@@ -95,6 +103,8 @@ export interface DragSheetOptions {
   open: boolean;
   /** It has a peek under its full height. */
   peek: boolean;
+  /** The CSS height of its peek. When it changes, the sheet moves to the new one. */
+  peekHeight: string | undefined;
   /** Where it rests: the caller's `size`. */
   at: SheetSize;
   /** The page stays live at the peek: the scrim comes in from halfway. */
@@ -168,20 +178,38 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     return r === "full" ? 0 : r === "peek" ? s.peek : s.gone;
   };
 
+  const countsAsPeek = () => {
+    const s = live.current;
+    return s.asPeek ? s.asPeek(s.y) : s.peek;
+  };
+  /**
+   * What counts as the peek is `from` where the sheet is now. On its way to its peek it gets there
+   * with the sheet; anywhere else it stays.
+   */
+  const keepPeek = (from: number, toPeek: boolean) => {
+    const { y: at, peek: to } = live.current;
+    live.current.asPeek = !toPeek
+      ? () => from
+      : at === to
+        ? null
+        : (y) => to + (from - to) * clamp01((y - to) / (at - to));
+  };
+
   /** Draws it `y` px below its full place, with the scrim that belongs there. */
   const place = (y: number) => {
     const s = live.current;
     const { el, scrim, pageLive } = opts.current;
     s.y = y;
     if (!el) return;
-    opts.current.onPlace?.({ y, peek: s.peek });
+    const peek = countsAsPeek();
+    opts.current.onPlace?.({ y, peek, rest: s.peek });
     el.style.transform = `translateY(${round(y)}px)`;
     if (y < 0) el.style.setProperty("--sheet-over", `${round(-y)}px`);
     else el.style.removeProperty("--sheet-over");
     if (!scrim) return;
     const shade = pageLive
-      ? s.peek > 0
-        ? clamp01((0.5 - y / s.peek) / 0.5)
+      ? peek > 0
+        ? clamp01((0.5 - y / peek) / 0.5)
         : Number(s.goal === "full")
       : 1 - clamp01((y - s.peek) / Math.max(1, s.closed - s.peek));
     scrim.style.opacity = String(round(shade));
@@ -203,6 +231,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     if (size) el.dataset["size"] = size;
     if (body && body.scrollTop !== scroll) body.scrollTop = scroll;
     s.floor = floorOf(el);
+    s.short = short;
     s.peek = peek ? tall - short : 0;
     s.closed = tall;
     s.gone = tall + window.innerHeight - s.floor + SHADOW;
@@ -221,6 +250,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   const land = (r: SheetSize) => {
     const s = live.current;
     const { el } = opts.current;
+    s.asPeek = null;
     place(yAt(r));
     s.moving = false;
     s.rest = s.goal = r;
@@ -371,6 +401,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     if (!el) return;
     halt();
     s.goal = to;
+    if (s.asPeek) keepPeek(countsAsPeek(), to === "peek");
     lift();
     if (!moves && to === "closed") return fadeOut(el);
     shade();
@@ -407,12 +438,16 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   const remeasure = () => {
     const s = live.current;
     const was = { tall: s.closed, floor: s.floor, peek: s.peek };
-    if (!s.moving) return;
-    // It hears its own change to the layout in full too, which has been measured.
     const { el } = opts.current;
+    if (!s.moving) {
+      if (el && s.rest === "peek") s.short = el.offsetHeight;
+      return;
+    }
+    // It hears its own change to the layout in full too, which has been measured.
     if (el?.offsetHeight === was.tall && floorOf(el) === was.floor) return;
     measure();
     if (s.closed === was.tall && s.floor === was.floor && s.peek === was.peek) return;
+    s.asPeek = null;
     const run = s.spring;
     const until = s.played?.until ?? null;
     // The browser draws an exit, so it is stopped to know where it is.
@@ -432,10 +467,41 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     run?.stop();
     s.spring = null;
     place(y);
-    if (run) {
-      const on = s.frame.v * (yAt(s.goal) - y) > 0;
-      spring(s.goal, on ? s.frame.v : 0);
+    if (run) goOn();
+  };
+  /** Its rest is somewhere else now: a new spring, at the speed it has if that is the way there. */
+  const goOn = () => {
+    const s = live.current;
+    const on = s.frame.v * (yAt(s.goal) - s.y) > 0;
+    spring(s.goal, on ? s.frame.v : 0);
+  };
+
+  /** Its peek has another height. From where it is it goes to the new one, at rest as well. */
+  const peekChanged = () => {
+    const s = live.current;
+    const { el, moves } = opts.current;
+    if (!el || s.goal === "closed") return;
+    if (!s.moving) {
+      if (s.rest !== "peek") return;
+      if (!moves) return opts.current.onPlace?.(null);
+      const { short } = s;
+      measure();
+      s.moving = true;
+      s.y = s.closed - short;
+      keepPeek(s.y, true);
+      place(s.y);
+      return spring("peek", 0);
     }
+    const seen = countsAsPeek();
+    const was = s.peek;
+    measure();
+    if (s.peek === was) return;
+    keepPeek(seen, s.goal === "peek" && !s.press?.following);
+    place(s.y);
+    if (!s.spring) return;
+    s.spring.stop();
+    s.spring = null;
+    goOn();
   };
 
   // It opens, or turns round if it was leaving; it closes unless a flick already took it.
@@ -471,6 +537,14 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     go(at);
     if (!moves) play(el, [{ opacity: 0 }, { opacity: 1 }], MOTION.fast, () => {});
   }, [at]);
+
+  // The caller gave its peek another height.
+  const peekWas = useRef(o.peekHeight);
+  useLayoutEffect(() => {
+    if (peekWas.current === o.peekHeight) return;
+    peekWas.current = o.peekHeight;
+    peekChanged();
+  }, [o.peekHeight]);
 
   // Reduced motion came while it was on its way: it is there at once, or fades out.
   useLayoutEffect(() => {
@@ -552,6 +626,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     halt();
     lift();
+    if (s.asPeek) keepPeek(countsAsPeek(), false);
     shade();
     p.following = true;
     // The pull past the top is a third of the finger's: caught there, it counts back.

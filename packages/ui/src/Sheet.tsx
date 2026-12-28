@@ -125,6 +125,7 @@ export function Sheet(p: SheetProps) {
     body,
     open,
     peek: hasPeek,
+    peekHeight: p.peek,
     at,
     pageLive: live === "page",
     moves,

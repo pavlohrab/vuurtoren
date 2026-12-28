@@ -25,28 +25,27 @@ describe("command menu", () => {
     const { user, history } = setup();
     const dialog = await openPalette(user);
     expect(within(dialog).getByRole("option", { name: "Add text" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("option", { name: "Start lesson" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: "Practice for today" })).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Exam" })).toBeInTheDocument();
     expect(await within(dialog).findByRole("option", { name: "Het weer" })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("option", { name: "Start lesson" }));
+    await user.click(within(dialog).getByRole("option", { name: "Practice for today" }));
     // Words in Anki in this demo: a lesson by choice.
     await waitFor(() => expect(history.location.pathname).toBe("/practice"));
   });
 
   it.each([
-    ["normal", "/lesson"],
-    ["done", "/lesson"],
-  ] as const)("Start lesson on the %s day opens %s", async (day, path) => {
+    ["normal", "/review?from=today"],
+    ["done", "/review?more=due&from=today"],
+  ] as const)("Practice for today on the %s day opens %s", async (day, href) => {
     const services = createMockServices({ latencyMs: 0, native: true, day });
     // A page that has not read the day.
     const history = createMemoryHistory({ initialEntries: ["/grammar"] });
     render(<App services={services} history={history} />);
     const user = userEvent.setup();
     const dialog = await openPalette(user);
-    await user.click(within(dialog).getByRole("option", { name: "Start lesson" }));
-    await waitFor(() => expect(history.location.pathname).toBe(path));
-    if (path === "/lesson")
-      expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+    await user.click(within(dialog).getByRole("option", { name: "Practice for today" }));
+    await waitFor(() => expect(history.location.href).toBe(href));
+    expect(await screen.findByRole("button", { name: /^Show answer/ })).toBeVisible();
   });
 
   it("finds a word as you type and opens it in Words", async () => {
@@ -73,7 +72,7 @@ describe("command menu", () => {
     const { user, history } = setup();
     const trigger = await screen.findByRole("button", { name: OPEN });
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "Start lesson");
+    await user.type(screen.getByRole("combobox"), "Practice for today");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/practice"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

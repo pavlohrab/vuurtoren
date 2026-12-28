@@ -39,8 +39,16 @@ import { createMockAI } from "./mockAI.js";
 import { createMockExam, demoAttempts } from "./mockExam.js";
 import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
-import { createMockNative } from "./mockNative.js";
-import { type MockDay, createMockToday, DEMO_TOPICS, dayFromAddress } from "./mockToday.js";
+import { type DemoCards, createMockNative } from "./mockNative.js";
+import {
+  type MockDay,
+  type Word,
+  cardsOfDay,
+  createMockToday,
+  slipExercises,
+  DEMO_TOPICS,
+  dayFromAddress,
+} from "./mockToday.js";
 import { type MockRouteState, createMockRoute } from "./mockRoute.js";
 import { practicableTopics } from "./grammarLevels.js";
 import type { ShelfEntry } from "./todayTypes.js";
@@ -80,6 +88,7 @@ import type {
   TextListItem,
   TextWordItem,
 } from "./types.js";
+import { wordPlace } from "./wordPlace.js";
 
 interface LexEntry {
   key: string;
@@ -110,23 +119,19 @@ interface SimAnki {
   knownByYou?: boolean;
 }
 
-/** Due cards by day where it is not the normal day's 22, as Today counts them. */
-const DUE_BY_DAY: Partial<Record<MockDay, number>> = {
-  half: 8,
-  done: 13,
-  due23: 23,
-  back: 28,
-  back1: 28,
-  back2: 28,
-  first: 0,
-  firstdone: 0,
-  none: 0,
-  common: 0,
-  spent: 0,
-  clear: 0,
-  added: 0,
-  lit: 0,
-};
+/** The new words of the demo's first day. */
+const DEMO_FIRST_WORDS = [
+  "stad",
+  "fiets",
+  "dochter",
+  "helpen",
+  "park",
+  "oud",
+  "vallen",
+  "kijken",
+  "week",
+  "school",
+];
 const FREQ_DECK = "A Frequency Dictionary of Dutch";
 /** Demo words that show each inspector state: key -> simulated Anki state. */
 const DEMO_ANKI: Record<string, Partial<SimAnki>> = {
@@ -507,6 +512,8 @@ export function createMockServices(
     day?: MockDay;
     /** This many learning words more, for the length of a long list. */
     moreWords?: number;
+    /** Words that an AI suggested over MCP. The demo has none. */
+    suggestions?: SuggestedWord[];
   } = {},
 ): AppServices {
   const latency = options.latencyMs ?? 40;
@@ -534,30 +541,7 @@ export function createMockServices(
     Object.assign(e, back.before);
     return true;
   };
-  // Demo: two words Claude suggested over MCP (Words → Suggested by Claude).
-  const suggestions = new Map<string, SuggestedWord>(
-    [
-      {
-        key: "reis",
-        word: "de reis",
-        gloss: "journey",
-        sentence: "De reis naar Utrecht duurt een uur.",
-      },
-      { key: "wind", word: "de wind", gloss: "wind", note: "from the weather story" },
-    ]
-      // The ?demo app has "reis" as a card already, so it suggests a word that is new.
-      .map((s) =>
-        full && s.key === "reis"
-          ? {
-              key: "gracht",
-              word: "de gracht",
-              gloss: "canal",
-              sentence: "Een mooie stad met veel grachten.",
-            }
-          : s,
-      )
-      .map((s, i) => [s.key, { ...s, lang: "nl", by: "claude-code", id: String(i) }]),
-  );
+  const suggestions = new Map((options.suggestions ?? []).map((s) => [s.key, s]));
   const bySurface = new Map<string, string>();
   for (const [surface, key, pos, gloss, state, pKnown, planLabel, article] of SPECS) {
     const demo = DEMO_ANKI[key];
@@ -660,7 +644,10 @@ export function createMockServices(
       ...MOCK_DAYS.flatMap((d) => [...d.news, ...d.stories]),
       { content: IMPORT_SAMPLE },
     ];
-    for (const { content } of later) tokenize(content, (s) => ensure(s, true), []);
+    // The news is nearly all known: only its longest words are new, as Today says.
+    const news = new Set<string>(MOCK_DAYS.flatMap((d) => d.news.map((n) => n.content)));
+    for (const { content } of later)
+      tokenize(content, (s) => ensure(s, !news.has(content) || s.length > 9), []);
     const card = (key: string, pos: string, state: "known" | "learning"): LexEntry => {
       const pKnown = state === "known" ? 0.95 : 0.5;
       const due = state === "known" ? 41 : 6;
@@ -752,7 +739,9 @@ export function createMockServices(
   const marks = new Map<string, Annotation>();
   let markCount = 0;
   let created = Date.now() - 86_400_000 * SAMPLE_TEXTS.length;
-  for (const t of SAMPLE_TEXTS) {
+  // The demo's first day is a new learner's: no text yet, so Today offers the first story.
+  const noTexts = full && firstDay;
+  for (const t of noTexts ? [] : SAMPLE_TEXTS) {
     const tokens = tokenize(t.content, (s) => ensure(s), t.particles);
     applySampleMorph(t.id, tokens);
     texts.set(t.id, {
@@ -786,6 +775,7 @@ export function createMockServices(
     newWordsPerDay: 10,
     minutesPerDay: 20,
     lessonSize: 10,
+    mixRounds: false,
     daysInARow: true,
     voice: "female",
     autoplayWord: true,
@@ -1033,9 +1023,9 @@ export function createMockServices(
     addText,
     lastSegments,
     legacySegments,
-    demo: options.demoLibrary === true,
+    demo: full && !noTexts,
   });
-  if (options.demoLibrary) {
+  if (full && !noTexts) {
     for (const h of HEADING_TEXTS) {
       addText(h.title, h.content, "paste", undefined, h.id);
       if (h.outline) texts.set(h.id, { ...texts.get(h.id)!, outline: h.outline });
@@ -1046,22 +1036,51 @@ export function createMockServices(
   const sessionActivity: ActivityEntry[] = [];
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });
   const profile = createMockProfile(wait, options.native ? "native" : "connected");
-  const { todayWords, ...native } = createMockNative(
+  const demoCards = full || options.day || day !== "normal" ? demoDayCards() : undefined;
+  const { todayWords, dayCards, knowCard, ...native } = createMockNative(
     wait,
     {
       current: profile.current,
       save: (p) => profile.services.saveLanguageProfile(p),
     },
     undefined,
-    full ? demoDueCards() : undefined,
+    demoCards,
+    demoCards && (() => openCards()),
+    demoCards && (() => doneCards()),
   );
-  /** The cards due on the ?demo day: the four, and words that are being learned. */
-  function demoDueCards() {
-    const due = DUE_BY_DAY[day] ?? 22;
-    const learning = [...lexicon.values()].filter(
-      (e) => e.state === "learning" && DEMO_STARTER.has(e.key),
-    );
-    return { due, words: learning.map((e) => DEMO_STARTER.get(e.key)!) };
+  /** The flashcards of the demo's day: words that are being learned, and new ones. */
+  function demoDayCards(): DemoCards {
+    const { due, fresh, done, laterDue, laterFresh } = cardsOfDay(day);
+    const starter = ([key, , gloss]: Word): StarterWord => ({
+      rank: 0,
+      word: key,
+      pos: "",
+      ...DEMO_STARTER.get(key),
+      gloss,
+    });
+    const later = new Set([...laterDue, ...laterFresh].map(([key]) => key));
+    const isDue = (key: string) => !full || lexicon.get(key)?.state === "learning";
+    const isNew = (key: string) =>
+      !["known", "learning"].includes(lexicon.get(key)?.state ?? "unknown");
+    const words = [...DEMO_STARTER.values()].filter((w) => w.sentence && !later.has(starterKey(w)));
+    const dueWords = words.filter((w) => isDue(starterKey(w))).slice(0, due);
+    const taken = new Set(dueWords.map(starterKey));
+    const firstDays = DEMO_FIRST_WORDS.map((key) => DEMO_STARTER.get(key)!);
+    return {
+      due: dueWords,
+      fresh: (firstDay
+        ? firstDays
+        : words.filter(
+            (w) =>
+              ["noun", "verb", "adj"].includes(w.pos.toLowerCase()) &&
+              isNew(starterKey(w)) &&
+              !taken.has(starterKey(w)),
+          )
+      ).slice(0, fresh),
+      done,
+      laterDue: laterDue.map(starter),
+      laterFresh: laterFresh.map(starter),
+    };
   }
   const grammar = createMockGrammar(
     wait,
@@ -1074,6 +1093,16 @@ export function createMockServices(
       ? lexicon.get(bySurface.get(surface) ?? surface)?.state !== "learning" &&
         lexicon.get(bySurface.get(surface) ?? surface)?.state !== "known"
       : !bySurface.has(surface);
+
+  /** The share of a demo item's words that are known, as its page counts them once opened. */
+  const knownOf = (content: string): number => {
+    const tokens = tokenize(content, (s) => ensure(s, true), []);
+    const item: StoredText = {
+      ...{ id: "shelf", title: "", lang: "nl", sourceKind: "paste", createdAt: 0 },
+      ...{ wordCount: 0, analyzed: true, lastSegment: 0, content, tokens },
+    };
+    return textDifficulty(buildPlans(item)).coverage;
+  };
 
   /** Today's shelf: the demo's story and news of today. */
   const demoShelf = (): ShelfEntry[] => {
@@ -1107,13 +1136,13 @@ export function createMockServices(
     return [
       entry("story", storySlug(date, story.level), story.title, {
         words: 90,
-        known: 0.96,
+        known: full ? knownOf(story.content) : 0.96,
         sources: [],
       }),
       ...news.map((n) =>
         entry("news", n.slug, n.title, {
           words: n.content.match(/\p{L}+/gu)!.length,
-          known: 0.93,
+          known: full ? knownOf(n.content) : 0.93,
           sources: n.sources.map((s) => s.name),
         }),
       ),
@@ -1170,19 +1199,28 @@ export function createMockServices(
       lastSegments.set(id, 1);
     }
   }
+  const { openCards, doneCards, ...demoToday } = createMockToday(wait, {
+    profile: profile.current,
+    // From a practice store of its own: what was answered today leaves the next lesson whole.
+    lesson: () => createMockPractice(wait).startPractice({}),
+    answer: practice.answerExercise,
+    shelf: demoShelf,
+    daysInARow: () => settings.daysInARow,
+    mixRounds: () => settings.mixRounds,
+    cards: dayCards,
+    freshKeys: demoCards?.fresh.map(starterKey),
+    day,
+  });
   const services: AppServices = {
     ...profile.services,
     ...native,
     ...practice,
-    ...createMockToday(wait, {
-      profile: profile.current,
-      // From a practice store of its own: what was answered today leaves the next lesson whole.
-      lesson: () => createMockPractice(wait).startPractice({}),
-      answer: practice.answerExercise,
-      shelf: demoShelf,
-      daysInARow: () => settings.daysInARow,
-      day,
-    }),
+    async startPractice(opts = {}) {
+      const asked = await practice.startPractice(opts);
+      if (!full || !opts.keys || opts.atRung) return asked;
+      return slipExercises(opts.keys, asked) ?? asked;
+    },
+    ...demoToday,
     // The texts read to their end here, as the live services tell them.
     async finishedTexts() {
       await wait();
@@ -1926,12 +1964,11 @@ export function createMockServices(
       const { key } = ensure(form, true);
       const entry = await this.inspectWord(key);
       if (!sentence) return { ...entry, surface: form };
-      const at = sentence.toLowerCase().indexOf(form.toLowerCase());
       return {
         ...entry,
         surface: form,
         sentence,
-        sentenceHighlight: at >= 0 ? [at, at + form.length] : [0, 0],
+        sentenceHighlight: wordPlace(sentence, form),
       };
     },
 
@@ -1982,8 +2019,35 @@ export function createMockServices(
         if (e.state === "learning") out[e.key] = now + ((i % 5) + (full ? 1 : 0)) * 86_400_000;
         else if (e.state === "known") out[e.key] = now + (20 + (i % 30)) * 86_400_000;
       });
+      if (full) for (const { key } of todayWords()) delete out[key];
       return out;
     },
   };
+  // "I know it" on the demo day's new flashcards, as `keepKnown` in the app. A word card that is
+  // given as it is marked the usual way.
+  if (demoCards) {
+    const { markKnown, undoKnown } = services;
+    /** The way back for each demo card that was marked. Below zero, apart from the other words. */
+    const cardUndos = new Map<number, () => Promise<unknown>>();
+    services.keepKnown = (word, opts) => async () => {
+      if (typeof word !== "string") return services.markKnown(word, opts);
+      const card = knowCard(word);
+      if (!card) return services.markKnown(await services.inspectWord(word), opts);
+      // A word the demo has a word card for counts as known there too.
+      const marked = held(word) ? await markKnown({ key: word } as InspectorEntry, opts) : null;
+      const noteId = -(cardUndos.size + 1);
+      cardUndos.set(noteId, async () => {
+        card();
+        if (marked?.undo) await undoKnown!(marked.undo);
+      });
+      return { undo: { noteId } };
+    };
+    services.undoKnown = async (undo) => {
+      const back = "noteId" in undo ? cardUndos.get(undo.noteId) : undefined;
+      if (!back) return undoKnown!(undo);
+      await back();
+      return true;
+    };
+  }
   return services;
 }

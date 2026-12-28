@@ -47,6 +47,22 @@ export async function answersOnDay(
 }
 
 const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
+
+/**
+ * The items a day needs before it counts (180). The places for sentences are not among them: only
+ * the device that opened the lesson knows which of them had no sentence.
+ */
+const neededItems = (plan: DayPlan): ItemRef[] =>
+  [...new Set(itemsOf(plan))].filter((r) => parseRef(r).type !== "s");
+
+/** How many answers a list asks before its day counts: at least 1, and 0 for an empty list. */
+export const answersNeeded = (plan: DayPlan, needed: readonly ItemRef[] = neededItems(plan)) =>
+  itemsOf(plan).length === 0 ? 0 : Math.max(1, needed.length);
+
+/** Whether all that a day needs of its list is done. The day counts then with one answer. */
+export const enoughDone = (plan: DayPlan, facts: DoneFacts): boolean =>
+  itemsOf(plan).length > 0 && neededItems(plan).every((r) => isDone(r, facts));
+
 const copyOf = (facts: DoneFacts) => ({
   ...facts,
   items: new Set(facts.items),
@@ -112,7 +128,7 @@ export function withoutStuck(
   for (const r of left) {
     const p = parseRef(r);
     if (p.type === "x") out.items.add(`${p.key}\u0000${p.skill}`);
-    else if (p.type === "g") out.planRefs.add(r);
+    else if (p.type === "g" || p.type === "s") out.planRefs.add(r);
     else if (p.type !== "c") out.keys.add(p.key);
   }
   return out;

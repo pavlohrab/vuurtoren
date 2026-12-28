@@ -1,4 +1,5 @@
 /** The coast on Today: where it stands, how large it is, and that it fits. */
+import { start } from "./dayWalk.js";
 import { expect, test } from "@playwright/test";
 
 const coastOf = "a.co-row";
@@ -20,9 +21,9 @@ test.describe("a phone", () => {
         /^Words for A2 .* Grammar .* topics Reading .* words Open Progress$/,
       );
       await expect(coast.locator("svg.co-strip")).toHaveAttribute("aria-hidden", "true");
-      const start = (await page.getByRole("link", { name: "Start lesson" }).boundingBox())!;
+      const go = (await start(page).boundingBox())!;
       const box = (await coast.boundingBox())!;
-      expect(box.y).toBeGreaterThan(start.y + start.height);
+      expect(box.y).toBeGreaterThan(go.y + go.height);
       expect(box.height).toBeGreaterThanOrEqual(44);
       // Drawn at its own width, so that the levels keep their size.
       const drawn = await coast.locator("svg.co-strip").evaluate((s) => ({

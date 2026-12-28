@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { STOPS, type StopStatus } from "@app/core";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RouteView } from "../../services/types.js";
+import type { RouteServices, RouteView } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "../today/testKit.js";
 
@@ -169,6 +169,19 @@ describe("the times", () => {
     ).toBeVisible();
   });
 
+  it("only this page asks for them, not Today", async () => {
+    const v = await view({ times });
+    const route = vi.fn<RouteServices["route"]>(async () => v);
+    open(v, { route });
+    await rows();
+    expect(route.mock.calls).toEqual([[{ times: true }]]);
+    cleanup();
+    route.mockClear();
+    renderApp("/", { ...demo({ day: "normal" }), route });
+    await waitFor(() => expect(route).toHaveBeenCalled());
+    for (const [o] of route.mock.calls) expect(o?.times).toBeUndefined();
+  });
+
   it("no times before 8 weeks", async () => {
     open(await view({ times: null }));
     await rows();
@@ -320,5 +333,43 @@ describe("the page", () => {
     route.mockResolvedValue(v);
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await rows()).toHaveLength(4);
+  });
+});
+
+describe("from Today, while the times are read", () => {
+  /** Today's read has the route without times; the read with them waits for `come`. */
+  async function fromToday(c: Change = {}, timed = true) {
+    const bare = { ...(await view(c)), times: null, timed };
+    let come!: () => void;
+    const full = new Promise<RouteView>((done) => {
+      come = () => done({ ...bare, times: timed ? times : null });
+    });
+    const asked = vi.fn<RouteServices["route"]>((o) => (o?.times ? full : Promise.resolve(bare)));
+    const { history } = renderApp("/", { ...demo({ day: "normal" }), route: asked });
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    act(() => history.push("/route"));
+    await waitFor(() => expect(asked).toHaveBeenCalledWith({ times: true }));
+    return () => act(async () => come());
+  }
+  const waits = (li: HTMLElement) => li.querySelectorAll(".k-textwait");
+
+  it("shows the route at once, with quiet places for what depends on the times", async () => {
+    const come = await fromToday();
+    const li = await row(1);
+    expect(within(li).getByText("Words for A2")).toBeVisible();
+    // Three goals and the line under them.
+    expect(waits(li)).toHaveLength(4);
+    for (const w of waits(li)) expect(w).toHaveAttribute("aria-hidden", "true");
+    await come();
+    await waitFor(() => expect(within(li).getByText("about 2 to 4 months")).toBeVisible());
+    expect(waits(li)).toHaveLength(0);
+  });
+
+  it("keeps no place before there is study enough for times", async () => {
+    await fromToday({}, false);
+    const li = await row(1);
+    expect(within(li).queryByText("Words for A2")).toBeNull();
+    expect(waits(li)).toHaveLength(0);
   });
 });

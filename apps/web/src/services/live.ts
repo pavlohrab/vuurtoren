@@ -27,12 +27,14 @@ import { browserSqlite } from "../native/openSqlite.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
+import { watchServer, watchWrites } from "./studyWrites.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
 import { firstLevelOf, storyStart } from "./startStop.js";
 import { createLiveRoute } from "./liveRoute.js";
 import { createProgressData } from "./progressData.js";
 import { routePlace } from "./routePlace.js";
 import { createLiveToday } from "./liveToday.js";
+import { createTodayCards } from "./todayCards.js";
 import { createTodayServices } from "./todayServices.js";
 import type { TodayDataDeps } from "./todayTypes.js";
 import { createNewsSource, newsBaseUrl } from "./news.js";
@@ -42,6 +44,7 @@ import { chunkText, createLiveTexts } from "./liveTexts.js";
 import { assumedFamiliarKeys } from "./assumedFamiliar.js";
 import { loadStarterWords } from "./starterWords.js";
 import { createLiveWords } from "./liveWords.js";
+import { createWordCards } from "./wordCards.js";
 import { createLiveSync } from "./liveSync.js";
 import { desktopBridge } from "../desktop/bridge.js";
 import { currentDevice, isAndroidApp } from "../platform/index.js";
@@ -94,9 +97,10 @@ const SCREEN_READ_MOST_MS = 15_000;
 const SERVER_ASKS_MS = 5_000;
 
 export function createLiveServices(
-  repo: VuurtorenRepository,
+  given: VuurtorenRepository,
   options: LiveServicesOptions = {},
 ): AppServices {
+  const repo = watchWrites(given);
   const platform = options.platform ?? browserPlatform();
   const asked = createAsked(platform.storage, repo.deviceId, () => repo.press());
   // Resolved at call time: the learner cache needs the language from the settings.
@@ -295,11 +299,12 @@ export function createLiveServices(
   });
 
   // One cached practice-data source for practice and courses.
-  const practiceData = createPracticeData(nlp);
+  const practiceData = watchServer(createPracticeData(nlp));
 
   const {
     buildWordData,
     lessonFromRefs,
+    sentenceLesson,
     grammarAhead,
     grammarShown,
     askableKeys,
@@ -408,6 +413,7 @@ export function createLiveServices(
     profile: profile.current,
     practice: {
       lessonFromRefs,
+      sentenceLesson,
       grammarAhead,
       grammarShown,
       askableKeys: (keys, textId, { turn, ...opts } = {}) =>
@@ -422,6 +428,7 @@ export function createLiveServices(
       topicCounted,
       freshCount: practice.freshCount,
     },
+    wordCards: { make: (...a) => wordCards.make(...a), ensure: (keys) => wordCards.ensure(keys) },
     starterWords: loadStarterWords,
     firstStory: async (stop) => {
       const shelf = await stories.services.storyShelf();
@@ -463,8 +470,19 @@ export function createLiveServices(
   };
   const today = createLiveToday(todayDeps);
 
+  const wordCards = createWordCards({
+    repo,
+    lang,
+    profile: profile.current,
+    starterWords: loadStarterWords,
+    dictionaryHere: dictionary.dictionaryHere,
+    searchDictionary: (lemmas) => dictionary.dictionaryOnDevice(lemmas, { orServer: true }),
+  });
   const native = createLiveNative({
     repo,
+    wordCards,
+    notAsked: { on: today.notAskedOn, note: today.noteNotAsked },
+    serverLimit,
     asked,
     storage: platform.storage,
     plan: today.reviewPlan,
@@ -502,6 +520,7 @@ export function createLiveServices(
     profile.invalidate();
     native.invalidate();
     invalidatePractice();
+    today.invalidate();
   };
 
   const device = currentDevice();
@@ -570,6 +589,13 @@ export function createLiveServices(
       list: today,
       services: () => services,
       coverageOf: stories.newsKnown,
+    }),
+    ...createTodayCards({
+      ...todayDeps,
+      list: today,
+      services: () => services,
+      coverageOf: stories.newsKnown,
+      wordCards,
     }),
     ...createLiveRoute({ ...todayDeps, services: () => services }),
     ...createProgressData({ ...todayDeps, services: () => services, aiReady: ai.aiReady }),
@@ -670,7 +696,7 @@ export function createLiveServices(
     // Before the questions: their answers go by the cards as they are now.
     await replay(letIn);
     await asked.again({
-      review: native.services.answerReview,
+      review: native.reviewAgain,
       undoReview: (...undo: Parameters<NonNullable<AppServices["keepUndo"]>>) =>
         native.services.keepUndo!(...undo)(),
       profile: profile.services.saveLanguageProfile,
@@ -713,10 +739,13 @@ export function createLiveServices(
     };
   services.reviewQueue = waits(services.reviewQueue);
   services.moreDueCards = waits(services.moreDueCards);
+  services.moreNewCards = waits(services.moreNewCards);
+  services.metCards = waits(services.metCards);
   services.lastReview = waits(services.lastReview);
   services.startPractice = waits(services.startPractice);
   services.startTopicPractice = waits(services.startTopicPractice);
   services.startMoreWords = waits(services.startMoreWords);
+  services.startKnownWords = waits(services.startKnownWords);
   services.startMoreDue = waits(services.startMoreDue);
   services.startToday = waits(services.startToday);
   services.unitPractice = waits(services.unitPractice);

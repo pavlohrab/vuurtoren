@@ -14,7 +14,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const start = () => screen.findByRole("link", { name: "Start lesson" });
+const start = () => screen.findByRole("link", { name: "Continue" });
 
 describe("the order of the page", () => {
   let view: TodayView;
@@ -26,6 +26,7 @@ describe("the order of the page", () => {
       "LessonPlate",
       "ContinueReading",
       "Coast",
+      "DailyPart",
       "Optional",
     ]);
   });
@@ -39,6 +40,7 @@ describe("the order of the page", () => {
       "ContinueReading",
       "MoveWords",
       "Coast",
+      "DailyPart",
       "Optional",
     ]);
   });
@@ -62,7 +64,7 @@ describe("the page", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     expect(screen.getByText("On your way to A2")).toBeVisible();
     const reading = await screen.findByRole("region", { name: "Next to read" });
-    await within(reading).findByRole("link", { name: /^(Continue|Start reading)/ });
+    await within(reading).findByRole("link", { name: /^(Continue|Start) reading/ });
     expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
   });
 
@@ -70,7 +72,7 @@ describe("the page", () => {
     renderApp("/", { ...demo({ day: "normal" }), todayFirst: async () => "reading" });
     const lesson = await start();
     await waitFor(() => expect(lesson).toHaveClass("k-btn--secondary"));
-    const go = await screen.findByRole("link", { name: /^(Continue|Start reading)/ });
+    const go = await screen.findByRole("link", { name: /^(Continue|Start) reading/ });
     expect(go).toHaveClass("k-btn--primary");
     expect(go.compareDocumentPosition(lesson) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -114,7 +116,7 @@ describe("the page", () => {
     expect(document.querySelector(".td-reading [data-waiting]")).toBeTruthy();
     await answer();
     await waitFor(() => expect(cards()).toEqual(["reading", "lesson"]));
-    expect(await screen.findByRole("link", { name: /^(Continue|Start reading)/ })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /^(Continue|Start) reading/ })).toBeVisible();
   });
 
   it("Optional is a column of its own, last for a screen reader", async () => {
@@ -147,9 +149,9 @@ describe("the page", () => {
 
   it("words in Anki: reading, and no lesson", async () => {
     renderApp("/", demo({ mode: "connected" }));
-    const go = await screen.findByRole("link", { name: /^(Continue|Start reading)/ });
+    const go = await screen.findByRole("link", { name: /^(Continue|Start) reading/ });
     await waitFor(() => expect(go).toHaveClass("k-btn--primary"));
-    expect(screen.queryByText(/to practice today|Start lesson/)).toBeNull();
+    expect(screen.queryByText(/to practice today|Continue$/)).toBeNull();
     expect(document.querySelector(".td-plate")).toBeNull();
   });
 
@@ -215,7 +217,7 @@ describe("the page", () => {
     renderApp("/", { ...demo({ day: "normal" }), todayFirst });
     await screen.findByText("On your way to A2");
     await act(() => vi.advanceTimersByTimeAsync(200));
-    expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
     expect(document.querySelector(".td-reading [data-waiting]")).toBeTruthy();
     await answer();
     await start();
@@ -377,7 +379,7 @@ describe("a day that stays unsure", () => {
     view = { ...old, next: null, plan: { ...old.plan, dayEnd: old.plan.dayEnd + 86_400_000 } };
     await app.hideAndShow();
     await act(() => vi.advanceTimersByTimeAsync(100));
-    expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
   });
 });
 
@@ -395,7 +397,7 @@ describe("a day marked old while the page was away", () => {
     await app.hideAndShow();
     act(() => app.history.push("/"));
     await screen.findByRole("heading", { level: 1, name: "Today" });
-    expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
     await act(async () => say(later));
     expect(await screen.findByText("Done for today")).toBeVisible();
   });

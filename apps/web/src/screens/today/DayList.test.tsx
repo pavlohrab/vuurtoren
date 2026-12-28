@@ -1,5 +1,5 @@
-/** What the day's count opens: the steps of the day, and its cards as flashcards. */
-import { screen, within } from "@testing-library/react";
+/** What the day's count opens: the parts of the day, or its rounds. */
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TodayView } from "../../services/types.js";
@@ -13,11 +13,10 @@ async function openList(view: TodayView, name: RegExp) {
   await userEvent.click(count);
   return { count, list: document.getElementById(count.getAttribute("aria-controls")!)! };
 }
-const flashcards = { name: "Review the cards as flashcards" };
 
 describe("the day's list", () => {
   it("opens under the count, which keeps the focus and says so, and closes again", async () => {
-    const { count, list } = await openList(await viewOf("normal"), /40 to practice today/);
+    const { count, list } = await openList(await viewOf("normal"), /72 to practice today/);
     expect(count).toHaveFocus();
     expect(count).toHaveAttribute("aria-expanded", "true");
     expect(list).not.toHaveAttribute("inert");
@@ -28,44 +27,59 @@ describe("the day's list", () => {
     expect(list).toHaveAttribute("inert");
   });
 
-  it("a day not begun: the lessons, the steps, and the cards as flashcards", async () => {
-    const { list } = await openList(await viewOf("normal"), /40 to practice today/);
-    expect(within(list).getByText("4 lessons, about 20 minutes")).toBeVisible();
-    const [words, grammar] = within(list).getAllByRole("listitem");
-    expect(words).toHaveTextContent("Your words");
-    expect(within(words!).getByText("22 cards and 10 new words, 3 lessons")).toBeVisible();
-    expect(grammar).toHaveTextContent("Separable verbs");
-    expect(within(grammar!).getByText("Grammar, 8 exercises, 1 lesson")).toBeVisible();
-    const href = within(list).getByRole("link", flashcards).getAttribute("href");
-    expect(href).toBe("/review?from=today");
+  it("a day not begun: the minutes, the flashcards and the lesson", async () => {
+    const { list } = await openList(await viewOf("normal"), /72 to practice today/);
+    expect(within(list).getByText("About 20 minutes")).toBeVisible();
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "1Flashcards49 cards and 10 new words",
+      "2Lesson7 sentences and 6 grammar exercises",
+    ]);
+    // The flashcards are the first part of the day, so no link of their own opens them.
+    expect(within(list).queryByRole("link")).toBeNull();
   });
 
-  it("halfway: what is left, and a tick on the step that is done", async () => {
-    const { list } = await openList(await viewOf("half"), /22 of 40 done/);
-    expect(within(list).getByText("2 lessons left")).toBeVisible();
-    const [words, grammar] = within(list).getAllByRole("listitem");
-    expect(within(words!).getByText("14 of 32 done, 2 lessons")).toBeVisible();
-    expect(within(grammar!).getByText("8 of 8 exercises done")).toBeVisible();
-    expect(grammar!.querySelector("svg")).toBeTruthy();
-    expect(words!.querySelector("svg")).toBeNull();
+  it("halfway: what is left, and a tick on the part that is done", async () => {
+    const half = await openList(await viewOf("half"), /24 of 72 done/);
+    expect(within(half.list).getByText("About 16 minutes left")).toBeVisible();
+    expect(within(half.list).getByText("24 of 59 done")).toBeVisible();
+    expect(half.list.querySelector("svg")).toBeNull();
+    cleanup();
+    const view = await viewOf("done");
+    const parts = [view.parts[0]!, { ...view.parts[1]!, done: 5 }];
+    const { list } = await openList({ ...view, parts }, /72 of 72 done/);
+    const [cards, lesson] = within(list).getAllByRole("listitem");
+    expect(within(cards!).getByText("All 59 done")).toBeVisible();
+    expect(cards!.querySelector("svg")).toBeTruthy();
+    expect(within(lesson!).getByText("5 of 13 done")).toBeVisible();
+    expect(lesson!.querySelector("svg")).toBeNull();
   });
 
-  it("a done day: every step done, and no cards to review", async () => {
-    const { list } = await openList(await viewOf("done"), /40 of 40 done/);
-    expect(within(list).getByText("4 lessons, 20 minutes")).toBeVisible();
-    expect(within(list).getByText("All 32 done")).toBeVisible();
-    expect(within(list).queryByRole("link", flashcards)).toBeNull();
+  it("a done day: every part done", async () => {
+    const { list } = await openList(await viewOf("done"), /72 of 72 done/);
+    expect(within(list).getByText("59 flashcards, 1 lesson, 20 minutes")).toBeVisible();
+    expect(within(list).getByText("All 59 done")).toBeVisible();
+    expect(within(list).getByText("All 13 done")).toBeVisible();
   });
 
-  it("a day of only new words has no cards to review", async () => {
+  it("the first day has flashcards only", async () => {
     const { list } = await openList(await viewOf("first"), /10 to practice today/);
-    expect(within(list).getByText("10 new words, 1 lesson")).toBeVisible();
-    expect(within(list).queryByRole("link", flashcards)).toBeNull();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByText("10 new words")).toBeVisible();
   });
 
-  it("cards that no lesson can ask are left for Review", async () => {
-    const view = { ...(await viewOf("half")), next: { review: 2 } };
-    const { list } = await openList(view, /22 of 40 done/);
-    expect(within(list).getByRole("link", flashcards)).toBeVisible();
+  it("a day in rounds has a row for each", async () => {
+    const services = demo({ day: "normal" });
+    await services.saveSettings({ mixRounds: true });
+    const { list } = await openList((await services.today())!, /72 to practice today/);
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((r) => r.textContent),
+    ).toEqual([
+      "120 flashcards and 4 sentencesAbout 7 minutes",
+      "220 flashcards and 3 sentencesAbout 6 minutes",
+      "319 flashcards and 6 grammar exercisesAbout 8 minutes",
+    ]);
   });
 });

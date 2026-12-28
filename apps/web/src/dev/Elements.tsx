@@ -538,7 +538,7 @@ function Buttons() {
         </div>
       ))}
       <Button variant="primary" size="lg" className="k-btn--block">
-        Start lesson
+        Continue
       </Button>
       <div style={line}>
         <Button variant="ghost" icon aria-label="Edit">
@@ -888,7 +888,7 @@ const LESSONS = {
 } as const;
 type LessonState = keyof typeof LESSONS;
 
-const COUNTS: Record<LessonState, LessonTopProps["counts"]> = {
+const COUNTS: Record<LessonState, NonNullable<LessonTopProps["counts"]>> = {
   task: { answered: 0, toRetry: 0, toGo: 10, unit: "exercise" },
   right: { answered: 9, toRetry: 0, toGo: 1, unit: "exercise" },
   wrong: { answered: 9, toRetry: 1, toGo: 1, unit: "exercise" },
@@ -1281,11 +1281,11 @@ function PlateAndSlips() {
   return (
     <>
       <Part name="Plate">
-        <Plate label="Your lesson">
-          <h3 style={{ font: "800 28px/1.05 var(--font-title)", margin: 0 }}>Today's lesson</h3>
+        <Plate label="Today">
+          <h3 style={{ font: "800 28px/1.05 var(--font-title)", margin: 0 }}>Flashcards</h3>
           <p style={{ color: "var(--ink-muted)", margin: "6px 0 16px" }}>10 cards that are due</p>
           <Button variant="primary" size="lg">
-            Start lesson
+            Continue
           </Button>
         </Plate>
       </Part>
@@ -1310,7 +1310,7 @@ function PlateAndSlips() {
             meter={55}
             onOpen={() => setOpened("Adjective endings (the -e rule)")}
           />
-          <Slip title="More new words" big="+10" words={[LONG]} busy onOpen={() => {}} />
+          <Slip title="Learn new words" big="10" words={[LONG]} busy onOpen={() => {}} />
           <Slip
             title="Words you met while reading, as a link"
             big="7"

@@ -17,6 +17,7 @@ import {
   todaySetup,
   usedApp,
   stateSet,
+  topicAnswered,
 } from "./todayTestKit.js";
 
 afterEach(async () => {
@@ -154,6 +155,125 @@ describe("the weather after a day back", () => {
       events: [...lastThere(17), ...topicAnswersOn(NEGATION, 1, DAY0)],
     });
     expect(await kit.services.weather()).toEqual({ days: 3, stage: 3, lit: false, note: true });
+  });
+});
+
+describe("a list of 0.5.3 (306)", () => {
+  const TOPICS = [NEGATION, "imperative"];
+  const grammar = (i: number) => Array.from({ length: 6 }, (_, n) => ref.grammar(TOPICS[i]!, n));
+  const places = (n: number) => Array.from({ length: n }, (_, i) => ref.sentence(i));
+  /** A list of these flashcards, places for sentences and grammar topics of 6. */
+  const listOf = (words: ItemRef[], o: { sentences?: number; topics?: number } = {}): AppEvent => {
+    const dayEnd = nextStudyDayStart(DAY0);
+    const plan: DayPlan = {
+      ...{ day: DAY0, dayEnd, stop: "A1", minutes: 20, pace: 30, cardPace: 9, lessonSize: 10 },
+      steps: [
+        { kind: "words", items: words },
+        ...(o.sentences ? [{ kind: "sentences" as const, items: places(o.sentences) }] : []),
+        ...TOPICS.slice(0, o.topics ?? 0).map((topic, i) => ({
+          ...{ kind: "grammar" as const, topic, items: grammar(i) },
+        })),
+      ],
+      ...{ spread: 0, grammarSaved: 0 },
+    };
+    return { type: "TodayPlanned", lang: "nl", day: DAY0, dayEnd, plan };
+  };
+  const at = DAY0 + 12 * HOUR;
+  const back = (list: AppEvent, o: Kit = {}) =>
+    setup({ now: at, ...o, events: [...lastThere(17), ...begun(60), list, ...(o.events ?? [])] });
+  const stage = async (kit: TodayKit) => (await weather(kit))![1];
+  /** A lesson with these refs is done. */
+  const lesson = (refs: ItemRef[]) => topicAnswered(NEGATION, DAY0 + 11 * HOUR, refs);
+
+  it.each([false, true])(
+    "every 20 flashcards and each lesson are one repair (rounds: %s)",
+    async (mixRounds) => {
+      const kit = await back(listOf(items(60), { topics: 1 }), { settings: { mixRounds } });
+      const shown = [];
+      for (const [n, from] of [
+        [19, 0],
+        [1, 19],
+        [20, 20],
+        [20, 40],
+      ] as const) {
+        await kit.repo.appendAll(answersTo(n, from));
+        shown.push((await weather(kit))![1]);
+      }
+      expect(shown).toEqual([3, 2, 1, 0]);
+      await kit.repo.append(lesson(grammar(0)));
+      expect(await weather(kit)).toEqual([16, 0, true]);
+    },
+  );
+
+  it("a lesson before the flashcards is one repair in rounds too", async () => {
+    const kit = await back(listOf(items(40), { sentences: 8, topics: 1 }), {
+      settings: { mixRounds: true },
+      events: [lesson(places(8))],
+    });
+    // Two rounds have the places and the topic apart. Without rounds they are one lesson.
+    expect(await stage(kit)).toBe(3);
+    await kit.repo.append(lesson(grammar(0)));
+    expect(await stage(kit)).toBe(2);
+  });
+
+  it("the setting changed at the end of the day repairs nothing", async () => {
+    const kit = await back(listOf(items(60)), { events: answersTo(30) });
+    expect(await stage(kit)).toBe(2);
+    await kit.services.saveSettings({ mixRounds: true });
+    expect(await stage(kit)).toBe(2);
+  });
+
+  it("few flashcards are one repair when all are done, and those beyond the list are none", async () => {
+    const kit = await back(listOf(items(12), { topics: 1 }), { events: answersTo(11) });
+    expect(await stage(kit)).toBe(3);
+    await kit.repo.appendAll(answersTo(1, 11));
+    expect(await stage(kit)).toBe(2);
+    await kit.repo.appendAll(answersTo(40, 12));
+    expect(await stage(kit)).toBe(2);
+  });
+
+  it("a flashcard that nothing can ask holds the repair up no longer than the others", async () => {
+    const held = cards([{ key: "held", id: 7, due: DAY0 - 5 * DAY, suspended: true }]);
+    const kit = await back(listOf([...items(9), ref.newWord("held")], { topics: 1 }), {
+      events: [held, ...answersTo(9)],
+    });
+    expect((await kit.services.today())!.next).toMatchObject({ index: 2 });
+    expect(await stage(kit)).toBe(2);
+  });
+
+  it("flashcards that are gone are no answers", async () => {
+    const gone = Array.from({ length: 40 }, (_, i) => ref.card(900 + i));
+    const kit = await back(listOf([...gone, ...items(20)]), { events: answersTo(3) });
+    expect(await stage(kit)).toBe(3);
+    await kit.repo.appendAll(answersTo(17, 3));
+    expect(await stage(kit)).toBe(2);
+  });
+
+  it("a finished lesson is a repair at once, also when a place of it had no word", async () => {
+    const list = listOf(items(10), { sentences: 3, topics: 2 });
+    const kit = await back(list, { deviceId: "a", events: answersTo(10) });
+    const other = await setup({ deviceId: "b", now: at });
+    expect(await stage(kit)).toBe(2);
+    // The third place is left without a word.
+    await kit.repo.append(lesson([...places(2), ...grammar(0)]));
+    expect(await stage(kit)).toBe(1);
+    await sync(kit, other);
+    expect(await stage(other)).toBe(1);
+    for (const k of [kit, other]) k.clock.set(DAY0 + DAY + 9 * HOUR);
+    expect([await stage(kit), await stage(other)]).toEqual([1, 1]);
+  });
+
+  it("a day stopped halfway on two devices is the same on both after a sync", async () => {
+    const a = await back(listOf(items(60)), { deviceId: "a" });
+    const b = await setup({ deviceId: "b", now: at });
+    await sync(a, b);
+    await a.repo.appendAll(answersTo(20));
+    await b.repo.appendAll(answersTo(25, 20));
+    expect([await stage(a), await stage(b)]).toEqual([2, 2]);
+    await sync(a, b);
+    expect([await stage(a), await stage(b)]).toEqual([1, 1]);
+    for (const k of [a, b]) k.clock.set(DAY0 + DAY + 9 * HOUR);
+    expect([await stage(a), await stage(b)]).toEqual([1, 1]);
   });
 });
 

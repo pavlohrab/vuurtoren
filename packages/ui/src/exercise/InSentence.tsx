@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { WordText } from "../WordText.js";
 
 /** Where `word` (with or without its article) stands in `sentence`, from and to. */
@@ -45,21 +45,25 @@ export function InSentence({
     ref.current?.focus({ preventScroll: true });
     ref.current?.scrollIntoView?.({ block: "nearest" });
   }, []);
-  const words = (part: string): ReactNode =>
-    onWord && part ? <WordText text={part} onWord={(form, el) => onWord(form, text, el)} /> : part;
   const at = placeOf(word, text);
   return (
     <div className="ex-in-sentence" ref={ref} tabIndex={-1} role="group" aria-label="In a sentence">
       <p className="ex-dutch" lang="nl">
-        {at ? (
-          <>
-            {words(text.slice(0, at[0]))}
-            <mark className="k-lit">{words(text.slice(...at))}</mark>
-            {words(text.slice(at[1]))}
-          </>
-        ) : (
-          words(text)
-        )}
+        <WordText
+          text={
+            at
+              ? [
+                  { text: text.slice(0, at[0]) },
+                  {
+                    text: text.slice(...at),
+                    draw: (word) => <mark className="k-lit">{word}</mark>,
+                  },
+                  { text: text.slice(at[1]) },
+                ]
+              : text
+          }
+          onWord={onWord && ((form, el) => onWord(form, text, el))}
+        />
       </p>
       {translation ? <p className="ex-translation">{translation}</p> : null}
       {title ? (

@@ -10,11 +10,16 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  min-height: 72px;
-  /* The rows' own line stands under it. */
-  padding-bottom: 16px;
+  min-height: 34px;
   color: var(--ink);
   text-decoration: none;
+}
+/* A finger needs 44 px. It takes 5 px on each side from the space around, so nothing moves. */
+.k-psheet-phone .wp-goal {
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-block: -5px;
+  padding-block: 5px;
 }
 .wp-goal-line {
   display: flex;
@@ -39,9 +44,6 @@
   min-height: 63px;
 }
 /* The sheet does not grow when the goal and the counts come. */
-.k-psheet-phone .wp-goal {
-  min-height: 77px;
-}
 .k-psheet-phone .wp-rows > li:first-child {
   min-height: 64px;
 }
@@ -60,7 +62,7 @@
   text-wrap: pretty;
 }
 
-/* ---------- On a computer: the goal, Review and Sort on the sheet, beside the title ---------- */
+/* ---------- On a computer: the goal and Sort on the sheet, beside the title ---------- */
 /* The title is the only large thing on this sheet, so it stays low and the list starts early. */
 .wp:not(.wp-none) > .k-psheet {
   margin-bottom: 14px;
@@ -135,6 +137,43 @@
     padding-inline: 12px;
   }
   .wh-go > svg {
+    display: none;
+  }
+}
+
+/* ---------- The tiles: Review, Learn new words, Words you met while reading ---------- */
+.k-psheet-phone .wt {
+  margin-block: 24px 14px;
+}
+.k-psheet-phone-on > .wt:first-child {
+  margin-top: 0;
+}
+/* With words in Anki there can be no tile. */
+.wp .k-psheet-phone-on:empty {
+  display: none;
+}
+/* On a computer three in a row. One that is not there leaves the others at their size. */
+.k-psheet .wt > .k-slips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* A low window: a tile is one line, its name and its number, so the card under them shows its
+   buttons. */
+@media (max-height: 800px) {
+  .k-psheet .wt .k-slip {
+    min-height: 0;
+  }
+  .k-psheet .wt .k-slip-head {
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
+  .k-psheet .wt .k-slip-t {
+    flex: 1 1 min-content;
+    text-wrap: balance;
+  }
+  .k-psheet .wt .k-slip-foot {
     display: none;
   }
 }

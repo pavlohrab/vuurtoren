@@ -19,7 +19,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const LESSON = "Today has your first lesson and your first story.";
+const LESSON = "Today has your first words and your first story.";
 const STORY = "Today has your first story.";
 const NATIVE: LanguageProfile = { ...defaultProfile("nl", [], "native"), starterFrom: 1 };
 /** The first visit at one of its steps, with a profile, over a database of its own. */
@@ -56,8 +56,8 @@ async function says({ user, services }: Visit, sentence: string) {
   const view = await services.today({ noVoice: true });
   expect(!!view && (view.next !== null || view.counting)).toBe(sentence === LESSON);
   if (sentence === LESSON)
-    expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
-  else expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeVisible();
+  else expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
   return view;
 }
 
@@ -85,26 +85,25 @@ it("cards moved in from Anki", async () => {
   await says(v, LESSON);
 });
 
-it("cards that no lesson can ask: the line waits until that is known", async () => {
+it("cards without English are flashcards too (300): the line says one thing", async () => {
   const lines = new Set<string>();
   const watch = new MutationObserver(() => {
     for (const p of document.querySelectorAll("main p"))
       if (p.textContent.startsWith("Today has")) lines.add(p.textContent);
   });
   watch.observe(document.body, { childList: true, subtree: true, characterData: true });
-  // No nouns: the list knows their article, so a lesson can ask it.
   const added = saved(["lopen", "mooi", "vaak"]);
   if (added.type !== "NativeNotesAdded") throw new Error("no cards");
-  // New cards that say no English: only the server could tell it, and there is none.
+  // New cards that say no English. No lesson can ask them; a flashcard shows them as they are.
   const notes = added.notes.map((n) => {
     const note = { ...n, fields: [n.fields[0]!, "", "", "", ""] };
     delete note.gloss;
     return note;
   });
   const v = await visit(NATIVE, MOVED, (repo) => repo.append({ ...added, notes }));
-  await says(v, STORY);
+  await says(v, LESSON);
   watch.disconnect();
-  expect([...lines]).toEqual([STORY]);
+  expect([...lines]).toEqual([LESSON]);
 });
 
 it("words that stay in Anki", async () => {

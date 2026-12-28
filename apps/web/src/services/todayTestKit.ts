@@ -22,6 +22,7 @@ import {
   type Skill,
   UNGRADED,
   defaultProfile,
+  openLessons,
   parseRef,
   planText,
   profileMode,
@@ -39,8 +40,9 @@ import { grammarTopic } from "@app/content";
 import type { NlpClient, PracticeData } from "@app/nlp-client";
 import { vi } from "vitest";
 import { type LiveDictionary, composeGlosses, createLiveDictionary } from "./liveDictionary.js";
+import { createAsked } from "./asked.js";
 import { createLearnerCache } from "./liveLearner.js";
-import { createLiveNative } from "./liveNative.js";
+import { type LiveNativeDeps, createLiveNative } from "./liveNative.js";
 import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import type { LiveTexts } from "./liveTexts.js";
@@ -48,8 +50,12 @@ import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
 import { createLiveRoute } from "./liveRoute.js";
 import { createLiveWords } from "./liveWords.js";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
+import { createTodayCards } from "./todayCards.js";
 import { createTodayServices } from "./todayServices.js";
-import type { AppServices, Settings } from "./types.js";
+import { type WordCardsDeps, createWordCards } from "./wordCards.js";
+import { watchWrites } from "./studyWrites.js";
+import type { TodayOptions } from "./todayTypes.js";
+import type { AppServices, Settings, TodayLesson } from "./types.js";
 
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
@@ -149,6 +155,17 @@ export const scheduleDue = (
   lapses: 0,
   state: 2,
   lastReview,
+});
+
+/** An answer on a flashcard. */
+export const reviewed = (cardId: number, at: number, rating: 1 | 2 | 3 | 4 = 3): AppEvent => ({
+  type: "CardReviewed",
+  lang: "nl",
+  cardId,
+  rating,
+  at,
+  durationMs: 1000,
+  schedule: scheduleDue(at + 4 * DAY, at, 4),
 });
 
 /** Words with a card. No `due`: never answered. */
@@ -315,6 +332,13 @@ export interface Kit {
   practice?: Partial<LivePracticeDeps>;
   /** The server's dictionary, on a device without a pack: the app's own code asks and keeps it. */
   gloss?: LivePracticeDeps["dictionary"];
+  /** What Review reads the list with. Default: `reviewPlan` of these services. */
+  reviewPlan?: LiveNativeDeps["plan"];
+  wordCards?: Partial<WordCardsDeps>;
+  /** Keeps the answers on Review in `storage` until they are saved. */
+  asked?: boolean;
+  /** The limit for Review's wait on the server. Default: that of the practice services. */
+  serverLimit?: LiveNativeDeps["serverLimit"];
   /** The lesson that Practice makes for its count. Default: that of these services. */
   counting?: () => Promise<void>;
   /** Sentences per grammar topic, one scramble each; without it no topic has any. */
@@ -335,10 +359,12 @@ export async function todaySetup(o: Kit = {}) {
   let t = DAY0 - 30 * DAY;
   const clock = { now: () => t, set: (to: number) => void (t = to) };
   const base = await createNodeDriver();
-  const repo = await createRepository(o.driver ? o.driver(base) : base, {
-    deviceId: o.deviceId ?? "d",
-    now: () => t,
-  });
+  const repo = watchWrites(
+    await createRepository(o.driver ? o.driver(base) : base, {
+      deviceId: o.deviceId ?? "d",
+      now: () => t,
+    }),
+  );
   open.push(repo);
   let profile: LanguageProfile = { ...defaultProfile("nl", [], "native"), ...o.profile };
   let settings: Settings = { ...DEFAULT_SETTINGS, ...o.settings };
@@ -460,6 +486,7 @@ export async function todaySetup(o: Kit = {}) {
         built++;
         return practice.lessonFromRefs(refs, plan, opts);
       },
+      sentenceLesson: practice.sentenceLesson,
       freshCount: async (id) => counts[id] ?? 0,
       grammarAhead: practice.grammarAhead,
       grammarShown: practice.grammarShown,
@@ -484,18 +511,40 @@ export async function todaySetup(o: Kit = {}) {
           }
         : {}),
     },
+    wordCards: { make: (...a) => wordCards.make(...a), ensure: (keys) => wordCards.ensure(keys) },
     starterWords: async () => starter,
     ...o.deps,
   };
   const today = createLiveToday(todayDeps);
+  const wordCards = createWordCards({
+    repo,
+    now: clock.now,
+    lang: async () => "nl",
+    profile: async () => profile,
+    starterWords: async () => starter,
+    dictionaryHere:
+      o.practice?.dictionaryHere ??
+      (gloss
+        ? dictionary.dictionaryHere
+        : async (lemmas) => ({ found: await pack(lemmas), pack: true })),
+    ...(o.practice?.searchDictionary ? { searchDictionary: o.practice.searchDictionary } : {}),
+    ...(gloss
+      ? { searchDictionary: (l: string[]) => dictionary.dictionaryOnDevice(l, { orServer: true }) }
+      : {}),
+    ...o.wordCards,
+  });
   const native = createLiveNative({
     repo,
+    wordCards,
+    ...(o.asked ? { asked: createAsked(storage, repo.deviceId) } : {}),
+    notAsked: { on: today.notAskedOn, note: today.noteNotAsked },
+    serverLimit: o.serverLimit ?? practice.serverLimit,
     storage,
     now: clock.now,
     lang: async () => "nl",
     profile: async () => profile,
     saveProfile,
-    plan: today.reviewPlan,
+    plan: o.reviewPlan ?? today.reviewPlan,
     anki: () => Promise.reject(new Error("no Anki")),
     nlp: () => Promise.reject(new Error("no server")),
     changed: () => undefined,
@@ -511,6 +560,7 @@ export async function todaySetup(o: Kit = {}) {
     dictionary.clearGlosses();
     native.invalidate();
     practice.invalidate();
+    today.invalidate();
   };
   const { inspectWord, markKnown, undoKnown } = createLiveWords({
     repo,
@@ -538,6 +588,14 @@ export async function todaySetup(o: Kit = {}) {
       services: () => all.services!,
       coverageOf: async () => 0,
     }),
+    ...createTodayCards({
+      ...todayDeps,
+      storage,
+      list: today,
+      services: () => all.services!,
+      coverageOf: async () => 0,
+      wordCards,
+    }),
     ...createLiveRoute({ ...todayDeps, services: () => all.services! }),
     inspectWord,
     markKnown,
@@ -564,6 +622,7 @@ export async function todaySetup(o: Kit = {}) {
     services,
     practice,
     today,
+    wordCards,
     clock,
     storage,
     counts,
@@ -573,6 +632,8 @@ export async function todaySetup(o: Kit = {}) {
     dropCaches,
     profile: () => profile,
     lessonsBuilt: () => built,
+    todayWords: native.todayWords,
+    reviewAgain: native.reviewAgain,
   };
 }
 export type TodayKit = Awaited<ReturnType<typeof todaySetup>>;
@@ -600,11 +661,71 @@ export async function answer(
     ms,
   });
 }
+/**
+ * A lesson of the list's open words, as the lessons of 0.5.2 asked them (`lessonFromRefs`). The day
+ * asks them as flashcards now (300); more due words by an old link and the answers of a device with
+ * 0.5.2 still go this way. Null when no word is open.
+ */
+async function wordsLesson(kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> {
+  const now = await kit.today.reviewPlan();
+  if (!now) return null;
+  const { plan } = now;
+  const done = await kit.today.doneFacts("nl", plan);
+  const out = kit.today.notAskedOn(plan.day);
+  for (const lesson of openLessons(plan, done, plan.lessonSize ?? 10, { out })) {
+    if (lesson.step !== "words") continue;
+    const exercises = await kit.practice.lessonFromRefs(lesson.refs, plan, opts);
+    if (exercises.length > 0)
+      return { lesson, stepName: "Your words", exercises, before: { done: 0, right: 0 } };
+  }
+  return null;
+}
+/** The next lesson of the day, or while a flashcard is open a lesson of the list's words. */
+export const startAny = async (kit: TodayKit, opts?: TodayOptions): Promise<TodayLesson | null> =>
+  (await kit.services.startToday(opts)) ?? wordsLesson(kit, opts);
+
+/** The keys of the flashcards that Continue opens now, each answered on Review in its order. */
+export async function playCards(kit: TodayKit, right = () => true): Promise<string[]> {
+  const { open } = (await kit.today.reviewPlan({ part: true })) ?? { open: [] };
+  const asked: string[] = [];
+  for (const r of open) {
+    const card = await cardOf(kit, r);
+    if (!card) continue;
+    await kit.services.answerReview(card.id, right() ? 3 : 1, 2000);
+    asked.push(card.key);
+  }
+  return asked;
+}
+/** The word of a flashcard's ref and its card, also one that its first answer writes. */
+export async function cardOf(
+  kit: TodayKit,
+  r: ItemRef,
+): Promise<{ key: string; id: number } | null> {
+  const p = parseRef(r);
+  if (p.type === "c") {
+    const [card] = await kit.repo.nativeCardFacts("nl", [p.cardId]);
+    return { key: card?.key ?? "", id: p.cardId };
+  }
+  if (!("key" in p)) return null;
+  const id = (await kit.wordCards.ensure([p.key])).made.get(p.key);
+  return id === undefined ? null : { key: p.key, id };
+}
+/** A speed of 30 seconds a flashcard, measured some days before: as many as exercises. */
+export const slowCards = (ago = 2): AppEvent[] => [
+  cards([{ key: "traag", id: 9999, due: DAY0 + 90 * DAY, lastReview: DAY0 - 30 * DAY }]),
+  {
+    ...(reviewed(9999, DAY0 - ago * DAY) as Extract<AppEvent, { type: "CardReviewed" }>),
+    durationMs: 30_000,
+    schedule: scheduleDue(DAY0 + 90 * DAY, DAY0 - ago * DAY),
+    previous: scheduleDue(DAY0 + 90 * DAY, DAY0 - 30 * DAY),
+  },
+];
+
 /** Does one ref of the plan: a word through its lesson, a card or a new word on Review. */
 export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Promise<void> {
   const p = parseRef(r);
   if (p.type === "x" || p.type === "k") {
-    const ex = (await kit.services.startToday())!.exercises.find(
+    const ex = (await wordsLesson(kit))!.exercises.find(
       (e) =>
         !UNGRADED.has(e.kind) &&
         e.key === p.key &&
@@ -614,6 +735,10 @@ export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Prom
     await answer(kit, ex, correct);
   } else if (p.type === "g") {
     await kit.repo.append(topicAnswered(p.topic, kit.clock.now(), [r]));
+  } else if (p.type === "s") {
+    const ex = (await kit.services.startToday())?.exercises.find((e) => e.planRefs?.includes(r));
+    if (!ex) throw new Error(`No exercise for ${r}`);
+    await answer(kit, ex, correct);
   } else {
     const id =
       p.type === "c"

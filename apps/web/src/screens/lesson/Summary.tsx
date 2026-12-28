@@ -160,8 +160,6 @@ interface SummaryProps {
   matched?: boolean | undefined;
   /** The lesson was new words' cards only, which ask for no answer. */
   newOnly?: boolean | undefined;
-  /** More to practice, first among the ways on. */
-  more?: ReactNode;
   /** The ways on from an empty lesson. */
   actions?: ReactNode;
 }
@@ -174,7 +172,6 @@ export function Summary({
   counts,
   matched = false,
   newOnly = false,
-  more,
   onAgain,
   emptyTitle = "Practice",
   emptyText,
@@ -334,7 +331,6 @@ export function Summary({
             ) : null}
           </>
         }
-        more={more}
         weak={weak ? { id: weak.id, line: `${weak.title}: ${weakMisses} missed` } : null}
         again={again}
         practised={practised}
@@ -352,7 +348,6 @@ function Ways({
   back,
   onAgain,
   lists,
-  more,
   weak,
   again,
   practised,
@@ -364,7 +359,6 @@ function Ways({
   back: BackTo | null;
   onAgain: () => void;
   lists: ReactNode;
-  more: ReactNode;
   weak: { id: string; line: string } | null;
   again: string[];
   practised: string[];
@@ -389,7 +383,7 @@ function Ways({
   const keys = useFeel().keysForAnswers;
   const enter =
     computer && keys ? (
-      <kbd className="ex-key" aria-hidden>
+      <kbd className="k-key" aria-hidden>
         Enter
       </kbd>
     ) : null;
@@ -425,7 +419,7 @@ function Ways({
               {computer ? (
                 enter
               ) : (
-                <kbd className="ex-key" aria-hidden>
+                <kbd className="k-key" aria-hidden>
                   Esc
                 </kbd>
               )}
@@ -436,7 +430,6 @@ function Ways({
       <div className="ld-under">
         <div className="ld-words">{lists}</div>
         <div className="ld-ways">
-          {more}
           {weak ? (
             <ul className="k-list">
               <li>

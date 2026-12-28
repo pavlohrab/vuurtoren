@@ -177,17 +177,68 @@ export async function addWordToMyWords(
     const cardId = req.note ? note.id + 1 : nextNativeId(now);
     const card: NativeCard = { id: cardId, noteId, ord: 0, deck, position: -now };
     if (req.asKnown) card.schedule = knownSchedule(undefined, now);
-    await record({
-      type: "NativeNotesAdded",
-      lang: profile.lang,
-      origin: "vuurtoren",
-      notetypes: [VUURTOREN_NOTETYPE],
-      decks: [{ name: deck, options: DEFAULT_DECK_OPTIONS }],
-      notes: [note],
-      cards: [card],
-    });
+    await record(wordAdded(profile.lang, note, card));
     return { noteId, deck, key, cardIds: req.asKnown ? [cardId] : [] };
   });
+}
+
+const wordAdded = (lang: string, note: NativeNote, card: NativeCard): NativeWordAddedEvent => ({
+  type: "NativeNotesAdded",
+  lang,
+  origin: "vuurtoren",
+  notetypes: [VUURTOREN_NOTETYPE],
+  decks: [{ name: card.deck, options: DEFAULT_DECK_OPTIONS }],
+  notes: [note],
+  cards: [card],
+});
+
+/** Ids of the notes that `firstCardOf` makes: below every id that is a time, and the starter's. */
+const FIRST_ID_BASE = 100_000_000_000;
+const FIRST_IDS = 2 ** 38;
+
+/**
+ * The same id for a word on every device: two of them that make its card make one. The next id
+ * (`turn` 1, 2 and so on) is for when another word has that one. Stored cards have these ids, so
+ * they may not change.
+ */
+function firstNoteId(lang: string, key: string, turn = 0): number {
+  const name = [lang, key, ...(turn > 0 ? [turn] : [])].join("\0");
+  // FNV-1a, 64 bits.
+  let h = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(name))
+    h = BigInt.asUintN(64, (h ^ BigInt(byte)) * 0x100000001b3n);
+  return FIRST_ID_BASE + Number(h % BigInt(FIRST_IDS)) * 2;
+}
+
+/**
+ * The first card of a word, as Add to my words makes it, for the caller to write with its first
+ * answer. Its place is behind the new cards that are there: the learner did not save the word.
+ */
+export function firstCardOf(
+  req: AddWordRequest & { key: string },
+  now: number,
+): NativeWordAddedEvent {
+  const { profile } = req;
+  const note = req.note ?? newNote(req, req.word.trim(), firstNoteId(profile.lang, req.key));
+  const deck = resolveDeck(profile, req.context);
+  return wordAdded(profile.lang, note, {
+    id: note.id + 1,
+    noteId: note.id,
+    ord: 0,
+    deck,
+    position: now,
+  });
+}
+
+/** This first card with the id that its word has at `turn`. */
+export function firstCardAt(event: NativeWordAddedEvent, turn: number): NativeWordAddedEvent {
+  const note = event.notes[0]!;
+  const id = firstNoteId(event.lang, note.key ?? "", turn);
+  return {
+    ...event,
+    notes: [{ ...note, id }],
+    cards: [{ ...event.cards[0]!, id: id + 1, noteId: id }],
+  };
 }
 
 /** The note of a word added to my words. */

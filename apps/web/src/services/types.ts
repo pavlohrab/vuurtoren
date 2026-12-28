@@ -1,6 +1,7 @@
 import type {
   AnalyzedToken,
   Attempt,
+  DayPart,
   DayPlan,
   Exercise,
   ExerciseKind,
@@ -138,6 +139,8 @@ export interface TodayView {
   holds: (LessonHolds | null)[];
   /** The step of each lesson in `holds`, by its place in the plan. A day can have two on grammar. */
   lessonSteps: number[];
+  /** The day's flashcards together, then its lessons of sentences and grammar. */
+  parts: DayPart[];
   /**
    * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
    * many are done. When only cards are left that no lesson can ask, `review` is their number: they
@@ -206,13 +209,18 @@ export interface RouteView {
   sheet: StopLevel | null;
   /** The next stop is offered: no word of this one is new, or in Anki its goals are done. */
   listUsedUp: boolean;
-  /** How long the goals still take; null as long as nothing can be said. */
+  /** How long the goals still take; null when not asked for, or as long as nothing can be said. */
   times: GoalTimes | null;
+  /** There is study enough for times, so a read that asks for them is expected to have them. */
+  timed: boolean;
 }
 
 export interface RouteServices {
-  /** The route as it is now. It writes down when a stop is seen with its goals done, once. */
-  route(): Promise<RouteView>;
+  /**
+   * The route as it is now. It writes down when a stop is seen with its goals done, once. `times`
+   * reads more answers, so only Your route asks for it.
+   */
+  route(o?: { times?: boolean }): Promise<RouteView>;
   /**
    * Whether the sheet of `stop` may show now, asked right before it does: after the sync of the
    * app's start, and not when it was shown in the meantime.
@@ -269,6 +277,8 @@ export interface Settings {
   minutesPerDay: Minutes;
   /** Items in a lesson of Today (spec S25). */
   lessonSize: LessonSize;
+  /** Today goes in rounds: some flashcards, a few exercises, and again (off by default). */
+  mixRounds: boolean;
   /** Today shows the run of days; off, the days of the month. */
   daysInARow: boolean;
   /** The note about the new minutes: still to show, or seen. */
@@ -375,7 +385,6 @@ export interface PracticeOverview {
   laterToday?: number;
   /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;
-  nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
   newAvailable: number;
   /** Words with a started card, which Review schedules. None in Anki mode. */
@@ -403,15 +412,11 @@ export interface CountWatch {
   /** No next lesson is made after this. */
   signal?: AbortSignal;
 }
-/** Your words by Practice stage: Understand, Build, Write, Use (core `STAGE_NAMES`). */
+/** The steps of Practice: Understand, Build, Write, Use (core `STAGE_NAMES`). */
 export interface PracticeLadder {
   /** 4 with Use (an AI, or a word already there), else 3. */
   stages: number;
-  /** Words whose highest stage is 1, 2, … */
-  at: number[];
-  /** Words that reached stage 1, 2, … in the last 7 days. */
-  newThisWeek: number[];
-  /** The asked word's stage (0: not practised yet). */
+  /** The asked word's step: the one it counts at (`creditRung`), and 4 once it was used right. */
   stage?: number;
 }
 /** The learner's answer; correctness is decided by the engine, not the caller. */
@@ -857,9 +862,12 @@ export interface AppServices
   wordSkills(): Promise<SkillCounts | null>;
   /** Counts for the Practice start screen, the sidebar badge and Progress. */
   practiceOverview(ask?: LessonAsk, watch?: CountWatch): Promise<PracticeOverview>;
-  /** Your words by Practice stage, and one word's stage. */
+  /** How many steps Practice has, and one word's step. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
-  /** Every word answered, marked known or with a known card, with the rung it counts at (S61). */
+  /**
+   * Every word answered in an exercise or on its card, marked known or with a known card, with the
+   * rung it counts at (S61).
+   */
   wordRungs(): Promise<WordRungRow[]>;
   /** The rung one word counts at, the same as its row in `wordRungs`. */
   creditRung(key: string): Promise<Rung>;

@@ -34,6 +34,7 @@ import {
   sync,
   todaySetup,
   usedApp,
+  startAny,
 } from "./todayTestKit.js";
 import { missedCheck } from "./liveToday.js";
 
@@ -94,7 +95,7 @@ describe("a merge on a day with a plan", () => {
     // Review has the word once too.
     const queue = await phone.services.reviewQueue();
     expect(queue.cards.map((c) => ref.card(c.cardId)).sort()).toEqual([stays, "c:3"].sort());
-    expect((await phone.services.startToday())!.lesson.refs).toEqual([stays, "c:3"]);
+    expect((await startAny(phone))!.lesson.refs).toEqual([stays, "c:3"]);
 
     await answerRef(phone, stays);
     expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 1, left: 1 });
@@ -298,7 +299,7 @@ describe("a merge while a lesson or Review is open", () => {
       answered("fietsen", DAY0 - 3 * DAY, { due: DAY0 - HOUR }),
       dueCards(1),
     ]);
-    const ex = (await phone.services.startToday())!.exercises.find((e) => e.key === "fietsen")!;
+    const ex = (await startAny(phone))!.exercises.find((e) => e.key === "fietsen")!;
     await joinWords(laptop.repo, "fiets", "fietsen");
     await sync(phone, laptop);
     await phone.services.answerExercise(ex, {

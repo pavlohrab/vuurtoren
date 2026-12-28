@@ -60,8 +60,8 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),
   );
   await page.goto("/?demo");
-  await page.goto("/practice?demo");
-  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
+  // A lesson of the demo's words met while reading; its tile on Words opens flashcards.
+  await page.goto("/practice?words=zus,gracht,trein,vertrekken,boek,reis,duren&start=1&from=words");
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await expect(page.locator(".practice-move")).toHaveCount(1);
@@ -81,8 +81,8 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
       };
     });
   expect(await slides()).toEqual({ sheet: ["none", "none"], q: ["none"], a: ["none"] });
-  // The demo's first exercise is "de gracht": choose the meaning, and "canal" is right.
-  const choice = page.getByRole("button", { name: "1 the canal" });
+  // The first word asked for is "de zus": choose the meaning, and "sister" is right.
+  const choice = page.getByRole("button", { name: "1 sister" });
   await takesTaps(page, choice);
   await choice.click();
   const right = page.locator(".ex-strip--right");

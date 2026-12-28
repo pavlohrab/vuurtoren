@@ -14,7 +14,7 @@ import { AICheckError, ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
 import { nextTopics } from "./GrammarNext.js";
 import { layout } from "../../shell/testLayout.js";
-import { resultRested } from "../lesson/testResult.js";
+import { holdClock, resultRested } from "../lesson/testResult.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
 import { practiceOffer, topicLine } from "./GrammarCommon.js";
 import { splitMistake } from "./GrammarTopic.js";
@@ -572,7 +572,7 @@ describe("Topic exercises", () => {
   );
 
   /** A topic session of one right answer, to its end. */
-  async function topicDone() {
+  async function topicDone(rest?: () => void) {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
       startTopicPractice: async () => [topicGender("schuur")],
@@ -580,6 +580,7 @@ describe("Topic exercises", () => {
     await screen.findByText("schuur");
     await userEvent.keyboard("d");
     await resultRested();
+    rest?.();
     await userEvent.keyboard("{Enter}");
     await screen.findByRole("heading", { level: 1, name: "Practice done" });
   }
@@ -587,12 +588,13 @@ describe("Topic exercises", () => {
   it.each(["{Enter}", "{Escape}"])(
     "on a computer %s at the end goes back to the topic, after the rest",
     async (key) => {
-      await topicDone();
+      const pass = holdClock();
+      await topicDone(() => pass(410));
       if (key === "{Enter}") {
         await userEvent.keyboard(key);
         expect(screen.getByRole("heading", { level: 1, name: "Practice done" })).toBeVisible();
-        await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
       }
+      pass(RESULT_RESTS + 20);
       await userEvent.keyboard(key);
       expect(
         await screen.findByRole("heading", { level: 1, name: grammarTopic("de-het")!.title }),
@@ -1114,7 +1116,9 @@ describe("Reader grammar", () => {
     await userEvent.click(tok("bel"));
     const notes = await screen.findByRole("region", { name: "Grammar of this word" });
     expect(within(notes).getByText(/^bel → bellen: present with ik/)).toBeInTheDocument();
-    expect(within(notes).getByText(/^bel … op = opbellen: separable verb/)).toBeInTheDocument();
+    expect(notes).toHaveTextContent(
+      "bel … op is one verb, opbellen. In a main clause, op goes to the end.",
+    );
     expect(within(notes).getByText(/^Main clause: subject \(Ik\) first/)).toBeInTheDocument();
     expect(
       within(notes).getByRole("link", { name: "Open the topic: Separable verbs" }),

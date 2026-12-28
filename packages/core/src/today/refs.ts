@@ -17,6 +17,8 @@ export const ref = {
   card: (id: number): ItemRef => `c:${id}`,
   newWord: (key: string): ItemRef => `n:${key}`,
   known: (key: string): ItemRef => `k:${key}`,
+  /** A place for a sentence. It names no word. */
+  sentence: (i: number): ItemRef => `s:${i}`,
   grammar: (topic: string, i: number): ItemRef => `g:${topic}:${i}`,
 };
 
@@ -24,6 +26,7 @@ export type ParsedRef =
   | { type: "x"; key: string; skill: Skill }
   | { type: "c"; cardId: number }
   | { type: "n" | "k"; key: string }
+  | { type: "s"; index: number }
   | { type: "g"; topic: string; index: number };
 
 /** A whole number of 0 or more, written in digits. */
@@ -42,6 +45,8 @@ function readRef(r: ItemRef): ParsedRef | null {
     }
     case "c":
       return WHOLE.test(rest) ? { type, cardId: Number(rest) } : null;
+    case "s":
+      return WHOLE.test(rest) ? { type, index: Number(rest) } : null;
     case "n":
     case "k":
       return rest ? { type, key: rest } : null;

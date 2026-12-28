@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import type { GrammarTopic } from "@app/content";
 import { Dialog, Popover } from "@app/ui";
+import { useMenuScrim } from "./menuScrim.js";
 import { GrammarTopics, type PickerTopic } from "./ReaderGrammar.js";
 
 export type MenuView = "menu" | "grammar";
@@ -109,102 +110,110 @@ export function ReaderMenu({
     onOpenChange(false);
     then();
   };
+  const change = (o: boolean) => {
+    onOpenChange(o);
+    if (!o) onViewChange("menu");
+  };
+  const { scrim, keepFocus } = useMenuScrim(open, () => change(false));
   return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        onOpenChange(o);
-        if (!o) onViewChange("menu");
-      }}
-      label={view === "grammar" ? "Choose a grammar topic" : "More reading options"}
-      className={view === "grammar" ? "rmenu rmenu--grammar" : "rmenu"}
-      align="end"
-      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
-      trigger={
-        <button
-          ref={buttonRef}
-          type="button"
-          className="rbar-btn"
-          aria-label="More reading options"
-          aria-haspopup="menu"
-          title="More"
-        >
-          <Ellipsis size={17} aria-hidden />
-        </button>
-      }
-    >
-      {view === "grammar" ? (
-        <>
-          <button type="button" className="rmenu-back" onClick={() => onViewChange("menu")}>
-            <ChevronLeft size={15} aria-hidden />
-            Show grammar
+    <>
+      <Popover
+        open={open}
+        onOpenChange={change}
+        label={view === "grammar" ? "Choose a grammar topic" : "More reading options"}
+        className={view === "grammar" ? "rmenu rmenu--grammar" : "rmenu"}
+        align="end"
+        onCloseAutoFocus={(e) => {
+          if (!keepFocus(e)) onCloseAutoFocus?.(e);
+        }}
+        trigger={
+          <button
+            ref={buttonRef}
+            type="button"
+            className="rbar-btn"
+            aria-label="More reading options"
+            aria-haspopup="menu"
+            title="More"
+          >
+            <Ellipsis size={17} aria-hidden />
           </button>
-          <GrammarTopics
-            topics={grammar.topics}
-            suggested={grammar.suggested}
-            value={grammar.value}
-            onChange={(t) => {
-              grammar.onChange(t);
-              onOpenChange(false);
-              onViewChange("menu");
-            }}
-            unavailable={grammar.unavailable}
-          />
-        </>
-      ) : (
-        <>
-          <div className="rmenu-summary">
-            <p>{summary}</p>
-            {about ? <p>{about}</p> : null}
-          </div>
-          <div role="menu" aria-label="More reading options" onKeyDown={onMenuKey}>
-            <button
-              type="button"
-              role="menuitem"
-              className="rmenu-item"
-              aria-label={
-                grammar.value
-                  ? `Show grammar: ${grammar.value.title}. Change`
-                  : "Show grammar: off. Choose"
-              }
-              onClick={() => onViewChange("grammar")}
-            >
-              <span className="rmenu-label">Show grammar</span>
-              <span className="rmenu-value">
-                <span>{grammar.value ? grammar.value.title : "Off"}</span>
-                <ChevronRight size={14} aria-hidden />
-              </span>
+        }
+      >
+        {view === "grammar" ? (
+          <>
+            <button type="button" className="rmenu-back" onClick={() => onViewChange("menu")}>
+              <ChevronLeft size={15} aria-hidden />
+              Show grammar
             </button>
-            {onFocusMode ? (
-              <Item onSelect={close(onFocusMode)} kbd="F">
-                {readingFocus ? "Leave focus mode" : "Focus mode"}
+            <GrammarTopics
+              topics={grammar.topics}
+              suggested={grammar.suggested}
+              value={grammar.value}
+              onChange={(t) => {
+                grammar.onChange(t);
+                onOpenChange(false);
+                onViewChange("menu");
+              }}
+              unavailable={grammar.unavailable}
+            />
+          </>
+        ) : (
+          <>
+            <div className="rmenu-summary">
+              <p>{summary}</p>
+              {about ? <p>{about}</p> : null}
+            </div>
+            <div role="menu" aria-label="More reading options" onKeyDown={onMenuKey}>
+              <button
+                type="button"
+                role="menuitem"
+                className="rmenu-item"
+                aria-label={
+                  grammar.value
+                    ? `Show grammar: ${grammar.value.title}. Change`
+                    : "Show grammar: off. Choose"
+                }
+                onClick={() => onViewChange("grammar")}
+              >
+                <span className="rmenu-label">Show grammar</span>
+                <span className="rmenu-value">
+                  <span>{grammar.value ? grammar.value.title : "Off"}</span>
+                  <ChevronRight size={14} aria-hidden />
+                </span>
+              </button>
+              {onFocusMode ? (
+                <Item onSelect={close(onFocusMode)} kbd="F">
+                  {readingFocus ? "Leave focus mode" : "Focus mode"}
+                </Item>
+              ) : null}
+              {onShowAnswers ? <Item onSelect={close(onShowAnswers)}>Show answers</Item> : null}
+              {onSimplify ? <Item onSelect={close(onSimplify)}>Simplify this part</Item> : null}
+              <Link
+                to="/read/$textId/words"
+                params={{ textId }}
+                role="menuitem"
+                className="rmenu-item"
+              >
+                <span className="rmenu-label">Words from this text</span>
+              </Link>
+              <Item onSelect={close(onEditDetails)}>Edit details…</Item>
+              {onMarkNotRead ? <Item onSelect={close(onMarkNotRead)}>Mark as not read</Item> : null}
+              <hr className="rmenu-sep k-keyhint" />
+              <Item onSelect={close(onShortcuts)} kbd="?" keyboardOnly>
+                Keyboard shortcuts
               </Item>
-            ) : null}
-            {onShowAnswers ? <Item onSelect={close(onShowAnswers)}>Show answers</Item> : null}
-            {onSimplify ? <Item onSelect={close(onSimplify)}>Simplify this part</Item> : null}
-            <Link
-              to="/read/$textId/words"
-              params={{ textId }}
-              role="menuitem"
-              className="rmenu-item"
-            >
-              <span className="rmenu-label">Words from this text</span>
-            </Link>
-            <Item onSelect={close(onEditDetails)}>Edit details…</Item>
-            {onMarkNotRead ? <Item onSelect={close(onMarkNotRead)}>Mark as not read</Item> : null}
-            <hr className="rmenu-sep k-keyhint" />
-            <Item onSelect={close(onShortcuts)} kbd="?" keyboardOnly>
-              Keyboard shortcuts
-            </Item>
-          </div>
-        </>
-      )}
-    </Popover>
+            </div>
+          </>
+        )}
+      </Popover>
+      {scrim}
+    </>
   );
 }
 
 const SHORTCUTS: [string, string][] = [
   ["j k", "Move into the text, then word by word with the arrows"],
+  ["← →", "Turn the page, or scroll a screen"],
   ["Enter", "Open the selected word"],
   ["Esc", "Close what is open, one thing at a time, then leave focus mode"],
   ["F", "Focus mode"],

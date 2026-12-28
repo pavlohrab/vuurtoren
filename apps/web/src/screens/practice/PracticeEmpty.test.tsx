@@ -22,12 +22,10 @@ function empty(more: Partial<AppServices> = {}) {
     services: {
       ...base,
       lessonSources: async () => ({ weak: null, tomorrow: [] }),
-      slips: async () => ({
-        ...(await base.slips("practice")),
-        met: null,
-        mistakes: null,
-        more: null,
-      }),
+      slips: async () => {
+        const { topics } = await base.slips("practice");
+        return { met: null, mistakes: null, more: null, topics };
+      },
       practiceOverview: async () => ({
         ...(await base.practiceOverview()),
         due: 0,

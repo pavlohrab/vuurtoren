@@ -1,7 +1,8 @@
 /**
- * The order of the repository's calls. A driver is one connection, so one call runs at a time.
+ * The order of the repository's calls. A driver is one connection, so a write runs alone. Reads of
+ * one turn can run together, so that the way to the database is not waited for once a read.
  * The reads of the plan of the day go first when a screen waits for it, and what nobody waits for
- * goes last.
+ * goes last, one read at a time: a screen that asks meanwhile waits for one of them at most.
  */
 
 /** `first`: a screen waits for the plan of the day. `later`: nobody waits for it. */
@@ -35,9 +36,12 @@ function afterThis(): Promise<void> {
   });
 }
 
-export function createTurns(): Turns {
+/** `atOnce`: how many reads of one turn may run together. Those of `later` never do. */
+export function createTurns(atOnce = 1): Turns {
   const waiting: Waiting[] = [];
   let working = false;
+  /** Starts what may run beside the reads under way. Only there while reads run together. */
+  let fill: (() => void) | undefined;
   let asked: () => Turn = () => "normal";
 
   /**
@@ -58,6 +62,38 @@ export function createTurns(): Turns {
     return best;
   }
 
+  /**
+   * Run a read, and beside it the reads of the same turn, also those that are asked meanwhile. Ends
+   * when none is under way. The one that goes next can be a write or of another turn: then no more
+   * start, and it has the database to itself soon.
+   */
+  function together(first: Waiting, rank: number): Promise<void> {
+    return new Promise((done) => {
+      let running = 0;
+      const start = (call: Waiting): void => {
+        running += 1;
+        void call.run().then(() => {
+          running -= 1;
+          fill?.();
+          if (running > 0) return;
+          fill = undefined;
+          done();
+        });
+      };
+      fill = () => {
+        while (running < atOnce && waiting.length > 0) {
+          const at = next();
+          const call = waiting[at]!;
+          if (call.kind === "write" || RANK[call.turn()] !== rank) return;
+          waiting.splice(at, 1);
+          start(call);
+        }
+      };
+      start(first);
+      fill();
+    });
+  }
+
   async function work(): Promise<void> {
     let before = RANK.later;
     while (waiting.length > 0) {
@@ -65,7 +101,8 @@ export function createTurns(): Turns {
       if (RANK[waiting[next()]!.turn()] < before) await afterThis();
       const [call] = waiting.splice(next(), 1);
       before = RANK[call!.turn()];
-      await call!.run();
+      const alone = atOnce === 1 || call!.kind === "write" || before === RANK.later;
+      await (alone ? call!.run() : together(call!, before));
     }
     working = false;
   }
@@ -81,9 +118,12 @@ export function createTurns(): Turns {
           }
         };
         waiting.push({ run, turn: asked, kind });
-        if (working) return;
-        working = true;
         // Not at once: what is asked together is put in order together.
+        if (working) {
+          if (fill) void Promise.resolve().then(() => fill?.());
+          return;
+        }
+        working = true;
         void Promise.resolve().then(work);
       }),
     inTurn(turn, ask) {

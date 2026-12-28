@@ -371,7 +371,7 @@ export function createToolHandlers(deps: ToolDeps) {
     },
 
     /**
-     * Queue words for the learner to confirm in Vuurtoren (Words hub, "Suggested by Claude").
+     * Queue words for the learner to confirm in Vuurtoren (Words hub, "Suggested by AI").
      * Never writes to Anki. Words already in Anki or known are skipped.
      */
     async suggestWordsForAnki(args: {
@@ -428,7 +428,7 @@ export function createToolHandlers(deps: ToolDeps) {
       return {
         queued,
         skipped,
-        note: "Nothing was added to Anki. The learner reviews these under Words → Suggested by Claude and adds the ones they want.",
+        note: "Nothing was added to Anki. The learner reviews these under Words → Suggested by AI and adds the ones they want.",
       };
     },
   };

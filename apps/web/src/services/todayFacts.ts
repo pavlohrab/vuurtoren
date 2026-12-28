@@ -17,6 +17,7 @@ import {
 } from "@app/core";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { addDays, daysBetween, studiedDays } from "./todayDays.js";
+import { answersNeeded } from "./todayDone.js";
 import { levelKeys, lessonSizeOf, lessonSizeOn, minutesOf, savedWords } from "./todayInput.js";
 import type { LastPart, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
@@ -101,8 +102,7 @@ export function createTodayFacts(
     // A day with a smaller size, or with a list smaller than a lesson, needed less.
     const plans = await early.todayPlans(lang, addDays(since, -1), answered);
     return plans.some((plan) => {
-      const items = plan.steps.reduce((n, s) => n + s.items.length, 0);
-      const need = Math.min(lessonSizeOn(plan, settings), items || Infinity);
+      const need = Math.min(lessonSizeOn(plan, settings), answersNeeded(plan) || Infinity);
       return (days.get(studyDayHere(plan.day))?.answers ?? 0) >= need;
     });
   }

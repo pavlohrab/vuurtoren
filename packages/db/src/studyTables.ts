@@ -17,6 +17,7 @@ import {
   type Rung,
   type TopicScore,
   type WordSteps,
+  OPEN_DAYS,
   RUNG_OF_KIND,
   rungsReached,
   isItemRef,
@@ -26,7 +27,8 @@ import {
 } from "@app/core";
 import { WORDS_NOW, withMerged, wordsNow } from "./cards-merge.js";
 import { insertMany, packedRows } from "./driver-core.js";
-import type { SqlDriver, SqlValue, StudyDay } from "./types.js";
+import { OWN_REVIEWS } from "./today.js";
+import type { AppEvent, Remembered, SqlDriver, SqlValue, StudyDay } from "./types.js";
 
 /** What one event adds to the study day of `at`. Without counts, the learner was only active. */
 export interface StudyFact {
@@ -291,11 +293,340 @@ async function writeScores(
   );
 }
 
+const earlier = (a: number | null, b: number | null): number | null =>
+  a === null || b === null ? (a ?? b) : Math.min(a, b);
+
 const orNull = (v: SqlValue | undefined): number | null => (v == null ? null : Number(v));
 
-/** Read queries (unserialised: the repository wraps them in its mutex). */
-export function studyQueries(driver: SqlDriver) {
+/** `from`: where a Hard can be half a right answer, else 0 (a flashcard). */
+type Answer = readonly [key: string, at: number, rating: number, from: number];
+const BLANK = 1;
+const LESSON = 2;
+
+/**
+ * What `remembered` asks of an answer, as the last digit of its time in the read of all cards: Again,
+ * no right answer (or one with a hint), a right one, and a right one in a lesson.
+ */
+const GIVEN = `CASE WHEN r.rating = 1 THEN 1
+  WHEN r.source = 'practice' THEN CASE WHEN r.rating > 2 THEN 4 ELSE 2 END
+  WHEN r.source = 'cloze' AND r.rating = 2 THEN 2 ELSE 3 END`;
+/** The rating and place that count the same as each of `GIVEN`. */
+const AS_GIVEN: Readonly<Record<number, readonly [rating: number, from: number]>> = {
+  1: [1, 0],
+  2: [2, LESSON],
+  3: [3, 0],
+  4: [3, LESSON],
+};
+
+/**
+ * The answers of each word by time, from the text of each card (the ms after `since`, then a digit of
+ * `GIVEN`). `unsure`: words with two answers of the same moment, or with a time that is no whole
+ * number, which are read by themselves.
+ */
+function answersOf(
+  cards: readonly (readonly [key: string, again: number | null, list: string])[],
+  since: number,
+): { given: Answer[]; unsure: Set<string> } {
+  const words = new Map<string, Answer[]>();
+  const unsure = new Set<string>();
+  for (const [key, again, list] of cards) {
+    let answers = words.get(key);
+    if (!answers) words.set(key, (answers = []));
+    for (const text of list.split(",")) {
+      const n = Number(text);
+      const as = AS_GIVEN[n % 10];
+      const at = since + Math.floor(n / 10);
+      if (!as || !Number.isSafeInteger(n)) unsure.add(key);
+      else if (at > (again ?? 0)) answers.push([key, at, as[0], as[1]]);
+    }
+  }
+  for (const [key, answers] of words) {
+    answers.sort((a, b) => a[1] - b[1]);
+    if (answers.some((a, i) => a[1] === answers[i - 1]?.[1])) unsure.add(key);
+  }
+  return { given: [...words.values()].flat(), unsure };
+}
+
+const DAY_MS = 86_400_000;
+
+/** `studyDayStart` for thousands of times: it is slow, so it is worked out once for a day. */
+export function studyDays(): (at: number) => number {
+  /** The study days in each day of UTC, whatever the time zone and its clock changes. */
+  const starts = new Map<number, number[]>();
+  return (at) => {
+    const n = Math.floor(at / DAY_MS);
+    let days = starts.get(n);
+    if (!days) {
+      days = [studyDayStart(n * DAY_MS)];
+      for (;;) {
+        const next = nextStudyDayStart(days.at(-1)!);
+        if (!(next < (n + 1) * DAY_MS)) break;
+        days.push(next);
+      }
+      starts.set(n, days);
+    }
+    let day = days[0]!;
+    for (const d of days) if (d <= at) day = d;
+    return day;
+  };
+}
+
+/** See `Repository.remembered`: from the answers on the cards, those of each word in the order they were given. */
+function rememberedOf(
+  answers: readonly Answer[],
+  /** The word and study day of each right answer with a hint. */
+  helped: ReadonlySet<string>,
+): Map<string, Remembered> {
+  const words = new Map<string, Remembered>();
+  /** The day of the last answer so far. */
+  const dayOf = new Map<string, number>();
+  const studyDayOf = studyDays();
+  for (const [key, at, rating, from] of answers) {
+    const day = studyDayOf(at);
+    if (!Number.isFinite(day)) continue;
+    let w = words.get(key);
+    if (!w) {
+      w = { rightDays: 0, reachedAt: null, firstAt: at, lastAt: at, again: null };
+      words.set(key, w);
+    }
+    // Hard is a right answer only on a flashcard. In a reader's blank it is one with a hint. A
+    // lesson saved a miss or a hint as Hard, and 0.5.0 to 0.5.2 saved a hint as Good too. An answer
+    // that is not right still is the first one of its day.
+    const right = rating > (from ? 2 : 1) && !(from === LESSON && helped.has(`${day} ${key}`));
+    if (right && dayOf.get(key) !== day && ++w.rightDays === OPEN_DAYS) w.reachedAt = at;
+    if (rating === 1) w.again = at;
+    dayOf.set(key, day);
+    w.lastAt = at;
+  }
+  return words;
+}
+
+/** Events that change nothing that `remembered` reads, or only the words that they name. */
+const KEEPS_REMEMBERED: ReadonlySet<string> = new Set<AppEvent["type"]>([
+  "CardReviewed",
+  "ClozeAnswered",
+  "ExerciseAnswered",
+  "ReadingPlace",
+  "ReadingProgress",
+  "SentencesGenerated",
+  "SettingChanged",
+  "StaircaseUpdated",
+  "TextRangeSeen",
+  "TodayPlanned",
+  "WordLookedUp",
+  "WordStateSet",
+]);
+/** With more new events than this all answers are read again. */
+const MOST_NEW = 500;
+
+/** What `remembered` found for all words of a language, up to the event at `seq`. */
+interface KeptRemembered {
+  /** The study day and the time zone of the read. */
+  of: string;
+  seq: number;
+  words: ReadonlyMap<string, Remembered>;
+}
+
+/** By their first answer, so that every read gives the same order. */
+const inOrder = (words: Iterable<[string, Remembered]>): Map<string, Remembered> =>
+  new Map(
+    [...words].sort(([k, a], [l, b]) => a.firstAt - b.firstAt || (k < l ? -1 : k > l ? 1 : 0)),
+  );
+
+/**
+ * Read queries (unserialised: the repository wraps them in its mutex). `isNative` says whether the
+ * words of a language are in Vuurtoren. `kept` holds the answers of `remembered`, by language: a
+ * write that is not only new events in the log has to empty it.
+ */
+export function studyQueries(
+  driver: SqlDriver,
+  isNative: (lang: string) => Promise<boolean>,
+  kept = new Map<string, KeptRemembered>(),
+  now: () => number = Date.now,
+) {
+  /**
+   * Read from the answers and not stored, so it is right after an undo, a merge, a sync and in
+   * another time zone. The answer for all words is kept for the study day: the events since then,
+   * of this app or of another program, say which words are read again.
+   */
+  async function remembered(
+    lang: string,
+    keys?: readonly string[],
+  ): Promise<Map<string, Remembered>> {
+    if (!(await isNative(lang))) return new Map();
+    if (keys) return (await readRemembered(lang, keys)).words;
+    const of = `${studyDayStart(now())} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+    const had = kept.get(lang);
+    const next =
+      (had?.of === of && (await broughtUpToDate(lang, had))) ||
+      ({ of, ...(await readRemembered(lang)) } satisfies KeptRemembered);
+    kept.set(lang, next);
+    return new Map(next.words);
+  }
+
+  /** `had` with the words of the events since then read again, or null when that is not enough. */
+  async function broughtUpToDate(
+    lang: string,
+    had: KeptRemembered,
+  ): Promise<KeptRemembered | null> {
+    const events = await driver.exec(
+      `SELECT rowid AS seq, type, CASE type
+                WHEN 'CardReviewed' THEN coalesce(json_extract(payload, '$.corrects'), id)
+                WHEN 'ExerciseAnswered' THEN json_extract(payload, '$.key') END AS of
+         FROM events WHERE rowid > ? ORDER BY rowid LIMIT ${MOST_NEW + 1}`,
+      [had.seq],
+    );
+    if (events.length === 0) return had;
+    if (events.length > MOST_NEW || events.some((e) => !KEEPS_REMEMBERED.has(String(e["type"]))))
+      return null;
+    const seq = Number(events.at(-1)!["seq"]);
+    const named = (type: AppEvent["type"]) =>
+      events.flatMap((e) => (e["type"] === type ? [String(e["of"])] : []));
+    const reviews = named("CardReviewed");
+    // An exercise says that a right answer in a lesson had a hint.
+    const exercises = named("ExerciseAnswered");
+    const keys = new Set(exercises);
+    if (exercises.length > 0) {
+      const words = await wordsNow(driver, lang);
+      for (const key of exercises) keys.add(words.get(key) ?? key);
+    }
+    if (reviews.length > 0)
+      for (const row of await driver.exec(
+        `SELECT DISTINCT n.key FROM native_reviews r
+           JOIN native_cards c ON c.id = r.card_id
+           JOIN native_notes n ON n.id = c.note_id AND n.key IS NOT NULL
+          WHERE r.id IN (SELECT value FROM json_each(?))`,
+        [JSON.stringify(reviews)],
+      ))
+        keys.add(String(row["key"]));
+    if (keys.size === 0) return { ...had, seq };
+    const words = new Map(had.words);
+    for (const key of keys) words.delete(key);
+    const { words: read } = await readRemembered(lang, [...keys]);
+    return { ...had, seq, words: inOrder([...words, ...read]) };
+  }
+
+  /** `seq`: the newest event at the read of all words. */
+  async function readRemembered(
+    lang: string,
+    keys?: readonly string[],
+  ): Promise<{ seq: number; words: Map<string, Remembered> }> {
+    const answers = (columns: string, from: string, params: readonly SqlValue[]) =>
+      packedRows(
+        driver,
+        `${columns}, r.at, r.rating,
+          CASE r.source WHEN 'practice' THEN ${LESSON} WHEN 'cloze' THEN ${BLANK} ELSE 0 END`,
+        "r.at, r.id",
+        `FROM ${from} WHERE r.lang = ? AND r.rating > 0`,
+        [...params, lang],
+      );
+    /** `answers`, and the word and study day of each right answer with a hint, when a lesson gave any. */
+    const withHelp = async (answers: readonly Answer[]) => {
+      const helped = new Set<string>();
+      if (answers.some(([, , rating, from]) => from === LESSON && rating > 2)) {
+        const words = await wordsNow(driver, lang);
+        // Of the words asked only, under each of their names.
+        const names = keys && [...withMerged(words, keys)];
+        const half = (await packedRows(
+          driver,
+          "key, at",
+          "at",
+          `FROM practice_answers INDEXED BY practice_answers_key
+            WHERE lang = ? AND result = 0.5 AND from_topic = 0
+              ${names ? "AND key IN (SELECT value FROM json_each(?))" : ""}`,
+          names ? [lang, JSON.stringify(names)] : [lang],
+        )) as [string, number][];
+        for (const [key, at] of half) helped.add(`${studyDayStart(at)} ${words.get(key) ?? key}`);
+      }
+      return [answers, helped] as const;
+    };
+    if (keys) {
+      // CROSS JOIN: the words asked first, so that each finds its cards and answers by the index.
+      const rows = await answers(
+        "n.key",
+        `(SELECT DISTINCT value AS key FROM json_each(?)) k
+          CROSS JOIN native_notes n ON n.key = k.key AND n.lang = ?
+          CROSS JOIN native_cards c ON c.note_id = n.id
+          CROSS JOIN native_reviews r ON r.card_id = c.id AND +r.at > coalesce(c.again_at, 0)`,
+        [JSON.stringify(keys), lang],
+      );
+      const words = rememberedOf(...(await withHelp(rows as unknown as Answer[])));
+      return { seq: 0, words: inOrder(words) };
+    }
+    // A row for each card, so that its word comes once: with a join for each of 50,000 answers this
+    // takes three times as long.
+    const [row] = await driver.exec(
+      `SELECT json_group_array(json_array(n.key, c.again_at, g.list)) AS list,
+              (SELECT min(at) FROM native_reviews WHERE lang = ?1) AS since,
+              (SELECT max(rowid) FROM events) AS seq
+         FROM (SELECT r.card_id, group_concat((r.at - s.since) || ${GIVEN}) AS list
+                 FROM (SELECT min(at) AS since FROM native_reviews WHERE lang = ?1) s
+                 CROSS JOIN native_reviews r INDEXED BY native_reviews_lang
+                WHERE r.lang = ?1 AND r.rating > 0 GROUP BY r.card_id) g
+         JOIN native_cards c ON c.id = g.card_id AND c.lang = ?1
+         JOIN native_notes n ON n.id = c.note_id AND n.key IS NOT NULL`,
+      [lang],
+    );
+    const since = Number(row?.["since"] ?? 0);
+    const cards = JSON.parse(String(row?.["list"] ?? "[]")) as [string, number | null, string][];
+    const { given, unsure } = answersOf(cards, since);
+    const words = rememberedOf(...(await withHelp(given)));
+    // The time alone does not say which of these answers came first; their ids do.
+    if (unsure.size > 0)
+      for (const [key, r] of (await readRemembered(lang, [...unsure])).words) words.set(key, r);
+    return { seq: Number(row?.["seq"] ?? 0), words: inOrder(words) };
+  }
+
   return {
+    remembered,
+
+    async cardPaceDays(
+      lang: string,
+      before: number,
+      days: number,
+    ): Promise<{ cards: number; ms: number }[]> {
+      const rows = (await packedRows(
+        driver,
+        "r.at, r.card_id, r.duration_ms",
+        "r.at DESC",
+        `FROM ${OWN_REVIEWS}
+          WHERE r.lang = ?1 AND r.at < ?2 AND r.source = 'vuurtoren'
+            AND r.at >= (SELECT min(day) FROM (SELECT day FROM study_day
+                          WHERE lang = ?1 AND day < ?2 AND reviews > 0 ORDER BY day DESC LIMIT ?3))`,
+        [lang, before, days],
+      )) as [number, number, number | null][];
+      const byDay = new Map<number, { cards: Set<number>; ms: number }>();
+      for (const [at, card, ms] of rows) {
+        const day = studyDayStart(at);
+        let d = byDay.get(day);
+        if (!d) byDay.set(day, (d = { cards: new Set(), ms: 0 }));
+        d.cards.add(card);
+        d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, whole(Number(ms))));
+      }
+      return [...byDay.values()].slice(0, days).map((d) => ({ cards: d.cards.size, ms: d.ms }));
+    },
+
+    async rungDays(
+      lang: string,
+      keys: readonly string[],
+    ): Promise<Map<string, { rung: Rung; rightDays: number; lastDay: number }[]>> {
+      const rows = (await packedRows(
+        driver,
+        "key, rung, right_days, last_day",
+        "key, rung",
+        "FROM word_rung WHERE lang = ? AND key IN (SELECT value FROM json_each(?))",
+        [lang, JSON.stringify(keys)],
+      )) as [string, Rung, number, number][];
+      const words = new Map<string, { rung: Rung; rightDays: number; lastDay: number }[]>();
+      for (const [key, rung, rightDays, lastDay] of rows) {
+        const of = { rung, rightDays, lastDay };
+        const list = words.get(key);
+        if (list) list.push(of);
+        else words.set(key, [of]);
+      }
+      return words;
+    },
+
     async passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>> {
       const rows = await driver.exec(
         `SELECT key, max(rung) AS rung FROM word_rung
@@ -303,7 +634,10 @@ export function studyQueries(driver: SqlDriver) {
             AND reached_at IS NOT NULL GROUP BY key`,
         keys ? [lang, JSON.stringify(keys)] : [lang],
       );
-      return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
+      const passed = new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
+      for (const [key, { reachedAt }] of await remembered(lang, keys))
+        if (reachedAt !== null && !passed.has(key)) passed.set(key, 1);
+      return passed;
     },
 
     async wordSteps(lang: string): Promise<WordSteps[]> {
@@ -323,7 +657,25 @@ export function studyQueries(driver: SqlDriver) {
            GROUP BY f.key)`,
         [lang, lang, lang],
       )) as [string, number, ...WordSteps["reachedAt"]][];
-      return rows.map(([key, firstAt, ...reachedAt]) => ({ key, firstAt, reachedAt }));
+      const steps = new Map(
+        rows.map(([key, firstAt, ...reachedAt]): [string, WordSteps] => [
+          key,
+          { key, firstAt, reachedAt },
+        ]),
+      );
+      for (const [key, card] of await remembered(lang)) {
+        const { firstAt, reachedAt } = steps.get(key) ?? {
+          firstAt: Infinity,
+          reachedAt: [null, null, null] as const,
+        };
+        const [understand, build, write] = reachedAt;
+        steps.set(key, {
+          key,
+          firstAt: Math.min(firstAt, card.firstAt),
+          reachedAt: [earlier(understand, card.reachedAt), build, write],
+        });
+      }
+      return [...steps.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
     },
 
     async rungsBefore(

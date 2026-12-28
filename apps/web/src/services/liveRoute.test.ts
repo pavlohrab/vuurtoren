@@ -6,7 +6,7 @@ import {
   starterKey,
   starterLevelOfRank,
 } from "@app/anki";
-import type { StopLevel } from "@app/core";
+import { type StopLevel, wordsPace } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
@@ -30,6 +30,7 @@ import {
   memoryStorage,
   plansMade,
   refsOf,
+  reviewed,
   saved,
   starterList,
   sync,
@@ -727,18 +728,55 @@ describe("how long the goals still take", () => {
     ...readOn("B1", 3000, 10),
   ];
   const times = async (o: Parameters<typeof setup>[0]) =>
-    (await (await setup(o)).services.route()).times;
+    (await (await setup(o)).services.route({ times: true })).times;
 
   it("each at the learner's own pace, for the place where they are", async () => {
     expect(await times({ place: "A2", events: HISTORY })).toEqual({
-      // 8 of 16 words to start at 8 in 100 days, and 30 days from the first answer to Build.
-      words: [3, 7],
+      // 4 words of A1 at 4 that got to Build in 8 weeks, and 4 of A2 at the same 4.
+      words: [1, 3],
       // 12 topics at 5 in 100 days.
       grammar: [6, 16],
       // 3,000 words at 1,000 in 8 weeks: the B1 text and the older one tell nothing.
       reading: [4, 9],
       level: [6, 16],
     });
+  });
+
+  it("only Your route asks for the times, and with them the words' steps", async () => {
+    const kit = await setup({ place: "A2", events: HISTORY });
+    const steps = vi.spyOn(kit.repo, "wordSteps");
+    const { times, ...rest } = await kit.services.route();
+    expect(times).toBeNull();
+    expect(steps).not.toHaveBeenCalled();
+    const { times: said, ...same } = await kit.services.route({ times: true });
+    expect(same).toEqual(rest);
+    expect(said!.words).toEqual([1, 3]);
+    expect(steps).toHaveBeenCalledTimes(1);
+  });
+
+  it("a word with only answers on its card counts for the pace after two days", async () => {
+    const key = (n: number) => `w${FIRST.A2 + n}`;
+    const kit = await setup({ place: "A2", events: HISTORY });
+    const words = async () => (await kit.services.route({ times: true })).current.words!;
+    const { have } = await words();
+    const at = [ago(40) + 5 * HOUR, ago(30) + 5 * HOUR];
+    const review = (n: number, t: number) => reviewed(9000 + n, t);
+    await kit.repo.append(cards([4, 5].map((n) => ({ key: key(n), id: 9000 + n }))));
+    await kit.repo.appendAll([review(4, at[0]!), review(4, at[1]!), review(5, at[0]!)]);
+    expect((await words()).have).toBe(have + 1);
+    const rows = await kit.services.wordRungs();
+    const steps = await kit.repo.wordSteps("nl");
+    const goal = await words();
+    const understood = (without?: number) =>
+      wordsPace({
+        goal,
+        rows,
+        steps: steps.filter((x) => without === undefined || x.key !== key(without)),
+        marks: [],
+        recent: ago(56),
+      })[0]!.last8Weeks;
+    expect(understood(4)).toBe(understood() - 1);
+    expect(understood(5)).toBe(understood());
   });
 
   it("nothing before 8 weeks of study or 20 days that counted", async () => {
@@ -750,9 +788,16 @@ describe("how long the goals still take", () => {
     expect(await times({ place: "A2", events: [...start(56), ...counted(20, 1)] })).not.toBeNull();
   });
 
-  it("no new word in 8 weeks: no time for the words, and none for the level", async () => {
+  it("a read without times says whether there are times to come", async () => {
+    const before = await setup({ place: "A2", events: [...counted(30, 1)] });
+    expect(await before.services.route()).toMatchObject({ times: null, timed: false });
+    const after = await setup({ place: "A2", events: HISTORY });
+    expect(await after.services.route()).toMatchObject({ times: null, timed: true });
+  });
+
+  it("no word got a step further in 8 weeks: no time for the words, and none for the level", async () => {
     const stuck = HISTORY.map((e) =>
-      e.type === "ExerciseAnswered" && !e.fromTopic ? { ...e, at: e.at - 10 * DAY } : e,
+      e.type === "ExerciseAnswered" && !e.fromTopic ? { ...e, at: e.at - 40 * DAY } : e,
     );
     expect(await times({ place: "A2", events: stuck })).toMatchObject({
       words: null,
@@ -765,7 +810,7 @@ describe("how long the goals still take", () => {
     const kit = await setup({ place: "A2", listLeft: 0, events: HISTORY, now: AT_9 - 7 * DAY });
     await kit.services.moveOn("A2");
     kit.clock.set(AT_9);
-    const v = await kit.services.route();
+    const v = await kit.services.route({ times: true });
     expect(v.state.place).toBe("B1");
     // Nothing was at Write yet, so the words have no time. 18 topics at 5 in 100 days. 5,000
     // words at 4,000 in 8 weeks, now with the B1 text.
@@ -794,12 +839,18 @@ describe("how long the goals still take", () => {
     // The kit marks them 30 days ago.
     const marks = Array.from({ length: 4 }, (_, i) => wordState(`w${FIRST.A2 + 4 + i}`, "known"));
     const checks = learned("A2", [5, 8], "meaning-choice", 25, 10);
-    const answered = await times({ place: "A2", events: [...HISTORY, ...checks] });
-    const marked = await times({ place: "A2", events: [...HISTORY, ...marks, ...checks] });
-    // 4 words at 12 and at 8 in 100 days, and 30 days to Build.
+    const events = [
+      ...startDayOn(ago(100)),
+      ...counted(100, 1),
+      ...learned("A1", [1, 8], "scramble", 50, 30),
+      ...checks,
+    ];
+    const answered = await times({ place: "A2", events });
+    const marked = await times({ place: "A2", events: [...events, ...marks] });
+    // 4 words of A2 at 12 and at 8 in 8 weeks.
     expect([answered!.words, marked!.words]).toEqual([
-      [1, 4],
-      [2, 4],
+      [1, 1],
+      [1, 2],
     ]);
   });
 
@@ -829,7 +880,7 @@ describe("how long the goals still take", () => {
   it("a reached level whose goal dropped: its time, and none for the level", async () => {
     const reached: AppEvent = { type: "RouteStopReached", lang: "nl", stop: "A2", at: AT_9 - DAY };
     expect(await times({ place: "A2", events: [...HISTORY, reached] })).toEqual({
-      words: [3, 7],
+      words: [1, 3],
       grammar: [6, 16],
       reading: [4, 9],
       level: null,
@@ -852,8 +903,8 @@ describe("how long the goals still take", () => {
     expect(await times({ place: "A2", events: before(55) })).toBeNull();
     expect(await times({ place: "A2", events: before(60, 19) })).toBeNull();
     expect(await times({ place: "A2", events: before(60) })).toEqual({
-      // 6 words at 8 in 60 days, and 20 days to Build.
-      words: [1, 4],
+      // 4 words at 4 that got to Build in 8 weeks.
+      words: [1, 3],
       // 12 topics at 5 in 60 days, not in 400.
       grammar: [3, 10],
       reading: [5, 12],
@@ -867,24 +918,24 @@ describe("how long the goals still take", () => {
     await kit.repo.append({ type: "ReadingReset", textId: id });
     await kit.repo.appendAll(seen(id, [[0, 3000]], day));
     // 3,500 words at 1,000 in 8 weeks.
-    expect((await kit.services.route()).times!.reading).toEqual([5, 10]);
+    expect((await kit.services.route({ times: true })).times!.reading).toEqual([5, 10]);
     await kit.repo.appendAll(seen(id, [[3000, 6000]], day));
     // 3,000 words at 1,000 in 8 weeks, as before.
-    expect((await kit.services.route()).times!.reading).toEqual([4, 9]);
+    expect((await kit.services.route({ times: true })).times!.reading).toEqual([4, 9]);
   });
 
   it("asks the database as often with ten times the words, and less before 8 weeks", async () => {
     let asked = 0;
-    const calls = async (events: AppEvent[]) => {
+    const calls = async (events: AppEvent[], times = true) => {
       const kit = await setup({
         place: "A2",
         events,
         list: starterList(1, 4930),
         driver: (d) => ({ ...d, exec: (sql, p) => (asked++, d.exec(sql, p)) }),
       });
-      await kit.services.route();
+      await kit.services.route({ times });
       asked = 0;
-      await kit.services.route();
+      await kit.services.route({ times });
       return asked;
     };
     const words = (n: number) => [
@@ -895,6 +946,9 @@ describe("how long the goals still take", () => {
     const few = await calls(words(60));
     expect(await calls(words(600))).toBe(few);
     // The words' steps, the marks, the topics of before and what was read.
-    expect(few - (await calls([]))).toBe(4);
+    // The steps take three: the exercises, where the words are, and the cards with their answers.
+    expect(few - (await calls([]))).toBe(6);
+    // Every other screen asks nothing for the times.
+    expect(await calls(words(60), false)).toBeLessThanOrEqual(few - 6);
   });
 });

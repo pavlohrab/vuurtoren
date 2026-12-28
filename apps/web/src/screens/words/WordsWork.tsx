@@ -1,13 +1,12 @@
-/** The goal of the level, Review, Sort new words and the saved words that wait. */
+/** The goal of the level, the tiles, Sort new words and the saved words that wait. */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Meter, RowLink } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { useToSort } from "./wordPiles.js";
+import { WordTiles } from "./WordTiles.js";
 
-/** At most this many words met while reading are counted ("100+"). */
-const MET_CAP = 100;
 const num = new Intl.NumberFormat("en");
 const counted = (n: number, one: string, many: string) =>
   `${num.format(n)} ${n === 1 ? one : many}`;
@@ -20,19 +19,17 @@ export function Work({ read }: { read: boolean }) {
     return (
       <>
         <div className="wp-goal" aria-hidden />
+        <WordTiles anki={false} wide={false} read={false} />
         <ul className="k-list wp-rows" aria-hidden>
-          <li />
           <li />
         </ul>
       </>
     );
   return (
     <>
-      <Goal to="/progress" met />
+      <Goal to="/progress" />
+      <WordTiles anki={false} wide={false} read />
       <ul className="k-list wp-rows">
-        <li>
-          <ReviewRow />
-        </li>
         <li>
           <SortRow />
         </li>
@@ -48,14 +45,10 @@ export function HeadWork({ read }: { read: boolean }) {
 }
 
 function HeadParts() {
-  const review = useReviewLine();
   const sort = useSortLine();
   return (
     <>
       <Goal to="/words/map" />
-      <Link to="/review" search={{ from: "words" }} className="wh-go">
-        <span>Review</span> <b>{review}</b> <ArrowRight size={16} aria-hidden />
-      </Link>
       <Link to="/words/sort" search={sort.search} className="wh-go">
         <span>Sort new words</span> <b>{sort.line}</b> <ArrowRight size={16} aria-hidden />
       </Link>
@@ -63,14 +56,9 @@ function HeadParts() {
   );
 }
 
-function Goal({ to, met: withMet = false }: { to: "/progress" | "/words/map"; met?: boolean }) {
+function Goal({ to }: { to: "/progress" | "/words/map" }) {
   const services = useServices();
   const goal = useQuery({ queryKey: ["words", "goal"], queryFn: () => services.wordsGoal() }).data;
-  const met = useQuery({
-    queryKey: ["words", "to-decide-count"],
-    queryFn: async () => (await services.wordsToDecide({ limit: MET_CAP, countOnly: true })).length,
-    enabled: withMet,
-  }).data;
   return (
     <Link to={to} className="wp-goal">
       <span className="wp-goal-line">
@@ -81,43 +69,8 @@ function Goal({ to, met: withMet = false }: { to: "/progress" | "/words/map"; me
           </b>
         ) : null}
       </span>{" "}
-      <Meter value={goal ? (100 * goal.have) / Math.max(1, goal.need) : 0} />{" "}
-      {!withMet || met === 0 ? null : (
-        <span className="wp-meta">
-          {met === undefined
-            ? HELD
-            : `${met >= MET_CAP ? `${MET_CAP}+` : num.format(met)} met while reading`}
-        </span>
-      )}
+      <Meter value={goal ? (100 * goal.have) / Math.max(1, goal.need) : 0} />
     </Link>
-  );
-}
-
-function useReviewLine(): string {
-  const services = useServices();
-  const now = useQuery({
-    queryKey: ["review", "overview"],
-    queryFn: () => services.reviewOverview(),
-  }).data;
-  if (!now) return HELD;
-  const cards = now.due + (now.waiting ?? 0);
-  return (
-    [
-      cards ? counted(cards, "card", "cards") : null,
-      now.fresh ? counted(now.fresh, "new word", "new words") : null,
-    ]
-      .filter(Boolean)
-      .join(" and ") || "No cards are due now."
-  );
-}
-
-function ReviewRow() {
-  return (
-    <RowLink
-      label="Review"
-      line={useReviewLine()}
-      link={<Link to="/review" search={{ from: "words" }} />}
-    />
   );
 }
 
@@ -149,8 +102,10 @@ export function Waiting() {
   if (!saved?.waiting) return null;
   return (
     <p className="wp-meta wp-waiting">
-      {counted(saved.waiting, "saved word waits", "saved words wait")} for a lesson. Your lessons
-      take {num.format(saved.aDay)} a day. The words of your level come first, then the newest ones.
+      {saved.waiting === 1
+        ? "1 saved word waits to become a flashcard."
+        : `${num.format(saved.waiting)} saved words wait to become flashcards.`}{" "}
+      The words of your level come first, then the newest ones.
     </p>
   );
 }

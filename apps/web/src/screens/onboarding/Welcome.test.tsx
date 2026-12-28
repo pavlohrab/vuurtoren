@@ -76,7 +76,7 @@ function setup(patch: Partial<AppServices> = {}, path = "/") {
 }
 
 /** What the last page says of Today. */
-const LESSON_TOO = "Today has your first lesson and your first story.";
+const LESSON_TOO = "Today has your first words and your first story.";
 const STORY_ONLY = "Today has your first story.";
 /** What ends the first visit. */
 const LAST = "Open Today";
@@ -294,7 +294,7 @@ describe("onboarding", () => {
     expect(screen.queryByText(/Anki/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Yes" }));
     expect(await screen.findByRole("heading", { name: READY })).toHaveFocus();
-    expect(screen.getByText("Today has your first lesson and your first story.")).toBeVisible();
+    expect(screen.getByText("Today has your first words and your first story.")).toBeVisible();
     expect(screen.queryByTestId("dictionary-pack")).toBeNull();
     // A lesson is optional from there.
     await user.click(screen.getByRole("button", { name: "Try a lesson" }));
@@ -905,7 +905,7 @@ describe("the first visit in its new order", () => {
     await user.click(await screen.findByRole("button", { name: LEVELS.A2 }));
     const slider = await screen.findByRole("slider");
     expect(slider).toHaveAttribute("aria-valuetext", "20 minutes");
-    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    expect(screen.getByText(/you reach the A2 goals in about 10 to 22 months/)).toBeVisible();
     // jsdom has no arrow keys for a range: what they do.
     fireEvent.change(slider, {
       target: { value: String(Number((slider as HTMLInputElement).value) + 1) },
@@ -961,7 +961,7 @@ describe("the first visit in its new order", () => {
     );
     setup({ languageProfile: async () => defaultProfile("nl") });
     expect(await screen.findByRole("slider")).toHaveAttribute("aria-valuetext", "45 minutes");
-    expect(screen.getByText(/the B1 goals in about 7 to 14 months/)).toBeVisible();
+    expect(screen.getByText(/the B1 goals in about 9 to 21 months/)).toBeVisible();
   });
 
   it.each([

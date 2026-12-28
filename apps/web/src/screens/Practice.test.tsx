@@ -608,7 +608,10 @@ describe("Practice session", () => {
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await onPanel(user, "Another example");
     // The last question: the extra one comes, the lesson doesn't end.
-    expect(await screen.findByText(/Een andere zin met/)).toBeInTheDocument();
+    // Each word of the question has its own element.
+    await waitFor(() =>
+      expect(document.querySelector(".ex-prompt")).toHaveTextContent(/^Een andere zin met/),
+    );
     expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
@@ -1515,6 +1518,13 @@ describe("Practice keys list", () => {
     expect(within(keys).getByText("D")).toBeInTheDocument();
     expect(within(keys).getByText("H")).toBeInTheDocument();
     expect(within(keys).getByText(/de or het/)).toBeInTheDocument();
+    // The flashcards have keys of their own, and Space does something else there.
+    const cards = screen.getByRole("region", { name: "Keys on a flashcard" });
+    const rows = within(cards)
+      .getAllByRole("term")
+      .map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+    expect(rows).toContain("Space: show the answer, then Good");
+    expect(rows).toContain("R: say the word again");
   });
 });
 

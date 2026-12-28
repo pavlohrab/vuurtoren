@@ -24,6 +24,7 @@ import type { EntryResult, NlpClient } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import { formBase } from "./formBase.js";
 import { nlpOutage } from "./liveSettings.js";
+import { studyChanged } from "./studyWrites.js";
 
 export type Dictionary = Awaited<ReturnType<NlpClient["gloss"]>>;
 
@@ -325,7 +326,10 @@ export function createLiveDictionary({
   const seededGlosses = new Map<string, Dictionary[string]>();
   function seedGlosses(glosses: Record<string, Dictionary[string]>): void {
     for (const [lemma, entries] of Object.entries(glosses)) {
-      if (!seededGlosses.has(lemma)) seededGlosses.set(lemma, entries);
+      if (seededGlosses.has(lemma)) continue;
+      seededGlosses.set(lemma, entries);
+      // A word with English can be asked.
+      studyChanged();
     }
   }
   function fromSeeded(words: string[]): Dictionary {
@@ -609,6 +613,7 @@ export function createLiveDictionary({
         // Only the words it names (a server names all): when the server is away, the meanings a
         // text brought still answer for a few, and the rest must stay open for a later pack.
         for (const w of todo) if (Object.hasOwn(d, w)) listed.set(w, d[w]!);
+        if (todo.some((w) => d[w]?.length)) studyChanged();
       }
       if (got)
         for (const w of todo) {

@@ -11,7 +11,7 @@ function TodayHas() {
   // A list that is still made can turn out to have no lesson.
   if (loading || (view?.counting && !view.next)) return "\u00a0";
   return hasLesson(view)
-    ? "Today has your first lesson and your first story."
+    ? "Today has your first words and your first story."
     : "Today has your first story.";
 }
 

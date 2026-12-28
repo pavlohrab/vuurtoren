@@ -19,7 +19,7 @@ const card = {
 };
 const TITLE = "Your week in Dutch";
 const region = () => screen.getByRole("region", { name: TITLE });
-const start = () => screen.findByRole("link", { name: "Start lesson" });
+const start = () => screen.findByRole("link", { name: "Continue" });
 /** A new start of the app on the same device. */
 const reopen = (services = demo({ day: "monday" })) => {
   cleanup();
@@ -219,7 +219,7 @@ describe("on Today", () => {
     expect(screen.queryByText(TITLE)).toBeNull();
     await hideAndShow();
     expect(await screen.findByText(TITLE)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Start lesson" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Continue" })).toBeVisible();
     vi.useRealTimers();
   });
 

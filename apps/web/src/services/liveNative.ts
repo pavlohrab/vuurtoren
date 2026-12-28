@@ -33,6 +33,7 @@ import {
 import {
   type CardRating,
   type CardSchedule,
+  DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
   type Grade,
   type DayPlan,
@@ -70,7 +71,6 @@ import {
   type VuurtorenRepository,
   type NativeCardChange,
   type NativeCardView,
-  type NativeDayPlan,
   type NativeKeyCard,
   mixIn,
   newInImport,
@@ -88,6 +88,10 @@ import { breather } from "./breathe.js";
 import { createWordsIn, knownWord, madeOf } from "./wordsIn.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { type Asked, type Kept, keepsNothing } from "./asked.js";
+import { missedCheck } from "./liveToday.js";
+import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
+import { checkWaits, lastAnswers } from "./todayInput.js";
+import { type UnsavedCard, type WordCards, askedCard, viewOf } from "./wordCards.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
 import { loadStarterRevisions, loadStarterWords, starterStamp } from "./starterWords.js";
@@ -115,10 +119,24 @@ export interface LiveNativeDeps {
   storage?: KeyValueStorage;
   /** Keeps an answer while its card is read (asked.ts). */
   asked?: Asked;
-  /** Today's plan and its refs not done yet (liveToday); null when there is no plan. */
+  /**
+   * Today's plan and its refs not done yet (liveToday); null when there is no plan. With `part`
+   * only the flashcards that Today's Continue opens: with rounds (304) those of the open round, and
+   * none while its exercises come next. `more` then says that a later round has flashcards too.
+   */
   plan: (opts?: {
     later?: boolean | undefined;
-  }) => Promise<{ plan: DayPlan; open: readonly ItemRef[] } | null>;
+    part?: boolean | undefined;
+  }) => Promise<{ plan: DayPlan; open: readonly ItemRef[]; more?: boolean; done?: number } | null>;
+  /** The first cards of words without one (wordCards.ts); absent: such words are not asked. */
+  wordCards?: WordCards;
+  /** Refs of the day that this device can't ask, and the way to note them (liveToday). */
+  notAsked?: {
+    on: (day: number) => ReadonlySet<string>;
+    note: (day: number, refs: readonly ItemRef[], asked: ReadonlySet<ItemRef>) => void;
+  };
+  /** The limit for a wait on the server (livePractice). */
+  serverLimit?: (ms: number) => TimeLimit;
   lang: () => Promise<"nl">;
   profile: () => Promise<LanguageProfile>;
   saveProfile: (p: LanguageProfile) => Promise<void>;
@@ -178,6 +196,9 @@ const MIME: Record<string, string> = {
 };
 
 const RATING_OF: Record<Grade, CardRating> = { again: 1, hard: 2, good: 3, easy: 4 };
+
+/** The events of one write stand this close to the press, also when its save waited its turn. */
+const WITH_ANSWER_MS = 60_000;
 
 const stripTags = (s: string) => stripHtml(s).trim();
 
@@ -308,6 +329,131 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return [...new Set(out)];
   };
 
+  /** Unsaved cards whose word turned out to have another card: the answer went to that one. */
+  const wentTo = new Map<number, number>();
+  const cardOfShown = (id: number) => wentTo.get(id) ?? id;
+
+  const optionsOf = async (lang: string, deck: string) =>
+    (await repo.nativeDecks(lang, now())).find((d) => d.name === deck)?.options ??
+    DEFAULT_DECK_OPTIONS;
+
+  /** Whether a stored card is of the word that `made` was shown for, also after a merge. */
+  async function isCardOf(lang: string, v: NativeCardView, made: UnsavedCard): Promise<boolean> {
+    const key = made.event.notes[0]!.key!;
+    return v.note.key === ((await repo.nativeWordsNow(lang)).get(key) ?? key);
+  }
+
+  /**
+   * What an answer to a card that was not written yet is for: the card its word got meanwhile, from
+   * another device or added by hand, or the card itself. Null when there is nothing to answer.
+   */
+  async function firstAnswerFor(
+    lang: string,
+    made: UnsavedCard,
+    at: number,
+  ): Promise<{ v: NativeCardView; add?: AppEvent } | null> {
+    const day = studyDayStart(at);
+    const held = (await repo.nativeKeyCards(lang, [made.key], day)).map((c) => c.card);
+    const card = askedCard(held);
+    if (card) {
+      if ((card.schedule?.lastReview ?? -Infinity) >= day) return null;
+      wentTo.set(made.event.cards[0]!.id, card.id);
+      const v = await repo.nativeCard(lang, card.id);
+      return v && { v };
+    }
+    // Taken out of the reviews meanwhile.
+    if (held.length > 0) return null;
+    // Another word can have got its id since it was shown.
+    const [free = made] = (await deps.wordCards?.onFreeIds([made])) ?? [];
+    const { id, deck } = free.event.cards[0]!;
+    if (id !== made.event.cards[0]!.id) wentTo.set(made.event.cards[0]!.id, id);
+    return { v: viewOf(free, await optionsOf(lang, deck)), add: free.event };
+  }
+
+  /**
+   * The word's other cards as they were before a missed check, by the card and the time of its
+   * answer, for the Undo. After a reload they are not known, and those cards stay for tomorrow.
+   */
+  const movedBy = new Map<string, NativeCardChange[]>();
+  const answerId = (cardId: number, at: number) => `${cardId}:${at}`;
+
+  /** What puts these cards back, unless another device changed one of them since. */
+  function backFrom(
+    held: readonly NativeKeyCard[],
+    moved: readonly NativeCardChange[],
+  ): NativeCardChange[] {
+    return moved.flatMap(({ cardId, due, memory, merged }) => {
+      const card = held.find((h) => h.card.id === cardId)?.card;
+      const before = card?.schedule;
+      if (!card || !before) return [];
+      const after = {
+        ...before,
+        ...(due ? { due: due.at } : {}),
+        ...(memory ? { stability: memory.stability, difficulty: memory.difficulty } : {}),
+      };
+      const { position, suspended = false } = card;
+      return [
+        {
+          cardId,
+          schedule: before,
+          ...(merged ? { merged } : {}),
+          was: { cardId, schedule: after, suspended, position },
+        },
+      ];
+    });
+  }
+
+  /**
+   * Again on a word whose "I know it" still waits for its check: the mark goes, as after a miss in
+   * a lesson. The answer sets the date of its own card, so only the word's other cards move.
+   */
+  async function checkMissed(
+    lang: string,
+    key: string,
+    cardId: number,
+    at: number,
+  ): Promise<AppEvent[]> {
+    const mark = (await repo.knownMarks(lang)).find((m) => m.key === key);
+    const startDay = mark ? await repo.startDay(lang) : null;
+    if (!mark || startDay === null) return [];
+    const held = await repo.nativeKeyCards(lang, [key], studyDayStart(at));
+    const answered = lastAnswers(
+      await repo.practiceItems(lang, [key]),
+      held.map(({ card }) => ({ ...card, key, suspended: card.suspended ?? false })),
+    );
+    if (!checkWaits(mark, startDay, answered)) return [];
+    return (await missedCheck(repo, lang, key, at)).flatMap((e): AppEvent[] => {
+      if (e.type !== "NativeCardsChanged") return [e];
+      const changes = e.changes.filter((c) => c.cardId !== cardId);
+      movedBy.set(answerId(cardId, at), backFrom(held, changes));
+      return changes.length > 0 ? [{ ...e, changes }] : [];
+    });
+  }
+
+  /**
+   * The mark "I know it" that the answer at `at` took away, for its Undo. The log says it, so it is
+   * there after a reload too: the word's mark was taken away with the answer, and not set since.
+   */
+  async function markBack(lang: string, cardId: number, at: number): Promise<AppEvent[]> {
+    const id = await repo.nativeCardNow(lang, cardId);
+    const key = (await repo.nativeCard(lang, id))?.note.key;
+    const missed = (await repo.nativeCardReviews(lang, [id])).some(
+      (r) => r.at === at && r.rating === 1,
+    );
+    if (!key || !missed) return [];
+    const { marks } = await repo.practiceHistory(lang, { cards: [], keys: [key], since: at });
+    const last = marks.filter((m) => m.key === key).at(-1);
+    if (!last || last.known || last.at < at || last.at - at > WITH_ANSWER_MS) return [];
+    const changes = movedBy.get(answerId(id, at)) ?? [];
+    return [
+      // This takes the word's mark away, so the mark comes after it.
+      ...(changes.length > 0
+        ? [{ type: "NativeCardsChanged", lang, reason: "undo", changes } satisfies AppEvent]
+        : []),
+      { type: "WordStateSet", lang, key, state: "known" },
+    ];
+  }
+
   async function saveReview(
     kept: Kept,
     shownId: number,
@@ -315,11 +461,19 @@ export function createLiveNative(deps: LiveNativeDeps) {
     durationMs: number,
     at: number,
     seen: number | undefined,
+    made: UnsavedCard | undefined,
   ): Promise<{ reviewId: string; elsewhere?: true }> {
     const lang = await deps.lang();
     // A merge that came in while the card was open: the answer is for the card that stayed.
-    const cardId = await repo.nativeCardNow(lang, shownId);
-    const v = await repo.nativeCard(lang, cardId);
+    let cardId = await repo.nativeCardNow(lang, cardOfShown(shownId));
+    let v = await repo.nativeCard(lang, cardId);
+    let add: AppEvent | undefined;
+    if (made && !(v && (await isCardOf(lang, v, made)))) {
+      const first = await firstAnswerFor(lang, made, at);
+      if (!first) return { reviewId: "", elsewhere: true };
+      ({ v, add } = first);
+      cardId = v.card.id;
+    }
     if (!v) throw new Error("This card no longer exists.");
     // Not for a merged card: the one that stayed has its own answers.
     if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
@@ -334,7 +488,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
       schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
     const notBefore = nextStudyDayStart(at);
     schedule = cardNotBefore(schedule, notBefore);
-    const saving = repo.append({
+    const { key } = v.note;
+    const missed = rating === 1 && key ? await checkMissed(lang, key, cardId, at) : [];
+    const review: AppEvent = {
       type: "CardReviewed",
       lang,
       cardId,
@@ -344,11 +500,47 @@ export function createLiveNative(deps: LiveNativeDeps) {
       schedule,
       notBefore,
       ...(v.card.schedule ? { previous: v.card.schedule } : {}),
-    });
+    };
+    // A new card, its answer and a missed check in one write: the app may close between two.
+    const saving =
+      add || missed.length > 0
+        ? repo
+            .appendAll([...(add ? [add] : []), review, ...missed])
+            .then((all) => all[add ? 1 : 0]!)
+        : repo.append(review);
     kept.done();
     const stored = await saving;
+    if (made) deps.wordCards?.saved(shownId);
     deps.changed();
     return { reviewId: stored.id };
+  }
+
+  /**
+   * Keeps an answer from now, with the card when that is not written yet: the next start of the app
+   * can then write both.
+   */
+  function keepAnswer(
+    shownId: number,
+    rating: CardRating,
+    durationMs: number,
+    at: number,
+    given: number | undefined,
+    made: UnsavedCard | undefined,
+  ) {
+    // It was shown without an answer.
+    const seen = given ?? (made ? 0 : undefined);
+    return (deps.asked ?? keepsNothing).hold(
+      "review",
+      [
+        shownId,
+        rating,
+        durationMs,
+        at,
+        ...(seen === undefined ? [] : [seen]),
+        ...(made ? [made] : []),
+      ],
+      (kept) => saveReview(kept, shownId, rating, durationMs, at, seen, made),
+    );
   }
 
   const wordsIn = createWordsIn({
@@ -792,28 +984,97 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return days === planned ? s : { ...s, scheduledDays: days, due: at + days * DAY_MS };
   }
 
+  /** A word of the list without a card, by its ref. */
+  interface Cardless {
+    key: string;
+    ref: ItemRef;
+    isNew: boolean;
+  }
+  type Listed = number | Cardless;
+  const isCard = (l: Listed): l is number => typeof l === "number";
+
   /**
-   * The cards of today's list that are not done: the due ones, with the new words between them. A
-   * new word without a card of its own is not here.
+   * The flashcards of today's list that are not done, each word once: the due ones and the checks in
+   * their order, with the new words between them.
    */
-  async function planned(
-    lang: string,
-    opts?: { later?: boolean },
-  ): Promise<NativeDayPlan & { day: number }> {
+  async function planned(lang: string, opts?: { later?: boolean; part?: boolean }) {
     const today = await deps.plan(opts);
-    if (!today) return { day: studyDayStart(now()), ids: [] };
-    const { day } = today.plan;
-    const refs = today.open.map(parseRef);
-    const due = refs.flatMap((r) => (r.type === "c" ? [r.cardId] : []));
-    const words = refs.flatMap((r) => (r.type === "n" ? [r.key] : []));
-    const cards = new Map<string, NativeCard>();
-    for (const { key, card } of await repo.nativeKeyCards(lang, words, day)) {
-      const other = cards.get(key);
-      if (card.schedule || card.suspended) continue;
-      if (!other || card.position < other.position) cards.set(key, card);
+    const day = today?.plan.day ?? studyDayStart(now());
+    const refs = (today?.open ?? []).map((ref) => ({ ref, p: parseRef(ref) }));
+    const words = refs.flatMap(({ p }) =>
+      p.type === "n" || p.type === "x" || p.type === "k" ? [p.key] : [],
+    );
+    const held = new Map<string, NativeCard[]>();
+    for (const { key, card } of await repo.nativeKeyCards(lang, words, day))
+      held.set(key, [...(held.get(key) ?? []), card]);
+    const taken = new Set<number | string>(
+      refs.flatMap(({ p }) => (p.type === "c" ? [p.cardId] : [])),
+    );
+    const due: Listed[] = [];
+    const fresh: Listed[] = [];
+    /** Due words whose card was never answered. */
+    const unstarted = new Set<number>();
+    /** Refs that no card can do. */
+    const onHold: ItemRef[] = [];
+    const newKeys = new Set<string>();
+    for (const { ref, p } of refs) {
+      if (p.type === "c") {
+        due.push(p.cardId);
+        continue;
+      }
+      if (p.type === "g" || p.type === "s") continue;
+      const isNew = p.type === "n";
+      if (isNew) newKeys.add(p.key);
+      const list = isNew ? fresh : due;
+      const cards = held.get(p.key);
+      if (!cards) {
+        if (!taken.has(p.key)) list.push({ key: p.key, ref, isNew });
+        taken.add(p.key);
+        continue;
+      }
+      // Another ref has a card of this word.
+      if (cards.some((c) => taken.has(c.id))) continue;
+      const card = askedCard(cards);
+      if (!card) onHold.push(ref);
+      // A new word that was answered meanwhile is not new any more.
+      else if (!isNew || !card.schedule) {
+        list.push(card.id);
+        taken.add(card.id);
+        if (!isNew && !card.schedule) unstarted.add(card.id);
+      }
     }
-    const fresh = words.flatMap((key) => cards.get(key)?.id ?? []);
-    return { day, ids: mixIn(due, fresh) };
+    return {
+      day,
+      order: mixIn(due, fresh),
+      unstarted,
+      onHold,
+      newKeys,
+      more: today?.more ?? false,
+      done: opts?.part ? today?.done : undefined,
+    };
+  }
+  type Planned = Awaited<ReturnType<typeof planned>>;
+
+  /** The numbers of the queue: a word counts the same before and after its card is written. */
+  function counted(
+    q: { due: number; fresh: number },
+    plan: Planned,
+    cardless: readonly Cardless[],
+  ): { due: number; fresh: number } {
+    const isNew = cardless.filter((c) => c.isNew).length;
+    // The database takes every card without an answer for a new word.
+    const started = plan.unstarted.size;
+    return {
+      due: q.due + started + cardless.length - isNew,
+      fresh: q.fresh - started + isNew,
+    };
+  }
+
+  /** The words without a card that a card can be made for, as far as this device knows. */
+  function cardlessOf({ day, order }: Planned): Cardless[] {
+    if (!deps.wordCards) return [];
+    const none = deps.notAsked?.on(day);
+    return order.flatMap((l) => (isCard(l) || none?.has(l.ref) ? [] : [l]));
   }
 
   /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
@@ -822,8 +1083,29 @@ export function createLiveNative(deps: LiveNativeDeps) {
     await reviseStarter(lang);
     await syncReverse(lang);
     const plan = await planned(lang, opts);
-    const q = await repo.nativePlannedQueue(lang, now(), plan.day, plan, limit);
-    return { lang, day: plan.day, q };
+    const ids = plan.order.filter(isCard);
+    const q = await repo.nativePlannedQueue(lang, now(), plan.day, { ids }, limit);
+    const cardless = cardlessOf(plan);
+    return { lang, day: plan.day, q: { ...q, ...counted(q, plan, cardless) }, cardless };
+  }
+
+  /** Puts the unsaved cards at their place among `cards`, which has the start of `order`. */
+  function withUnsaved(
+    cards: readonly NativeCardView[],
+    order: readonly Listed[],
+    unsaved: ReadonlyMap<Listed, NativeCardView>,
+  ): NativeCardView[] {
+    const rank = new Map(order.map((l, i) => [unsaved.get(l)?.card.id ?? l, i]));
+    const at = (v: NativeCardView) => rank.get(v.card.id);
+    const out = [...cards];
+    for (const v of unsaved.values()) {
+      const mine = at(v)!;
+      const before = out.findLastIndex((o) => (at(o) ?? Infinity) < mine);
+      // The missed cards that are ready stand first and are not on the list.
+      const next = out.findIndex((o) => (at(o) ?? -1) > mine);
+      out.splice(before >= 0 ? before + 1 : next >= 0 ? next : out.length, 0, v);
+    }
+    return out;
   }
 
   const services: NativeServices = {
@@ -841,27 +1123,77 @@ export function createLiveNative(deps: LiveNativeDeps) {
       };
     },
 
-    async reviewQueue(extra, retries) {
+    async reviewQueue(extra, retries, o) {
+      const pressed = o?.pressed ? now() : undefined;
       const lang = await deps.lang();
       await reviseStarter(lang);
       await syncReverse(lang);
-      const plan = await planned(lang);
+      const list = await planned(lang, { part: o?.today ?? false });
+      // Named words are a run of their own: a tile that says 10 asks 10, also while the list is open.
+      const plan: Planned = extra?.ids
+        ? { ...list, order: [], unstarted: new Set(), onHold: [] }
+        : list;
       const at = now();
       const { day } = plan;
-      const q = await repo.nativePlannedQueue(
-        lang,
-        at,
-        day,
-        plan,
+      const waits = plan.order.flatMap((l) => (isCard(l) ? [] : [l]));
+      const ask = (hold: boolean) =>
+        repo.nativePlannedQueue(
+          lang,
+          at,
+          day,
+          { ids: plan.order.filter(isCard) },
+          QUEUE_LIMIT,
+          retries?.day === day ? retries.ids.map(cardOfShown) : undefined,
+          extra?.ids ? { ...extra, ids: extra.ids.map(cardOfShown) } : extra,
+          { hold },
+        );
+      const make = async () =>
+        deps.wordCards?.make(
+          waits.map((w) => w.key),
+          { pressed },
+        );
+      // Without a card yet, so the database does not have them.
+      const asExtra = (extra?.ids ?? []).filter((id) => deps.wordCards?.unsaved(id));
+      let [q, words] = await Promise.all([
+        ask(plan.more || waits.length + asExtra.length > 0),
+        waits.length > 0 ? make() : undefined,
+      ]);
+      const nothing = () => q.cards.length === 0 && asExtra.length === 0 && !words?.made.size;
+      if (nothing() && words?.soon) {
+        // Only the server can say what these words mean, and there is nothing else to show.
+        const { soon } = words;
+        await (deps.serverLimit ?? timeLimit)(SILENT_MS).wait(() => soon, false);
+        words = await make();
+      }
+      if (nothing() && !plan.more && q.waiting) q = await ask(false);
+
+      const made = waits.filter((w) => words?.made.has(w.key));
+      const none = [
+        ...plan.onHold,
+        ...waits.flatMap((w) => (words?.without.includes(w.key) ? [w.ref] : [])),
+      ];
+      if (none.length > 0) deps.notAsked?.note(day, none, new Set());
+      const unsaved = new Map<Listed, NativeCardView>();
+      if (made.length + asExtra.length > 0) {
+        const decks = new Map((await repo.nativeDecks(lang, at)).map((d) => [d.name, d.options]));
+        const add = (l: Listed, card: UnsavedCard | undefined) => {
+          if (!card) return;
+          const deck = card.event.cards[0]!.deck;
+          unsaved.set(l, viewOf(card, decks.get(deck) ?? DEFAULT_DECK_OPTIONS));
+        };
+        for (const w of made) add(w, words?.made.get(w.key));
+        const listed = new Set([...unsaved.values()].map((v) => v.card.id));
+        for (const id of asExtra) if (!listed.has(id)) add(id, deps.wordCards?.unsaved(id));
+      }
+      const shownNow = withUnsaved(q.cards, [...plan.order, ...(extra?.ids ?? [])], unsaved).slice(
+        0,
         QUEUE_LIMIT,
-        retries?.day === day ? retries.ids : undefined,
-        extra,
       );
       const p = await params(lang);
       const own = await ownSentences(lang);
       const cards: ReviewCard[] = [];
       const listed = await loadStarterWords();
-      for (const shown of q.cards) {
+      for (const shown of shownNow) {
         // A card made before the list had the article of a second meaning shows the list's.
         const v = { ...shown, note: await noteWithListedArticle(listed, shown.note) };
         const media = await repo.nativeMedia(lang, mediaNames(v));
@@ -882,32 +1214,52 @@ export function createLiveNative(deps: LiveNativeDeps) {
           card.spoken = wordClipText(v.note.key, v.note.article);
           card.wordAudio = await clipId("word", card.spoken);
         }
+        const { key } = v.note;
+        if (card.isNew && key && (plan.newKeys.has(key) || extra?.kind === "new"))
+          card.newWord = key;
         cards.push(card);
       }
-      return { ...q, cards };
+      return {
+        ...q,
+        ...counted(q, plan, made),
+        cards,
+        done: plan.done,
+        waits: words?.later.length ?? 0,
+        ...(q.remaining === undefined ? {} : { remaining: q.remaining + unsaved.size }),
+        // As with every card that can be asked now.
+        ...(unsaved.size > 0 && !q.waiting ? { nextDue: null } : {}),
+      };
     },
 
     answerReview: (...answer) => services.keepReview!(...answer)(),
 
-    keepReview(shownId, rating, durationMs, answeredAt, seen) {
-      const at = answeredAt ?? now();
-      // The next card is shown at once, so the answer counts from here.
-      return (deps.asked ?? keepsNothing).hold(
-        "review",
-        [shownId, rating, durationMs, at, ...(seen === undefined ? [] : [seen])],
-        (kept) => saveReview(kept, shownId, rating, durationMs, at, seen),
-      );
-    },
+    // The next card is shown at once, so the answer counts from here.
+    keepReview: (shownId, rating, durationMs, answeredAt, seen) =>
+      keepAnswer(
+        shownId,
+        rating,
+        durationMs,
+        answeredAt ?? now(),
+        seen,
+        deps.wordCards?.unsaved(shownId),
+      ),
 
     undoReview: (cardId, reviewId) => services.keepUndo!(cardId, reviewId)(),
 
-    keepUndo: (cardId, answer) =>
-      (deps.asked ?? keepsNothing).hold("undoReview", [cardId, answer], async (kept) => {
+    keepUndo: (shownId, answer) =>
+      (deps.asked ?? keepsNothing).hold("undoReview", [shownId, answer], async (kept) => {
         const lang = await deps.lang();
+        const cardId = cardOfShown(shownId);
         const reviewId =
           typeof answer === "string" ? answer : await repo.nativeReviewAt(lang, cardId, answer);
         if (reviewId === null) return;
-        const saving = repo.append({ type: "CardReviewUndone", lang, cardId, reviewId });
+        const last = typeof answer === "string" ? await repo.nativeLastReview(lang) : null;
+        const at = typeof answer === "number" ? answer : last?.reviewId === answer ? last.at : null;
+        const undone: AppEvent = { type: "CardReviewUndone", lang, cardId, reviewId };
+        const saving = repo.appendAll([
+          undone,
+          ...(at === null ? [] : await markBack(lang, cardId, at)),
+        ]);
         kept.done();
         await saving;
         deps.changed();
@@ -1552,8 +1904,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
    */
   async function todayWords(): Promise<{ key: string; due: number }[]> {
     if (profileMode(await deps.profile()) !== "native") return [];
-    const { day, q } = await todayQueue(Number.MAX_SAFE_INTEGER);
-    const due = new Map<string, number>();
+    const { day, q, cardless } = await todayQueue(Number.MAX_SAFE_INTEGER);
+    const due = new Map<string, number>(cardless.map((c) => [c.key, day]));
     for (const { card, note } of q.cards) {
       if (!note.key) continue;
       const at = card.schedule?.due ?? day;
@@ -1564,5 +1916,25 @@ export function createLiveNative(deps: LiveNativeDeps) {
       .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));
   }
 
-  return { services, evidence, todayWords, saveFoundStart, invalidate: () => (ownIndex = null) };
+  /** An answer that an earlier page left, as `keepAnswer` kept it. */
+  const reviewAgain = (
+    shownId: number,
+    rating: CardRating,
+    durationMs: number,
+    at: number,
+    seen?: number,
+    made?: UnsavedCard,
+  ) => keepAnswer(shownId, rating, durationMs, at, seen, made)();
+
+  return {
+    services,
+    evidence,
+    todayWords,
+    saveFoundStart,
+    reviewAgain,
+    invalidate: () => {
+      ownIndex = null;
+      deps.wordCards?.forget();
+    },
+  };
 }

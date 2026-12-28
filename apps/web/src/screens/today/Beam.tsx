@@ -1,86 +1,91 @@
-/** The day as light: the lighthouse, and a segment for each lesson that fills as it is done. */
+/** The day as light: the lighthouse, and a segment for each part of the day that fills as it is done. */
 import type { CSSProperties } from "react";
 import type { Weather } from "../../services/todayTypes.js";
 import type { TodayView } from "../../services/types.js";
+import { piecesOf } from "../../todayText.js";
 import { Lighthouse } from "./Lighthouse.js";
 import { coneLevel } from "./weathering.js";
 import "./beam.css";
 
-type Holds = TodayView["holds"];
+type Parts = TodayView["parts"];
 
-/** Before a segment, px: in one step of the list, and where another step begins. */
+/** Before a segment, px: between lessons or rounds, and between the flashcards and a lesson. */
 const GAP = 3;
-const STEP_GAP = 7;
-/** A shorter lesson is drawn as long as this many items. */
-const LEAST = 3;
+const KIND_GAP = 7;
+/** The least of the beam that one segment takes. */
+const LEAST = 1 / 24;
 
-/** How long each segment is, and the room before it. All equal while a lesson's size is not known. */
-function piecesOf(
-  lessons: number,
-  holds: Holds,
-  steps: readonly number[],
-): { size: number; gap: number }[] {
-  const known = holds.flatMap((h) => (h ? [h] : []));
-  if (known.length !== lessons)
-    return Array.from({ length: lessons }, (_, i) => ({ size: 1, gap: i ? GAP : 0 }));
-  return known.map((h, i) => {
-    const before = known[i - 1];
-    const sameStep = before && before.grammar > 0 === h.grammar > 0 && steps[i - 1] === steps[i];
-    return {
-      size: Math.max(LEAST, h.cards + h.newWords + h.exercises + h.checks + h.grammar),
-      gap: !before ? 0 : sameStep ? GAP : STEP_GAP,
-    };
-  });
+/**
+ * How long each segment is, the room before it, and how much of it is done. One empty segment while
+ * nothing is known of the day.
+ */
+function segmentsOf(parts: Parts): { size: number; gap: number; fill: number }[] {
+  const pieces = piecesOf(parts);
+  if (pieces.length === 0) return [{ size: 1, gap: 0, fill: 0 }];
+  const least = sum(pieces.map((p) => p.seconds)) * LEAST;
+  const kind = (i: number) => (pieces[i]!.parts.length > 1 ? "round" : pieces[i]!.parts[0]!.kind);
+  return pieces.map((p, i) => ({
+    size: Math.max(least, p.seconds),
+    gap: i === 0 ? 0 : kind(i) === kind(i - 1) ? GAP : KIND_GAP,
+    fill: p.done < p.total ? p.done / p.total : 1,
+  }));
 }
 
 const sum = (numbers: number[]) => numbers.reduce((a, n) => a + n, 0);
 
+/** How many segments are done: 1.5 is the first one and half of the second. */
+export function segmentsDone(parts: Parts): number {
+  const pieces = piecesOf(parts);
+  const at = pieces.findIndex((p) => p.done < p.total);
+  return at < 0 ? pieces.length : at + pieces[at]!.done / pieces[at]!.total;
+}
+
+/** The segment of the part at place `index` of the day, both from 1. 0 when there is none. */
+export function segmentOf(parts: Parts, index: number): number {
+  const part = parts[index - 1];
+  return part ? piecesOf(parts).findIndex((p) => p.parts.includes(part)) + 1 : 0;
+}
+
 /**
- * What there is to see of the lessons done since Today showed the day last. A part of a lesson is
- * nothing yet, and the last of the day's `lessons` lights it all.
+ * What there is to see of the segments done since Today showed the day last. A part of a segment is
+ * nothing yet, and the last of the day's `segments` lights it all.
  */
 export function beamChange(
   before: number | null,
   now: number,
-  lessons = Infinity,
+  segments = Infinity,
 ): "none" | "segment" | "lit" {
   if (before === null || Math.floor(now) <= Math.floor(before)) return "none";
-  return now >= lessons ? "lit" : "segment";
+  return now >= segments ? "lit" : "segment";
 }
 
-/** `done` counts lessons: 2.5 is two and a half. `holds` is what today() says of each lesson. */
+/** The day's `parts` as light. None of them is a day that is still read. */
 export function Beam({
-  lessons,
-  done,
-  lit,
-  holds = [],
-  steps = [],
+  parts,
+  lit = false,
   weather = null,
 }: {
-  lessons: number;
-  done: number;
-  lit: boolean;
-  holds?: Holds;
-  /** The step of each lesson (`lessonSteps` of today()). */
-  steps?: readonly number[];
+  parts: Parts;
+  /** The lamp burns before the first answer too. */
+  lit?: boolean;
   /** The weather on the lighthouse; the beam's light is weaker while some of it is left. */
   weather?: Weather | null;
 }) {
-  const pieces = piecesOf(lessons, holds, steps);
-  const fills = pieces.map((_, i) => Math.max(0, Math.min(1, done - i)));
-  const share =
-    lessons > 0
-      ? sum(pieces.map((p, i) => p.size * fills[i]!)) / sum(pieces.map((p) => p.size))
-      : 0;
-  // The cone starts at the lantern (26 px before the track) and ends where the fill ends, so it
+  const segments = segmentsOf(parts);
+  const done = segmentsDone(parts);
+  // The light reaches as far as the first open segment. A later one can have work too, after the
+  // setting that mixes flashcards and exercises was switched in the middle of a day.
+  const lead = segments.map((_, i) => Math.max(0, Math.min(1, done - i)));
+  const share = sum(segments.map((p, i) => p.size * lead[i]!)) / sum(segments.map((p) => p.size));
+  // The cone starts at the lantern (26 px before the track) and ends where that fill ends, so it
   // counts the gaps it has passed.
-  const passed = sum(pieces.map((p, i) => (fills[i]! > 0 ? p.gap : 0)));
-  const gaps = sum(pieces.map((p) => p.gap));
+  const passed = sum(segments.map((p, i) => (lead[i]! > 0 ? p.gap : 0)));
+  const gaps = sum(segments.map((p) => p.gap));
   const half = 4 + 4 * share;
   const level = coneLevel(weather);
   return (
     <div className="td-beam" aria-hidden="true">
-      {lit && done > 0 ? (
+      {done > 0 ? (
         <i
           className="td-beam-cone"
           style={{
@@ -91,11 +96,11 @@ export function Beam({
           }}
         />
       ) : null}
-      <Lighthouse weather={weather} lit={lit} />
+      <Lighthouse weather={weather} lit={lit || segments.some((p) => p.fill > 0)} />
       <span className="td-beam-track">
-        {pieces.map(({ size, gap }, i) => (
+        {segments.map(({ size, gap, fill }, i) => (
           <span className="td-beam-seg" key={i} style={{ flexGrow: size, marginLeft: gap }}>
-            <i className="td-beam-fill" style={{ "--f": String(fills[i]) } as CSSProperties} />
+            <i className="td-beam-fill" style={{ "--f": String(fill) } as CSSProperties} />
           </span>
         ))}
       </span>

@@ -60,7 +60,7 @@ export function decodeRow(row: unknown): SqlRow {
 
 const asError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
-/** Wrap the app's database commands as a `SqlDriver` (single connection, serialised by the repo). */
+/** Wrap the app's database commands as a `SqlDriver` (one connection; the repo runs each write alone). */
 export function createNativeDriver(native: NativeDb): NativeDriver {
   const rows = async (answer: Promise<unknown[]>): Promise<SqlRow[]> => {
     try {

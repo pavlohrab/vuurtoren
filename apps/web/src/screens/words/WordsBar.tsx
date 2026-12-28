@@ -24,7 +24,7 @@ export function WordsBar({
   name: string;
   /** The words are read, so their number is right. */
   read: boolean;
-  /** Saved words can wait for a lesson. */
+  /** Saved words can wait to become flashcards. */
   waiting: boolean;
 }) {
   const { params, setSearch, native, rows } = p;

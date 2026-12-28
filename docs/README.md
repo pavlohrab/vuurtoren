@@ -6,7 +6,7 @@ Vuurtoren is still in beta, so some things will change. If something doesn't wor
 **Send feedback** in the app or on [vuurtoren.app/about](https://vuurtoren.app/about.html).
 
 Start with the [Quick start](guide/quick-start.md), which takes you from installing to your first
-lesson in four steps. How to install on each computer and on a phone is on
+flashcards in four steps. How to install on each computer and on a phone is on
 [Install Vuurtoren](guide/install.md).
 
 Using it: [Your day](guide/your-day.md), [Reading](guide/reading.md), [Your words](guide/words.md),

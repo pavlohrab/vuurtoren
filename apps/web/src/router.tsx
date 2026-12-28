@@ -103,7 +103,7 @@ const homeAlias = alias("/home", "/");
 /** Library: the day's story and news, Stories for you, Your texts. */
 const libraryRoute = screen("/library", () => import("./screens/Library.js"), "Library");
 /**
- * /lesson?from=today|library: the day's lesson. After the day's list: &due=1 (more words that are
+ * /lesson?from=today|library|words: the day's lesson. After the day's list: &due=1 (more words that are
  * due) &more=1 (more new words). &next=1 (from the command menu or Enter): a day with no lesson
  * goes on to Practice.
  */
@@ -163,12 +163,15 @@ const oldWordsRoute = createRoute({
     });
   },
 });
-/** /words/sort?pile=stop:A2|level:3|level|reading|learning|new&word=<key>: Sort new words. */
+/**
+ * /words/sort?pile=stop:A2|level:3|level|reading|learning|new&word=<key>: Sort new words.
+ * &check=1: opened as Check your level.
+ */
 const sortRoute = searchScreen(
   "/words/sort",
   () => import("./screens/words/SortWords.js"),
   "SortWords",
-  ["pile", "word"],
+  ["pile", "word", "check"],
 );
 /** /words/map?word=<key>: the 5,000 words as a picture, on a computer. */
 const wordMapRoute = searchScreen(
@@ -180,12 +183,13 @@ const wordMapRoute = searchScreen(
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
  * &rung=2 (ask these words at Build; 1 Understand, 3 Write)
- * &from=text:<id>|today|library (where the lesson began: its end leads back there)
+ * &all=1 (all of these words, also more than a lesson has)
+ * &from=text:<id>|today|library|words (where the lesson began: its end leads back there)
  */
 const practiceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/practice",
-  validateSearch: fromSearch("words", "rung", "start"),
+  validateSearch: fromSearch("words", "rung", "start", "all"),
   component: lazyRouteComponent(() => import("./screens/Practice.js"), "Practice"),
 });
 /** /talk?words=a,b&topic=… (seeded from Practice, Words, a unit or a text) */
@@ -206,7 +210,7 @@ const topicPracticeRoute = screen(
   "TopicPracticeRoute",
 );
 /**
- * /review?more=new|learning: today's cards, or more of them after the day's cards are done.
+ * /review?more=new|learning|due|met: today's cards, or more of them after the day's cards are done.
  * `from=today|library`: where it was started, so close and Back go there.
  */
 const reviewRoute = createRoute({

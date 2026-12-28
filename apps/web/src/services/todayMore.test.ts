@@ -4,7 +4,6 @@ import {
   type Exercise,
   type ItemRef,
   UNGRADED,
-  daySize,
   nextStudyDayStart,
   ref,
   studyDayStart,
@@ -21,6 +20,7 @@ import {
   type TodayKit,
   answer,
   answerRef,
+  answered,
   bare,
   cards,
   closeAll,
@@ -36,6 +36,9 @@ import {
   todaySetup,
   usedApp,
   withoutEnglish,
+  cardOf,
+  playCards,
+  slowCards,
 } from "./todayTestKit.js";
 import { startDayOn } from "./todayEvents.js";
 import type { TodayOptions } from "./todayTypes.js";
@@ -49,20 +52,20 @@ const setup = (o: Kit = {}) =>
     starter: [],
     ...o,
     settings: { minutesPerDay: 5, ...o.settings },
-    events: [...usedApp(), ...(o.events ?? [])],
+    events: [...usedApp(), ...slowCards(), ...(o.events ?? [])],
   });
 const graded = (lesson: readonly Exercise[]) => lesson.filter((e) => !UNGRADED.has(e.kind));
 const progress = async (kit: TodayKit, opts?: { noVoice: boolean }) =>
   (await kit.services.today(opts))!.progress;
 
-/** Does the day's list through its lessons, and on Review the cards that no lesson can ask. */
+/** Does the day's list: its flashcards on Review, then its lessons. */
 async function finishDay(
   kit: TodayKit,
   opts?: TodayOptions,
   right = () => true,
 ): Promise<string[]> {
-  const asked: string[] = [];
   await kit.services.today(opts);
+  const asked = await playCards(kit, right);
   for (;;) {
     const next = await kit.services.startToday(opts);
     if (!next) break;
@@ -71,29 +74,39 @@ async function finishDay(
       asked.push(e.key);
     }
   }
-  const { plan } = (await kit.repo.planAt("nl", kit.clock.now()))!;
-  for (const c of await kit.repo.nativeCardFacts("nl", refsOf(plan, "c").map(Number)))
-    if (c.schedule!.lastReview < plan.day) {
-      await answerRef(kit, ref.card(c.id), right());
-      asked.push(c.key!);
-    }
   expect((await progress(kit, opts && { noVoice: opts.noVoice ?? false })).finished).toBe(true);
   return asked;
 }
-/** Lessons of more until nothing is due, or `most` of them. */
+/**
+ * Rounds of more until nothing is due, or `most` of them: on Review, or with `lesson` by the older
+ * link, as a lesson.
+ */
 async function doMore(
   kit: TodayKit,
-  o: { opts?: TodayOptions; most?: number; right?: (n: number) => boolean } = {},
+  o: {
+    opts?: TodayOptions;
+    most?: number;
+    right?: (n: number) => boolean;
+    lesson?: true;
+  } = {},
 ): Promise<string[][]> {
   const lessons: string[][] = [];
   let n = 0;
   while (lessons.length < (o.most ?? Infinity)) {
     const more = await kit.services.moreDue();
     if (!more) break;
-    const lesson = graded(await kit.services.startMoreDue(o.opts));
-    expect(lesson).toHaveLength(more.refs.length);
-    for (const e of lesson) await answer(kit, e, o.right?.(++n) ?? true);
-    lessons.push(lesson.map((e) => e.key));
+    const right = () => o.right?.(++n) ?? true;
+    if (o.lesson) {
+      const lesson = graded(await kit.services.startMoreDue(o.opts));
+      expect(lesson).toHaveLength(more.refs.length);
+      for (const e of lesson) await answer(kit, e, right());
+      lessons.push(lesson.map((e) => e.key));
+      continue;
+    }
+    const words = await Promise.all(more.refs.map((r) => cardOf(kit, r)));
+    expect(await kit.services.moreDueCards()).toEqual(words.map((w) => w!.id));
+    for (const w of words) await kit.services.answerReview(w!.id, right() ? 3 : 1, 2000);
+    lessons.push(words.map((w) => w!.key));
   }
   return lessons;
 }
@@ -282,14 +295,16 @@ describe("More that is due", () => {
     await finishDay(kit);
     const missed = (await doMore(kit, { right: () => false })).flat();
     expect(missed.length).toBeGreaterThan(5);
-    const items = await kit.repo.practiceItems("nl", missed);
-    for (const { due } of items) {
+    // Each has a card since its answer, and the card has the date (67).
+    const dates = await dueOf(kit);
+    for (const due of missed.map((key) => dates.get(key)!)) {
       expect(due).toBeGreaterThanOrEqual(DAY1);
       expect(due).toBeLessThan(nextStudyDayStart(DAY1));
     }
     kit.clock.set(DAY1 + 5 * HOUR);
     const { plan } = (await kit.services.today())!;
-    expect(refsOf(plan, "x").some((key) => missed.includes(key))).toBe(true);
+    const facts = await kit.repo.nativeCardFacts("nl", refsOf(plan, "c").map(Number));
+    expect(facts.some((c) => missed.includes(c.key!))).toBe(true);
   });
 
   it.each([true, false])(
@@ -301,7 +316,7 @@ describe("More that is due", () => {
         await finishDay(kit, {}, () => right);
         if (minutes === 5) await doMore(kit, { right: () => right });
         const reviews = (await eventsOf(kit)).flatMap((e) =>
-          e.type === "CardReviewed" ? [e] : [],
+          e.type === "CardReviewed" && e.at >= DAY0 ? [e] : [],
         );
         return { listed, reviews: new Map(reviews.map((r) => [r.cardId, r])) };
       };
@@ -331,6 +346,29 @@ describe("More that is due", () => {
     const lessons = (await doMore(kit)).flat();
     expect(lessons).toHaveLength(16 - listed.size);
     expect(new Set([...lessons, ...listed]).size).toBe(16);
+  });
+
+  it("a word that is due in two skills is one word: named once, and its one answer is for both", async () => {
+    const two = Array.from({ length: 14 }, (_, i) => `twee${i}`);
+    const kit = await setup({
+      events: [
+        dueCards(10, 100, DAY0 - 3 * DAY),
+        ...two.flatMap((key, i) =>
+          (["recognition", "recall"] as const).map((skill, n) =>
+            answered(key, DAY0 - 4 * DAY + i * MIN + n, { skill, due: DAY0 - DAY + (i + n) * MIN }),
+          ),
+        ),
+      ],
+    });
+    expect(await finishDay(kit)).toHaveLength(10);
+    const more = (await kit.services.moreDue())!;
+    // The earliest due first, and of each word what came due first (244).
+    expect(more).toEqual({
+      refs: two.slice(0, 10).map((key) => ref.item(key, "recognition")),
+      left: 14,
+    });
+    expect((await doMore(kit)).flat()).toEqual(two);
+    expect(await kit.services.moreDue()).toBeNull();
   });
 
   it("tomorrow's list has none of them that are not due, and its number follows", async () => {
@@ -488,21 +526,22 @@ describe("More that is due", () => {
 
   it("words that this device can't ask are not in it, and don't keep it from the end", async () => {
     const mute = Array.from({ length: 12 }, (_, i) => `stil${i}`);
-    const o = { events: [withoutEnglish(mute, 700), dueCards(25)], practice: bare(mute) };
+    // Without a card: a word that has one is always a flashcard (300).
+    const o = { events: [...dueItems(12, DAY0 - DAY, mute), dueCards(25)], practice: bare(mute) };
     const kit = await setup(o);
     const listed = await finishDay(kit);
     const { refs } = (await kit.services.moreDue())!;
-    expect(refs.every((r) => Number(r.slice(2)) < 700)).toBe(true);
+    expect(refs.every((r) => r.startsWith("c:"))).toBe(true);
     const asked = (await doMore(kit)).flat();
     expect(asked.every((k) => k.startsWith("card"))).toBe(true);
     expect(await kit.services.moreDue()).toBeNull();
     // The words wait: another day or device can ask them.
-    const waiting = [...(await dueOf(kit))].flatMap(([k, d]) => (d < DAY1 ? [k!] : []));
-    expect(waiting.length).toBeGreaterThan(0);
-    expect(waiting.sort()).toEqual(mute.filter((k) => !listed.includes(k)).sort());
+    const waiting = (await kit.repo.practiceDue("nl")).filter((i) => i.due < DAY1);
+    expect(listed.filter((k) => mute.includes(k))).toEqual([]);
+    expect(waiting.map((i) => i.key).sort()).toEqual([...mute].sort());
   });
 
-  it("words that only a voice can ask are named only when there is one", async () => {
+  it("the older lesson of more has words that only a voice can ask only when there is one", async () => {
     const mute = Array.from({ length: 12 }, (_, i) => `stil${i}`);
     const events = [withoutEnglish(mute, 700), dueCards(12)];
     const practice = { ...bare(mute), canHear: async () => true };
@@ -510,9 +549,15 @@ describe("More that is due", () => {
       const kit = await setup({ events, practice });
       const listed = await finishDay(kit, { noVoice });
       expect(mute.some((k) => !listed.includes(k))).toBe(true);
-      const asked = (await doMore(kit, { opts: { noVoice } })).flat();
+      const asked: string[] = [];
+      for (;;) {
+        const lesson = graded(await kit.services.startMoreDue({ noVoice }));
+        if (lesson.length === 0) break;
+        for (const e of lesson) await answer(kit, e);
+        asked.push(...lesson.map((e) => e.key));
+      }
       expect(asked.some((k) => k.startsWith("stil"))).toBe(!noVoice);
-      expect(await kit.services.moreDue()).toBeNull();
+      expect((await kit.services.moreDue()) === null).toBe(!noVoice);
     }
   });
 
@@ -520,8 +565,7 @@ describe("More that is due", () => {
     const asked = Array.from({ length: 5 }, (_, i) => `vraag${i}`);
     const kit = await setup({
       // Due after the others, so the list has none of them.
-      events: [dueCards(10, 100, DAY0 - 2 * DAY), withoutEnglish(asked, 700)],
-      practice: { canHear: async () => false },
+      events: [dueCards(10, 100, DAY0 - 2 * DAY), ...dueItems(5, DAY0 - DAY, asked)],
       gloss: async (lemmas) => {
         await new Promise((done) => setTimeout(done, 20));
         return Object.fromEntries(
@@ -540,7 +584,7 @@ describe("More that is due", () => {
       // The words without English came due before the last ten.
       events: [
         dueCards(10, 100, DAY0 - 3 * DAY),
-        withoutEnglish(asked, 700),
+        ...dueItems(5, DAY0 - DAY, asked),
         cards(
           Array.from({ length: 10 }, (_, i) => ({
             key: `later${i}`,
@@ -557,11 +601,10 @@ describe("More that is due", () => {
     });
     for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
     const more = (await kit.services.moreDue())!;
-    expect(more.refs.map((r) => Number(r.slice(2))).filter((id) => id < 700)).toHaveLength(10);
+    expect(more.refs).toEqual(Array.from({ length: 10 }, (_, i) => `c:${300 + i}`));
     expect(more.left).toBe(15);
     // The server is asked about the others all the same.
     expect(questions.flat()).toEqual(expect.arrayContaining(asked));
-    expect(kit.practice.englishAsked()).not.toBeNull();
   });
 
   it("a lesson that is not told about the voice goes by the last look", async () => {
@@ -621,19 +664,20 @@ describe("More that is due", () => {
 
   it("words that can be asked only after the look wait for the next one", async () => {
     const mute = Array.from({ length: 8 }, (_, i) => `stil${i}`);
-    const silent = withoutEnglish(mute, 700);
-    if (silent.type !== "NativeNotesAdded") throw new Error("no notes");
-    // Due after the others, so the list has none of them.
-    const late = silent.cards.map((c) => ({ ...c, schedule: { ...c.schedule!, due: DAY0 } }));
-    let voice = false;
+    let there = false;
+    const here = async (lemmas: string[]) => ({
+      found: (await bare(there ? [] : mute).dictionaryHere!(lemmas)).found,
+      pack: there,
+    });
     const kit = await setup({
-      events: [dueCards(14), { ...silent, cards: late }],
-      practice: { ...bare(mute), canHear: async () => voice },
+      // Due after the others, so the list has none of them.
+      events: [dueCards(14), ...dueItems(8, DAY0, mute)],
+      practice: { ...bare(mute), dictionaryHere: here, canHear: async () => false },
     });
     await finishDay(kit);
     const { refs } = (await kit.services.moreDue())!;
     expect(refs.length).toBeLessThan(10);
-    voice = true;
+    there = true;
     const lesson = graded(await kit.services.startMoreDue());
     expect(lesson.map((e) => e.key).sort()).toEqual(
       refs.map((r) => `card${Number(r.slice(2)) - 100}`).sort(),
@@ -701,7 +745,8 @@ it.each(Array.from({ length: env("LEARNERS", 3) }, (_, i) => env("FROM", 1) + i)
         ...usedApp(),
         dueCards(8 + pick(20)),
         ...dueItems(pick(12), DAY0 - DAY),
-        withoutEnglish([...mute, "stil"], 700),
+        withoutEnglish(["stil"], 700),
+        ...dueItems(mute.length, DAY0 - DAY, mute),
         saved(Array.from({ length: 6 + pick(10) }, (_, i) => `s${i}`)),
       ],
       practice: bare([...mute, "stil"]),
@@ -711,7 +756,10 @@ it.each(Array.from({ length: env("LEARNERS", 3) }, (_, i) => env("FROM", 1) + i)
       if (pick(6) === 0) continue;
       kit.clock.set(day + 5 * HOUR);
       const { plan } = (await kit.services.today())!;
-      expect(itemsOf(plan).length).toBeLessThanOrEqual(daySize(plan.minutes, plan.pace));
+      const cardsOf = plan.steps.find((s) => s.kind === "words")?.items.length ?? 0;
+      const seconds = cardsOf * plan.cardPace! + (itemsOf(plan).length - cardsOf) * plan.pace;
+      // The number of sentences is rounded.
+      expect(seconds).toBeLessThanOrEqual(plan.minutes * 60 + plan.pace / 2);
       expect(await kit.services.moreDue()).toBeNull();
       if (pick(8) === 0) continue;
       const right = () => pick(5) > 0;
@@ -737,7 +785,7 @@ it.each(Array.from({ length: env("LEARNERS", 3) }, (_, i) => env("FROM", 1) + i)
       const open = [...due].filter((k) => !asked.includes(k));
       const more = await kit.services.moreDue();
       if (more) expect(more.left).toBe(open.length);
-      else expect(open.filter((k) => !k.startsWith("stil"))).toEqual([]);
+      else expect(open.filter((k) => !mute.includes(k))).toEqual([]);
     }
     const now = async (k: TodayKit) => ({
       cards: await k.repo.nativeCardFacts("nl"),

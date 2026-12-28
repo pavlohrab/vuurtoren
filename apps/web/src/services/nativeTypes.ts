@@ -16,6 +16,8 @@ export interface ReviewCard {
   fromAnki?: boolean;
   /** Never answered before. */
   isNew: boolean;
+  /** A new word on its first flashcard, by its key: it can be marked "I know it" (`markKnown`). */
+  newWord?: string;
   /**
    * vocab: Vuurtoren's own layout from the note's word, meaning and sentence; cloze: the cloze
    * text with its blank; template: the note type's own template, shown sanitised.
@@ -56,6 +58,13 @@ interface ReviewSession {
   remaining?: number;
   waiting?: number;
   deferred?: number;
+  /**
+   * Words of the list whose English only the server can give, and it has not. They are not among
+   * `cards`. With no card left it means that the server was away or silent.
+   */
+  waits?: number;
+  /** With `today`: the flashcards of the open part of the day that are done already. */
+  done?: number | undefined;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */
@@ -191,11 +200,15 @@ export interface NativeServices {
   }>;
   /**
    * The next cards to review, due first, then today's new cards; with `extra`, also up to
-   * `extra.count` new cards past the daily limit or learned cards ahead of their date.
+   * `extra.count` new cards past the daily limit or learned cards ahead of their date. Reading the
+   * queue writes nothing: a word without a card gets it with its first answer. `today`: opened from
+   * Today, which with rounds has the cards of the open round only. `pressed`: after Try again, so
+   * the server is asked at once for the English of words that wait for it.
    */
   reviewQueue(
     extra?: QueueExtra,
     retries?: { day: number; ids: readonly number[] },
+    o?: { today?: boolean; pressed?: boolean },
   ): Promise<ReviewSession>;
   /**
    * Answer a card; returns the id that `undoReview` takes back. `answeredAt` is when the answer

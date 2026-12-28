@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type LessonHolds, holdsLine, lessonHolds, stepLine } from "./holds.js";
+import {
+  type LessonHolds,
+  holdsLine,
+  lessonHolds,
+  partHolds,
+  partLine,
+  stepLine,
+} from "./holds.js";
 import { ref } from "./refs.js";
 
 const EMPTY: LessonHolds = {
@@ -78,4 +85,20 @@ describe("the line of a lesson", () => {
       "32 of 35 done",
     );
   });
+});
+
+describe("the parts of the day", () => {
+  it("every word of the flashcards is a card or a new word", () => {
+    const refs = [ref.card(1), ref.item("huis", "recall"), ref.known("kat"), ref.newWord("w1")];
+    expect(partHolds(refs, a2)).toEqual({ ...EMPTY, cards: 3, newWords: 1, from: "A2" });
+  });
+  it("a sentence is its own count", () => {
+    const refs = [ref.sentence(0), ref.sentence(1), ref.grammar("negation", 0)];
+    expect(partHolds(refs)).toEqual({ ...EMPTY, sentences: 2, grammar: 1 });
+  });
+  it.each<[Partial<LessonHolds>, string]>([
+    [{ sentences: 7, grammar: 6 }, "7 sentences and 6 grammar exercises"],
+    [{ sentences: 1 }, "1 sentence"],
+    [{ cards: 49, newWords: 10, from: "A1" }, "49 cards and 10 new words"],
+  ])("the line of a part %#", (h, line) => expect(partLine({ ...EMPTY, ...h })).toBe(line));
 });

@@ -80,6 +80,7 @@ import type { GenerateUnitResult, UnitGrammarTopic } from "./courseTypes.js";
 import type { Settings } from "./types.js";
 import { TALK_SOURCE } from "./profileTypes.js";
 import { timeLimit } from "./timeLimit.js";
+import { studyChanged } from "./studyWrites.js";
 
 export interface LiveAIDeps {
   repo: VuurtorenRepository;
@@ -764,6 +765,8 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
         }
       }
       storage.setItem(CONFIG_KEY, JSON.stringify(next));
+      // "Use it" is asked only with an AI.
+      studyChanged();
     },
     async aiStatus() {
       return status();

@@ -33,7 +33,7 @@ afterEach(async () => {
 const plannedOn = (day: number, steps: DayPlan["steps"], lessonSize = 10): AppEvent => {
   const dayEnd = nextStudyDayStart(day);
   const plan: DayPlan = {
-    ...{ day, dayEnd, stop: "A1", minutes: 20, pace: 30, lessonSize },
+    ...{ day, dayEnd, stop: "A1", minutes: 20, pace: 30, cardPace: 9, lessonSize },
     ...{ steps, spread: 0, grammarSaved: 0 },
   };
   return { type: "TodayPlanned", lang: "nl", day, dayEnd, plan };
@@ -388,15 +388,15 @@ describe("the common words again", () => {
 });
 
 describe("a lesson that was begun", () => {
-  it("says the cards it has left to ask", async () => {
+  it("says how many flashcards are left", async () => {
     const kit = await setup({ starter: starterList(1, 2), events: [...usedApp(), dueCards(1)] });
     const view = (await kit.services.today())!;
-    expect(view.next).not.toHaveProperty("cards");
+    expect(view.next).toEqual({ review: 3 });
     await answerRef(
       kit,
       itemsOf(view.plan).find((r) => r.startsWith("c"))!,
     );
-    expect((await kit.services.today())!.next).toMatchObject({ done: 1, cards: 0 });
+    expect((await kit.services.today())!.next).toEqual({ review: 2 });
   });
 });
 

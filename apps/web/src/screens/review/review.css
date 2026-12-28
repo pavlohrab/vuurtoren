@@ -48,6 +48,16 @@
   color: var(--ink-muted);
   font-size: 13px;
 }
+/* "I know it" beside "New". */
+.review-meta:has(.review-known) {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0 16px;
+}
+.review-known {
+  min-height: 44px;
+  font-size: 13px;
+}
 /* A speaker and what it plays. */
 .review-said {
   display: flex;
@@ -170,6 +180,13 @@
 .review-none-line {
   max-width: 46ch;
   margin-bottom: 20px;
+}
+.review-none .error-notice {
+  margin-bottom: 20px;
+}
+/* Under the lesson that comes next, at the end of today's flashcards. */
+.ld-next + .error-notice {
+  margin-top: 16px;
 }
 .review-end-actions {
   display: flex;

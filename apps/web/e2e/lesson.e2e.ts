@@ -10,9 +10,6 @@ import {
   takesTaps,
 } from "./motionStills.js";
 import { SIZES } from "./phoneSupport.js";
-import { finishOnboarding } from "./onboarding.js";
-import { fakeAnki } from "./fakeAnki.js";
-import { fakeNlp } from "./fakeNlp.js";
 
 // A microphone that is not there, for "Say this sentence".
 test.use({
@@ -313,19 +310,8 @@ for (const size of SIZES) {
       page,
     }) => {
       test.setTimeout(120_000);
-      await fakeNlp(page);
-      await fakeAnki(page);
-      await page.goto("/");
-      await finishOnboarding(page);
-      // A word studied while reading gives the first lesson something to ask.
-      await page
-        .locator(".k-reader .k-tok", { hasText: /^straat$/ })
-        .first()
-        .click();
-      const sheet = page.locator('.k-sheet[data-live="page"]');
-      await sheet.getByRole("button", { name: /^Learn( “|$)/ }).click();
-      await sheet.getByRole("button", { name: "Close", exact: true }).click();
-      await page.goto("/lesson");
+      // A new person's first day is flashcards only (300): the demo has a lesson of the day.
+      await page.goto("/lesson?demo&day=kinds");
       const end = page.getByRole("button", { name: "Close the lesson" });
       await expect(end).toBeVisible();
       await expect(page.locator(".k-lesson-nums")).toBeVisible();
