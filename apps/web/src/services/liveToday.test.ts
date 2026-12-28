@@ -61,6 +61,7 @@ import {
   startAny,
   reviewed,
   slowCards,
+  finishCard,
 } from "./todayTestKit.js";
 import type { Settings } from "./types.js";
 
@@ -142,12 +143,12 @@ describe("the day's plan is made once", () => {
     expect(await plansMade(kit.repo)).toHaveLength(1);
   });
 
-  it("the first day: 10 new words from A1, 1 part, 4 minutes", async () => {
+  it("the first day: 10 new words from A1, 1 part, 6 minutes", async () => {
     const t = await look(await setup());
     expect(t.plan.steps.map((s) => s.kind)).toEqual(["words"]);
     expect(t.stepNames).toEqual(["Your words"]);
     expect(t.progress).toMatchObject({ total: 10, done: 0, lessons: 1 });
-    expect([t.plan.stop, t.minutes, t.minutesLeft, t.size]).toEqual(["A1", 4, 4, 10]);
+    expect([t.plan.stop, t.minutes, t.minutesLeft, t.size]).toEqual(["A1", 6, 6, 10]);
   });
 
   it("words in Anki: no plan, no lesson, no event", async () => {
@@ -1395,7 +1396,7 @@ describe("Review", () => {
     )
       for (const c of q.cards) {
         seen.push(c.cardId);
-        await kit.services.answerReview(c.cardId, 3, 2000);
+        await finishCard(kit, c.cardId);
       }
     expect(seen).toHaveLength(40);
     expect(seen.map((id) => ref.card(id)).filter((r) => itemsOf(plan).includes(r))).toHaveLength(
@@ -1818,8 +1819,10 @@ describe("the check of a word marked known", () => {
       const missed = ([1, 2, 3, 4] as const).map((r) => days(card, r));
       const again = ([1, 2, 3, 4] as const).map((r) => days(forgotten, r));
       expect(missed[0]).toBe(again[0]);
-      // Hard ends the learning step here, and repeats it after Again.
-      expect(missed[1]! - again[1]!).toBeLessThanOrEqual(2);
+      // Hard ends the learning step here, and after Again it repeats that: 15 minutes (307).
+      expect(again[1]).toBe(0);
+      expect(missed[1]).toBeGreaterThanOrEqual(1);
+      expect(missed[1]).toBeLessThanOrEqual(3);
       expect(Math.abs(missed[2]! - again[2]!)).toBeLessThanOrEqual(1);
       expect(Math.abs(missed[3]! - again[3]!)).toBeLessThanOrEqual(2);
       // The memory after Good is the same one, not only the date.

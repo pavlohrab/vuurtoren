@@ -1,4 +1,4 @@
-import { type Exercise, UNGRADED } from "@app/core";
+import { type Exercise, UNGRADED, studyDayStart } from "@app/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "./mock.js";
 
@@ -279,6 +279,8 @@ describe("the demo's day moves on", () => {
     // Its minute is not over, so the other cards come first.
     expect(q.cards.map((c) => c.cardId)).not.toContain(id);
     expect(q).toMatchObject({ waiting: 1, steps: 1, done: 0, remaining: 58 });
+    expect(q.cards.find((c) => c.isNew)!.lastReview).toBeUndefined();
+    expect(q.cards.find((c) => !c.isNew)!.lastReview).toBeLessThan(studyDayStart(Date.now()));
     expect(q.cards.find((c) => c.isNew)).toMatchObject({
       intervals: { 1: "1m", 2: "6m", 3: "10m" },
       returns: { 1: true, 2: true, 3: true, 4: false },
@@ -290,6 +292,8 @@ describe("the demo's day moves on", () => {
     for (const rating of [3, 3] as const) {
       const now = await today();
       expect([now.cards.map((c) => c.cardId), now.steps, now.waiting]).toEqual([[id], 1, 0]);
+      // Review sees by the time of the last answer that the card is in a step.
+      expect(now.cards[0]!.lastReview).toBeGreaterThanOrEqual(studyDayStart(Date.now()));
       await give(rating);
     }
     expect((await today()).cards).toEqual([]);

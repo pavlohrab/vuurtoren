@@ -56,9 +56,10 @@ describe("reading first or the lesson first", () => {
     const kit = await setup({ now: NOW, starter, events: reader });
     expect(await kit.services.todayFirst()).toBe("reading");
     const items = (await kit.services.today())!.plan.steps[0]!.items;
-    for (const r of items.slice(0, 9)) await answerRef(kit, r);
+    // Ten answers are a day: a new word takes two (180, 307).
+    for (const r of items.slice(0, 4)) await answerRef(kit, r);
     expect(await kit.services.todayFirst()).toBe("reading");
-    await answerRef(kit, items[9]!);
+    await answerRef(kit, items[4]!);
     expect(await kit.services.todayFirst()).toBe("lesson");
   });
 

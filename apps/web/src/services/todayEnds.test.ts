@@ -20,6 +20,7 @@ import {
   todaySetup,
   topicAnswered,
   usedApp,
+  finishCard,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -36,7 +37,7 @@ const setup = async (o: Kit = {}) => {
 /** Answers the first `n` flashcards of the list. */
 async function answer(kit: TodayKit, n: number) {
   const { cards } = await kit.services.reviewQueue(undefined, undefined, { today: true });
-  for (const c of cards.slice(0, n)) await kit.services.answerReview(c.cardId, 3, 1000);
+  for (const c of cards.slice(0, n)) await finishCard(kit, c.cardId);
   return cards;
 }
 

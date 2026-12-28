@@ -233,7 +233,8 @@ export function createMockNative(
       returns[r] = p[r].state !== 2 && p[r].due < nextStudyDayStart(at);
     }
     const newWord = c.newWord && !c.schedule ? { newWord: c.key! } : {};
-    return { ...c.card, ...newWord, isNew: !c.schedule, intervals, returns };
+    const answered = c.schedule ? { lastReview: c.schedule.lastReview } : {};
+    return { ...c.card, ...newWord, ...answered, isNew: !c.schedule, intervals, returns };
   };
   const native = () => profile.current().mode === "native";
   const named = (of: MockCard[]) => of.map((c) => ({ cardId: c.card.cardId, key: c.key! }));

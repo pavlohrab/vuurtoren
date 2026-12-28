@@ -13,6 +13,7 @@ import {
   cards,
   closeAll,
   dueCards,
+  finishCard,
   joinWords,
   saved,
   starterList,
@@ -91,7 +92,7 @@ describe("a word of the list without a card", () => {
       spoken: "gracht",
     });
     // The four buttons as on any new card.
-    expect(card!.intervals).toEqual({ 1: "1m", 2: "1d", 3: "1d", 4: expect.any(String) });
+    expect(card!.intervals).toEqual({ 1: "1m", 2: "6m", 3: "10m", 4: expect.any(String) });
     expect(q.cards[0]!.newWord).toBeUndefined();
   });
 
@@ -131,11 +132,11 @@ describe("a word of the list without a card", () => {
     ]);
     const [held] = await kit.repo.nativeKeyCards("nl", ["gracht"], DAY0);
     expect(held!.card.id).toBe(id);
-    // Not before the next study day (22).
-    expect(held!.card.schedule!.due).toBeGreaterThanOrEqual(DAY0 + DAY);
+    // In its step of 10 minutes, and the others go first (307).
+    expect(held!.card.schedule!.due).toBe(AT_9 + 10 * MIN);
     const next = await kit.services.reviewQueue();
     expect(wordsOf(next)).toEqual(["card0", "brug", "card1"]);
-    expect(next).toMatchObject({ due: 2, fresh: 1 });
+    expect(next).toMatchObject({ due: 2, fresh: 1, waiting: 1, steps: 1 });
     // Undo asks it again, as any other card.
     await kit.services.undoReview(id, reviewId);
     expect(wordsOf(await kit.services.reviewQueue())).toEqual(["card0", "gracht", "card1", "brug"]);
@@ -222,7 +223,7 @@ describe("a word of the list without a card", () => {
     // It is due, not new.
     expect(q).toMatchObject({ due: 3, fresh: 0 });
     expect(q.cards[0]!.newWord).toBeUndefined();
-    await kit.services.answerReview(q.cards[0]!.cardId, 3, 2000);
+    await finishCard(kit, q.cards[0]!.cardId);
     expect((await kit.today.reviewPlan())!.open).toEqual(DUE);
     expect(await kit.services.reviewOverview()).toMatchObject({ due: 2, fresh: 0 });
   });
@@ -343,7 +344,7 @@ describe("a word that changed meanwhile", () => {
     const q = await kit.services.reviewQueue();
     expect(q.cards.map((c) => c.cardId)).toEqual([7000]);
     expect([q.due + q.fresh, q.remaining]).toEqual([1, 1]);
-    await kit.services.answerReview(7000, 3, 1000);
+    await finishCard(kit, 7000);
     expect((await kit.today.reviewPlan())!.open).toEqual([]);
     expect((await kit.services.reviewQueue()).cards).toEqual([]);
   });
@@ -501,6 +502,9 @@ describe("English", () => {
     expect(wordsOf(q)).toEqual(["de gracht"]);
     expect(kit.today.notAskedOn(DAY0)).toEqual(new Set([ref.newWord("brug")]));
     expect(await kit.services.reviewOverview()).toMatchObject({ fresh: 1 });
+    await kit.services.answerReview(q.cards[0]!.cardId, 3, 2000);
+    // Its step is all that is left of the part.
+    expect(wordsOf(await kit.services.reviewQueue())).toEqual(["de gracht"]);
     await kit.services.answerReview(q.cards[0]!.cardId, 3, 2000);
     expect((await kit.services.reviewQueue()).cards).toEqual([]);
     expect((await kit.today.reviewPlan())!.open).toEqual([]);
@@ -684,7 +688,7 @@ describe("words that wait for the server", () => {
     const first = await kit.services.reviewQueue();
     expect([wordsOf(first), first.waits]).toEqual([["card0", "de haven"], 2]);
     await kit.services.answerReview(100, 3, 1000);
-    await kit.services.answerReview(idOf(first, "de haven"), 3, 1000);
+    await finishCard(kit, idOf(first, "de haven"));
     // Nothing but these two is left of the list.
     expect(await kit.services.reviewQueue()).toMatchObject({ cards: [], waits: 2 });
     on = true;
@@ -737,7 +741,7 @@ describe("a check of I know it on Review", () => {
     expect(q).toMatchObject({ due: 2, fresh: 0 });
   });
 
-  it("Again takes the mark back and the word comes tomorrow; Undo gives both back", async () => {
+  it("Again takes the mark back and the word comes in 10 minutes; Undo gives both back", async () => {
     const kit = await checked();
     const before = await card(kit);
     const seq = await head(kit);
@@ -748,7 +752,7 @@ describe("a check of I know it on Review", () => {
     ]);
     expect(await marks(kit)).toEqual([]);
     expect((await kit.repo.word("nl", "huis"))!.state).toBe("learning");
-    expect((await card(kit)).due).toBe(DAY0 + DAY);
+    expect((await card(kit)).due).toBe(AT_9 + 10 * MIN);
     await kit.services.undoReview(7000, reviewId);
     expect(await marks(kit)).toEqual(["huis"]);
     expect(await card(kit)).toEqual(before);
@@ -757,13 +761,13 @@ describe("a check of I know it on Review", () => {
     expect((await kit.today.reviewPlan())!.open).toContain(ref.known("huis"));
   });
 
-  it("the word's other cards come tomorrow too, as after a miss in a lesson (239)", async () => {
+  it("the word's other cards come tomorrow, as after a miss in a lesson (239)", async () => {
     const kit = await checked();
     const second = { key: "huis", id: 7001, due: DAY0 + 30 * DAY, lastReview: DAY0 - 9 * DAY };
     await kit.repo.append(cards([second]));
     await kit.services.answerReview(7000, 1, 1000);
     const other = (await kit.repo.nativeCard("nl", 7001))!.card.schedule!;
-    expect([(await card(kit)).due, other.due]).toEqual([DAY0 + DAY, DAY0 + DAY]);
+    expect([(await card(kit)).due, other.due]).toEqual([AT_9 + 10 * MIN, DAY0 + DAY]);
   });
 
   describe("Undo and the word's other card", () => {
@@ -926,17 +930,17 @@ describe("rounds (304)", () => {
     expect(q).toMatchObject({ cards: [], due: 0, fresh: 0, remaining: 0 });
   });
 
-  it.each([
-    [true, []],
-    [false, ["card0"]],
-  ])("a missed card still waiting, a later round has cards: %s", async (more, shown) => {
-    const kit = await setup([], rounds([], more));
-    await kit.services.answerReview(100, 1, 1000);
-    const retries = { day: DAY0, ids: [100] };
-    const q = await kit.services.reviewQueue(undefined, retries, { today: true });
-    expect(wordsOf(q)).toEqual(shown);
-    expect(q.waiting).toBe(more ? 1 : 0);
-  });
+  it.each([true, false])(
+    "a missed card still waiting, a later round has cards: %s",
+    async (more) => {
+      const kit = await setup([], rounds([], more));
+      await kit.services.answerReview(100, 1, 1000);
+      // It comes forward at the end of its own round (307).
+      const q = await kit.services.reviewQueue(undefined, undefined, { today: true });
+      expect(wordsOf(q)).toEqual(["card0"]);
+      expect(q).toMatchObject({ waiting: 0, steps: 1 });
+    },
+  );
 });
 
 it("with words in Anki nothing is asked or made (197)", async () => {
