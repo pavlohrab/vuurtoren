@@ -5,7 +5,7 @@
  */
 import { FSRS } from "ts-fsrs";
 import { FSRS6_MODEL_BOUNDS, FSRS6Algorithm } from "ts-fsrs/models/fsrs-6";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { formatWait, previewCard, answerCard, cardNotBefore, replayReviews } from "./index.js";
 import { DEFAULT_FSRS_PARAMS } from "./schedule.js";
 import { nextStudyDayStart } from "./text.js";
@@ -27,6 +27,8 @@ const ctxOf = (options: Partial<DeckOptions> = {}) => ({
 const ctx = ctxOf();
 /** 20:00 in local time, 8 hours before the study day ends. */
 const EVENING = new Date(2026, 5, 1, 20).getTime();
+/** When the study day of that evening ends. */
+const END = nextStudyDayStart(EVENING);
 /** FSRS-6 alone, without a scheduler around it. */
 const plain = new FSRS6Algorithm([...DEFAULT_FSRS_PARAMS], true, FSRS6_MODEL_BOUNDS);
 const RATINGS = [1, 2, 3, 4] as const;
@@ -56,7 +58,7 @@ const answer = (s: CardSchedule | undefined, r: CardRating, at: number, c = ctx)
 
 /** What the four buttons say. */
 const buttons = (s: CardSchedule | undefined, at: number, c = ctx) => {
-  const p = previewCard(s, at, c);
+  const p = previewCard(s, at, c, nextStudyDayStart(at));
   return RATINGS.map((r) => formatWait(p[r].due, at)).join(" ");
 };
 
@@ -211,8 +213,9 @@ describe("steps", () => {
 
   it("a deck without steps gives days at once for an interval of half a day or more", () => {
     const c = ctxOf({ learningSteps: [], relearningSteps: [] });
-    for (const r of [2, 3, 4] as const) expect(answerCard(undefined, r, EVENING, c).state).toBe(2);
-    expect(answerCard(known(EVENING), 1, EVENING, c)).toMatchObject({ state: 2, lapses: 1 });
+    for (const r of [2, 3, 4] as const)
+      expect(answerCard(undefined, r, EVENING, c, END).state).toBe(2);
+    expect(answerCard(known(EVENING), 1, EVENING, c, END)).toMatchObject({ state: 2, lapses: 1 });
   });
 
   describe("a deck without steps, for an interval under half a day", () => {
@@ -298,17 +301,17 @@ describe("the order of the buttons", () => {
       lastReview: EVENING - MIN,
       due: EVENING,
     });
-    expect(previewCard(weak(1, 1), EVENING, ctx)[3].scheduledDays).toBe(1);
+    expect(previewCard(weak(1, 1), EVENING, ctx, END)[3].scheduledDays).toBe(1);
     for (const s of [weak(1, 0), weak(1, 1), weak(3, 0)]) {
-      const easy = previewCard(s, EVENING, ctx)[4];
+      const easy = previewCard(s, EVENING, ctx, END)[4];
       expect(easy).toMatchObject({ state: 2, scheduledDays: 2, due: EVENING + 2 * DAY });
-      expect(answerCard(s, 4, EVENING, ctx)).toEqual(easy);
+      expect(answerCard(s, 4, EVENING, ctx, END)).toEqual(easy);
     }
   });
 
   it("Hard, Good and Easy of a review card are at least a day apart", () => {
     const s = { ...known(EVENING, 1), stability: 0.3, difficulty: 10 };
-    const p = previewCard(s, EVENING, ctx);
+    const p = previewCard(s, EVENING, ctx, END);
     expect(p[3].scheduledDays).toBeGreaterThan(p[2].scheduledDays);
     expect(p[4].scheduledDays).toBeGreaterThan(p[3].scheduledDays);
   });
@@ -316,11 +319,11 @@ describe("the order of the buttons", () => {
   it("a passed review is not given fewer days than it had when the memory allows them", () => {
     // Given 32 days for a memory of 30, answered again the same day: FSRS says 30.
     const s = { ...known(EVENING), scheduledDays: 32, lastReview: EVENING - MIN };
-    const p = previewCard(s, EVENING, ctx);
+    const p = previewCard(s, EVENING, ctx, END);
     expect([2, 3, 4].map((r) => p[r as CardRating].scheduledDays)).toEqual([32, 33, 43]);
     // Far more days than the memory allows: FSRS decides.
     const long = { ...s, scheduledDays: 90 };
-    expect(previewCard(long, EVENING, ctx)[2].scheduledDays).toBe(30);
+    expect(previewCard(long, EVENING, ctx, END)[2].scheduledDays).toBe(30);
   });
 
   it.each([
@@ -337,15 +340,15 @@ describe("the order of the buttons", () => {
         lastReview: EVENING - MIN,
       };
       const c = ctxOf({ desiredRetention });
-      expect(answerCard(s, rating, EVENING, c).scheduledDays).toBe(gives);
+      expect(answerCard(s, rating, EVENING, c, END).scheduledDays).toBe(gives);
     },
   );
 
   it("the longest interval holds over the order", () => {
     const c = ctxOf({ maxInterval: 5 });
-    const p = previewCard(known(EVENING), EVENING, c);
+    const p = previewCard(known(EVENING), EVENING, c, END);
     expect([2, 3, 4].map((r) => p[r as CardRating].scheduledDays)).toEqual([5, 5, 5]);
-    const one = previewCard(answer(undefined, 3, EVENING), EVENING, ctxOf({ maxInterval: 1 }));
+    const one = previewCard(answer(undefined, 3, EVENING), EVENING, ctxOf({ maxInterval: 1 }), END);
     expect([one[3].scheduledDays, one[4].scheduledDays]).toEqual([1, 1]);
   });
 });
@@ -383,13 +386,22 @@ describe("days count from 4:00 where the answer was given", () => {
     }
   });
 
-  it("without the day's end the device's own day counts", () => {
-    const night = new Date(2026, 5, 1, 23, 30).getTime();
-    const later = new Date(2026, 5, 2, 1, 30).getTime();
-    const evening = new Date(2026, 5, 2, 20).getTime();
-    expect(answerCard(s(night), 3, later, ctx).stability).toBeCloseTo(after(0), 6);
-    expect(answerCard(s(later), 3, evening, ctx).stability).toBeCloseTo(after(1), 6);
-  });
+  it.each(["Europe/Amsterdam", "UTC", "America/New_York", "Pacific/Auckland"])(
+    "without the day's end the UTC date counts, in %s too",
+    (zone) => {
+      vi.stubEnv("TZ", zone);
+      onTestFinished(() => void vi.unstubAllEnvs());
+      const night = at("2026-06-01T23:55:00Z");
+      const later = at("2026-06-02T00:05:00Z");
+      const evening = at("2026-06-02T23:59:00Z");
+      expect(answerCard(s(night), 3, later, ctx).stability).toBeCloseTo(after(1), 6);
+      expect(answerCard(s(later), 3, evening, ctx).stability).toBeCloseTo(after(0), 6);
+      expect(previewCard(s(night), later, ctx)[3]).toEqual(answerCard(s(night), 3, later, ctx));
+      // A step ends when it ends: no day of the person's is known that could end first.
+      const missed = answerCard(s(night - DAY), 1, night, ctx);
+      expect(missed.due).toBe(night + 10 * MIN);
+    },
+  );
 
   it("a replay gives what each answer gave where it was given", () => {
     const zones = ["+02:00", "-04:00", "+09:00"].map((z) => {
@@ -463,10 +475,10 @@ describe("previewCard", () => {
   it("asks FSRS once for the four buttons, also for a card the old rule kept waiting", () => {
     const repeat = vi.spyOn(FSRS.prototype, "repeat");
     try {
-      previewCard(known(EVENING), EVENING, ctx);
+      previewCard(known(EVENING), EVENING, ctx, END);
       expect(repeat).toHaveBeenCalledTimes(1);
       const stuck = { ...known(EVENING), state: 1 as const, scheduledDays: 0 };
-      previewCard(stuck, EVENING, ctx);
+      previewCard(stuck, EVENING, ctx, END);
       expect(repeat).toHaveBeenCalledTimes(2);
     } finally {
       repeat.mockRestore();

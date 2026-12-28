@@ -153,7 +153,7 @@ export interface CardReview {
   durationMs: number;
   /**
    * When the next study day started where the answer was given, for the count of the days. Not
-   * known for an answer from Anki or from before 0.5.0: this device's own day counts then.
+   * known for an answer from Anki or from before 0.5.0: its days are UTC dates then.
    */
   notBefore?: number;
 }

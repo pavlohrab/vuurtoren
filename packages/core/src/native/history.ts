@@ -2,7 +2,7 @@
  * A word's review history for the inspector: each answer with the interval it gave.
  */
 import type { InspectorReview } from "../inspector.js";
-import { answerCard, cardNotBefore, formatWait } from "./schedule.js";
+import { answerCard, cardNotBefore, formatInterval, formatWait } from "./schedule.js";
 import type { CardReview, CardSchedule, DeckOptions } from "./types.js";
 
 /** An answer, with the card before it when the answer kept it (`previous`). */
@@ -38,7 +38,9 @@ export function reviewHistory(
       // A mark made in between changes the card too, but it also moves the last answer's time.
       const kept = next ? next.before?.lastReview === r.at && next.before : card.schedule;
       const { due } = kept || s;
-      out.push({ at: r.at, rating: r.rating, interval: formatWait(due, r.at, r.notBefore) });
+      const interval =
+        r.notBefore === undefined ? formatInterval(due - r.at) : formatWait(due, r.at, r.notBefore);
+      out.push({ at: r.at, rating: r.rating, interval });
     });
   }
   return out.sort((a, b) => b.at - a.at).slice(0, limit);

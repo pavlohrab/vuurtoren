@@ -136,7 +136,7 @@ function dayCards(now: number, demo: DemoCards): MockCard[] {
   const own = new Set(base.map((c) => c.key));
   const others = demo.due.filter((w) => !own.has(starterKey(w)));
   const { schedule } = base[0]!;
-  const answered = answerCard(schedule, 3, now, ctx);
+  const answered = answerCard(schedule, 3, now, ctx, nextStudyDayStart(now));
   let id = 0;
   const list = <T>(of: readonly T[], make: (one: T, id: number, at: number) => MockCard) =>
     of.map((one, at) => make(one, ++id, at));
@@ -225,7 +225,7 @@ export function createMockNative(
   }
   const view = (c: MockCard): ReviewCard => {
     const at = now();
-    const p = previewCard(c.schedule, at, ctx);
+    const p = previewCard(c.schedule, at, ctx, nextStudyDayStart(at));
     const intervals = {} as Record<CardRating, string>;
     const returns = {} as Record<CardRating, boolean>;
     for (const r of [1, 2, 3, 4] as const) {
@@ -325,7 +325,7 @@ export function createMockNative(
         answered: c.answered ?? false,
         at: now(),
       });
-      c.schedule = answerCard(c.schedule, rating, now(), ctx);
+      c.schedule = answerCard(c.schedule, rating, now(), ctx, nextStudyDayStart(now()));
       c.answered = true;
       return { reviewId };
     },

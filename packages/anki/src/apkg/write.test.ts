@@ -6,6 +6,7 @@ import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
   type CardReview,
+  type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   type NativeCard,
   type NativeNote,
@@ -15,7 +16,7 @@ import { convertWordNote } from "../convert.js";
 import { VUURTOREN_NOTETYPE, VUURTOREN_NOTETYPE_ANKI_ID } from "../native.js";
 import { buildNativeImport } from "./convert.js";
 import { type OpenSqlite, readAnkiPackage } from "./read.js";
-import { type CreateSqlite, writeAnkiPackage } from "./write.js";
+import { type CreateSqlite, revlogRows, writeAnkiPackage } from "./write.js";
 
 const create: CreateSqlite = async () => {
   const db = new DatabaseSync(":memory:");
@@ -321,4 +322,29 @@ describe("writeAnkiPackage", () => {
     const guids = db.prepare("SELECT guid FROM notes ORDER BY id").all() as { guid: string }[];
     expect(guids.map((g) => g.guid)).toEqual(["vuurtoren2t", "vuurtoren2u", "vuurtoren2v"]);
   });
+});
+
+it("the intervals Anki shows count the days where each answer was given", () => {
+  // Noon and 23:30 in New York: one study day there, two by the UTC date.
+  const at = [Date.UTC(2026, 2, 2, 17), Date.UTC(2026, 2, 3, 4, 30), Date.UTC(2026, 2, 9, 17)];
+  const ends = [Date.UTC(2026, 2, 3, 9), Date.UTC(2026, 2, 3, 9), Date.UTC(2026, 2, 10, 8)];
+  let s: CardSchedule | undefined;
+  const given: number[] = [];
+  const reviews = at.map((t, i): CardReview => {
+    s = answerCard(s, i ? 3 : 4, t, ctx, ends[i]!);
+    given.push(s.scheduledDays);
+    return {
+      cardId: 1,
+      at: t,
+      rating: i ? 3 : 4,
+      kind: "review",
+      durationMs: 0,
+      notBefore: ends[i]!,
+    };
+  });
+  const days = (list: CardReview[]) => revlogRows(list, DEFAULT_DECK_OPTIONS, []).map((r) => r.ivl);
+  expect(days(reviews)).toEqual(given);
+  expect(
+    days(reviews.map((r) => ({ ...r, notBefore: undefined }) as unknown as CardReview)),
+  ).not.toEqual(given);
 });

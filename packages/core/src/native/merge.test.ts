@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { joinedSchedule, takeIn } from "./merge.js";
+import { joinReviews, joinedSchedule, takeIn } from "./merge.js";
 import { DEFAULT_FSRS_PARAMS, knownSchedule, replayReviews } from "./schedule.js";
 import { type CardReview, DEFAULT_DECK_OPTIONS, type NativeNote } from "./types.js";
 
@@ -30,6 +30,16 @@ describe("the schedule of cards that become one", () => {
     )!;
     expect(replayReviews(anki, CTX)!.stability).toBeGreaterThan(300);
     expect([got.due, got.stability]).toEqual([known.due, known.stability]);
+  });
+
+  it("an answer that came in twice keeps the day it was given in", () => {
+    const [copy] = answers([3]);
+    const own = { ...copy!, cardId: 2, notBefore: T - 2 * DAY };
+    for (const lists of [
+      [[copy!], [own]],
+      [[own], [copy!]],
+    ])
+      expect(joinReviews(lists)).toEqual([{ ...copy, notBefore: own.notBefore }]);
   });
 
   it("nothing is scheduled when no card is", () => {
