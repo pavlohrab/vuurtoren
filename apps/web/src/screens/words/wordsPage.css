@@ -157,3 +157,23 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* A low window: a tile is one line, its name and its number, so the card under them shows its
+   buttons. */
+@media (max-height: 800px) {
+  .k-psheet .wt .k-slip {
+    min-height: 0;
+  }
+  .k-psheet .wt .k-slip-head {
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
+  .k-psheet .wt .k-slip-t {
+    flex: 1 1 min-content;
+    text-wrap: balance;
+  }
+  .k-psheet .wt .k-slip-foot {
+    display: none;
+  }
+}

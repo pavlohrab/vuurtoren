@@ -147,6 +147,18 @@ describe.each(["phone", "computer"] as const)("the tiles of Words on a %s", (kin
     },
   );
 
+  it("on the first visit in a low window keeps the room of the lower tiles of a computer", async () => {
+    const usual = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) =>
+      q === "(max-height: 800px)" ? { ...usual(q), matches: true } : usual(q),
+    );
+    open({ slips: never });
+    await tile(/^Review/);
+    expect(document.querySelector<HTMLElement>(".wt > .k-slips")!.style.minHeight).toBe(
+      `${{ computer: 49, phone: 108 }[kind]}px`,
+    );
+  });
+
   it("says that they can't be read, with Try again, and keeps Review", async () => {
     let away = true;
     const { user } = open({
