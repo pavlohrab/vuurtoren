@@ -67,9 +67,10 @@ export function WordTiles({
   );
   const shown = error ? [] : there;
   const none = anki && !shown.length;
+  const size = !wide ? "phone" : window.matchMedia(LOW).matches ? "low" : "computer";
   const [ref, height] = usePlace(
-    `words.tiles.${mode}.${wide ? "computer" : "phone"}`,
-    anki ? 0 : usualHeight(wide, met),
+    `words.tiles.${mode}.${size}`,
+    anki ? 0 : usualHeight(size, met),
     read && !!slips && !error && (anki || review.settled),
     none,
   );
@@ -119,9 +120,13 @@ export function WordTiles({
   );
 }
 
+/** A window where a computer's tiles are one line each, as in wordsPage.css. */
+const LOW = "(max-height: 800px)";
+
 /** How high the tiles are, as measured in Chromium. */
-function usualHeight(wide: boolean, met: boolean): number {
-  if (wide) return met ? 128 : 108;
+function usualHeight(size: "phone" | "low" | "computer", met: boolean): number {
+  if (size === "low") return 49;
+  if (size === "computer") return met ? 128 : 108;
   if (window.innerWidth < 400) return met ? 264 : 146;
   return met ? 226 : 108;
 }
