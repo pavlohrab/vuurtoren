@@ -18,6 +18,7 @@ import { toFsrsCard } from "../fsrsCard.js";
 import type { CardMemory } from "../memory.js";
 import { nextStudyDayStart } from "./text.js";
 import type { CardRating, CardReview, CardSchedule, DeckOptions } from "./types.js";
+import { intervalAt } from "./workload.js";
 
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
@@ -104,17 +105,25 @@ function hardMinutes(steps: readonly number[], current: number): number {
   return wait > DAY_MINUTES ? Math.round(wait / DAY_MINUTES) * DAY_MINUTES : wait;
 }
 
-/** The step an answer puts the card on, or undefined when it gives days. */
+/**
+ * The step an answer puts the card on, or undefined when it gives days. Without steps in the deck
+ * an interval under half a day (`shortDays`) is one, so the card comes back within the day.
+ */
 function stepAfter(
   schedule: CardSchedule | undefined,
   rating: CardRating,
   options: DeckOptions,
+  shortDays: number | undefined,
 ): { step: number; minutes: number } | undefined {
+  if (rating === 4 || (schedule?.state === 2 && rating !== 1)) return undefined;
   const { steps, current } = stepsOf(schedule, options);
   const [first] = steps;
-  if (first === undefined || rating === 4) return undefined;
+  if (first === undefined)
+    // Anki counts it in whole seconds.
+    return shortDays === undefined
+      ? undefined
+      : { step: 0, minutes: Math.floor(shortDays * DAY_MINUTES * 60) / 60 };
   if (rating === 1) return { step: 0, minutes: first };
-  if (schedule?.state === 2) return undefined;
   if (rating === 2) return { step: current, minutes: hardMinutes(steps, current) };
   const next = steps[current + 1];
   return next === undefined ? undefined : { step: current + 1, minutes: next };
@@ -125,7 +134,7 @@ function stepAfter(
  * ends on, so a step of 3 days is due 3 study days later.
  */
 function stepDue(now: number, minutes: number, dayEnd: number): number {
-  const due = now + minutes * MINUTE_MS;
+  const due = now + Math.round(minutes * MINUTE_MS);
   return due < dayEnd ? due : dayEnd + Math.floor((due - dayEnd) / DAY_MS) * DAY_MS;
 }
 
@@ -137,14 +146,66 @@ function stepDue(now: number, minutes: number, dayEnd: number): number {
 function waitedInStep(schedule: CardSchedule, options: DeckOptions): boolean {
   if (schedule.state === 2) return false;
   const { steps, current } = stepsOf(schedule, options);
-  const longest = Math.max(steps[current] ?? 0, hardMinutes(steps, current));
+  // Without steps a card waits less than half a day (`stepAfter`).
+  const longest = steps.length
+    ? Math.max(steps[current] ?? 0, hardMinutes(steps, current))
+    : DAY_MINUTES / 2;
   return schedule.due > schedule.lastReview + longest * MINUTE_MS;
 }
 
-/** The least days a passed review gives: those it had, unless the memory is too weak for them. */
-function daysKept(days: number, had: number, longest: number): number {
-  const most = days < 2.5 ? days : get_fuzz_range(days, 0, longest).max_ivl;
+/**
+ * The least days a passed review gives: those it had, unless the memory is too weak for them. As in
+ * Anki, that is decided by the FSRS interval before it is rounded.
+ */
+function daysKept(interval: number, had: number, longest: number): number {
+  const most = interval < 2.5 ? Math.round(interval) : get_fuzz_range(interval, 0, longest).max_ivl;
   return had <= most ? had : 0;
+}
+
+/** What each answer makes of the card. FSRS is asked once, so the four buttons share it. */
+function answersFor(
+  schedule: CardSchedule | undefined,
+  now: number,
+  ctx: ScheduleContext,
+  dayEnd: number,
+): (rating: CardRating) => CardSchedule {
+  const { options } = ctx;
+  const f = schedulerFor(options, ctx.params, ctx.fuzz ?? true);
+  const answers = f.repeat(toCard(schedule, now, dayEnd), new Date(now));
+  const { w, request_retention } = f.parameters;
+  /** The FSRS interval in days, before it is rounded. */
+  const intervalOf = (r: CardRating) =>
+    intervalAt(answers[r as Grade].card.stability, request_retention, paramsDecay(w));
+  const sameDay = (w[17] ?? 0) > 0 && (w[18] ?? 0) > 0;
+  const waited = schedule !== undefined && waitedInStep(schedule, options);
+
+  return (rating) => {
+    const s: CardSchedule | undefined =
+      waited && rating !== 1 ? { ...schedule, state: 2, learningSteps: 0 } : schedule;
+    const next = fromCard(answers[rating as Grade].card, now);
+
+    const interval = intervalOf(rating);
+    const step = stepAfter(s, rating, options, sameDay && interval < 0.5 ? interval : undefined);
+    if (step)
+      return {
+        ...next,
+        state: !s || s.state === 1 ? 1 : 3,
+        learningSteps: step.step,
+        scheduledDays: 0,
+        due: stepDue(now, step.minutes, dayEnd),
+      };
+
+    // Hard, Good and Easy of a review are a day apart, and Easy is always a day later than Good.
+    const review = s?.state === 2;
+    const longest = longestInterval(options);
+    const had = review && rating !== 1 ? Math.round(s.scheduledDays) : 0;
+    let days = 0;
+    for (let r = Math.min(rating, review ? 2 : 3) as CardRating; r <= rating; r++) {
+      const own = answers[r as Grade].card.scheduled_days;
+      days = Math.min(longest, Math.max(own, daysKept(intervalOf(r), had, longest), days + 1));
+    }
+    return { ...next, scheduledDays: days, due: now + days * DAY_MS };
+  };
 }
 
 /**
@@ -160,35 +221,7 @@ export function answerCard(
   ctx: ScheduleContext,
   dayEnd: number = nextStudyDayStart(now),
 ): CardSchedule {
-  const { options } = ctx;
-  const s: CardSchedule | undefined =
-    schedule && rating !== 1 && waitedInStep(schedule, options)
-      ? { ...schedule, state: 2, learningSteps: 0 }
-      : schedule;
-  const f = schedulerFor(options, ctx.params, ctx.fuzz ?? true);
-  const answers = f.repeat(toCard(s, now, dayEnd), new Date(now));
-  const next = fromCard(answers[rating as Grade].card, now);
-
-  const step = stepAfter(s, rating, options);
-  if (step)
-    return {
-      ...next,
-      state: !s || s.state === 1 ? 1 : 3,
-      learningSteps: step.step,
-      scheduledDays: 0,
-      due: stepDue(now, step.minutes, dayEnd),
-    };
-
-  // Hard, Good and Easy of a review are a day apart, and Easy is always a day later than Good.
-  const review = s?.state === 2;
-  const longest = longestInterval(options);
-  const had = review && rating !== 1 ? Math.round(s.scheduledDays) : 0;
-  let days = 0;
-  for (let r = Math.min(rating, review ? 2 : 3); r <= rating; r++) {
-    const own = answers[r as Grade].card.scheduled_days;
-    days = Math.min(longest, Math.max(own, daysKept(own, had, longest), days + 1));
-  }
-  return { ...next, scheduledDays: days, due: now + days * DAY_MS };
+  return answersFor(schedule, now, ctx, dayEnd)(rating);
 }
 
 /**
@@ -221,7 +254,7 @@ export function previewCard(
   ctx: ScheduleContext,
   dayEnd: number = nextStudyDayStart(now),
 ): Record<CardRating, CardSchedule> {
-  const after = (r: CardRating) => answerCard(schedule, r, now, ctx, dayEnd);
+  const after = answersFor(schedule, now, ctx, dayEnd);
   return { 1: after(1), 2: after(2), 3: after(3), 4: after(4) };
 }
 

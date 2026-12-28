@@ -3,8 +3,9 @@
  * Easy give the FSRS days, and days count from 4:00 where the answer was given. The rules are those
  * of `rslib/src/scheduler/states` in Anki.
  */
+import { FSRS } from "ts-fsrs";
 import { FSRS6_MODEL_BOUNDS, FSRS6Algorithm } from "ts-fsrs/models/fsrs-6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatWait, previewCard, answerCard, cardNotBefore, replayReviews } from "./index.js";
 import { DEFAULT_FSRS_PARAMS } from "./schedule.js";
 import { nextStudyDayStart } from "./text.js";
@@ -29,6 +30,11 @@ const EVENING = new Date(2026, 5, 1, 20).getTime();
 /** FSRS-6 alone, without a scheduler around it. */
 const plain = new FSRS6Algorithm([...DEFAULT_FSRS_PARAMS], true, FSRS6_MODEL_BOUNDS);
 const RATINGS = [1, 2, 3, 4] as const;
+/** The days of FSRS-6 before they are rounded, from its published formula. */
+const plainInterval = (stability: number, retention: number) => {
+  const decay = -DEFAULT_FSRS_PARAMS[20]!;
+  return (stability * (retention ** (1 / decay) - 1)) / (0.9 ** (1 / decay) - 1);
+};
 
 const known = (at: number, days = 30): CardSchedule => ({
   due: at,
@@ -190,6 +196,9 @@ describe("steps", () => {
     expect(wait([1, 10])).toBe(from + 5.5 * MIN);
     // At most a day more than the step, in whole days.
     expect(wait([3 * 1440])).toBe(new Date(2026, 5, 5, 4).getTime());
+    // A day and a half is two days.
+    expect(wait([1440])).toBe(new Date(2026, 5, 3, 4).getTime());
+    expect(wait([2 * 1440, 1440])).toBe(new Date(2026, 5, 3, 4).getTime());
   });
 
   it("a card on a step that the deck no longer has is on the last one", () => {
@@ -200,10 +209,65 @@ describe("steps", () => {
     expect(p[3].state).toBe(2);
   });
 
-  it("a deck without steps gives days at once", () => {
+  it("a deck without steps gives days at once for an interval of half a day or more", () => {
     const c = ctxOf({ learningSteps: [], relearningSteps: [] });
-    for (const r of RATINGS) expect(answerCard(undefined, r, EVENING, c).state).toBe(2);
+    for (const r of [2, 3, 4] as const) expect(answerCard(undefined, r, EVENING, c).state).toBe(2);
     expect(answerCard(known(EVENING), 1, EVENING, c)).toMatchObject({ state: 2, lapses: 1 });
+  });
+
+  describe("a deck without steps, for an interval under half a day", () => {
+    const c = ctxOf({ learningSteps: [], relearningSteps: [], desiredRetention: 0.96 });
+    const NOON = new Date(2026, 5, 1, 12).getTime();
+    /** Its last answer was 98 days ago. */
+    const weak: CardSchedule = {
+      ...known(NOON, 98),
+      stability: 0.42437996,
+      difficulty: 5.20002037,
+      scheduledDays: 2,
+    };
+
+    it("a missed card waits that interval in relearning", () => {
+      expect(answer(weak, 1, NOON, c)).toMatchObject({
+        state: 3,
+        learningSteps: 0,
+        scheduledDays: 0,
+        lapses: 1,
+        due: NOON + 8885 * 1000,
+      });
+    });
+
+    it("a new card waits it in learning, and Easy gives days", () => {
+      const p = previewCard(undefined, NOON, c);
+      expect(p[1]).toMatchObject({ state: 1, learningSteps: 0, scheduledDays: 0 });
+      const days = plainInterval(p[1].stability, 0.96);
+      expect(p[1].due).toBe(NOON + Math.floor(days * 86_400) * 1000);
+      expect(p[4].state).toBe(2);
+    });
+
+    it("one that passes 4:00 is due when that study day starts", () => {
+      const late = new Date(2026, 5, 2, 3).getTime();
+      const s = { ...weak, lastReview: late - 98 * DAY };
+      expect(answer(s, 1, late, c)).toMatchObject({
+        state: 3,
+        due: new Date(2026, 5, 2, 4).getTime(),
+      });
+    });
+
+    it("the card is in its step, not one that the old rule kept waiting", () => {
+      const missed = answer(weak, 1, NOON, c);
+      const p = previewCard(missed, missed.due, c);
+      expect(p[1]).toMatchObject({ state: 3, lapses: 1 });
+      expect(p[2]).toMatchObject({ state: 3, scheduledDays: 0 });
+      expect(p[2].due).toBeLessThan(missed.due + DAY / 2);
+      expect(p[4]).toMatchObject({ state: 2 });
+    });
+
+    it("parameters without a same-day memory give days", () => {
+      for (const i of [17, 18]) {
+        const params = DEFAULT_FSRS_PARAMS.map((w, k) => (k === i ? 0 : w));
+        expect(answer(weak, 1, NOON, { ...c, params }).state).toBe(2);
+      }
+    });
   });
 
   it("left undone are due the next day at the same step", () => {
@@ -259,6 +323,24 @@ describe("the order of the buttons", () => {
     expect(previewCard(long, EVENING, ctx)[2].scheduledDays).toBe(30);
   });
 
+  it.each([
+    ["Hard keeps 6 days", 0.95, 2, 10.79674438, 7.3749869, 6, 6],
+    ["Good does not keep 5 days", 0.96, 3, 8.2956, 1, 5, 4],
+  ] as const)(
+    "the days a review had are compared with the interval before it is rounded: %s",
+    (_, desiredRetention, rating, stability, difficulty, had, gives) => {
+      const s = {
+        ...known(EVENING),
+        stability,
+        difficulty,
+        scheduledDays: had,
+        lastReview: EVENING - MIN,
+      };
+      const c = ctxOf({ desiredRetention });
+      expect(answerCard(s, rating, EVENING, c).scheduledDays).toBe(gives);
+    },
+  );
+
   it("the longest interval holds over the order", () => {
     const c = ctxOf({ maxInterval: 5 });
     const p = previewCard(known(EVENING), EVENING, c);
@@ -287,6 +369,18 @@ describe("days count from 4:00 where the answer was given", () => {
     const next = answerCard(s(later), 3, evening, ctx, dayEnd + DAY);
     expect(next.stability).toBeCloseTo(after(1), 6);
     expect(previewCard(s(later), evening, ctx, dayEnd + DAY)[3]).toEqual(next);
+  });
+
+  it("the preview of the buttons counts to the day's end it is given", () => {
+    const last = at("2026-06-01T12:00:00Z");
+    const now = last + 60 * MIN;
+    for (const days of [0, 1, 2]) {
+      const dayEnd = now + MIN + days * DAY;
+      const p = previewCard(s(last), now, ctx, dayEnd);
+      expect(p[3].stability).toBeCloseTo(after(days), 6);
+      expect(p[1].due).toBe(days === 0 ? dayEnd : now + 10 * MIN);
+      for (const r of RATINGS) expect(p[r]).toEqual(answerCard(s(last), r, now, ctx, dayEnd));
+    }
   });
 
   it("without the day's end the device's own day counts", () => {
@@ -362,6 +456,21 @@ describe("cards saved before 0.5.4, whose step waited until the next day", () =>
       lapses: 0,
       due: next + 10 * MIN,
     });
+  });
+});
+
+describe("previewCard", () => {
+  it("asks FSRS once for the four buttons, also for a card the old rule kept waiting", () => {
+    const repeat = vi.spyOn(FSRS.prototype, "repeat");
+    try {
+      previewCard(known(EVENING), EVENING, ctx);
+      expect(repeat).toHaveBeenCalledTimes(1);
+      const stuck = { ...known(EVENING), state: 1 as const, scheduledDays: 0 };
+      previewCard(stuck, EVENING, ctx);
+      expect(repeat).toHaveBeenCalledTimes(2);
+    } finally {
+      repeat.mockRestore();
+    }
   });
 });
 
