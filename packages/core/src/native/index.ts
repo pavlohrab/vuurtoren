@@ -5,6 +5,7 @@ export {
   answerCard,
   cardNotBefore,
   formatInterval,
+  formatWait,
   knownSchedule,
   neverSooner,
   paramsDecay,

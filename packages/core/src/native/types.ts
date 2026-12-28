@@ -151,4 +151,9 @@ export interface CardReview {
   kind: "learn" | "review" | "relearn" | "filtered" | "manual";
   /** Answer time in ms (0 when unknown). */
   durationMs: number;
+  /**
+   * When the next study day started where the answer was given, for the count of the days. Not
+   * known for an answer from Anki or from before 0.5.0: this device's own day counts then.
+   */
+  notBefore?: number;
 }

@@ -16,15 +16,22 @@ const ctx = { options: DEFAULT_DECK_OPTIONS, params: DEFAULT_FSRS_PARAMS, fuzz: 
 
 describe("cardNotBefore", () => {
   it("moves a due time of today to the next study day start and leaves a later one", () => {
-    const step = answerCard(undefined, 1, NOW, ctx);
-    expect(cardNotBefore(step, tomorrow)).toEqual({ ...step, due: tomorrow });
     const days = answerCard(undefined, 4, NOW, ctx);
+    const today = { ...days, due: NOW + MIN };
+    expect(cardNotBefore(today, tomorrow)).toEqual({ ...today, due: tomorrow });
     expect(cardNotBefore(days, tomorrow)).toBe(days);
   });
 
-  it("changes nothing for an answer that holds no day", () => {
+  it("leaves a card in its steps, which comes back within the day", () => {
     const step = answerCard(undefined, 1, NOW, ctx);
-    expect(cardNotBefore(step, undefined)).toBe(step);
+    expect(cardNotBefore(step, tomorrow)).toBe(step);
+    const missed = answerCard(answerCard(undefined, 4, NOW - 8 * 86_400_000, ctx), 1, NOW, ctx);
+    expect(cardNotBefore(missed, tomorrow)).toBe(missed);
+  });
+
+  it("changes nothing for an answer that holds no day", () => {
+    const today = { ...answerCard(undefined, 4, NOW, ctx), due: NOW + MIN };
+    expect(cardNotBefore(today, undefined)).toBe(today);
   });
 });
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { answerCard, formatInterval } from "./schedule.js";
 import { reviewHistory } from "./history.js";
-import { DEFAULT_DECK_OPTIONS } from "./types.js";
+import { nextStudyDayStart } from "./text.js";
+import { type CardSchedule, DEFAULT_DECK_OPTIONS } from "./types.js";
 
 const DAY = 86_400_000;
 const T = Date.UTC(2026, 10, 1, 12);
@@ -27,5 +28,50 @@ describe("reviewHistory", () => {
     const first = answerCard(answerCard(undefined, 3, T, ctx), 3, T + 600_000, ctx);
     expect(h[1]!.interval).toBe(formatInterval(first.due - (T + 600_000)));
     expect(reviewHistory([{ reviews, options: DEFAULT_DECK_OPTIONS }], [], 2)).toHaveLength(2);
+  });
+
+  it("shows the wait each answer really gave when the next answer kept the card", () => {
+    const at = new Date(2026, 10, 1, 20).getTime();
+    const morning = new Date(2026, 10, 2, 9).getTime();
+    const step = answerCard(undefined, 3, at, ctx);
+    const answered = (t: number) => ({
+      cardId: 1,
+      at: t,
+      rating: 3 as const,
+      kind: "learn" as const,
+      durationMs: 0,
+    });
+    const shown = (before: CardSchedule | undefined, then: number) =>
+      reviewHistory(
+        [
+          {
+            reviews: [answered(at), { ...answered(then), ...(before ? { before } : {}) }],
+            options: DEFAULT_DECK_OPTIONS,
+          },
+        ],
+        [],
+      )[1]!.interval;
+    // Before 0.5.4 the step waited until the next study day.
+    expect(shown({ ...step, due: nextStudyDayStart(at) }, morning)).toBe("1d");
+    expect(shown(step, step.due)).toBe("10m");
+    // Not known for a card from before a merge: the steps as they are now.
+    expect(shown(undefined, morning)).toBe("10m");
+  });
+
+  it("goes on from the card as it was before an answer", () => {
+    const at = new Date(2026, 10, 1, 20).getTime();
+    const marked = {
+      ...answerCard(undefined, 4, at - 40 * DAY, ctx),
+      stability: 28,
+      scheduledDays: 28,
+      lastReview: at - 28 * DAY,
+      due: at,
+    };
+    const review = { cardId: 1, at, rating: 3 as const, kind: "review" as const, durationMs: 0 };
+    const [h] = reviewHistory(
+      [{ reviews: [{ ...review, before: marked }], options: DEFAULT_DECK_OPTIONS }],
+      [],
+    );
+    expect(h!.interval).toBe(formatInterval(answerCard(marked, 3, at, ctx).due - at));
   });
 });
