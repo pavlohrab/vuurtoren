@@ -1,9 +1,8 @@
 /**
  * With Reading mode or More open, a tap, swipe, drag or the wheel beside it closes it and does
  * nothing else: a clear layer under the menu takes it, so no page turns, no word opens and no bars
- * change. The layer
- * leaves the reader's bar free, so its buttons work at once, and the slider; moving that closes
- * the menu and goes on as a drag (BookScrub.tsx).
+ * change. The layer leaves the reader's bar free but for its title, so its buttons work at once, and
+ * the slider; moving that closes the menu and goes on as a drag (BookScrub.tsx).
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -23,7 +22,7 @@ export function closeReaderMenu(): boolean {
   return true;
 }
 
-/** The layer's shape: the whole window, with holes for the bar, its buttons and the slider. */
+/** The layer's shape: the whole window, with holes for the bar's buttons and the slider. */
 function aroundControls(): string | undefined {
   const box = (el: Element) => el.getBoundingClientRect();
   const bar = document.querySelector(".rbar");
@@ -37,6 +36,11 @@ function aroundControls(): string | undefined {
       if (r.width && r.bottom > bottom)
         holes.push({ left: r.left, top: bottom, right: r.right, bottom: r.bottom });
     }
+    // The title, inside the bar's hole, is closed again. A touch browser gives a tap on something
+    // that takes none to the nearest link, and that is ‹.
+    const back = bar.querySelector(".rbar-back");
+    const head = bar.querySelector(".rbar-head");
+    if (back && head) holes.push({ left: box(back).right, top, right: box(head).right, bottom });
   }
   const slider = document.querySelector(".book-scrub input");
   if (slider && box(slider).width) holes.push(box(slider));
