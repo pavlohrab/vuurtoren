@@ -1017,9 +1017,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   /** The list may still get grammar: the topics are being counted, and nothing of it was answered. */
   const getsGrammar = (plan: DayPlan, facts: DoneFacts): boolean =>
-    countingTopics !== null &&
-    !plan.steps.some((s) => s.kind === "grammar") &&
-    !begun(plan, facts);
+    countingTopics !== null && !plan.steps.some((s) => s.kind === "grammar") && !begun(plan, facts);
 
   async function today(opts?: Pick<TodayOptions, "noVoice">): Promise<TodayView | null> {
     noVoice = opts?.noVoice ?? false;

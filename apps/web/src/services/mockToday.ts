@@ -6,6 +6,7 @@ import {
   type DayMark,
   type DayPlan,
   type Exercise,
+  FIRST_DAY_CARD_PACE,
   type GoalPart,
   type ItemRef,
   LESSON_SIZE,
@@ -211,7 +212,7 @@ const LONG: readonly Exercise[] = [
 
 /** Seconds an exercise and a flashcard, so that the minutes are the mock's. */
 const PACE: Partial<Record<Listed, number>> = { back: 28, kinds: 30, walk: 30, walkback: 30 };
-const CARD_PACE: Partial<Record<Listed, number>> = { first: 24 };
+const CARD_PACE: Partial<Record<Listed, number>> = { first: FIRST_DAY_CARD_PACE };
 const AWAY_DAYS = 16;
 const AWAY: Partial<Record<MockDay, number>> = { back1: 6, back2: 9 };
 
@@ -515,11 +516,14 @@ export function createMockToday(
   const before = doneBefore(asked);
   /** What was answered of the lessons, in this page or before it. */
   const planRefs = new Set<ItemRef>();
-  const NO_CARDS: MockDayCards = { answered: [], laterDue: [], laterFresh: [], known: [] };
+  const NO_CARDS: MockDayCards = {
+    ...{ answered: [], laterDue: [], laterFresh: [] },
+    ...{ known: [], inStep: [] },
+  };
   const cards = () => deps.cards?.() ?? NO_CARDS;
   /** The facts of the day as they are now. An answer that is taken back is open again. */
   const facts = (): DoneFacts => {
-    const { answered, known } = cards();
+    const { answered, known, inStep } = cards();
     // A word marked "I know it" is done for the day, without an answer.
     const done = [...answered, ...known];
     return {
@@ -528,6 +532,7 @@ export function createMockToday(
       cards: new Set(done.map((c) => c.cardId)),
       planRefs,
       marked: new Set(known.map((c) => c.key)),
+      inStep: new Set(inStep.flatMap((c) => [ref.card(c.cardId), ref.newWord(c.key)])),
     };
   };
   let moreUsed = moreUsedOn(asked);

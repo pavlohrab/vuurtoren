@@ -162,7 +162,13 @@ describe("a list card in a step is not done (23, 205)", () => {
     ] as const)
       await kit.repo.append({
         ...{ type: "CardReviewed", lang: "nl", cardId, rating, at: AT_9, durationMs: 2000 },
-        schedule: { ...old, state: 1, learningSteps: rating === 1 ? 0 : 1, due: DAY1, lastReview: AT_9 },
+        schedule: {
+          ...old,
+          state: 1,
+          learningSteps: rating === 1 ? 0 : 1,
+          due: DAY1,
+          lastReview: AT_9,
+        },
         notBefore: DAY1,
       });
     expect(await stands(kit)).toEqual({ done: 2, total: 8, next: LESSON });

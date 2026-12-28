@@ -203,10 +203,16 @@ it("the first day done stands at A1, with its words started", async () => {
 
 describe("the demo's day moves on", () => {
   type Demo = ReturnType<typeof demo>;
-  /** Answers the first `n` flashcards of the list, or all that are open, as Review does. */
+  /**
+   * Answers the first `n` flashcards of the list, or all that are open, as Review does. With Good a
+   * new word needs a second one, after its step of 10 minutes (307).
+   */
   const review = async (s: Demo, n = Infinity, rating: 1 | 3 = 3) => {
     const { cards } = await s.reviewQueue();
-    for (const c of cards.slice(0, n)) await s.answerReview(c.cardId, rating, 1000);
+    for (const c of cards.slice(0, n)) {
+      await s.answerReview(c.cardId, rating, 1000);
+      if (c.isNew && rating === 3) await s.answerReview(c.cardId, 3, 1000);
+    }
     return cards;
   };
   const finish = async (s: Demo) => {
@@ -261,6 +267,55 @@ describe("the demo's day moves on", () => {
     expect(words).toHaveLength(10);
     expect(words.every((w) => w.word.endsWith(w.key) && w.gloss)).toBe(true);
     expect(await demo({ day: "done" }).firstDayWords()).toBeNull();
+  });
+
+  it("a new word comes back until its steps are done, and the day can end with it (307)", async () => {
+    const s = demo({ day: "normal" });
+    const today = () => s.reviewQueue(undefined, undefined, { today: true });
+    const id = (await today()).cards.find((c) => c.isNew)!.cardId;
+    const give = (rating: 1 | 3) => s.answerReview(id, rating, 1000);
+    await give(1);
+    const q = await today();
+    // Its minute is not over, so the other cards come first.
+    expect(q.cards.map((c) => c.cardId)).not.toContain(id);
+    expect(q).toMatchObject({ waiting: 1, steps: 1, done: 0, remaining: 58 });
+    expect(q.cards.find((c) => c.isNew)).toMatchObject({
+      intervals: { 1: "1m", 2: "6m", 3: "10m" },
+      returns: { 1: true, 2: true, 3: true, 4: false },
+    });
+    expect(await s.reviewOverview()).toMatchObject({ waiting: 1 });
+    expect(await stands(s)).toMatchObject({ done: 0, next: { review: 59 } });
+    for (const c of q.cards) await s.answerReview(c.cardId, 4, 1000);
+    expect(await stands(s)).toMatchObject({ done: 58, next: { review: 1 } });
+    for (const rating of [3, 3] as const) {
+      const now = await today();
+      expect([now.cards.map((c) => c.cardId), now.steps, now.waiting]).toEqual([[id], 1, 0]);
+      await give(rating);
+    }
+    expect((await today()).cards).toEqual([]);
+    expect(await stands(s)).toMatchObject({ done: 59, next: { index: 2 } });
+    await finish(s);
+    expect((await s.today())!.progress.finished).toBe(true);
+  });
+
+  it("of two cards in a step the one that was not just answered comes first", async () => {
+    const s = demo({ day: "first" });
+    const ids = (await s.reviewQueue()).cards.map((c) => c.cardId);
+    for (const id of ids.slice(2)) await s.answerReview(id, 4, 1000);
+    await s.answerReview(ids[1]!, 3, 1000);
+    await s.answerReview(ids[0]!, 1, 1000);
+    expect((await s.reviewQueue()).cards.map((c) => c.cardId)).toEqual([ids[1], ids[0]]);
+  });
+
+  it("a run of named words brings back its own cards only", async () => {
+    const s = demo({ day: "done" });
+    const ids = await s.moreDueCards();
+    const run = (of: number[]) => s.reviewQueue({ kind: "due", count: of.length, ids: of });
+    await s.answerReview(ids[0]!, 1, 1000);
+    const others = await run(ids.slice(1));
+    expect([others.cards.length, others.steps]).toEqual([ids.length - 1, 0]);
+    expect((await run([ids[0]!])).cards.map((c) => c.cardId)).toEqual([ids[0]]);
+    expect((await s.today())!.progress.finished).toBe(true);
   });
 
   it("an answer that is taken back opens its flashcard again", async () => {

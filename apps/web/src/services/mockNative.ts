@@ -4,12 +4,15 @@ import {
   type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  LEARN_AHEAD_MS,
   type ItemRef,
   type LanguageProfile,
   answerCard,
-  formatInterval,
+  formatWait,
+  nextStudyDayStart,
   previewCard,
   ref,
+  studyDayStart,
 } from "@app/core";
 import { type StarterWord, starterKey } from "@app/anki";
 import type { NativeServices, ReviewCard, TuningInfo } from "./nativeTypes.js";
@@ -160,6 +163,8 @@ export interface MockDayCards {
   laterFresh: { cardId: number; key: string }[];
   /** Marked "I know it": done for the day without an answer. */
   known: { cardId: number; key: string }[];
+  /** In a learning step: answered, and not done yet. */
+  inStep: { cardId: number; key: string }[];
 }
 
 export function createMockNative(
@@ -194,14 +199,41 @@ export function createMockNative(
   let seq = 0;
   let tuning: TuningInfo = { tuned: false, at: null, reviewsUsed: 0, history: 6 };
   const isDue = (c: MockCard) => !c.schedule || c.schedule.due <= now();
-  /** The cards of today's list that are open, or missed. What waits after it has its own ways. */
-  const offered = () => cards.filter((c) => !c.known && isDue(c) && (!c.later || c.answered));
+  const isToday = (c: MockCard) =>
+    c.schedule !== undefined && c.schedule.lastReview >= studyDayStart(now());
+  /** The cards of today's list without an answer. What waits after it has its own ways. */
+  const offered = () => cards.filter((c) => !c.known && !c.later && isDue(c) && !isToday(c));
+  const dueAt = (c: MockCard) => c.schedule!.due;
+  /** The cards in a learning step of today, the step that ends first in front. */
+  const inStep = () =>
+    cards
+      .filter(
+        (c) =>
+          !c.known && isToday(c) && c.schedule!.state !== 2 && dueAt(c) < nextStudyDayStart(now()),
+      )
+      .sort((a, b) => dueAt(a) - dueAt(b));
+  /** The step cards that come now and those that wait, as the app's queue has them. */
+  function stepsNow(steps: readonly MockCard[], nothingElse: boolean) {
+    const ready = steps.filter(isDue);
+    const soon = steps.filter((c) => !isDue(c) && dueAt(c) <= now() + LEARN_AHEAD_MS);
+    const early = nothingElse ? [...soon] : [];
+    // The card just answered lets the next one go first.
+    const last = [...undo.values()].at(-1)?.cardId;
+    if (ready.length === 0 && early.length > 1 && early[0]!.card.cardId === last)
+      early.splice(0, 2, early[1]!, early[0]!);
+    return { now: [...ready, ...early], waiting: soon.length - early.length };
+  }
   const view = (c: MockCard): ReviewCard => {
-    const p = previewCard(c.schedule, now(), ctx);
+    const at = now();
+    const p = previewCard(c.schedule, at, ctx);
     const intervals = {} as Record<CardRating, string>;
-    for (const r of [1, 2, 3, 4] as const) intervals[r] = formatInterval(p[r].due - now());
+    const returns = {} as Record<CardRating, boolean>;
+    for (const r of [1, 2, 3, 4] as const) {
+      intervals[r] = formatWait(p[r].due, at);
+      returns[r] = p[r].state !== 2 && p[r].due < nextStudyDayStart(at);
+    }
     const newWord = c.newWord && !c.schedule ? { newWord: c.key! } : {};
-    return { ...c.card, ...newWord, isNew: !c.schedule, intervals };
+    return { ...c.card, ...newWord, isNew: !c.schedule, intervals, returns };
   };
   const native = () => profile.current().mode === "native";
   const named = (of: MockCard[]) => of.map((c) => ({ cardId: c.card.cardId, key: c.key! }));
@@ -216,6 +248,7 @@ export function createMockNative(
       laterDue: named(cards.filter((c) => c.later && !c.answered && !c.known && c.schedule)),
       laterFresh: named(cards.filter((c) => c.later && !c.answered && !c.known && !c.schedule)),
       known: named(cards.filter((c) => c.known)),
+      inStep: named(inStep()),
     }),
     knowCard(key) {
       const of = cards.filter((c) => c.key === key && !c.known);
@@ -229,7 +262,7 @@ export function createMockNative(
     todayWords() {
       if (!native()) return [];
       const start = new Date(now()).setHours(0, 0, 0, 0);
-      return offered()
+      return [...offered(), ...inStep()]
         .filter((c) => c.key)
         .map((c) => ({ key: c.key!, due: c.schedule?.due ?? start }))
         .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));
@@ -239,38 +272,37 @@ export function createMockNative(
       if (!native()) return { native: false, due: 0, fresh: 0 };
       const now = offered();
       const due = now.filter((c) => c.schedule).length;
-      return { native: true, due, fresh: now.length - due };
+      return { native: true, due, fresh: now.length - due, waiting: inStep().length };
     },
     async reviewQueue(extra, _retries, o) {
       await wait();
       const open = o?.today && openCards ? new Set(openCards()) : null;
-      // A missed card comes back with the cards that are open then.
       // Named cards are a run of their own, as in the app.
       const today = extra?.ids
         ? []
         : offered().filter(
-            (c) =>
-              !open ||
-              (c.answered && open.size > 0) ||
-              open.has(ref.card(c.card.cardId)) ||
-              open.has(ref.newWord(c.key ?? "")),
+            (c) => !open || open.has(ref.card(c.card.cardId)) || open.has(ref.newWord(c.key ?? "")),
           );
       const more = extra
         ? cards
             .filter((c) => {
               if (c.known) return false;
-              // An answered one leaves by itself.
-              if (extra.ids)
-                return extra.ids.includes(c.card.cardId) && isDue(c) && !today.includes(c);
+              // An answered one leaves by itself, or is in a step.
+              if (extra.ids) return extra.ids.includes(c.card.cardId) && isDue(c) && !isToday(c);
               return extra.kind === "new"
                 ? !c.schedule && !today.includes(c)
-                : c.schedule && !isDue(c);
+                : c.schedule && !isDue(c) && !isToday(c);
             })
             .slice(0, extra.count)
         : [];
       const queue = [...today, ...more];
+      const steps = inStep().filter((c) => !extra?.ids || extra.ids.includes(c.card.cardId));
+      const { now: back, waiting } = stepsNow(steps, queue.length === 0);
       return {
-        cards: queue.map(view),
+        cards: [...back, ...queue].map(view),
+        remaining: back.length + queue.length,
+        waiting,
+        steps: back.length + waiting,
         ...(open && { done: doneCards?.() }),
         due: queue.filter((c) => c.schedule).length,
         fresh: queue.filter((c) => !c.schedule).length,
