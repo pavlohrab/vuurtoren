@@ -6,7 +6,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import type { Exercise } from "@app/core";
 import type { AppServices, Settings } from "../src/services/types.js";
-import { cards, start as todays } from "./dayWalk.js";
+import { bar, cards, start as todays } from "./dayWalk.js";
 import { prepare } from "./dbWorker.js";
 import { answerQuestions, passIntro } from "./onboarding.js";
 
@@ -101,7 +101,11 @@ async function after(
       const { services } = (window as unknown as TestWindow).__vuurtoren;
       await services.today();
       const { cards } = await services.reviewQueue();
-      for (const c of cards.slice(0, most)) await services.answerReview(c.cardId, 3, 4000);
+      for (const c of cards.slice(0, most)) {
+        await services.answerReview(c.cardId, 3, 4000);
+        // The second Good of a new word ends its learning steps.
+        if (c.returns?.[3]) await services.answerReview(c.cardId, 3, 4000);
+      }
     }, cards);
   }
   await page.evaluate(async (to) => {
@@ -139,18 +143,6 @@ const dates = (page: Page) =>
         dbWorker.postMessage({ id: -21, op: "exec", sql, params: [] });
       }),
   );
-const toAnswer = (page: Page) =>
-  page
-    .getByRole("progressbar")
-    .first()
-    .getAttribute("aria-valuetext")
-    .then((t) =>
-      /^(\d+) of (\d+)$/
-        .exec(t ?? "")
-        ?.slice(1)
-        .map(Number),
-    );
-
 /** Does `act` until `then` holds: a card takes no press in its first moments. */
 const until = (act: () => Promise<unknown>, then: () => Promise<void>) =>
   expect(async () => {
@@ -158,19 +150,22 @@ const until = (act: () => Promise<unknown>, then: () => Promise<void>) =>
     await then();
   }).toPass({ timeout: 15_000, intervals: [50, 100, 200] });
 
-/** Answers `count` flashcards with the keys, or all of them. */
+/** Answers flashcards with the keys until `count` are done, or all; a new word takes two Goods. */
 async function review(page: Page, count = Infinity): Promise<number> {
   const show = page.getByRole("button", { name: /^Show answer/ });
   const good = page.getByRole("button", { name: /^Good/ });
-  for (let n = 0; n < count; n++) {
+  await expect(show.or(page.locator(".cs-end"))).toBeVisible();
+  const [before] = await bar(page);
+  const done = async () => (await bar(page))[0] - before;
+  while ((await done()) < count) {
     await expect(show.or(page.locator(".cs-end"))).toBeVisible();
-    if (!(await show.isVisible())) return n;
+    if (!(await show.isVisible())) break;
     await page.keyboard.press("Space");
     await expect(good).toBeVisible();
     await page.keyboard.press("3");
     await expect(good).toBeHidden();
   }
-  return count;
+  return done();
 }
 
 /** Answers `count` exercises of the open lesson right, or all of them. */
@@ -275,9 +270,9 @@ test("the flashcards, then the lessons, with a reload in each", async ({ page })
 
   const { total } = parts[0]!;
   await review(page, 4);
-  await expect.poll(() => toAnswer(page)).toEqual([4, total]);
+  await expect.poll(() => bar(page)).toEqual([4, total]);
   await page.reload();
-  await expect.poll(() => toAnswer(page)).toEqual([4, total]);
+  await expect.poll(() => bar(page)).toEqual([4, total]);
   expect(await review(page)).toBe(total - 4);
   await atEnd(page, "Your flashcards are done");
   await expect(page.getByRole("link", { name: "Stop here" })).toBeVisible();

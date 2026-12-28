@@ -899,7 +899,7 @@ const COUNTS: Record<LessonState, NonNullable<LessonTopProps["counts"]>> = {
 };
 const RATES: Rate[] = ["again", "hard", "good", "easy"];
 const INTERVALS: Record<Rate, { interval: string }> = {
-  again: { interval: "10 min", spoken: "10 minutes" },
+  again: { interval: "10 min" },
   hard: { interval: "2 days" },
   good: { interval: "5 days" },
   easy: { interval: "11 days" },
