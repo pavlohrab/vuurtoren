@@ -134,7 +134,7 @@ describe("Review", () => {
     });
     const reviewQueue = vi
       .fn()
-      .mockResolvedValueOnce({ ...full, cards: [last!], remaining: 1, waiting: 8 })
+      .mockResolvedValueOnce({ ...full, cards: [last!], remaining: 1, waiting: 8, steps: 8 })
       .mockReturnValueOnce(refresh);
     const { user } = setup("/review", {
       reviewQueue,
@@ -142,11 +142,11 @@ describe("Review", () => {
     });
     expect(await screen.findByText("8 to retry, 1 card to go")).toBeVisible();
     await user.keyboard(" ");
-    await user.keyboard("1");
+    await user.keyboard("3");
     expect(await screen.findByText("Checking for more cards…")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Your review is done" })).toBeNull();
-    finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
-    expect(await screen.findByText("1 answered, 8 cards to go")).toBeVisible();
+    finish({ ...full, cards: [retry!], remaining: 8, waiting: 0, steps: 8 });
+    expect(await screen.findByText("1 answered, 8 to retry")).toBeVisible();
   });
   it("a new card answered Good leaves to go for to retry, and is not answered yet", async () => {
     const full = await createMockServices({
