@@ -1156,11 +1156,13 @@ Imported decks bring their own steps and target retention.
 
 **Queue** (`nativeQueue` in `packages/db/src/cards.ts`). It works like Anki's. A word you are still learning comes first as soon as its step is due, so a word you pressed Again on comes back after its minute. Then come today's reviews, with the new words spread evenly between them. A review is due for the whole day it falls on (the day starts at 4:00), and within a day the order is shuffled, but the same all day so the queue doesn't jump around between answers.
 
-When nothing else is left, learning words due in the next 20 minutes come forward. Hard on a learning step also works as in Anki: halfway between the first two steps on the first step, and the same step again on a later one (`ankiLearningSteps` in `packages/core/src/native/schedule.ts`).
+When nothing else is left, learning words due in the next 20 minutes come forward. Hard on a learning step also works as in Anki: halfway between the first two steps on the first step, and the same step again on a later one (`hardMinutes` in `packages/core/src/native/schedule.ts`).
 
 **Related cards apart.** Once a card of a note, or of another note of the same word (same key), is answered on a study day, that note's and word's other new and review cards wait for the next day. In one session only the first of them is offered. Learning and relearning steps go on. The day's list and the **Review** row on Words follow the same rule.
 
 **Answering** (`answerCard`): Again, Hard, Good, Easy are FSRS ratings 1–4. The event stores the card's schedule before and after the answer. So the log replays without the scheduler, and an undo restores the earlier state exactly. When another device answered the card after it, the card is replayed instead (7.6). The buttons show the interval each rating would give.
+
+**Steps and days** (`answerCard`, as in Anki). A step runs within the study day. One that passes 4:00 is due when the study day it ends on starts, so a step of 3 days is due 3 study days later. After its last step a card gets its FSRS days, and it is due the next study day at the earliest (`cardNotBefore`). Easy is always at least a day later than Good, and Hard, Good and Easy of a review are at least a day apart, up to the maximum interval. FSRS counts the study days since the last answer back from the end of the day the answer was given on. The event keeps that moment (`notBefore`), so a replay in another time zone counts the same. Before 0.5.4 a step of minutes waited until the next day. A card saved like that gets its FSRS days at its next Hard, Good or Easy.
 
 #### 7.3.1 Workload
 
