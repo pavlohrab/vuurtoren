@@ -90,11 +90,11 @@ describe("Review's ends", () => {
     expect(vi.mocked(play).mock.calls).toEqual([["done"]]);
   });
 
-  it("R40: with a missed card it is almost done, and says how many come back", async () => {
+  it("R40: with a card in a step it is almost done, and says how many come back", async () => {
     const { user } = review(await cardsThen(1, 1));
     await answerAll(user, 1);
     expect(await screen.findByRole("heading", { name: "Almost done" })).toBeVisible();
-    expect(screen.getByText(/1 card you missed comes back in a few minutes\./)).toBeVisible();
+    expect(screen.getByText(/1 card comes back in a few minutes\./)).toBeVisible();
   });
 
   it("on a computer Enter goes back, but not in the first moment of the end", async () => {

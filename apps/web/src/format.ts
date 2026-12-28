@@ -81,8 +81,11 @@ export function intervalWords(interval: string): string {
   return name ? `${n} ${name[Number(n) === 1 ? 0 : 1]}` : interval;
 }
 
-/** What a Review button shows and says for when a card comes back: under a day is "today". */
+/** What a Review button shows and says for when a card comes back: "10 min", said in full. */
 export function comesBack(interval: string): { interval: string; spoken?: string } {
   const words = intervalWords(interval);
-  return /\d(m|h)$/.test(interval) ? { interval: "today", spoken: words } : { interval: words };
+  const minutes = /^(\d+)m$/.exec(interval)?.[1];
+  return minutes
+    ? { interval: words, spoken: `${minutes} minute${minutes === "1" ? "" : "s"}` }
+    : { interval: words };
 }

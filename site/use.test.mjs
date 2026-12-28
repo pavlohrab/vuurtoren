@@ -173,7 +173,7 @@ test("the review card ends on its next review and starts again, with the keyboar
   const { page } = await open(t, "index.html");
   const show = page.locator("[data-show]");
   for (const [side, says] of [
-    ["left", "Next review today"],
+    ["left", "Next review in 10 min"],
     ["up", "Next review in 11 days"],
   ]) {
     await press(page, show);

@@ -24,9 +24,17 @@ export const leaveEnd = (page: Page, name: string | RegExp) => {
 export const start = (page: Page) =>
   page.locator(".td-act").getByRole("link", { name: "Continue", exact: true });
 
+/** The bar over the flashcards: how many are done, and of how many. */
+export async function bar(page: Page): Promise<[done: number, all: number]> {
+  const text = await page.getByRole("progressbar").first().getAttribute("aria-valuetext");
+  const [, done, all] = /^(\d+) of (\d+)$/.exec(text ?? "") ?? [];
+  return [Number(done), Number(all)];
+}
+
 /**
- * Answers `count` flashcards, or all of them up to "Your flashcards are done" (or the end of the
- * day): shows the answer and presses `rate`. Returns how many were answered.
+ * Answers flashcards until `count` of them are done, or all up to "Your flashcards are done" (or
+ * the end of the day): shows the answer and presses `rate`. A new word takes more than one answer
+ * and counts once (307). Returns how many were done.
  */
 export async function cards(
   page: Page,
@@ -35,8 +43,10 @@ export async function cards(
   const show = page.getByRole("button", { name: /^Show answer/ });
   const grade = page.getByRole("button", { name: new RegExp(`^${rate}`) });
   const end = page.locator(".cs-end, .review-end");
-  let given = 0;
-  for (; given < count; given++) {
+  await expect(show.or(grade).or(end).first()).toBeVisible();
+  const [before] = await bar(page);
+  const given = async () => (await bar(page))[0] - before;
+  while ((await given()) < count) {
     await expect(show.or(grade).or(end).first()).toBeVisible();
     if (await end.isVisible()) break;
     await until(
@@ -48,7 +58,7 @@ export async function cards(
       async () => !(await grade.isVisible()),
     );
   }
-  return given;
+  return given();
 }
 
 /** Does `act` until `then` holds: a question takes no press in its first moments. */

@@ -20,8 +20,11 @@ If you keep your words in Anki, you review there, and Today has no lessons.
 
 ## Flashcards and sentences
 
-A new word starts as a flashcard. When you have remembered it on 2 different days, a lesson can also
-ask it in a sentence. The exercises in a lesson don't change when its flashcard comes back.
+A new word starts as a flashcard. A new or missed flashcard comes back after a few minutes, until you
+know it. If you stop before that, it is there again the next day.
+
+When you have remembered a word on 2 different days, a lesson can also ask it in a sentence. The
+exercises in a lesson don't change when its flashcard comes back.
 
 After you answer an exercise in the lesson on Today, you can tap a word in its Dutch sentence to see
 what it means. If you haven't learned that word yet, it comes first among your next new words. If its

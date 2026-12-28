@@ -177,6 +177,10 @@
 .review-end-hint {
   color: var(--ink-muted);
 }
+/* The only card left comes again in a moment, so this shows when the reading takes long. */
+.review-checking {
+  animation: k-fade-in 1ms linear 500ms backwards;
+}
 .review-none-line {
   max-width: 46ch;
   margin-bottom: 20px;
