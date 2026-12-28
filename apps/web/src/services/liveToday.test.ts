@@ -1267,9 +1267,16 @@ describe("the day's grammar", () => {
     give!();
     await new Promise((r) => setTimeout(r, 50));
     expect((await look(kit)).plan).toEqual(plan);
-    kit.clock.set(AT_9 + DAY);
-    const { steps } = (await look(kit)).plan;
-    expect(steps.map((s) => s.kind)).toEqual(["words", "sentences", "grammar"]);
+    // The word of today comes back in 2 days (307), and then it is there for a sentence.
+    const kinds: string[][] = [];
+    for (const n of [1, 2]) {
+      kit.clock.set(AT_9 + n * DAY);
+      kinds.push((await look(kit)).plan.steps.map((s) => s.kind));
+    }
+    expect(kinds).toEqual([
+      ["words", "grammar"],
+      ["words", "sentences", "grammar"],
+    ]);
   });
 
   it("asks once a day, also when it fails or the app starts again", async () => {

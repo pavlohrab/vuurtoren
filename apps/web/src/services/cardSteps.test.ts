@@ -194,6 +194,20 @@ describe("a list card in a step is not done (23, 205)", () => {
     expect(idsOf(await queue(kit))).toEqual([1]);
   });
 
+  it("the history of the word has the minutes of its step, and then its days", async () => {
+    const kit = await withList(newRefs(1), [fresh(1)]);
+    for (const rating of [1, 3, 3] as const) {
+      await give(kit, 1, rating);
+      kit.clock.set(kit.clock.now() + MIN);
+    }
+    const { native } = await kit.services.inspectWord("new0");
+    expect(native!.reviews!.map((r) => [r.rating, r.interval])).toEqual([
+      [3, expect.stringMatching(/^\d+d$/)],
+      [3, "10m"],
+      [1, "1m"],
+    ]);
+  });
+
   it("a word ignored in its step holds nothing up", async () => {
     const kit = await withList(newRefs(2), [fresh(2)]);
     await give(kit, 1, 1);

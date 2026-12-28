@@ -709,15 +709,16 @@ describe("the answers that a day needs (180)", () => {
   };
 
   it("places for sentences do not raise them, on any device", async () => {
-    // Every word was forgotten, so this device finds no word for a place when it is asked.
+    // Every word was forgotten, so this device finds no word for a place when it is asked. Each
+    // card has Again and then Good (307), and the day counts when the three are done.
     const a = await withPlan(planOf(DAY_OF), due(3));
     expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 0, size: 3 });
     await review(a, 2, 1);
-    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 2, size: 3 });
+    expect(await a.services.todayCounts()).toEqual({ counts: false, answers: 4, size: 3 });
     await review(a, 1, 1);
     const b = await joined(a);
     for (const kit of [a, b])
-      expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 3 });
+      expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 6, size: 3 });
   });
 
   it("the day counts with its flashcards, also while sentences are open", async () => {

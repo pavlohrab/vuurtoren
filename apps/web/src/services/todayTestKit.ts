@@ -699,8 +699,8 @@ export async function finishCard(
     if (steps > 9) throw new Error(`Card ${id} never leaves its steps`);
     const s = (await kit.repo.nativeCard("nl", id))?.card.schedule;
     if (!s || s.state === 2 || s.due >= nextStudyDayStart(kit.clock.now())) return;
-    // Two answers never have one time: the database takes the second for the first.
-    kit.clock.set(kit.clock.now() + 1);
+    // A merged card takes two answers of the same second for one.
+    kit.clock.set(kit.clock.now() + 1000);
     await kit.services.answerReview(id, 3, ms);
   }
 }
