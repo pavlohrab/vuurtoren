@@ -49,8 +49,9 @@ async function changeTextSize(page: Page): Promise<void> {
 }
 
 async function answerOneExercise(page: Page): Promise<void> {
-  await page.goto("/words");
-  await page.getByRole("link", { name: /^Words you met while reading/ }).click();
+  // The tiles of Words open flashcards; this one asks its words in sentences.
+  await page.goto("/practice");
+  await page.getByRole("button", { name: /^Words you know/ }).click();
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await takesTaps(page, place);
