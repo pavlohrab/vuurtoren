@@ -5,11 +5,11 @@
 # Base images are pinned to a patch release; .github/dependabot.yml proposes updates.
 
 # ---- Stage 1: the QR code library of the devices page ------------------------------------
-FROM node:26.13.1-slim AS qr
+FROM node:26.15.1-slim AS qr
 RUN npm install --prefix /qr --no-save --no-fund --no-audit qrcode-generator@2.0.4
 
 # ---- Stage 2: serve --------------------------------------------------------------------
-FROM nginx:1.30.8-alpine
+FROM nginx:1.30.9-alpine
 # The config is a template: the image's entrypoint renders it to conf.d/default.conf,
 # substituting only VUURTOREN_* variables (see the top of deploy/nginx.conf.template).
 ENV NGINX_ENVSUBST_FILTER=^VUURTOREN_ \

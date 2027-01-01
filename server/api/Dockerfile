@@ -4,7 +4,7 @@
 # Base images are pinned to a patch release; .github/dependabot.yml proposes updates.
 
 # ---- Stage 1: build and prune ----------------------------------------------------------
-FROM node:26.13.1-slim AS build
+FROM node:26.15.1-slim AS build
 # Node 25+ no longer bundles corepack; install the pnpm version pinned in package.json.
 RUN npm install -g pnpm@12.21.0 --no-fund --no-audit
 WORKDIR /repo
@@ -20,7 +20,7 @@ RUN pnpm --filter @app/api deploy --prod /out
 
 # ---- Stage 2: runtime ------------------------------------------------------------------
 # Alpine is enough: there are no native modules (node:sqlite holds the sign-in data).
-FROM node:26.13.1-alpine
+FROM node:26.15.1-alpine
 ENV NODE_ENV=production \
     VUURTOREN_DATA=/data \
     VUURTOREN_AUTH_DB=/data/auth.sqlite \
